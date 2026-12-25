@@ -1,6 +1,8 @@
+import { loggedSetsLabel, workoutSetCounts } from './workoutSetCounts';
 import { inactiveWorkoutFinishAt, RECENT_WORKOUT_ACTIVITY_MS } from './activeWorkoutTimeout';
 import type { ColourThemeId } from './appearanceChoices';
 import type { ActiveWorkoutDraft, StoredDraftMovement, StoredDraftSet } from './workoutDraft';
+import { dissolveLoneSupersets } from './workoutSupersets';
 
 // Train together: friends at the gym link their live workouts with a code, and either phone can
 // log sets for either person. The server applies a partner's edit to the owner's live draft
@@ -205,7 +207,7 @@ export interface PartnerSummary {
   /** Completed sets in that movement. */
   setsDone: number;
   lastSet: PartnerLastSet | null;
-  /** Completed sets in the whole workout. */
+  /** Every ticked row in the whole workout, to notice a new one; `partnerSetsLabel` counts sets. */
   totalSetsDone: number;
   /** Minutes since the workout was last active (logged on either phone). */
   minutesSinceActive: number;
@@ -244,6 +246,20 @@ export function partnerSummary(workout: TrainPartnerWorkout, now: number): Partn
     ),
     minutesSinceActive: Math.max(0, Math.floor((now - activeAt) / 60_000)),
   };
+}
+
+/** "8 sets", or "1 cardio" while cardio is all there is: a partner's log, counted as their own is. */
+export function partnerSetsLabel(
+  draft: Pick<ActiveWorkoutDraft, 'movements'> | null | undefined,
+  exercise: (id: string) => Pick<TrainExercise, 'kind'> | null | undefined,
+): string {
+  const { working, cardio } = workoutSetCounts(
+    (draft?.movements ?? []).map(({ exerciseId, sets }) => ({
+      exercise: { kind: exercise(exerciseId)?.kind === 'cardio' ? 'cardio' : 'strength' },
+      sets,
+    })),
+  );
+  return loggedSetsLabel(working.ticked, cardio.ticked);
 }
 
 /** The partner's most recent completed set on the caller's own exercise, or null. */
@@ -418,12 +434,14 @@ export function addPartnerMovement(
   return touchPartnerDraft({ ...draft, movements: [...draft.movements, movement] }, now);
 }
 
+/** Removes the partner's exercise; a superset it leaves with one exercise ends. */
 export function removePartnerMovement(
   draft: ActiveWorkoutDraft,
   movementKey: string,
   now: number,
 ): ActiveWorkoutDraft {
-  return editMovement(draft, movementKey, () => null, now);
+  const next = editMovement(draft, movementKey, () => null, now);
+  return next === draft ? draft : { ...next, movements: dissolveLoneSupersets(next.movements) };
 }
 
 // Sending a partner's draft

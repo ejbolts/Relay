@@ -1,25 +1,42 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { api } from './api';
 import { topOverlay } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
+import type { CollectionPlace } from './ProfileBorderPicker';
 import { ProfileBadge } from './ProfileBadge';
 import { badgeLevel } from './profileBadgeShapes';
 import { MAX_PINNED_BADGES, badgeKindLabel } from './profileBadges';
-import { RARITY_LABELS } from './profileBorderLabels';
+import { RARITY_LABELS, holdUnits } from './profileBorderLabels';
 import {
   alsoUnlockedLabel,
   celebrationQueue,
+  celebrationUnlocks,
+  unlockKeys,
+  withoutUnlocks,
   type Celebration,
   type CelebrationGrade,
   type CelebrationQueue,
 } from './profileUnlocks';
-import type { PinnedBadge, User } from './types';
+import { readShownUnlocks, writeShownUnlocks } from './shownUnlocks';
+import { useToast } from './Toast';
+import type { PinnedBadge, ProfileUnlock, User } from './types';
+import { useAppInUse } from './useAppInUse';
 import { useUserSession } from './userContext';
 import './unlockSpotlight.css';
 
-/** A beat after the save, so the screen it lands on shows before the celebration covers it. */
+/** A beat after a save before asking, so one that follows at once is covered by the same check. */
 const CHECK_DELAY_MS = 700;
+/** The screen is seen for a moment after what covered it has gone, then the celebration opens. */
+const OPEN_DELAY_MS = 250;
 
 /** Sparks, embers and confetti: each one's direction, fixed so every render draws the same. */
 function particles(count: number, className: string, reach: number): ReactNode[] {
@@ -75,7 +92,6 @@ function effects(grade: CelebrationGrade): ReactNode {
       return (
         <>
           <span className="unlock-flash" />
-          <span className="unlock-aurora" />
           <span className="unlock-shockwave" />
           <span className="unlock-shockwave unlock-shockwave-late" />
           <span className="unlock-orbit">{particles(8, 'unlock-orbiter', 0)}</span>
@@ -91,7 +107,6 @@ function effects(grade: CelebrationGrade): ReactNode {
  */
 export function UnlockSpotlight({
   items,
-  more,
   user,
   initialIndex = 0,
   onIndexChange,
@@ -100,8 +115,6 @@ export function UnlockSpotlight({
   onClose,
 }: {
   items: Celebration[];
-  /** Unlocks left out past the limit. */
-  more: number;
   user: User;
   /** Where to start, and where it is: for coming back to the same place after being hidden. */
   initialIndex?: number;
@@ -176,6 +189,12 @@ export function UnlockSpotlight({
         </>
       }
     >
+      {grade === 5 && (
+        <div className="unlock-sky" key={`sky-${index}`} aria-hidden="true">
+          <span className="unlock-aurora" />
+          <span className="unlock-aurora unlock-aurora-late" />
+        </div>
+      )}
       {/* Keyed by step, so each unlock plays its own entrance from the start. */}
       <div className="unlock-stage" key={index}>
         <div className="unlock-scene">
@@ -208,13 +227,8 @@ export function UnlockSpotlight({
           ) : (
             <span className="badge-kind">{badgeKindLabel({ kind: unlock.badge_kind ?? '' })}</span>
           )}
-          <p className="unlock-requirement">{unlock.requirement}</p>
+          <p className="unlock-requirement">{holdUnits(unlock.requirement)}</p>
           {also && <p className="unlock-also">{also}</p>}
-          {last && more > 0 && (
-            <p className="unlock-also">
-              {more} more {more === 1 ? 'unlock' : 'unlocks'} in your Collection
-            </p>
-          )}
           {items.length > 1 && (
             <p className="unlock-count">
               {index + 1} of {items.length}
@@ -231,35 +245,68 @@ export function UnlockSpotlight({
   );
 }
 
+/** How many rewards a celebration ended without showing, and where the first of them is. */
+export interface MoreRewards extends CollectionPlace {
+  count: number;
+}
+
+/** What one check found for an account, and how far showing it has got. */
+interface Celebrating {
+  account: string;
+  unlocks: ProfileUnlock[];
+  queue: CelebrationQueue;
+  started: boolean;
+  step: number;
+}
+
 /**
  * Celebrates new borders and badges. After any save (a workout, cardio, a weigh-in) the data
- * revision changes; setting your sex can unlock strength borders too. Each change asks the
- * server what is new, once the app is `ready` (not mid-workout, no other prompt open), so a
- * workout's unlocks play on Home after it is finished. Unlocks are marked seen as they show.
+ * revision changes; setting your sex can unlock strength borders too. Each change asks the server
+ * what is new once the app `mayAsk` (not mid-workout, no prompt open), so a workout's unlocks are
+ * asked for behind its finish pop-up. They play once the app is `ready` for them and someone is
+ * in front of it.
+ *
+ * Each unlock is noted on this device as it shows, and the server is told once: when the
+ * celebration ends or the app is hidden. Closing it early counts the rest as seen too, and
+ * `onMoreRewards` says how many went by; an app closed part way shows the rest next time.
  */
 export function UnlockCelebrations({
   revision,
+  mayAsk,
   ready,
   onOpenChange,
+  onMoreRewards,
 }: {
   /** The account's data revision; a new one means something was saved. */
   revision: string | null;
+  mayAsk: boolean;
   ready: boolean;
   /** Told when the celebration opens and closes, so other prompts can wait for it. */
   onOpenChange?: (open: boolean) => void;
+  /** Told when it ends with rewards it did not show, which wait in the Collection. */
+  onMoreRewards?: (more: MoreRewards) => void;
 }) {
   const { user, updateUser } = useUserSession();
+  const { active: toastActive } = useToast();
   const [pending, setPending] = useState(false);
-  const [queue, setQueue] = useState<CelebrationQueue | null>(null);
-  // Which celebration is showing, kept here so a celebration hidden for a while (by the live
-  // logger, say) comes back where it was.
-  const [step, setStep] = useState(0);
-  // Bumped when a check finishes or is put off, so one still waiting runs next.
-  const [checked, setChecked] = useState(0);
-  const inFlight = useRef(false);
-  const showingRef = useRef(false);
+  // Which celebration is showing is kept here, so one hidden for a while (by the live logger,
+  // say) comes back where it was.
+  const [found, setCelebrating] = useState<Celebrating | null>(null);
   const account = user?.id ?? null;
   const sex = user?.sex ?? null;
+  const celebrating = found?.account === account ? found : null;
+  const started = celebrating?.started === true;
+  // Bumped when a check finishes, and when something in the way may have gone.
+  const [looks, lookAgain] = useReducer((count: number) => count + 1, 0);
+  // When the screen was last free; the celebration opens a beat after that.
+  const freeSince = useRef(0);
+  const inUse = useAppInUse(() => {
+    freeSince.current = Date.now();
+    lookAgain();
+  });
+  const inFlight = useRef(false);
+  /** What the server is being told, so hiding and leaving the app at once tells it only once. */
+  const telling = useRef('');
 
   useEffect(() => {
     if (account && revision) setPending(true);
@@ -270,59 +317,139 @@ export function UnlockCelebrations({
   latestAccount.current = account;
   useEffect(() => () => void (latestAccount.current = null), []);
 
+  const tellServer = useCallback(async (owner: string) => {
+    const shown = readShownUnlocks(owner);
+    const keys = JSON.stringify(shown);
+    if (!shown.length || telling.current === keys) return;
+    telling.current = keys;
+    try {
+      await api.markUnlocksSeen({ ...unlockKeys(shown), account: owner });
+      writeShownUnlocks(owner, withoutUnlocks(readShownUnlocks(owner), shown));
+    } catch {
+      // Still noted on this device: the next check leaves them out and tells the server then.
+    } finally {
+      if (telling.current === keys) telling.current = '';
+    }
+  }, []);
+
   useEffect(() => {
-    // One check at a time; one waiting behind it runs when it finishes.
-    if (!pending || !ready || queue || !account || inFlight.current) return;
+    // One check at a time, and none while a celebration is on: what a save adds follows it.
+    if (!pending || !mayAsk || !account || started || inFlight.current) return;
     const timer = window.setTimeout(() => {
-      // Never over a sheet or dialog that is in use: look again until it has closed.
-      if (topOverlay()) {
-        setChecked((count) => count + 1);
-        return;
-      }
+      if (!inUse()) return;
       setPending(false);
       inFlight.current = true;
+      const notedBefore = readShownUnlocks(account);
       api
         .profileUnlocks()
-        .then((data) => {
+        .then(({ unlocks }) => {
           if (latestAccount.current !== account) return;
-          const next = celebrationQueue(data.unlocks, badgeLevel);
-          if (!next.items.length) return;
-          // A celebration already on screen keeps its place; these wait for the next check.
-          if (showingRef.current) setPending(true);
+          // Left out too: what the server was told while it worked this answer out.
+          const news = withoutUnlocks(unlocks, notedBefore);
+          const fresh = withoutUnlocks(news, readShownUnlocks(account));
+          // Of what this device has shown, only what the server still lists is left to tell.
+          writeShownUnlocks(account, withoutUnlocks(unlocks, fresh));
+          const queue = celebrationQueue(fresh, badgeLevel);
+          if (queue.items.length)
+            setCelebrating({
+              account,
+              unlocks: fresh,
+              queue,
+              started: false,
+              step: 0,
+            });
           else {
-            setStep(0);
-            setQueue(next);
+            setCelebrating(null);
+            void tellServer(account);
           }
         })
         .catch(() => undefined)
         .finally(() => {
           inFlight.current = false;
-          setChecked((count) => count + 1);
+          lookAgain();
         });
     }, CHECK_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [pending, ready, queue, account, checked]);
+  }, [pending, mayAsk, account, started, looks, inUse, tellServer]);
 
-  const shown = queue !== null && user !== null && ready;
-  showingRef.current = queue !== null;
+  useEffect(() => {
+    if (ready && !toastActive) freeSince.current = Date.now();
+  }, [ready, toastActive]);
+
+  useEffect(() => {
+    // Never under a toast, which would cover its title and close button.
+    if (!celebrating || started || !ready || toastActive || pending || inFlight.current) return;
+    const open = () => {
+      if (!inUse()) return;
+      if (topOverlay()) {
+        // Never over a sheet or dialog that is in use: look again until it has closed.
+        freeSince.current = Date.now();
+        lookAgain();
+      } else setCelebrating({ ...celebrating, started: true });
+    };
+    const wait = freeSince.current + OPEN_DELAY_MS - Date.now();
+    if (wait <= 0) {
+      open();
+      return;
+    }
+    const timer = window.setTimeout(open, wait);
+    return () => window.clearTimeout(timer);
+  }, [celebrating, started, ready, toastActive, pending, looks, inUse]);
+
+  const shown = started && user !== null && ready;
   useEffect(() => onOpenChange?.(shown), [onOpenChange, shown]);
 
-  // Marked seen once it is actually on screen, not when the reply came back while hidden.
-  const markedRef = useRef<CelebrationQueue | null>(null);
+  // Noted once it is actually on screen, not when the reply came back while hidden.
+  const step = celebrating?.step ?? 0;
+  const latest = useRef(celebrating);
+  latest.current = celebrating;
   useEffect(() => {
-    if (!shown || !queue || markedRef.current === queue) return;
-    markedRef.current = queue;
-    void api.markUnlocksSeen(queue.seen).catch(() => undefined);
-  }, [shown, queue]);
+    const item = latest.current?.queue.items[step];
+    if (!shown || !account || !item) return;
+    const noted = readShownUnlocks(account);
+    writeShownUnlocks(account, [...noted, ...withoutUnlocks(celebrationUnlocks(item), noted)]);
+  }, [shown, account, step]);
+
+  useEffect(() => {
+    if (!started || !account) return;
+    const leave = () => void tellServer(account);
+    const changed = () => {
+      if (document.visibilityState === 'hidden') leave();
+    };
+    document.addEventListener('visibilitychange', changed);
+    window.addEventListener('pagehide', leave);
+    return () => {
+      document.removeEventListener('visibilitychange', changed);
+      window.removeEventListener('pagehide', leave);
+    };
+  }, [started, account, tellServer]);
 
   if (!shown) return null;
+
+  /** Done, the close button, Escape and Back all end here: whatever was not shown counts as seen. */
+  function end() {
+    const current = latest.current;
+    if (!current) return;
+    const owner = current.account;
+    const { items, more } = current.queue;
+    const passed = items.slice(0, current.step + 1).flatMap(celebrationUnlocks);
+    const rest = withoutUnlocks(current.unlocks, passed);
+    const noted = readShownUnlocks(owner);
+    writeShownUnlocks(owner, [...noted, ...withoutUnlocks(rest, noted)]);
+    void tellServer(owner);
+    setCelebrating(null);
+    const count = items.length - (current.step + 1) + more;
+    if (count <= 0) return;
+    const { kind, key } = items[current.step + 1]?.unlock ?? rest[0];
+    onMoreRewards?.({ count, tab: kind === 'badge' ? 'badges' : 'borders', key });
+  }
+
   return (
     <UnlockSpotlight
-      items={queue.items}
-      more={queue.more}
+      items={celebrating.queue.items}
       user={user}
-      initialIndex={step}
-      onIndexChange={setStep}
+      initialIndex={celebrating.step}
+      onIndexChange={(index) => setCelebrating((now) => now && { ...now, step: index })}
       onWear={async (key) => updateUser(await api.chooseProfileBorder(key))}
       onPin={async (key) => {
         const keys = [...(user.profile_badges ?? []).map((badge) => badge.key), key];
@@ -344,7 +471,7 @@ export function UnlockCelebrations({
         });
         updateUser({ ...user, profile_badges: profileBadges });
       }}
-      onClose={() => setQueue(null)}
+      onClose={end}
     />
   );
 }

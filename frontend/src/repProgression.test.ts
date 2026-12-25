@@ -12,6 +12,7 @@ import {
 import { restoreWorkoutDraftMovements } from './workoutMovements';
 import { routineSessionTemplate } from './routines';
 import type { Exercise, RoutineDay, WorkoutType } from './types';
+import { weightToKg } from './weightUnits';
 
 const range = { min: 8, max: 12 };
 const set = (reps: number | null, weight_kg: number | null, extra = {}) => ({
@@ -78,6 +79,17 @@ describe('double progression from the last session', () => {
     ).toBe('Target 8–12 reps · try 82.5 kg');
   });
 
+  it('counts an imported and a typed weight as one, but not a lighter back-off', () => {
+    // 185 lb is 83.915 kg from an import and 83.91458 kg typed.
+    expect(hint([set(12, 83.915), set(12, 83.915), set(8, 83.91458)], 'lb')).toBe(
+      'Target 8–12 reps · stay at 185 lb',
+    );
+    expect(hint([set(12, 83.915), set(12, 83.91458)], 'lb')).toBe('Target 8–12 reps · try 190 lb');
+    expect(hint([set(12, 83.915), set(8, weightToKg(180, 'lb'))], 'lb')).toBe(
+      'Target 8–12 reps · try 190 lb',
+    );
+  });
+
   it('names the weight to pre-fill, when the target has one', () => {
     expect(progressionWeightKg(progressionTarget(range, [], 'kg'))).toBeNull();
     expect(progressionWeightKg(progressionTarget(range, [set(10, 80)], 'kg'))).toBe(80);
@@ -126,6 +138,16 @@ const plannedSet = {
   rest_seconds: 120,
   set_type: 'normal' as const,
 };
+
+it('names no weight to try on a lift that logs help, where more is easier', () => {
+  const done = [set(12, 20), set(12, 20)];
+  const assisted = { name: 'Assisted Pull-up', equipment: 'Machine' };
+  const target = progressionTarget(range, done, 'kg', assisted);
+  expect(progressionHint(range, target, 'kg')).toBe('Target 8–12 reps');
+  expect(progressionWeightKg(target)).toBeNull();
+  const bench = { name: 'Bench Press', equipment: 'Barbell' };
+  expect(progressionWeightKg(progressionTarget(range, done, 'kg', bench))).toBe(22.5);
+});
 
 describe('carrying a planned rep range into a workout', () => {
   it('passes the range from a split day to the workout template, strength only', () => {

@@ -83,6 +83,14 @@ export function removePendingComment(storage: DraftStorage, id: string): void {
   );
 }
 
+/** Drops every waiting comment of an account that was deleted; other accounts' stay. */
+export function forgetPendingComments(storage: DraftStorage, userId: string): void {
+  writeAll(
+    storage,
+    readAll(storage).filter((item) => item.userId !== userId),
+  );
+}
+
 function markTried(storage: DraftStorage, id: string): void {
   writeAll(
     storage,

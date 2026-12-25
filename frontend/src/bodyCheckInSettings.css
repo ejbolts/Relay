@@ -287,7 +287,7 @@
   text-align: left;
   cursor: pointer;
 }
-.quick-check-in-trend .trend-down {
+.quick-check-in-trend > .trend-towards-goal {
   color: var(--p-good);
   font-weight: 600;
 }

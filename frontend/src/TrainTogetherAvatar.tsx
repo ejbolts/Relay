@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { avatarImage } from './imageCopies';
 import { memberName } from './trainTogether';
 import { partnerCssVars, type PartnerPalette } from './trainTogetherTheme';
 
@@ -7,6 +8,9 @@ export interface TrainAvatarPerson {
   username?: string | null;
   photo_url?: string | null;
 }
+
+/** How wide the stylesheet draws each size, in px. */
+const WIDTHS = { xs: 18, sm: 22, md: 32, lg: 38, xl: 42 };
 
 function initialFor(person: TrainAvatarPerson): string {
   const label = memberName(person);
@@ -27,7 +31,7 @@ export function TrainTogetherAvatar({
   className = '',
 }: {
   person: TrainAvatarPerson;
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  size?: keyof typeof WIDTHS;
   palette?: PartnerPalette;
   variant?: 'self' | 'partner' | 'solid';
   /** true = green live dot, false = muted dot, null = no dot. */
@@ -53,7 +57,12 @@ export function TrainTogetherAvatar({
   const circle = (
     <span className={classes} style={style} aria-hidden="true">
       {showPhoto && url ? (
-        <img src={url} alt="" decoding="async" onError={() => setFailedUrl(url)} />
+        <img
+          {...avatarImage(url, WIDTHS[size] / 16)}
+          alt=""
+          decoding="async"
+          onError={() => setFailedUrl(url)}
+        />
       ) : (
         <span className="tt-avatar-initial">{initialFor(person)}</span>
       )}

@@ -1,8 +1,8 @@
-export function LoadingState() {
+export function LoadingState({ message = 'Loading your training log…' }: { message?: string }) {
   return (
     <section className="loading-state">
       <span />
-      <p>Loading your training log…</p>
+      <p>{message}</p>
     </section>
   );
 }

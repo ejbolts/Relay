@@ -36,6 +36,7 @@ export function ProfileButton({
       {name ? (
         <ProfileAvatar
           className="profile-button-initial"
+          size={1.7}
           user={{
             display_name: name,
             username: '',

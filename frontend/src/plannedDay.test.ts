@@ -3,6 +3,8 @@ import {
   calendarCreatePrompt,
   calendarDayTarget,
   categoryForType,
+  missedDayNote,
+  missedDayOn,
   nextTrainingDay,
   plannedDayButtons,
   plannedDayKicker,
@@ -11,8 +13,9 @@ import {
   plannedDayTitle,
   plannedStartPlan,
   routineDayFor,
+  trainingDayTitle,
 } from './plannedDay';
-import type { Routine, TrainingSplit, WorkoutType } from './types';
+import type { Routine, TrackedWorkout, TrainingSplit, WorkoutType } from './types';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 
 const custom: WorkoutType = {
@@ -121,6 +124,96 @@ describe('planned split days', () => {
   it('logs custom types as Other, like the server', () => {
     expect(categoryForType(custom)).toBe('other');
     expect(categoryForType(types.find((type) => type.id === 'lower')!)).toBe('lower');
+  });
+});
+
+describe('missed split days', () => {
+  const today = '2026-11-19';
+  const monday = '2026-11-16';
+  // Upper A, Lower, rest, Upper B: the type alone fits two days.
+  const steps = ['upper', 'lower', null, 'upper'].map((workout_type_id) => ({ workout_type_id }));
+  const missing = (step?: number, type = 'upper', overrides: Partial<TrainingSplit> = {}) => ({
+    ...split,
+    steps,
+    missed_days: [{ workout_date: monday, workout_type_id: type, workout_type_ids: [type], step }],
+    ...overrides,
+  });
+
+  it('gives the workout the server marks missed, for both kinds of split', () => {
+    for (const progression of ['workouts', 'calendar'] as const) {
+      expect(missedDayOn(missing(3, 'upper', { progression }), monday, today, types)).toEqual({
+        date: monday,
+        step: 3,
+        type: types.find((type) => type.id === 'upper'),
+        extraTypes: [],
+      });
+    }
+  });
+
+  it('gives nothing for a day not missed, today, a switched-off split or no split', () => {
+    expect(missedDayOn(missing(3), '2026-11-17', today, types)).toBeNull();
+    expect(missedDayOn(missing(3), monday, monday, types)).toBeNull();
+    expect(missedDayOn(missing(3, 'upper', { enabled: false }), monday, today, types)).toBeNull();
+    expect(missedDayOn({ ...split, missed_days: undefined }, monday, today, types)).toBeNull();
+    expect(missedDayOn(null, monday, today, types)).toBeNull();
+  });
+
+  it('gives nothing once the workout was logged there or its type was removed', () => {
+    expect(missedDayOn(missing(3), monday, today, types, ['upper'])).toBeNull();
+    // Something else done that day leaves the planned workout missed.
+    expect(missedDayOn(missing(3), monday, today, types, ['cardio'])).not.toBeNull();
+    expect(missedDayOn(missing(1, 'gone'), monday, today, types)).toBeNull();
+    const archived = types.map((type) => ({ ...type, archived: type.id === 'upper' }));
+    expect(missedDayOn(missing(3), monday, today, archived)).toBeNull();
+  });
+
+  it('finds the split day itself when an older server does not say which it was', () => {
+    expect(missedDayOn(missing(undefined, 'lower'), monday, today, types)?.step).toBe(1);
+    // Two Upper days: a split that follows workouts can't tell them apart.
+    expect(missedDayOn(missing(), monday, today, types)?.step).toBeNull();
+    // A By date split counts to the date: the 13th to the 16th is step 3.
+    const dated = { progression: 'calendar' as const, start_date: '2026-11-13' };
+    expect(missedDayOn(missing(undefined, 'upper', dated), monday, today, types)?.step).toBe(3);
+    // Before the latest skip, the only one the phone knows, the count could be wrong.
+    const skipped = { ...dated, shift: { from_date: '2026-11-18', step: 0 } };
+    expect(
+      missedDayOn(missing(undefined, 'upper', skipped), monday, today, types)?.step,
+    ).toBeNull();
+  });
+
+  it('starts from the missed day itself, never from training done after it', () => {
+    const session = (id: string, workout_date: string) =>
+      ({
+        id,
+        workout_date,
+        category: 'upper',
+        workout_type_id: null,
+        created_at: `${workout_date}T10:00:00Z`,
+        movements: [{ order_index: 0, exercise: { id, name: id, kind: 'strength' }, sets: [] }],
+      }) as unknown as TrackedWorkout;
+    const startPlan = missedDayOn(missing(), monday, today, types)!;
+    const start = plannedDayStart({
+      startPlan,
+      routine: null,
+      workouts: [session('before', '2026-11-12'), session('after', '2026-11-18')],
+      savedExercises: {},
+      today: monday,
+      weightUnit: 'kg',
+    });
+    expect(start.template?.sourceWorkout.id).toBe('before');
+  });
+
+  it('says how the day was planned and names its workout', () => {
+    const at = (hour: number) => new Date(2026, 10, 24, hour).getTime();
+    expect(missedDayNote({ ...split, progression: 'calendar' }, '2026-11-23', at(17))).toBe(
+      'Planned for this day but not logged. It is saved on this day, without a time unless you add one.',
+    );
+    // Shortly after midnight the clock still times it.
+    expect(missedDayNote(split, '2026-11-23', at(1))).toBe(
+      'Up next on this day but not logged. It is saved on this day.',
+    );
+    const missed = missedDayOn(missing(3), monday, today, types)!;
+    expect(trainingDayTitle(missed)).toBe('Upper body day');
   });
 });
 

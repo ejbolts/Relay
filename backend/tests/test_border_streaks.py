@@ -27,6 +27,7 @@ def test_never_started_streaks_are_serialized(client):
         ("monday-club", "Mondays"),
         ("iron-habit", "weeks"),
         ("iron-legion", "weeks"),
+        ("four-seasons", "months"),
     ):
         assert listed[key]["streak"] == {
             "unit": unit,
@@ -42,34 +43,37 @@ def test_never_started_streaks_are_serialized(client):
     assert listed["first-steps"]["streak"] is None
 
 
-def test_daily_streak_uses_latest_run_for_locked_progress_and_latest_tie(client):
+def test_logged_days_show_the_window_up_to_today_and_the_best_one(client):
     start = date(2026, 2, 2)
-    for offset in (*range(7), *range(10, 17)):
+    # Seven days, a fortnight off, then two more.
+    for offset in (*range(7), 20, 21):
         weigh_in(client, start + timedelta(days=offset))
 
-    listed = read_at(client, start + timedelta(days=17))
+    listed = read_at(client, start + timedelta(days=21))
     seven = listed["seven-straight"]
-    assert seven.unlocked
-    streak = seven.streak
-    assert streak.current == streak.best == 7
-    assert streak.current_start == streak.best_start == start + timedelta(days=10)
-    assert streak.current_end == streak.best_end == start + timedelta(days=16)
-    assert streak.active and streak.broken_on is None
+    assert seven.unlocked and seven.progress.current == 8
+    # Two windows held eight days; the later one is the best shown.
+    assert seven.streak.best == seven.streak.current == 8
+    assert seven.streak.best_start == seven.streak.current_start == start + timedelta(days=1)
+    assert seven.streak.best_end == seven.streak.current_end == start + timedelta(days=21)
+    assert seven.streak.active and seven.streak.broken_on is None
 
-    locked = next(item for item in listed.values() if item.name == "Locked In")
-    assert not locked.unlocked and locked.progress.current == 7
-    listed = read_at(client, start + timedelta(days=18))
-    locked = listed[locked.key]
-    assert locked.progress.current == 0
-    assert not locked.streak.active
-    assert locked.streak.broken_on == start + timedelta(days=17)
-    assert listed[seven.key].unlocked
-    assert listed[seven.key].progress.current == 7
+    locked = listed["locked-in"]
+    assert not locked.unlocked and locked.progress.current == 9
+    # Time off costs nothing until those days are more than 90 behind, and then only them.
+    locked = read_at(client, start + timedelta(days=89))["locked-in"]
+    assert locked.progress.current == 9
+    locked = read_at(client, start + timedelta(days=92))["locked-in"]
+    assert locked.progress.current == locked.streak.current == 6
+    assert locked.streak.current_start == start + timedelta(days=3)
+    assert locked.streak.best == 9 and locked.streak.best_start == start
 
-    weigh_in(client, start + timedelta(days=20))
-    locked = read_at(client, start + timedelta(days=20))[locked.key]
-    assert locked.progress.current == locked.streak.current == 1
-    assert locked.streak.best == 7
+    # With nothing left in the window it is not called ended, and the best stays.
+    locked = read_at(client, start + timedelta(days=200))["locked-in"]
+    assert locked.progress.current == locked.streak.current == 0
+    assert not locked.streak.active and locked.streak.broken_on is None
+    assert locked.streak.best == 9
+    assert read_at(client, start + timedelta(days=200))["seven-straight"].unlocked
 
 
 def test_monday_and_week_streaks_use_their_own_calendar_boundaries(client):
@@ -83,20 +87,51 @@ def test_monday_and_week_streaks_use_their_own_calendar_boundaries(client):
     for offset in (0, 1, 2, 3, 7, 8, 9, 10):
         workout(client, sunday + timedelta(days=offset))
 
-    monday = read_at(client, sunday + timedelta(days=15))["monday-club"]
+    # Two Mondays missed, and the third is today.
+    monday = read_at(client, sunday + timedelta(days=29))["monday-club"]
     assert monday.streak.active and monday.progress.current == 2
     assert monday.streak.current_start == sunday + timedelta(days=1)
     assert monday.streak.current_end == sunday + timedelta(days=8)
 
-    listed = read_at(client, sunday + timedelta(days=16))
+    listed = read_at(client, sunday + timedelta(days=30))
     monday, week = listed["monday-club"], listed["iron-habit"]
     assert not monday.streak.active and monday.progress.current == 0
-    assert monday.streak.broken_on == sunday + timedelta(days=15)
+    assert monday.streak.broken_on == sunday + timedelta(days=29)
+    # The third lighter week is not over.
     assert week.streak.active and week.progress.current == 2
     assert week.streak.current_start == sunday
     # The run's last week ends on its Saturday.
     assert week.streak.current_end == sunday + timedelta(days=13)
 
-    week = read_at(client, sunday + timedelta(days=21))["iron-habit"]
+    week = read_at(client, sunday + timedelta(days=35))["iron-habit"]
     assert not week.streak.active and week.progress.current == 0
-    assert week.streak.broken_on == sunday + timedelta(days=14)
+    assert week.streak.broken_on == sunday + timedelta(days=28)
+
+
+def test_a_third_lighter_week_in_eight_leaves_only_the_weeks_before_the_first_behind(client):
+    monday = date(2026, 1, 5)
+    # Four days a week, with a week off after the third, the sixth and the seventh.
+    for week in (0, 1, 2, 4, 5, 8):
+        for day in range(4):
+            workout(client, monday + timedelta(weeks=week, days=day))
+    habit = read_at(client, monday + timedelta(weeks=8, days=6))["iron-habit"]
+    assert habit.streak.active and habit.progress.current == habit.streak.current == 3
+    assert habit.streak.current_start == monday + timedelta(weeks=4)
+    assert habit.streak.best == 5 and habit.streak.best_start == monday
+
+
+def test_a_run_of_months_pauses_and_ends_with_the_third_missed(client):
+    for month in (10, 11):
+        for day in (5, 6, 7, 8):
+            workout(client, date(2025, month, day))
+
+    season = read_at(client, date(2026, 2, 27))["four-seasons"]
+    assert season.streak.active and season.progress.current == 2
+    assert season.progress.unit == season.streak.unit == "months"
+    assert season.streak.current_start == date(2025, 10, 1)
+    assert season.streak.current_end == date(2025, 11, 30)
+
+    season = read_at(client, date(2026, 3, 1))["four-seasons"]
+    assert not season.streak.active and season.progress.current == 0
+    assert season.streak.broken_on == date(2026, 2, 1)
+    assert season.streak.best == 2

@@ -1,3 +1,4 @@
+import type { SharedWorkoutChange } from './activeWorkoutSynchronizer';
 import type { AppNotices } from './appNotices';
 import type { BodySizeLog } from './bodySizes';
 import { freshStartPath, type FreshStartKind } from './freshStartView';
@@ -123,6 +124,7 @@ import { readOffline, writeOffline } from './offlineStore';
 import { savedFriendConnections, savedFriendFeed } from './socialSavedCopy';
 import { rememberedFriendsCardHeight } from './friendsCardSize';
 import { withExplicitDayTypes } from './trainingSplit';
+import { requestFailureText, UNREACHABLE_TEXT } from './requestErrors';
 import { dateRangeQuery, type DateRange } from './dateRanges';
 import { importFormFields } from './workoutImportRequest';
 import { emitAuthExpired, NOT_AUTHENTICATED_CODE } from './authEvents';
@@ -149,6 +151,7 @@ import {
   type ReadTag,
 } from './conditionalReads';
 import { answerTagged, offerSavedAnswer, recallAnswer, rememberAnswer } from './confirmedAnswers';
+import { readLastUser } from './deviceAccount';
 import {
   deleteLocalBodyMeasurement,
   listLocalBodyMeasurements,
@@ -170,6 +173,8 @@ export class ApiError extends Error {
     public readonly code = 'request_failed',
     public readonly status = 0,
     public readonly member?: ApiErrorMember,
+    /** The borders and badges a refused edit would take away (see editAwardLoss). */
+    public readonly awards?: WorkoutBorderImpact,
   ) {
     super(message);
   }
@@ -183,6 +188,11 @@ export function isWorkoutConflict(reason: unknown): reason is ApiError {
 interface RequestOptions {
   /** Public auth endpoints handle their own 401s (for example a wrong password). */
   signalExpiredSession?: boolean;
+  /**
+   * The request itself ends the session. The socket can report that before the answer arrives, so
+   * the answer still counts once nobody is signed in.
+   */
+  endsSession?: boolean;
   /** Reads headers from a successful answer before its body is returned. */
   onHeaders?: (headers: Headers) => void;
   /**
@@ -282,6 +292,27 @@ function isUnreachable(reason: unknown): boolean {
 }
 
 /**
+ * The same failure in plain words. A browser only says "Failed to fetch", "Load failed" or where a
+ * page that was not JSON stopped making sense. The kind of error stays, for the checks above.
+ */
+function plainFailure(reason: unknown): unknown {
+  if (reason instanceof DOMException)
+    return reason.name === 'TimeoutError'
+      ? new DOMException(UNREACHABLE_TEXT, reason.name)
+      : reason;
+  if (reason instanceof TypeError) return new TypeError(UNREACHABLE_TEXT, { cause: reason });
+  if (reason instanceof SyntaxError) return new SyntaxError(UNREACHABLE_TEXT, { cause: reason });
+  return reason;
+}
+
+/** `answer`, failing in plain words. */
+function plainly<T>(answer: Promise<T>): Promise<T> {
+  return answer.catch((reason: unknown) => {
+    throw plainFailure(reason);
+  });
+}
+
+/**
  * Waits while the app is open on a remembered account the server has not confirmed yet, so no
  * change is sent on behalf of a session that might be gone or belong to another account. Refuses
  * the change when the session turns out to have ended. Signing in and out are never held.
@@ -293,10 +324,14 @@ async function changeAllowed(path: string): Promise<void> {
     throw new ApiError('Sign in again to continue.', NOT_AUTHENTICATED_CODE, 401);
 }
 
-async function request<T>(
+function request<T>(path: string, init?: RequestInit, options?: RequestOptions): Promise<T> {
+  return plainly(requestJson<T>(path, init, options));
+}
+
+async function requestJson<T>(
   path: string,
   init?: RequestInit,
-  { signalExpiredSession = true, onHeaders, ifNoneMatch, send }: RequestOptions = {},
+  { signalExpiredSession = true, endsSession, onHeaders, ifNoneMatch, send }: RequestOptions = {},
 ): Promise<T> {
   // A first visit asked for this read while the app downloaded. That request ran these checks.
   const early = init === undefined && takeOpeningRead(path);
@@ -304,6 +339,9 @@ async function request<T>(
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
     if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
+  };
+  const checkAnswer = () => {
+    if (!endsSession || readLastUser()) checkAccount();
   };
   const method = init?.method?.toUpperCase() ?? 'GET';
   const changes = method !== 'GET' && method !== 'HEAD';
@@ -338,7 +376,7 @@ async function request<T>(
   // The proxy answered, but Relay behind it did not.
   const serverDown = GATEWAY_FAILURES.has(response.status);
   if (serverDown) reportConnectionFailure('down');
-  checkAccount();
+  checkAnswer();
   if (!serverDown) reportServerReached();
   if (ifNoneMatch && response.status === 304) {
     onHeaders?.(response.headers);
@@ -346,9 +384,9 @@ async function request<T>(
   }
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
-      error?: { code?: string; message?: string; member?: unknown };
+      error?: { code?: string; message?: string; member?: unknown; awards?: WorkoutBorderImpact };
     } | null;
-    checkAccount();
+    checkAnswer();
     if (isClientOutdated(response.status, body?.error?.code)) reportClientOutdated();
     if (
       signalExpiredSession &&
@@ -369,14 +407,15 @@ async function request<T>(
           }
         : undefined;
     throw new ApiError(
-      body?.error?.message ?? `Request failed (${response.status})`,
+      body?.error?.message ?? requestFailureText(response.status),
       body?.error?.code,
       response.status,
       member,
+      body?.error?.awards,
     );
   }
   const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
-  checkAccount();
+  checkAnswer();
   onHeaders?.(response.headers);
   return value;
 }
@@ -538,10 +577,9 @@ async function requestBlob(path: string): Promise<Blob> {
   const checkAccount = () => {
     if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
   };
-  const response = await fetch(path, {
-    headers: withClientVersion(),
-    credentials: 'same-origin',
-  });
+  const response = await plainly(
+    fetch(path, { headers: withClientVersion(), credentials: 'same-origin' }),
+  );
   checkAccount();
   if (!response.ok) {
     if (response.status === 401) emitAuthExpired();
@@ -549,12 +587,12 @@ async function requestBlob(path: string): Promise<Blob> {
       error?: { code?: string; message?: string };
     } | null;
     throw new ApiError(
-      body?.error?.message ?? `Export failed (${response.status})`,
+      body?.error?.message ?? requestFailureText(response.status),
       body?.error?.code ?? 'export_failed',
       response.status,
     );
   }
-  const blob = await response.blob();
+  const blob = await plainly(response.blob());
   checkAccount();
   return blob;
 }
@@ -857,13 +895,7 @@ export const api = {
     request<{ revision: number; draft: ActiveWorkoutDraft | null }>('/api/active-workout', {
       signal: AbortSignal.timeout(10_000),
     }),
-  syncActiveWorkout: (change: {
-    revision: number;
-    base: ActiveWorkoutDraft | null;
-    draft: ActiveWorkoutDraft | null;
-    replace?: boolean;
-    autoSave?: WorkoutInput;
-  }) =>
+  syncActiveWorkout: (change: SharedWorkoutChange & { autoSave?: WorkoutInput }) =>
     request<{ revision: number; draft: ActiveWorkoutDraft | null; conflict: boolean }>(
       '/api/active-workout',
       {
@@ -925,13 +957,17 @@ export const api = {
       ),
     /** Ends every session the account has, on all devices. */
     logout: () =>
-      request<void>('/api/auth/logout', { method: 'POST' }, { signalExpiredSession: false }),
+      request<void>(
+        '/api/auth/logout',
+        { method: 'POST' },
+        { signalExpiredSession: false, endsSession: true },
+      ),
     /** Ends this device's session only. */
     logoutSession: () =>
       request<void>(
         '/api/auth/logout-session',
         { method: 'POST' },
-        { signalExpiredSession: false },
+        { signalExpiredSession: false, endsSession: true },
       ),
     requestPasswordReset: (username: string) =>
       request<void>(
@@ -1206,12 +1242,14 @@ export const api = {
     ),
   /** Borders and badges earned since they were last celebrated. */
   profileUnlocks: () => request<ProfileUnlocks>('/api/profile/unlocks'),
-  /** Marks unlocks celebrated, so they are not shown again. */
-  markUnlocksSeen: (seen: { borders: string[]; badges: string[] }) =>
+  /** Marks unlocks celebrated, so they are not shown again; refused if `account` is not signed in. */
+  markUnlocksSeen: (seen: { borders: string[]; badges: string[]; account: string }) =>
     request<void>('/api/profile/unlocks/seen', {
       method: 'POST',
       headers: jsonHeaders,
       body: JSON.stringify(seen),
+      // Sent as the app is hidden or closed too.
+      keepalive: true,
     }),
   /** Pins up to four earned badges under the name, in this order. */
   pinProfileBadges: (badges: string[]) =>
@@ -1235,11 +1273,11 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   deleteAccount: (password: string) =>
-    request<void>('/api/profile', {
-      method: 'DELETE',
-      headers: jsonHeaders,
-      body: JSON.stringify({ password }),
-    }),
+    request<void>(
+      '/api/profile',
+      { method: 'DELETE', headers: jsonHeaders, body: JSON.stringify({ password }) },
+      { endsSession: true },
+    ),
   health: () => request<Health>('/api/health'),
   pushConfig: () => request<PushConfig>('/api/notifications/push/config'),
   savePushSubscription: (payload: { endpoint: string; p256dh: string; auth: string }) =>
@@ -1519,7 +1557,7 @@ export const api = {
   listOlderHistory,
   exerciseHistoryBaselines: (before: string) =>
     accountRead<ExerciseHistoryBaseline[]>(
-      `/api/exercise-history-baselines?${new URLSearchParams({ before })}`,
+      `/api/exercise-history-baselines?${new URLSearchParams({ before, normalised: 'true' })}`,
     ),
   listBodySizes: () => accountRead<BodySizeLog[]>('/api/body-sizes'),
   saveBodySizes: (payload: BodySizeLog) =>
@@ -1629,12 +1667,6 @@ export const api = {
       body: form,
     });
   },
-  createCardio: (payload: CardioSessionInput) =>
-    request<CardioSession>('/api/cardio', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
   updateCardio: (id: string, payload: CardioSessionInput) =>
     request<CardioSession>(`/api/cardio/${id}`, {
       method: 'PUT',
@@ -1752,6 +1784,16 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
+  /**
+   * Saves an edit unless it would take away a border or badge: then nothing is saved and the error
+   * lists them (see editAwardLoss). An older server saves it without looking.
+   */
+  updateWorkoutUnlessAwardsLost: (id: string, payload: WorkoutInput) =>
+    saveWorkoutRequest(`/api/workouts/${id}?check_awards=true`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
   deleteWorkout: (id: string) => request<void>(`/api/workouts/${id}`, { method: 'DELETE' }),
   /** The borders deleting this workout would take away, for its delete confirmation. */
   workoutBorderImpact: (id: string) =>
@@ -1832,7 +1874,7 @@ export const api = {
           xhr.upload.onprogress = (event) => {
             if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
           };
-          xhr.onerror = () => reject(new ApiError('Network error while uploading this clip.'));
+          xhr.onerror = () => reject(new ApiError(UNREACHABLE_TEXT));
           xhr.onload = () => {
             const body = xhr.responseText
               ? (JSON.parse(xhr.responseText) as { error?: { code?: string; message?: string } })
@@ -1846,7 +1888,7 @@ export const api = {
             if (isClientOutdated(xhr.status, body?.error?.code)) reportClientOutdated();
             reject(
               new ApiError(
-                body?.error?.message ?? `Upload failed (${xhr.status})`,
+                body?.error?.message ?? requestFailureText(xhr.status),
                 body?.error?.code,
                 xhr.status,
               ),
