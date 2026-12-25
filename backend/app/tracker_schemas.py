@@ -465,7 +465,9 @@ class WorkoutCacheRevisionRead(BaseModel):
     revision: str
 
 
-class WorkoutSnapshotRead(WorkoutCacheRevisionRead):
+class WorkoutSnapshotRead(BaseModel):
+    # Null when the app asks for the workouts without it (include_revision=false).
+    revision: str | None
     workouts: list[TrainingWorkoutRead]
 
 
@@ -479,7 +481,8 @@ class CompactWorkoutRead(TrainingWorkoutRead):
     movements: list[CompactMovementRead] = Field(default_factory=list)
 
 
-class CompactWorkoutSnapshotRead(WorkoutCacheRevisionRead):
+class CompactWorkoutSnapshotRead(BaseModel):
+    revision: str | None
     workouts: list[CompactWorkoutRead]
     exercises: dict[str, ExerciseRead]
 

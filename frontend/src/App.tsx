@@ -500,6 +500,8 @@ function AppContent() {
   // Workouts and calendar days are loaded from this date onwards; older ones load on demand.
   const [historyStart, setHistoryStart] = useState(() => initialHistoryStart());
   const historyStartRef = useRef(historyStart);
+  // Where the recent months began when the app opened, before any older ones were loaded.
+  const [recentHistoryStart] = useState(historyStart);
   const [olderHistory, setOlderHistory] = useState<{ loading: boolean; error: string | null }>({
     loading: false,
     error: null,
@@ -1351,8 +1353,8 @@ function AppContent() {
         // The revision read above already precedes this read, so it is not asked for again.
         when('workouts', () =>
           (revision
-            ? api.listWorkouts(windowStart, revision.revision)
-            : api.listWorkouts(windowStart)
+            ? api.listWorkouts(windowStart, revision.revision, recentHistoryStart, current)
+            : api.listWorkouts(windowStart, undefined, recentHistoryStart, current)
           ).then((nextWorkouts) => {
             if (!current()) return;
             fromServer('workouts', nextWorkouts);

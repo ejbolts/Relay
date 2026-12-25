@@ -139,6 +139,7 @@ import { workoutTypeExercisesPayload } from './workoutTypeExerciseSettings';
 import type { HomeLayout } from './homeLayout';
 import { tipSyncPath } from './tipSync';
 import { takeOpeningRead, waitForFirstHome } from './firstHome';
+import { appendOlderWorkouts, loadedHistoryWindows } from './historyWindow';
 import { localDate } from './utils';
 import { peekOffline } from './offlineStore';
 import {
@@ -533,6 +534,18 @@ async function savedAccountRead<T>(
   return fromSaved ? fromSaved(saved.value) : saved.value;
 }
 
+/**
+ * Part of a member's profile. Your own is kept on this device and asked about with its label, since
+ * the app reads it in the background each time it opens and it is rarely new. A friend's is never
+ * kept, so it is gone from here when they stop sharing it.
+ */
+function readProfile<T>(userId: string, path: string): Promise<T> {
+  const scope = captureAccountCacheScope();
+  return scope.owner === userId
+    ? readSaved<T>(path, `response:${path}`, userId, scope)
+    : request<T>(path);
+}
+
 async function requestBlob(path: string): Promise<Blob> {
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
@@ -560,6 +573,52 @@ async function requestBlob(path: string): Promise<Blob> {
 }
 
 /**
+ * One window of workouts. Without the account's revision, which moves with a weigh-in too, the
+ * answer stays the same until one of its workouts changes, and the browser's copy is still good.
+ */
+function readWorkoutWindow(window: { start: string; end?: string }): Promise<WorkoutSnapshot> {
+  const query = new URLSearchParams({ ...window, include_revision: 'false' });
+  return request<WorkoutSnapshot>(`/api/workouts/snapshot?${query}`);
+}
+
+/** Pieces of a long history asked for at once; see `readWorkoutWindows`. */
+const HISTORY_PIECES_AT_ONCE = 2;
+
+/**
+ * The windows' workouts, newest first and two at a time. The server takes as long over an unchanged
+ * piece as over a new one, so asking for ten years at once kept every other member waiting for
+ * seconds. A piece that fails leaves the others asked for: the browser keeps their answers, so the
+ * next try downloads only what is missing. Null when `goOn` ended the read early.
+ */
+async function readWorkoutWindows(
+  windows: { start: string; end?: string }[],
+  goOn: () => boolean,
+): Promise<TrackedWorkout[] | null> {
+  const answers: TrackedWorkout[][] = [];
+  const failures: unknown[] = [];
+  let next = 0;
+  const readInTurn = async () => {
+    while (next < windows.length && goOn()) {
+      const piece = next++;
+      try {
+        answers[piece] = (await readWorkoutWindow(windows[piece])).workouts;
+      } catch (reason) {
+        failures.push(reason);
+        // Without a connection the rest would fail too.
+        if (isConnectionFailure(reason)) return;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: HISTORY_PIECES_AT_ONCE }, readInTurn));
+  if (failures.length) throw failures[0];
+  return next < windows.length ? null : answers.reduce(appendOlderWorkouts);
+}
+
+/** How many reads of the workouts have begun, and which of them the device's copy is from. */
+let workoutReadsBegun = 0;
+let savedWorkoutRead = 0;
+
+/**
  * Workouts dated `since` or later, from the device cache while the server revision matches. Offline,
  * the saved snapshot answers whatever its revision, provided it reaches back that far.
  */
@@ -567,6 +626,10 @@ async function listCachedWorkouts(
   since: string,
   /** A revision already confirmed for this read, such as the one a save just reported. */
   knownRevision?: string,
+  /** Where the recent months began, when older ones were loaded after them (`historyWindow.ts`). */
+  recentSince = since,
+  /** False once a newer read has begun, so that this one stops asking for older months. */
+  wanted: () => boolean = () => true,
 ): Promise<TrackedWorkout[]> {
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
@@ -578,17 +641,29 @@ async function listCachedWorkouts(
       const current = knownRevision
         ? { revision: knownRevision }
         : await request<WorkoutCacheRevision>('/api/workouts/revision');
+      const read = ++workoutReadsBegun;
       const reusable = cachedWorkoutsForRevision(await cached, current.revision, since);
       checkAccount();
       if (reusable) return reusable;
 
-      const snapshot = await request<WorkoutSnapshot>(
-        `/api/workouts/snapshot?${new URLSearchParams({ start: since })}`,
+      const workouts = await readWorkoutWindows(
+        loadedHistoryWindows(since, recentSince),
+        () => scope.isCurrent() && wanted(),
       );
       checkAccount();
-      await writeWorkoutCache({ ...snapshot, since }, scope);
+      // Not a connection failure, so nothing takes the saved copy for it.
+      if (!workouts) throw new Error('A newer read replaced this one.');
+      // Every window was read after this revision, so the copy is at least that new.
+      // One that began later is newer still, so an answer that comes late never replaces it.
+      if (read > savedWorkoutRead) {
+        savedWorkoutRead = read;
+        await writeWorkoutCache(
+          { revision: current.revision, workouts, since },
+          { ...scope, isCurrent: () => scope.isCurrent() && savedWorkoutRead === read },
+        );
+      }
       checkAccount();
-      return snapshot.workouts;
+      return workouts;
     },
     async () => {
       const workouts = cachedWorkoutsSince(await cached, since);
@@ -829,10 +904,9 @@ async function listOlderHistory(
   start: string,
   end: string,
 ): Promise<{ workouts: TrackedWorkout[]; heatmap: HeatmapDay[] }> {
-  const query = new URLSearchParams({ start, end });
   const [snapshot, heatmap] = await Promise.all([
-    request<WorkoutSnapshot>(`/api/workouts/snapshot?${query}`),
-    request<HeatmapDay[]>(`/api/calendar?${query}`),
+    readWorkoutWindow({ start, end }),
+    request<HeatmapDay[]>(`/api/calendar?${new URLSearchParams({ start, end })}`),
   ]);
   return { workouts: snapshot.workouts, heatmap };
 }
@@ -1065,7 +1139,7 @@ export const api = {
     suggestions: (page = 1) =>
       request<SuggestedProfilePage>(`/api/sharing/suggestions?page=${page}`),
     profile: (userId: string) =>
-      request<SharedProfile>(`/api/sharing/profiles/${encodeURIComponent(userId)}`),
+      readProfile<SharedProfile>(userId, `/api/sharing/profiles/${encodeURIComponent(userId)}`),
     /** A member's borders and badges, earned or not. */
     collection: (userId: string) =>
       request<SharedCollection>(`/api/sharing/profiles/${encodeURIComponent(userId)}/collection`),
@@ -1080,7 +1154,8 @@ export const api = {
         `/api/sharing/lifts/${encodeURIComponent(exerciseId)}`,
       ),
     workoutFilters: (userId: string) =>
-      request<SharedWorkoutFilterOptions>(
+      readProfile<SharedWorkoutFilterOptions>(
+        userId,
         `/api/sharing/profiles/${encodeURIComponent(userId)}/workout-filters`,
       ),
     workouts: (
@@ -1088,14 +1163,16 @@ export const api = {
       offset: number,
       limit: number,
       filters: Partial<SharedWorkoutFilters> & { kind?: SharedWorkoutKind } = {},
-    ) =>
-      request<SharedWorkoutPage>(
-        `/api/sharing/profiles/${encodeURIComponent(userId)}/workouts?${new URLSearchParams({
-          offset: String(offset),
-          limit: String(limit),
-          ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '')),
-        })}`,
-      ),
+    ) => {
+      const chosen = Object.entries(filters).filter(([, value]) => value !== '');
+      const path = `/api/sharing/profiles/${encodeURIComponent(userId)}/workouts?${new URLSearchParams(
+        { offset: String(offset), limit: String(limit), ...Object.fromEntries(chosen) },
+      )}`;
+      // Only the newest page is read each time the app opens; the others are not worth keeping.
+      return offset === 0 && !chosen.length
+        ? readProfile<SharedWorkoutPage>(userId, path)
+        : request<SharedWorkoutPage>(path);
+    },
     /** Send a friend request, or accept theirs when they already asked you. */
     addFriend: (userId: string) =>
       request<{ status: FriendStatus }>(`/api/sharing/friends/${encodeURIComponent(userId)}`, {

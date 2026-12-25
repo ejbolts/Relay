@@ -3,6 +3,7 @@ import {
   appendOlderWorkouts,
   hasOlderHistory,
   initialHistoryStart,
+  loadedHistoryWindows,
   keepLoadedBefore,
   olderHistoryWindow,
   prependOlderDays,
@@ -46,6 +47,16 @@ describe('history windows', () => {
       }
     },
   );
+
+  it('asks again for the pieces the history was loaded in, without a gap or an overlap', () => {
+    expect(loadedHistoryWindows('2026-05-01', '2026-05-01')).toEqual([{ start: '2026-05-01' }]);
+    const first = olderHistoryWindow('2026-05-01');
+    const second = olderHistoryWindow(first.start);
+    const windows = loadedHistoryWindows(second.start, '2026-05-01');
+    expect(windows).toEqual([{ start: '2026-05-01' }, first, second]);
+    for (let index = 1; index < windows.length; index++)
+      expect(addDays(windows[index].end!, 1)).toBe(windows[index - 1].start);
+  });
 
   it('steps back six whole months, across years', () => {
     expect(olderHistoryWindow('2026-05-01')).toEqual({ start: '2025-11-01', end: '2026-04-30' });

@@ -261,7 +261,9 @@ export interface WorkoutCacheRevision {
   revision: string;
 }
 
-export interface WorkoutSnapshot extends WorkoutCacheRevision {
+export interface WorkoutSnapshot {
+  /** Null when the workouts were asked for without it. */
+  revision: string | null;
   workouts: TrackedWorkout[];
 }
 

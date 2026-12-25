@@ -2959,17 +2959,27 @@ def read_workout_snapshot(
     start: date | None = None,
     end: date | None = None,
     compact: bool = False,
+    include_revision: bool = True,
 ) -> Response:
     """Workouts with the cache revision, optionally windowed by start and end.
 
     With compact=1 each movement has exercise_id in place of exercise. Look up that ID
     in this response's exercises map to reconstruct the full movement.
+
+    The revision moves with saves that change no workout, such as a weigh-in. An app that asked
+    for it beforehand leaves it out with include_revision=false, so that the same workouts are
+    the same answer and are not sent again.
     """
+
+    def compute() -> WorkoutSnapshotRead | CompactWorkoutSnapshotRead:
+        snapshot = get_workout_snapshot(db, user, start, end, compact)
+        if not include_revision:
+            snapshot.revision = None
+        return snapshot
+
     # Train together partners' names and photos come from other accounts: the social
     # generation in the key covers them.
-    return conditional_read(
-        request, response, db, user, lambda: get_workout_snapshot(db, user, start, end, compact)
-    )
+    return conditional_read(request, response, db, user, compute)
 
 
 def get_workout_snapshot(
