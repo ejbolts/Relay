@@ -16,7 +16,7 @@ Delete an imported workout, bring it back with the box, then import a newer file
 
 Two such workouts also keep their own names now. Before, "Morning" could come in twice and "Evening" not at all.
 
-Checked with the reviewer's test and 35 new ones for all file types, backups, merged exercises and undos in different orders; most of them fail without the fix. No migration. The speed was not measured again: the fix reads the same rows as before, plus the workouts' names.
+Checked with the reviewer's test and 35 new ones for all file types, backups, merged exercises and undos in different orders; most of them fail without the fix. No migration. It is not slower: with 2,029 workouts, a first review took 1.9 s of processor time, the import 12.2 s and bringing everything back 11.2 s, against 1.7 to 2.5 s, 12.3 to 16.2 s and 11.0 to 17.3 s before (one run after, two before, on a busy machine).
 
 ## Pictures
 

@@ -1,4 +1,4 @@
-**Merge #691, #697 and #707 first.** This branch contains their commits. No migration. Planned as [D3 in the review's change list](https://github.com/ejbolts/Relay/blob/e8426ef4a2de4290c9f0ace1eb2235d28f2f512c/docs/reviews/2026-12-24-app-review/CHANGES.md#d3-a-newer-export-never-doubles-workouts).
+**Merge #691, #697 and #707 first.** This branch contains their commits. No migration. Planned as [D3 in the review's change list](https://github.com/ejbolts/Relay/blob/a4874771b99b69dfb3f413ab357b2dcce0f969fd/docs/reviews/2026-12-24-app-review/CHANGES.md#d3-a-newer-export-never-doubles-workouts).
 
 ## What changed and why
 
@@ -12,15 +12,15 @@ If you import from Strong, Hevy or a spreadsheet, rename or merge an exercise an
 
 | Width | Before | After |
 | --- | --- | --- |
-| 390 x 844 | <img width="250" alt="Before: all four sessions are added and the renamed exercise is made anew" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-before-390x844.jpg"> | <img width="250" alt="After: one new session, two skipped, the deleted one stays deleted" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-after-390x844.jpg"> |
+| 390 x 844 | <img width="250" alt="Before: all four sessions are added and the renamed exercise is made anew" src="https://raw.githubusercontent.com/ejbolts/Relay/15ea405253004d27d854576f1c20032c3832e33f/app-review-2026-12-24/reimport/import-review-before-390x844.jpg"> | <img width="250" alt="After: one new session, two skipped, the deleted one stays deleted" src="https://raw.githubusercontent.com/ejbolts/Relay/15ea405253004d27d854576f1c20032c3832e33f/app-review-2026-12-24/reimport/import-review-after-390x844.jpg"> |
 
 | 360 x 780 | 390 x 844 | 440 x 956 |
 | --- | --- | --- |
-| <img width="250" alt="Sessions that look like ones you have, with the box and both warnings, at 360 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-similar-after-360x780.jpg"> | <img width="250" alt="The same review at 390 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-similar-after-390x844.jpg"> | <img width="250" alt="The same review at 440 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-similar-after-440x956.jpg"> |
+| <img width="250" alt="Sessions that look like ones you have, with the box and both warnings, at 360 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/15ea405253004d27d854576f1c20032c3832e33f/app-review-2026-12-24/reimport/import-review-similar-after-360x780.jpg"> | <img width="250" alt="The same review at 390 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/15ea405253004d27d854576f1c20032c3832e33f/app-review-2026-12-24/reimport/import-review-similar-after-390x844.jpg"> | <img width="250" alt="The same review at 440 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/15ea405253004d27d854576f1c20032c3832e33f/app-review-2026-12-24/reimport/import-review-similar-after-440x956.jpg"> |
 
 | Box ticked | Dark theme | Deleted session added again |
 | --- | --- | --- |
-| <img width="250" alt="Six lookalikes left out, the new sessions listed first" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-left-out-after-390x844.jpg"> | <img width="250" alt="The same review in the dark theme" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-left-out-dark-440x956.jpg"> | <img width="250" alt="The deleted session is added again" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-add-again-after-390x844.jpg"> |
+| <img width="250" alt="Six lookalikes left out, the new sessions listed first" src="https://raw.githubusercontent.com/ejbolts/Relay/15ea405253004d27d854576f1c20032c3832e33f/app-review-2026-12-24/reimport/import-review-left-out-after-390x844.jpg"> | <img width="250" alt="The same review in the dark theme" src="https://raw.githubusercontent.com/ejbolts/Relay/15ea405253004d27d854576f1c20032c3832e33f/app-review-2026-12-24/reimport/import-review-left-out-dark-440x956.jpg"> | <img width="250" alt="The deleted session is added again" src="https://raw.githubusercontent.com/ejbolts/Relay/15ea405253004d27d854576f1c20032c3832e33f/app-review-2026-12-24/reimport/import-review-add-again-after-390x844.jpg"> |
 
 ## Found by a later outside review
 
@@ -28,7 +28,7 @@ Delete an imported workout, bring it back with the box, then import a newer file
 
 Two such workouts also keep their own names now. Before, "Morning" could come in twice and "Evening" not at all.
 
-Checked with the reviewer's test and 35 new ones for all file types, backups, merged exercises and undos in different orders; most of them fail without the fix. No migration. The speed was not measured again: the fix reads the same rows as before, plus the workouts' names.
+Checked with the reviewer's test and 35 new ones for all file types, backups, merged exercises and undos in different orders; most of them fail without the fix. No migration. It is not slower: with 2,029 workouts, a first review took 1.9 s of processor time, the import 12.2 s and bringing everything back 11.2 s, against 1.7 to 2.5 s, 12.3 to 16.2 s and 11.0 to 17.3 s before (one run after, two before, on a busy machine).
 
 ## How it was checked
 

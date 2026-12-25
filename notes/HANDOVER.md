@@ -314,3 +314,11 @@ memwatch 31119
 03:22:59: C4 paused at f7fb8d38 (pushed). Next: merge #736 (conflicts in 5 files; 4 rules in r3/finish-popup.md), tests, pictures, {{CHECKED}}.
 03:24:07: A5 paused at c5671d0f (pushed). Next: merge #735, make AppHistory.back() work while the app's own step is pending, then review.
 03:26:46: B10 paused at e57f893a (pushed), notes r3/ticking-one.md; next: the tick count decides open or drop. sample-heavy on 8361 was changed by it 02:08-02:13 (A5's checks on heavy in that time).
+## 03:31 UTC state (stopping for the 5-hour limit, resume after 05:20 UTC)
+- Round 3 DONE and reported: #714 88035e91, #715 58eebc29, #718 19450052, #719 367c73ff, #731 9a908435, all green, texts updated, OUTSIDE-REVIEW.md round 3 pushed.
+- C5 = #736; its first Frontend check was red (a type error in nextReward.test.ts, my mistake: I had not read "tsc 2"), fixed in 1c0e603b.
+- A15 paused at 2e6cd4c9, next steps r3/cardio-editor.md. Preview paused at 8880a26c, next: r3/mix/all.sh 714 715 718 719 731 732 733 734 735 736.
+- MUST DO: two pairs turn a web test red when both are merged: #720 x #727 (r3/merge-edits/727-test.patch), #698 x #722 (r3/merge-edits/722-test.patch). Put each into the later pull request in a form that passes alone too.
+- MUST DO: tools/wrap-screens.mjs `--text 200` draws about 400 %: check and fix, then recheck 200 % claims.
+- A14: menus 5f8cb420 local (not pushed), double2.mjs walk running; push + PR only if no second tap removes anything.
+- Then: reviews for D10, D22, A5, C4, A15; B2's review result; B10 tick count.

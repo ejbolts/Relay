@@ -44,7 +44,7 @@ The rule, the order of the fields and the time format are in one shared module, 
 - **Nothing is lost on saving.** @@PROOF@@
 - **Watts, METs and climb,** which this editor doesn't show, stay as they were: after saving untouched, after changing the calories and after emptying them.
 - **Without signal (#727):** a session still waiting to be sent has no edit button, as before. One the server refused opens through "Review workout" in the live logger with all its values; corrected there, it was saved with watts, METs and climb.
-- **Tests:** @@TESTS@@
+- **Tests:** 514 related web tests in 29 files pass with #733 merged in, 38 of them new; typecheck, lint and build.
 - **Texts:** @@WRAP@@
 - **Load:** before Home, 0.2 kB more script and 3 kB more styles than #733 (0.4 kB compressed); the logger, loaded when opened, is 1.2 kB larger compressed.
 
