@@ -25,9 +25,15 @@ export function useCalendarKeys({
   /** Called with the day a key moved to, or stayed on at the end of the drawn days. */
   onMove?: (day: HTMLElement) => void;
 }) {
-  const [visited, setVisited] = useState<string | null>(null);
+  // The day last visited or opened, whichever came later.
+  const [visited, setVisited] = useState(selectedDate);
+  const [opened, setOpened] = useState(selectedDate);
+  if (selectedDate !== opened) {
+    setOpened(selectedDate);
+    if (selectedDate) setVisited(selectedDate);
+  }
   return {
-    tabStop: calendarTabStop([visited, selectedDate, today], drawn),
+    tabStop: calendarTabStop([visited, today], drawn),
     onFocus: (event: FocusEvent<HTMLElement>) => {
       const date = dayOf(event.target);
       if (date) setVisited(date);
