@@ -1,15 +1,19 @@
 """rewards.py <checkout> <out.json> [swapped]: records, borders, badges and bests of every sample account.
 `swapped` first gives every account many days with two sessions, saved the other way round."""
 import sys, os, json, shutil, tempfile, sqlite3
-root, out = sys.argv[1:3]; swapped = len(sys.argv) > 3
+root, out = map(os.path.abspath, sys.argv[1:3]); swapped = len(sys.argv) > 3
 tmp = tempfile.mkdtemp(); shutil.copytree('/tmp/relay-sample', tmp + '/d'); d = tmp + '/d'
 if swapped:
     c = sqlite3.connect(d + '/relay.db')
     n = 0
     for (uid,) in c.execute('select id from users').fetchall():
-        rows = c.execute('select id, workout_date, created_at from training_workouts where user_id=? order by workout_date, created_at', (uid,)).fetchall()
-        for i in range(0, len(rows) - 1, 3):
-            (a, day, made), (b, _, _) = rows[i], rows[i + 1]
+        rows = c.execute('select id, workout_date, category, name from training_workouts where user_id=? order by workout_date, created_at', (uid,)).fetchall()
+        used = set()
+        for i, (a, day, category, name) in enumerate(rows):
+            if a in used or i % 2: continue
+            b = next((r[0] for r in rows[i + 1:i + 12] if r[3] == name and r[2] == category and r[0] not in used), None)
+            if not b: continue
+            used |= {a, b}
             # b joins a's day; a was the evening's and saved first, b the morning's and saved last
             c.execute("update training_workouts set start_time='18:00:00.000000', end_time='19:00:00.000000', created_at=? where id=?", (day + ' 19:00:00.000000', a))
             c.execute("update training_workouts set workout_date=?, start_time='07:00:00.000000', end_time='08:00:00.000000', created_at=? where id=?", (day, day + ' 21:00:00.000000', b))
@@ -42,7 +46,7 @@ with TestClient(app) as client:
             records = [list(map(str, r)) for r in db.execute(text("select exercise_id, workout_id, set_id, record_type, value, achieved_date from personal_records where user_id=:u order by 1,2,3,4,5"), {'u': uid})]
         client.cookies.clear(); client.cookies.set(settings.session_cookie, token)
         got = {'records table': records}
-        for path in ('/api/personal-records', '/api/profile/borders', '/api/profile/badges', '/api/profile/collection', '/api/profile/collection/progress'):
+        for path in ('/api/personal-records', '/api/profile/borders', '/api/profile/badges', '/api/profile/collection', '/api/profile/collection/progress?start=2026-12-01&end=2026-12-25'):
             r = client.get(path); got[path] = r.json() if r.status_code == 200 else r.status_code
         for before in (date.today() - timedelta(days=90), date.today() + timedelta(days=1)):
             r = client.get('/api/exercise-history-baselines', params={'before': str(before)}); assert r.status_code == 200, r.text

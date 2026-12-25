@@ -11,3 +11,7 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - A15 interim verdict: merge after fixes (r3/review-cardio-editor.md). E3 and E5 have commits, E1 too.
 - 07:48 usage 48 % (5 h, reset 10:20) / 57 % (week). D22-2: verdict merge, review written, only the native tests (nat-*.log) open.
 - 07:50 E3 built: 31b73c0c, reviewer rev-photos started (r3/review-no-photo-left.md). D22-2: only the two native files alone, with/without, left (two-*.log).
+- 07:52 C4 is open as #741 (feature/finish-says-what-you-did 8c5154c0); D22-2 verdict (merge) sent. Conflict checks: add A5 back-one-place, D25 loose-ends-together, A15, D22-2. #741's line is a possible release note place for E4.
+- 07:56 The owner brings in another AI (GPT Astra) for planned pull requests: E4 goes to it, I don't start E4. Asked the lead what else is free. The prompt is in the chat with the owner
+- 07:54 A15 final verdict sent (merge after fixes, 4 should-fix). Set-up for the other AI being tried in scratchpad/astra
+- 08:01 Set-up for the other AI tried from start to finish (44 Python and 5 web tests pass, sign-in works), trial copy removed. Its work: outside review round 4 on feature/outside-review-round-4, then E4 on feature/ranking-assisted-lifts. Waiting for e1-order, e2-save, e5-calendar, rev-photos
