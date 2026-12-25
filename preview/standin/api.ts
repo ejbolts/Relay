@@ -254,7 +254,7 @@ export class Api {
       case 'dashboard':
         return dashboard(account, today, query.get('calendar_start'), query.get('compact') === '1' || query.get('compact') === 'true');
       case 'exercise-history-baselines':
-        return historyBaselines(account, query.get('before') ?? today);
+        return historyBaselines(account, query.get('before') ?? today, query.get('normalised') === 'true');
       case 'exercises':
         if (!id) return [...db.exercises].sort((a, b) => (a.name < b.name ? -1 : 1));
         if (action === 'machine-photos') return extra === 'last-used' ? lastMachines(account, id) : machineUsage(account, id);

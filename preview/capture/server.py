@@ -76,6 +76,13 @@ def sample_server():
         import alembic.config
 
         alembic.config.main(argv=["--raiseerr", "upgrade", "head"])
+        # The server lets the split count a day in any order from the day after its first start on.
+        # Set to the sample's first days, so that the preview shows the rule at once.
+        with sqlite3.connect(data / "relay.db") as db:
+            db.execute(
+                "INSERT INTO server_settings (key, value, updated_at) "
+                "VALUES ('split_any_order_from', '2026-12-01', '2026-12-01 00:00:00')"
+            )
         from app.main import app
         from fastapi.testclient import TestClient
 

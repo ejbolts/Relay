@@ -106,6 +106,8 @@ const CLIMB_DAYS: Record<string, number> = { climb_45_m: 45, climb_180_m: 180 };
 
 interface History {
   workouts: Row[];
+  /** Whether one of them holds nothing but cardio, which no number called "Workouts" counts. */
+  countsCardioOnly: boolean;
   cardio: Row[];
   weighIns: string[];
   sets: Array<{ day: string; workout: string; lift?: string; move?: string; weight: number; reps: number; body: number | null; regions: number[] }>;
@@ -120,7 +122,7 @@ function history(account: Account): History {
     const { db } = account;
     const today = account.today();
     const week = (day: string) => startOfWeek(day, db.awards_week_start ?? db.preferences.week_start);
-    const all = account.oldestFirst().filter((row) => row.workout_date <= today);
+    const all = account.savedFirst().filter((row) => row.workout_date <= today);
     const own = db.cardio.filter((row) => row.session_date <= today);
     const weighIns = db.measurements.filter((row) => row.measurement_date <= today);
     // Saved on time, or within the two backdated entries a week that still count.
@@ -206,6 +208,7 @@ function history(account: Account): History {
       }));
     return {
       workouts,
+      countsCardioOnly: workouts.some((row) => account.isCardioOnly(row)),
       cardio,
       weighIns: weighIns.filter((row) => counted.has(row.id)).map((row) => row.measurement_date),
       sets,
@@ -568,10 +571,12 @@ function requirement(border: Row, sex: string | null, unit: string): string {
   return `${lift} ${shown}`;
 }
 
+const CARDIO_INCLUDED = ', cardio included';
+
 /** The captured border, moved to what the account's history now says. */
 function readBorder(account: Account, border: Row, stats: Stats, unit: string): Row {
   const sex = account.me.sex as string | null;
-  const read: Row = { ...border, requirement: requirement(border, sex, unit) };
+  const read: Row = { ...border, requirement: requirement(border, sex, unit).replace(CARDIO_INCLUDED, '') };
   if (border.kind === 'event') {
     const count = new Set(stats.activity.filter((day) => day >= border.starts_on && day <= border.ends_on)).size;
     const active = border.status !== 'upcoming';
@@ -611,6 +616,14 @@ function readBorder(account: Account, border: Row, stats: Stats, unit: string): 
     target: weight ? inUnit(target, unit) : target,
     unit: weight ? unit : (border.progress?.unit ?? (metric === 'total_ratio' ? '× body weight' : '')),
   };
+  // Said once, where the number is, when a session of cardio alone is one of the workouts.
+  if (metric === 'workouts') {
+    read.progress.unit = 'workouts';
+    if (history(account).countsCardioOnly) {
+      if (read.unlocked) read.requirement += CARDIO_INCLUDED;
+      else read.progress.unit = 'incl. cardio';
+    }
+  }
   return read;
 }
 

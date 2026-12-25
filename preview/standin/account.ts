@@ -1,4 +1,5 @@
 /** One member: their captured training plus everything changed since in this browser. */
+import { oldestFirst } from '../../frontend/src/workoutOrder';
 import * as clock from './clock';
 import { byText, clone, groupBy, minDay, type Row } from './lib';
 import { stored } from './storage';
@@ -244,12 +245,18 @@ export class Account {
     return found.get(id) ?? { id, name: 'Exercise', kind: 'strength', category: 'other', muscle_contributions: [] };
   }
 
-  oldestFirst(): Row[] {
-    return this.memo('oldest', () =>
+  /** In the order they were saved, in which records, borders and badges are earned. */
+  savedFirst(): Row[] {
+    return this.memo('saved', () =>
       [...this.db.workouts].sort(
         (a, b) => byText(a.workout_date, b.workout_date) || byText(a.created_at, b.created_at) || byText(a.id, b.id),
       ),
     );
+  }
+
+  /** In the order they were done: workout_order.py. */
+  oldestFirst(): Row[] {
+    return this.memo('oldest', () => oldestFirst(this.db.workouts as never[]) as Row[]);
   }
 
   newestFirst(): Row[] {

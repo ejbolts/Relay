@@ -183,7 +183,7 @@ function recordRead(account: Account, event: RecordEvent, scope: Row, id: string
 export function allRecords(account: Account): Row[] {
   return account.memo('records', () => {
     const lookup = bodyweightLookup(account.db.measurements as never[]);
-    const history = account.oldestFirst();
+    const history = account.savedFirst();
     const allTime = recordEvents(account, history, lookup)
       .map((event) => recordRead(account, event, {}, `r:${event.set.id}:${event.type}${event.paceKm ?? ''}`))
       .reverse();
@@ -245,10 +245,18 @@ export function personalRecords(account: Account, query: URLSearchParams): Row[]
   );
 }
 
-type Best = { value: number; weight_kg: number; reps: number; bodyweight_kg: number | null; workout_date: string };
+type Best = {
+  value: number;
+  weight_kg: number;
+  reps: number;
+  bodyweight_kg: number | null;
+  workout_date: string;
+  machine_factor: number;
+};
 
 class Scope {
   weights = new Map<number, number>();
+  heaviest: number | null = null;
   relative: number | null = null;
   strength: Best | null = null;
   estimate: Best | null = null;
@@ -294,8 +302,9 @@ function latestSessions(sessions: Array<{ workout: Row; movements: Row[] }>): Ro
 }
 
 /** Each exercise's history before a day, for live PR badges and set suggestions. */
-export function historyBaselines(account: Account, before: string): Row[] {
-  return account.memo(`baselines:${before}`, () => {
+export function historyBaselines(account: Account, before: string, normalised: boolean): Row[] {
+  return account.memo(`baselines:${before}:${normalised}`, () => {
+    const factors = normalised ? account.weightFactors() : {};
     const lookup = bodyweightLookup(account.db.measurements as never[]);
     const exercises = new Map<
       string,
@@ -342,6 +351,8 @@ export function historyBaselines(account: Account, before: string): Row[] {
               for (const scope of scoped(true)) addCardio((scope.cardio ??= newBests()), set, distances);
             continue;
           }
+          if (set.completed && set.reps && set.weight_kg)
+            entry.all.heaviest = Math.max(entry.all.heaviest ?? 0, set.weight_kg);
           if (exercise.kind !== 'strength' || !isPrEligible(set) || !set.reps) continue;
           const counted = countedWeight(kind, set.weight_kg);
           if (counted === null) continue;
@@ -350,6 +361,7 @@ export function historyBaselines(account: Account, before: string): Row[] {
           const weight = round(logged, 4);
           const bodyweight = lookup(workout.workout_date, set.bodyweight_kg);
           const ratio = relativeStrength(logged, bodyweight);
+          const factor = factors[exercise.id]?.[set.machine_photo_id] ?? 1;
           const best = (value: number | null): Best | null =>
             value === null
               ? null
@@ -359,9 +371,10 @@ export function historyBaselines(account: Account, before: string): Row[] {
                   reps: set.reps,
                   bodyweight_kg: bodyweight,
                   workout_date: workout.workout_date,
+                  machine_factor: factor,
                 };
-          const strength = best(strengthForSize(counted, set.reps, bodyweight, kind !== 'plain'));
-          const estimate = best(estimatedMax(counted, set.reps));
+          const strength = best(strengthForSize(counted * factor, set.reps, bodyweight, kind !== 'plain'));
+          const estimate = best(estimatedMax(counted * factor, set.reps));
           for (const scope of scoped(true)) {
             scope.weights.set(weight, Math.max(scope.weights.get(weight) ?? 0, set.reps));
             if (ratio !== null) scope.relative = Math.max(scope.relative ?? 0, ratio);
@@ -375,6 +388,7 @@ export function historyBaselines(account: Account, before: string): Row[] {
     }
     return [...exercises].map(([exercise_id, entry]) => ({
       ...entry.all.read(),
+      heaviest_weight_kg: entry.all.heaviest,
       exercise_id,
       ...latestSessions(entry.sessions),
       block_bests: [...entry.blocks].map(([block_id, scope]) => ({ ...scope.read(), block_id })),
@@ -424,7 +438,6 @@ export function libraryProgress(account: Account, blockId: string | null): Row[]
       }
     }
     return [...sessions].map(([exercise_id, points]) => {
-      points.sort((a, b) => (a.day + a.id < b.day + b.id ? -1 : 1));
       const last = points[points.length - 1];
       const estimated = points.filter((point) => point.value > 0);
       const start = estimated.length ? addDays(estimated[estimated.length - 1].day, -56) : last.day;
@@ -495,8 +508,7 @@ export function exerciseProgress(account: Account, id: string, blockId: string |
   const machines: Row[] = [];
   const workouts = account
     .oldestFirst()
-    .filter((row) => counts(row.workout_date))
-    .sort((a, b) => (a.workout_date + a.id < b.workout_date + b.id ? -1 : 1));
+    .filter((row) => counts(row.workout_date));
   for (const workout of workouts) {
     const sets = workout.movements
       .filter((movement: Row) => movement.exercise_id === id)

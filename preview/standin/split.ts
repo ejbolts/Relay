@@ -5,6 +5,10 @@ import { addDays, daysBetween, groupBy, maxDay, Refusal, type Row } from './lib'
 const typeIds = (step: Row): string[] =>
   step.workout_type_id ? [step.workout_type_id, ...(step.extra_workout_type_ids ?? [])] : [];
 const LOOKBACK_DAYS = 366;
+/** From this day a day's workouts can count in another order. The server stores it at its first
+ * start with the rule; capture/server.py sets this one. */
+const ANY_ORDER_FROM = '2026-12-01';
+const MOST_WORKOUTS_IN_ANY_ORDER = 4;
 
 const schedule = (split: Row) =>
   JSON.stringify([split.start_date, split.progression, split.steps.map((step: Row) => step.workout_type_id)]);
@@ -41,6 +45,52 @@ interface Progress {
   missed: Array<[day: string, step: number]>;
 }
 
+interface SplitDay {
+  index: number;
+  moved: number;
+  done: Set<number>;
+}
+
+function replay(steps: string[][], index: number, types: string[]): SplitDay {
+  const size = steps.length;
+  const done = new Set<number>();
+  const unfinished: string[] = [];
+  let moved = 0;
+  for (const type of types) {
+    if (unfinished.includes(type)) {
+      unfinished.splice(unfinished.indexOf(type), 1);
+      continue;
+    }
+    const offset = steps.findIndex((_, n) => steps[(index + n) % size].includes(type));
+    if (offset < 0) continue;
+    const step = (index + offset) % size;
+    unfinished.push(...steps[step].filter((item) => item !== type));
+    done.add(step);
+    moved += offset + 1;
+    index = (step + 1) % size;
+  }
+  return { index, moved, done };
+}
+
+const everyOrder = (items: string[]): string[][] =>
+  items.length < 2
+    ? [items]
+    : items.flatMap((item, at) => everyOrder(items.filter((_, other) => other !== at)).map((rest) => [item, ...rest]));
+
+/** A day's workouts; in another order when theirs would name a day just done as the next. */
+function doDay(steps: string[][], index: number, types: string[], anyOrder: boolean): SplitDay {
+  const namesDone = (day: SplitDay) =>
+    Number([...day.done].some((step) => steps[step].join() === steps[day.index].join()));
+  const given = replay(steps, index, types);
+  if (!anyOrder || types.length > MOST_WORKOUTS_IN_ANY_ORDER || !namesDone(given)) return given;
+  return (
+    everyOrder(types)
+      .map((order) => replay(steps, index, order))
+      .filter((day) => day.moved < given.moved)
+      .sort((a, b) => namesDone(a) - namesDone(b) || a.moved - b.moved)[0] ?? given
+  );
+}
+
 /** Replays logged workouts through a split that only advances when its workouts are done. */
 function follow(split: Row, done: Array<[string, string]>, today: string, shifts: Row[]): Progress {
   const steps: string[][] = split.steps.map(typeIds);
@@ -49,28 +99,18 @@ function follow(split: Row, done: Array<[string, string]>, today: string, shifts
   let rested = false;
   const missed: Progress['missed'] = [];
   const shiftOn = new Map(shifts.map((shift) => [shift.from_date, shift]));
-  const arrive = (position: number) => {
-    if (!steps[position].length) rested = false;
-    return position;
-  };
   const byDay = groupBy(done, ([day]) => day);
   let progressed = false;
   for (let day: string = split.start_date; day <= today; day = addDays(day, 1)) {
-    progressed = false;
+    const reached: number[] = [];
     const shift = shiftOn.get(day);
-    if (shift) index = arrive(shift.step);
-    const unfinished: string[] = [];
-    for (const [, type] of byDay.get(day) ?? []) {
-      if (unfinished.includes(type)) {
-        unfinished.splice(unfinished.indexOf(type), 1);
-        continue;
-      }
-      const offset = steps.findIndex((_, n) => steps[(index + n) % size].includes(type));
-      if (offset < 0) continue;
-      unfinished.push(...steps[(index + offset) % size].filter((item) => item !== type));
-      index = arrive((index + offset + 1) % size);
-      progressed = true;
-    }
+    if (shift) reached.push((index = shift.step));
+    const types = (byDay.get(day) ?? []).map(([, type]) => type);
+    const did = doDay(steps, index, types, day >= ANY_ORDER_FROM);
+    index = did.index;
+    reached.push(...[...did.done].map((step) => (step + 1) % size));
+    progressed = did.done.size > 0;
+    if (reached.some((step) => !steps[step].length)) rested = false;
     if (day < today && !progressed) {
       if (!steps[index].length) index = (index + 1) % size;
       else if (rested) missed.push([day, index]);
@@ -116,6 +156,7 @@ export function splitRead(account: Account, today: string): Row | null {
         return { workout_date, workout_type_id: types[0], workout_type_ids: types, step };
       }),
     shift: shifts.length ? { ...shifts[shifts.length - 1], rest_saved: false } : null,
+    any_order_from: progress ? ANY_ORDER_FROM : null,
   };
 }
 

@@ -28,6 +28,7 @@ PATHS = """
 /api/workouts/import/batches /api/workouts/snapshot /api/workouts/snapshot?compact=1
 /api/calendar?start=2026-12-01&end=2026-12-31
 /api/dashboard?on_date={day} /api/exercise-history-baselines?before=2026-12-01
+/api/exercise-history-baselines?before=2026-12-23&normalised=true
 /api/muscle-volume /api/sharing/profiles/{me}
 /api/workout-search?q=bench&page=1 /api/workout-search?q=Military%20press&page=1
 /api/workout-search?q=felt&page=1 /api/workout-search?q=push&page=2 /api/workout-search?q=x&page=1
