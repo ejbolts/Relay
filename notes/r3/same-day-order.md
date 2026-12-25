@@ -36,7 +36,7 @@ workoutSets.latestExerciseSets and exerciseHistory.recentExerciseHistory ("last 
 - training_split.logged_split_workouts: has its own order (date, start, saved). Changing it could move a running split by itself.
 - weekly review, muscle totals, charted_lifts, lift_comparison, earlier_rotation: totals or dates only.
 - Cardio lists (server and cardioLibrary.newestFirst): date and saved. The read has no start time, and #727 and the cardio editor branch change those lines. **Same fault, open.**
-- CSV import: sessions of one file and day are created in order of a hash (`sorted(grouped.items())`, tracker_csv.py). They have no start time, so their order stays arbitrary. **Open.**
+- CSV import: sessions of one file and day are created in order of a hash (tracker_csv.py:985). Hevy and Strong files have times, but workout_app_csv.py:189 keeps only the date. **Open, its own small task.**
 - historyWindow.withWorkout: #703 rewrites it, so I put it in order in App.tsx. After #703, its `withRestOfDays` should use `newestFirst` too.
 - The feed prints the time a session was saved (`loggedTime`), so a morning typed in at 21:00 stands below the evening's 19:00.
 
@@ -47,16 +47,26 @@ rewards.py rebuilds the records of all 17 sample accounts with the parent's code
 The second run found a real fault in my first version: of two equal bests on one day, the older history named the other set. `keep_best` now keeps the one saved first; there is a test.
 
 ## Checks
-- New: backend/tests/test_workout_order.py (17 tests), frontend/src/workoutOrder.test.ts (13), one case in pendingWorkoutPreview.test.ts. On the parent's code with the helpers copied in: the 8 server tests of that time and 6 web tests fail.
+- New: backend/tests/test_workout_order.py (18 tests), frontend/src/workoutOrder.test.ts (13), one case in pendingWorkoutPreview.test.ts. On the parent's code with the helpers copied in: the 8 server tests of that time and 6 web tests fail.
 - Server: 80 + 870 related tests in 51 files; the 4 that failed are the list check above, and pass now. Then 164 again on the final code. ruff format and check. select_checks tests.
-- Web: 2,811 of 2,814 related tests in 257 files. The other three hit their limits at load 15: `AppExerciseSwap` "asks every time" passes alone (9.8 s, parent 10.0 s), `WorkoutReactionPeople` passes in the second run, `WorkoutReactionControl` "glides the real layout box" fails on the parent too. tsc, eslint, Prettier, build.
+- Web: 2,811 of 2,814 related tests in 257 files. The other three hit their limits at load 15: `AppExerciseSwap` "asks every time" passes alone (9.8 s, parent 10.0 s), `WorkoutReactionPeople` passes in the second run, `WorkoutReactionControl` "glides the real layout box" passes 4 of 4 on both when run alone (my claim that the parent fails was wrong). tsc, eslint, Prettier, build.
 - Mobile: typecheck, 293 Jest tests in 21 suites. No source file in mobile/ changed.
-- Merge check (merge-order.py --pairs, final head 5ca36fef): one pair names this branch, with `editing-cardio-shows-cardio` in WorkoutLoggerScreen.tsx. I don't touch that file: that branch conflicts there with #713 and with everything that contains it, #728 included. Its owner has to settle it. Clean against #683, #703, #716, #733 and the other named branches. Merged with loose-ends-together: tsc and the closest tests of both sides pass.
+- Merge check at 9a7b3db6: clean against every open branch, also editing-cardio-shows-cardio (e3361903). Two old branches (lock-body-sex, trash-icon) conflict with the parent as well.
 - App at 360, 390 and 440, no console errors. No layout changed, so no wrap check.
-- Speed, CPU ms, best of two rounds, sample-heavy (1,652 sessions, load 13 to 20), parent / now: older history 406 / 427, exercise page 90 / 92, exercise list 64 / 65, all sessions 1,300 / 1,269, three months 33 / 35, calendar over the whole history 106 / 115, feed page 26 / 28, profile page 21 / 23, friends' latest 20 / 22. Same indexes as before (EXPLAIN).
+- Speed: the review's medians are better than mine: older history 430 / 434.5 ms, exercise page 87 / 90.8, list 64.7 / 66.3, calendar all years 135.6 / 141.8, the others about the same.
 
 ## For a reviewer
 - `keep_best` and the rearranged rows in exercise_history_baselines: the fiddliest part.
 - `in_order` with offsets where two sessions of a day fall on two pages, and with a filter.
 - workoutCache sorts a saved copy; other saved answers (the exercise page) keep the old order until the account's data or the app's version changes.
 - Not checked: a real phone, and the native app's screens.
+
+## After the review (head 9a7b3db6)
+- **Typed in for another day (must-fix 1):** shown first in the app at 390 (typed.mjs): yesterday's evening got start 09:08 and the 11:00 morning was "last time". `liveWorkoutTimes` now gives no times when finish minus duration falls on another day than the workout's date. After: start none, duration kept, the evening is last; a session logged today keeps 09:16 to 09:17. Tests fail without it (workoutFinish, workoutResume).
+- **#724 had already changed the same lines the same way.** My own version conflicted with six branches, so I took #724's exact lines. Merged with #724, the tests of both sides pass (49).
+- **Who else reads the times:** the editor (empty fields, the duration can be typed), the order, Dawn Patrol and Night Shift, the split's order. Not the exports, cardio, feed, share card or friends' live status.
+- **Rewards:** nothing stored changes. New from now on, and the same with #724 alone: no count for Dawn Patrol or Night Shift for a session typed in for another day, for one started at 00:10 and dated the evening before, and for one started at 23:00 but paused so long that its duration begins after midnight. The last one really was late. A fix that uses the timer's start is in same-day-order/paused-past-midnight.patch; it belongs in #724.
+- **Sessions already stored:** left. The server has the save moment in UTC and no time zone, so a false start can't be told for certain. The text says so.
+- **Split, unchanged on purpose:** a session without a start time counts first. Worse for: morning live, evening typed in the next day after the morning's hour. Better for the reverse. #724 alone does the same.
+- **Friend's calendar day:** test added; it fails with the new order taken out of `shared_consistency`.
+- Release note, pull request text (Hevy/Strong, the web test) corrected.

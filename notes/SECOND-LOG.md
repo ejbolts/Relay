@@ -38,3 +38,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 09:15 Lead: #739 (7ee8ee2d) has the split's rule in the app too. Decision: E1 leaves the split's order alone; own change feature/split-counts-day-in-order on E1 + #739 (never back). #727 new head 2edf3011 passed to e2-save
 - 09:15 Lead agrees; the split change is E6 in CHANGES.md. Lead checks 722-1 (09cd686b) itself until about 10:00: push nothing to that branch. Send it #707's commit after its review
 - 09:19 Check-in: 37 % / 5 %, #743 green and clean, E1 without the split's order (4c2aab2d), Astra still silent. Next check about 10:09
+- 09:24 #707 fix 6f014a2a reviewed: merge. fix-split-undo resumed for one small commit (stale numbers in the refusal, PARITY line, copy_routine check after lock); then I check it and send the lead the commit. Proposed E7 to the lead (live workout stuck in 'Workout recovery' after an import undo): waiting for its answer, don't build before

@@ -6,7 +6,7 @@ With two sessions of a lift on one day, "latest" could be the morning's. The exe
 
 - **One rule for a day:** the session that started first comes first. A session without a start time, such as a run from the cardio form, keeps the place it was saved in.
 - **Used wherever you can see the order:** the chart, change and sessions on the exercise page, the exercise list, "last time" in the logger, Sessions, the calendar, the previous and next arrows, the last machine used, the feed, friends' profiles and a friend's latest session.
-- **A session typed in for another day:** the live logger has a Date field but no start time, so it stored the time you were typing. Yesterday's evening typed in at 8:40 this morning would then come before yesterday's 10:00 session. It now saves its duration without a start and end time, and you can add them in Edit. A session that ran past midnight keeps its start, also when it was paused.
+- **A session typed in for another day:** the live logger has a Date field but no start time, so it stored the time you were typing. Yesterday's evening typed in at 8:40 this morning would then come before yesterday's 10:00 session. It now saves its duration without a start and end time, and you can add them in Edit. A session that ran past midnight keeps its times. #724 has the same lines, so the two merge in any order.
 - **The same on both sides:** the server and the web app each have the rule in one file, and both are tested with the same cases.
 - **Records, borders and badges don't change.** They are still earned in the order sessions were saved.
 
@@ -60,8 +60,8 @@ Ten days with a morning and an evening session, and one day where the morning's 
 ## Risks
 
 - A session without a start time stays where it was saved. If you type it in later, it still counts as the later one until you set its start time in Edit.
-- The borders for early and late sessions (Dawn Patrol and Night Shift) go by the start time. Nothing stored changes, so nobody loses one. From now on a session typed in for another day counts for them only once it has a start time; before, the time of typing counted. The same goes for one started after midnight that you date the evening before.
-- A split that follows your workouts counts a session without a start time first in its day, as before. If you log the morning's session live and type the evening's in the next day, the split now counts the evening's first. A separate change is planned for that.
+- The borders for early and late sessions (Dawn Patrol and Night Shift) go by the start time. Nothing stored changes, so nobody loses one. From now on a session typed in for another day counts for them only once it has a start time; before, the time of typing counted. The same goes for a session you started after midnight and date the evening before, and for one paused so long that the time you trained begins after midnight.
+- A split that follows your workouts counts a session without a start time first in its day, as before. If you log the morning's session live and type the evening's in the next day, the split now counts the evening's first; until now that depended on the time of typing. A separate change is planned for that.
 - If a morning session is typed in after an evening record, the record stays with the session that was saved first.
 - The feed shows when a session was saved, so a morning session saved at 21:00 can stand below an evening one saved at 19:00.
 - Two lists keep the old order: cardio sessions of one day (the server doesn't send their start time), and sessions of one day inside one CSV file. Hevy and Strong files do have times, but the import keeps only the date.
