@@ -276,4 +276,21 @@ describe('the question when one device has ended the workout', () => {
       keep: 'close it there too and delete what only that device has.',
     });
   });
+
+  it('shows notes only on the newer saved version before replacing it', () => {
+    const open = {
+      ...workout(movement('barbell-row', [a, b])),
+      resumingWorkoutId: 'saved',
+      resumingWorkoutRevision: 1,
+    };
+    const saved = {
+      ...workout(movement('barbell-row', [a], 'Slow eccentric')),
+      notes: 'Pain in shoulder',
+    };
+    const question = ask(open, null, saved, 2);
+    expect(question.differences.map((item) => item.remote)).toEqual(
+      expect.arrayContaining(['Pain in shoulder', 'Slow eccentric']),
+    );
+    expect(question.keep).toContain('deletes what only that one has');
+  });
 });
