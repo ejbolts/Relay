@@ -591,7 +591,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Without a connection it still says "Up next" with a Start button for the same workout, and Share and Resume are grey without a reason.
 - **Plan:** Use what the phone already knows, and one line for the reason.
 - **Done when:** Finished offline, Home shows the day as done.
-- **Status:** Being built.
+- **Status:** Built; its independent review and two checks in the app are still open.
 
 ### D11. Finishing touches
 

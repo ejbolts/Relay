@@ -1,6 +1,7 @@
 # Report on the outside review
 
-Another reviewer looked at these pull requests twice on 24 December and passed on eight faults. Each one was
+Another reviewer looked at these pull requests twice on 24 December and once on 25 December, and passed on thirteen
+faults. The five of the third time are in [Round 3](#round-3-25-december). Each one was
 reproduced with a failing test before the fix, fixed in the pull request that owns the code, and then checked by somebody
 who had not built it. Nothing was merged. The release version stays 1.5.0.
 
@@ -152,6 +153,74 @@ log it and finish it. All 10 suggested sets were saved with their own weight and
 - **Remaining risk:** a sign-up holds the database for about 35 ms (60 ms with sample data) instead of 10 ms. During a long
   import, signing in or up can answer "busy" after 8 seconds.
 - **Recommendation: merge #691, then #697, then #707.**
+
+## Round 3, 25 December
+
+Five more cases, each with a failing test from the reviewer. All five tests failed first, pass now and were taken over
+unchanged. Each fix is in the pull request that owns the code.
+
+| Pull request | Head       | GitHub's checks |
+| ------------ | ---------- | --------------- |
+| #714         | `88035e91` | passed          |
+| #715         | `58eebc29` | CHECKS715       |
+| #718         | `19450052` | passed          |
+| #719         | `367c73ff` | passed          |
+| #731         | `9a908435` | passed          |
+
+### #714 A workout saved during a restore disappeared
+
+- **Cause:** a restore copies the account and then replaces it. A workout that another device saved in between was in
+  neither.
+- **Change:** with all other saves held back, the restore compares the copy with every row it is about to replace. If
+  they differ it makes a new copy, up to five times. If the account still keeps changing, it restores nothing and says so.
+- **Before and after:** the reviewer's test and five new ones failed. For one minute a second device saved all the time
+  while the account was restored again and again: 6 of 96 saves were lost before, none of 81 now. All 1,889 server tests
+  passed on GitHub.
+- **Remaining risk:** the replaced workout is only in the "Before restore" copy, which only the server's administrator
+  can use. Stopping the server in the middle of a restore was not tried.
+
+### #719 A finished workout lost the machine used
+
+- **Cause:** when another device had finished the workout, the version here was dropped although its machine, the
+  machine's settings or the date were not in the saved one.
+- **Change:** these three count now, and so does a workout type chosen by hand. If one is missing, the version here stays
+  and Relay asks.
+- **Before and after:** the reviewer's test and four of seven new ones failed. 24,000 generated sequences on two devices
+  ran without a loss; two small later commits were tested but not run through them again.
+- **Remaining risk:** if a machine was deleted meanwhile, or its settings are still loading, Relay can ask without need.
+
+### #718 Correcting one run swapped calories
+
+- **Cause:** after a merge a workout can hold one exercise twice. The server told the two runs apart by their length, and
+  only after the save.
+- **Change:** it compares the save with the stored workout first: unchanged entries, then the same note, the same sets,
+  and last the same place. The session moves along with its run. The fields older apps don't know follow the same rule.
+- **Before and after:** the reviewer's test gave 300 and 200 kcal the wrong way round. It passes now with 57 new ones, also
+  together with #683, #711 and #727. A save of 20 exercises takes about 2.5 ms longer.
+- **Remaining risk:** with two runs without notes, one deleted and the other corrected to be exactly like it in the same
+  save, the server can't know which one is left.
+
+### #715 A restored import hid a second workout
+
+- **Cause:** bringing a deleted workout back made a new one, but the first import still listed the old one as deleted.
+  Both then counted as a match.
+- **Change:** the import that brings a workout back keeps which deleted one it stands for. Undoing that import takes it
+  back. In the reviewer's case "Morning" also came in twice and "Evening" not at all; identical workouts now go by their
+  names first.
+- **Before and after:** the reviewer's test failed, and at least 26 of 35 new ones do without the fix.
+- **Remaining risk:** none for released versions. Data saved by an earlier state of this branch can offer a deleted
+  workout once more, with a warning.
+
+### #731 The question left out notes only the saved workout has
+
+- **Cause:** for a saved workout opened again, the question listed only what was missing there.
+- **Change:** both directions are compared, and the question says that finishing here replaces the saved workout and
+  deletes what only that one has. It also names machines, settings, type and date.
+- **Before and after:** the reviewer's test and nine of eleven new ones failed.
+- **In the running app:** WALK731
+- **Remaining risk:** while the workout is still open on both devices, the list doesn't name machines.
+
+**Kept green:** #688, #693, #691, #697, #700, #703 and #708 were not changed. KEPT
 
 ## Also changed by these reviews
 
