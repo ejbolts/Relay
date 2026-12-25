@@ -272,7 +272,7 @@ export function finishedWorkoutInput(
   const identity = liveWorkoutIdentity(state);
   const liveTimes =
     !editing && !resumedWorkoutId
-      ? liveWorkoutTimes(finishedAt, durationMinutes, state.workoutDate)
+      ? liveWorkoutTimes(finishedAt, durationMinutes, state.workoutDate, state.startedAt)
       : null;
   return {
     ...(!editing && !resumedWorkoutId && { client_session_id: state.clientSessionId }),

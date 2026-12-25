@@ -7,7 +7,7 @@
     "**Faster opening:** Home appears much sooner, above all on a first visit, on a weak signal or when several people open Relay at once, and downloads only what changed.",
     "**Smoother everywhere:** Tabs switch at once, scrolling and the live workout sheet stay smooth on slower phones, and saving a workout is quicker on a long history.",
     "**Estimates and trends:** The numbers beside your lifts update sooner after a save when you have years of training.",
-    "**Twice in one day:** Relay now takes the session you did last as your latest, on your charts, in \"last time\" and in your lists, even if you typed the earlier one in afterwards.",
+    "**Twice in one day:** Relay now takes the session you did last as your latest, on your charts, in \"last time\" and in your lists. If you type the earlier one in afterwards, set its start time in Edit.",
     "**Cardio in Training:** Sessions shows this week's cardio minutes with Log cardio, and Cardio trend opens the trend chart and weekly zone goals.",
     "**Cardio exercises:** Running, cycling and other cardio sit in your exercise list beside your lifts, each with its own page for minutes per week, records and history.",
     "**Stair Climber:** Log it in steps per minute. Walks without a recorded incline estimate their effort from your calories and body weight.",

@@ -34,24 +34,36 @@ export function cardioAdjustedEndTime(start: string, end: string, cardioSeconds:
  * never the end into the future. The server derives the duration from the two times, so this
  * keeps it equal to the logged duration. None for a full day, whose times would read as zero.
  *
- * The server reads the times as starting on `workoutDate`. A workout dated the day it finished
- * whose start would fall before that day's midnight (a timer started at 00:10 and corrected to
- * begin at 23:45) would read as the next night, so it saves no clock times, as a resumed workout
- * doesn't; its date and duration stay as they are.
+ * The server reads the times as starting on `workoutDate`, and the order of a day's workouts goes
+ * by the start (see `workoutOrder.ts`). So a workout that didn't start on its date saves no clock
+ * times, as a resumed workout doesn't; its date and duration stay as they are. That is one typed in
+ * for another day, whose clock only says when it was typed, and one whose timer started at 00:10
+ * and was corrected to begin at 23:45.
+ *
+ * Time that was paused or taken off can move the start of a workout past midnight. It then keeps
+ * the start its timer had, `startedAt`, and ends its duration after that.
  */
 export function liveWorkoutTimes(
   finishedAt: number,
   durationMinutes: number,
   workoutDate?: string,
+  startedAt = finishedAt,
 ): { start: string; end: string } | null {
   if (durationMinutes <= 0 || durationMinutes >= 1440) return null;
   const finished = new Date(finishedAt);
-  const endMinutes = finished.getHours() * 60 + finished.getMinutes();
-  if (endMinutes < durationMinutes && workoutDate === localDateOf(finished.toISOString()))
-    return null;
-  const clock = (minutes: number) =>
-    `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-  return { start: clock((endMinutes - durationMinutes + 1440) % 1440), end: clock(endMinutes) };
+  let start = finished.getHours() * 60 + finished.getMinutes() - durationMinutes;
+  const day = new Date(finished.getFullYear(), finished.getMonth(), finished.getDate());
+  if (start < 0) day.setDate(day.getDate() - 1);
+  if (workoutDate !== undefined && workoutDate !== localDateOf(day.toISOString())) {
+    const timer = new Date(startedAt);
+    if (timer >= day || workoutDate !== localDateOf(timer.toISOString())) return null;
+    start = timer.getHours() * 60 + timer.getMinutes();
+  }
+  const clock = (minutes: number) => {
+    const time = (minutes + 1440) % 1440;
+    return `${String(Math.floor(time / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`;
+  };
+  return { start: clock(start), end: clock(start + durationMinutes) };
 }
 
 export function completedWorkoutDurationMinutes(
