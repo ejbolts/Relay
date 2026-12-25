@@ -22,7 +22,7 @@ const del = async () => { await toEditor(); await btn(page, '^Delete workout').c
 const undo = () => page.getByRole('button', { name: 'Undo', exact: true }).first().click({ timeout: 3000 });
 const dismiss = () => page.getByRole('button', { name: /Dismiss/ }).first().click({ timeout: 3000 });
 const reopen = async () => { await page.close(); const p = await context.newPage(); seeErrors(p); await p.goto(`${base}/#history`); await p.waitForTimeout(2500); return p; };
-const where = async (p = page) => ({ hash: new URL(p.url()).hash, index: await p.evaluate(() => history.state?.index).catch(() => null), h: (await p.locator('h1:visible, h2:visible').allInnerTexts()).slice(0, 3).join(' | '), dialog: await p.getByRole('dialog').count(), toast: await signs(p) });
+const where = async (p = page) => ({ hash: new URL(p.url()).hash, index: await p.evaluate(() => history.state?.index).catch(() => null), h: (await p.locator('h1:visible, h2:visible').allInnerTexts()).slice(0, 3).join(' | '), dialog: (await p.getByRole('dialog').allInnerTexts()).map((x) => x.slice(0, 60).replace(/\s+/g, ' ')).join('|') || 0, toast: await signs(p) });
 say('workout', w.name, w.workout_date);
 if (kind === 'undo') {
   await show('before'); await del(); await show('deleted, Undo showing');

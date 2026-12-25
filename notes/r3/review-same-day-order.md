@@ -5,3 +5,10 @@
 - Records/borders/badges, my own data (2,310 sessions moved, 772 days with 2-4 sessions, equal bests, mixed/equal/no start times): 2,216 records, 2,952 with blocks, borders, badges, collection, unlock tables, all bests identical; only `latest` differs (68 of 529). Fine.
 - Server list = web's newestFirst on the same rows (20 shuffles x 17 accounts), calendar, chart, machine points and feed follow it: 3,139 checks, 0 wrong (parent 849).
 - Pictures: right, only "Zottman Curl test" and "Autumn s…", no private data.
+- Pages: feed and 4 friends' profiles, page sizes 1/2/3/5/7/50, kind and category filters, on the mixed data: 113 checks, 0 wrong; the filtered list keeps the whole day's order. All paged reads run inside one_moment.
+- Speed, CPU of one thread, alternating, 15 rounds, sample-heavy (load 10-12), median parent -> change: older history 430 -> 434.5 (+4 to 8), exercise page 87.0 -> 90.8, list 64.7 -> 66.3, calendar all years 135.6 -> 141.8 (+6.7), 3 months 13.8 -> 13.7, feed 22.5 -> 22.2, friends' latest 19.9 -> 21.2, profile calendar 62.0 -> 67.4. So 406 -> 427 is mostly noise, 106 -> 115 is real but about 6 ms. Acceptable.
+- Bytes (brotli): App -2, ProfileAvatar +7, index +295, css 0 = +300 B before Home.
+- App flow at 390 (rev-order/flow.mjs): two sessions of yesterday, the one done first carries the clock of its typing: Sessions, exercise page wrong as before; after Edit > Start time 07:00 all right (17.7 kg, +39.4%), also after a reload and offline reload. No new console errors.
+- Tests, fix taken out in 10 parts: 9 go red. Not caught: `shared_consistency` (order of a friend's calendar day, sharing.py:1084) (optional).
+- Old app + new server, new app + old server (mix-oldweb, mix-newweb; flow2.mjs): save, delete, Undo, exercise page, logger: no error, nothing lost. Old app: "last time" stays the morning's as today; everything the server sorts is right.
+- Merge: editing-cardio-shows-cardio e3361903 (08:31) now merges cleanly with this branch, #728 and #713; at its earlier head the conflict was there for all three, so the builder's claim holds and is out of date. #703 + #716 + #733 + #742 together on top: no conflict.
