@@ -778,4 +778,4 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Plan:** The exercise comes back under the workout, from what the phone or the server still knows, without a migration. The
   recovery screen always offers a way to keep the sets, and to discard the workout after a question.
 - **Done when:** Those steps end in a workout that can be finished with every set, on both devices, online and offline.
-- **Status:** Planned, on #707.
+- **Status:** Pull request open: [#753](https://github.com/ejbolts/Relay/pull/753).
