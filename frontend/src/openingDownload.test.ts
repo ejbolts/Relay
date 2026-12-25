@@ -62,6 +62,7 @@ it.each([
   ['splitTargets.ts', 'exerciseSetCredits.ts'],
   ['timeline.ts', 'socialReadAhead.ts'],
   ['trainingBlockForm.ts', 'nextBlock.ts'],
+  ['trainingBlockSuggestion.ts', 'trainedWeeks.ts'],
   ['trainTogetherView.ts', 'partnerStart.ts'],
   ['workoutFinish.ts', 'finishedSet.ts'],
   ['WorkoutRestTimer.tsx', 'RestOvertime.tsx'],
