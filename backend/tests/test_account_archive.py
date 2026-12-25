@@ -828,6 +828,27 @@ def test_a_quiet_restore_compares_no_rows(client, to_restore, monkeypatch):
     assert send(client, to_restore).status_code == 200
 
 
+def test_comparing_rows_keeps_nobody_from_saving(client, to_restore, other_save, monkeypatch):
+    compare = account_archive.same_rows
+    results = []
+
+    def while_saving(*args):
+        other_save.execute("BEGIN IMMEDIATE")  # Refused if the restore held the write lock.
+        try:
+            results.append(compare(*args))
+        finally:
+            other_save.execute("ROLLBACK")
+        return results[-1]
+
+    def save_for_nobody(_: int) -> None:
+        other_save.execute("INSERT INTO app_settings (key, value) VALUES ('test', '1')")
+
+    monkeypatch.setattr(account_archive, "same_rows", while_saving)
+    while_restoring(monkeypatch, AFTER_COPY, save_for_nobody)
+    assert send(client, to_restore).status_code == 200
+    assert results == [True]
+
+
 def test_a_save_while_a_restore_replaces_the_account_waits_and_stays(
     client, to_restore, monkeypatch
 ):
