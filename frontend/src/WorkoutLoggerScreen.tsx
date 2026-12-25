@@ -641,9 +641,9 @@ export function WorkoutLogger({
     movements,
   });
   const discardChangesDialog = useDiscardChangesGuard({
+    hasLooseText: () => hasUnreadableTime(movementStackRef.current),
     guard: workoutEditGuard,
     unsaved: unsavedChanges && !saving,
-    hasLooseText: () => hasUnreadableTime(movementStackRef.current),
     onDiscard: onClose,
   });
   const [errorShown, setErrorShown] = useState<{ message: string } | null>(null);

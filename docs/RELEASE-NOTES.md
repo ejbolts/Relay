@@ -57,7 +57,6 @@ _Relay was called Gym Logger before version 1.0._
 - **Set rows:** Every control in a set is bigger and easier to hit, and an accidental second tap no longer unticks a set or ticks another one.
 - **Sets that count:** On a new exercise, the sets you add after the warm-up are working sets, and the first cardio set of a workout can earn records. Finishing with only warm-ups offers to count them, and high reps you usually do are no longer questioned.
 - **Same numbers everywhere:** Workouts, cardio, sets and Zone 2 minutes now match between Home, Training, Social, training blocks and the logger. A finished block shows the dates its totals cover, and the exercise list says when it only shows one block.
-- **Editing cardio:** A session that is only cardio opens on its time, distance, calories and other measurements, without sets or reps. Correcting the time corrects the session's length.
 - **Exports:** Export one day, one week or longer with a single tap from Settings > Data > Export.
 - **Check-ins:** A body weight far from your last one asks "Is this right?" before it is saved, and the check-in that reaches your weight goal says so. A number you are entering on Home is no longer replaced when Relay updates.
 - **Body history:** Your check-ins have a tidier table, and a weight change is green only when it goes towards your goal, on Body and on Home.
@@ -65,6 +64,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Splits and calendar:** A split that follows your workouts keeps its planned rest after a day off, and the calendar legend names the types of planned and missed days.
 - **Imports:** Assisted pull-ups and dips exported with negative weights from Strength Level, Hevy or Strong import as Assisted exercises, and an empty Import history says "No imports yet."
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.
+- **Editing cardio:** A session that is only cardio opens on its time, distance, calories and other measurements, without sets or reps. Correcting the time corrects the session's length.
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
 - **Exercise list:** Names, dates and numbers in Training's Exercises stay in one piece, more exercises fit on the screen, and one last trained in an earlier year shows that year.
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
