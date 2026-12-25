@@ -58,10 +58,30 @@ export function muscleMatchPercent(original: Exercise, candidate: Exercise): num
   return total > 0 ? Math.round((shared / total) * 100) : 0;
 }
 
+/** Whether `candidate` trains any of the muscles `original` gives the most credit to. */
+function trainsMainMuscle(original: Exercise, candidate: Exercise): boolean {
+  const from = swapMuscleCredits(original);
+  const to = swapMuscleCredits(candidate);
+  const most = Math.max(...from.values());
+  return [...from].some(([muscle, sets]) => sets === most && to.has(muscle));
+}
+
+/** Muscle credit `candidate` earns beyond the original's: other muscles, or the same ones harder. */
+function extraMuscleCredit(original: Exercise, candidate: Exercise): number {
+  const from = swapMuscleCredits(original);
+  let extra = 0;
+  for (const [muscle, sets] of swapMuscleCredits(candidate)) {
+    extra += Math.max(0, sets - (from.get(muscle) ?? 0));
+  }
+  return extra;
+}
+
 /**
- * Exercises that can replace `original`, best muscle match first. Ties go to recently used
- * exercises, then by name. Cardio exercises have no muscle credit, so any other cardio exercise
- * is offered without a match percentage.
+ * Exercises that can replace `original`, best muscle match first. The match ignores what else an
+ * exercise trains, so ties go to those that train a main muscle of the original, then to those
+ * with the least extra muscle credit: a dumbbell Romanian deadlift before a clean and jerk. After
+ * that come recently used exercises, then the name. Cardio exercises have no muscle credit, so any
+ * other cardio exercise is offered without a match percentage.
  */
 export function rankSwapAlternatives(
   original: Exercise,
@@ -88,12 +108,21 @@ export function rankSwapAlternatives(
       equipment: exerciseEquipment(exercise.equipment),
     }))
     .filter((item) => item.match === null || item.match >= MIN_SWAP_MATCH)
+    .map((item) => ({
+      item,
+      main: trainsMainMuscle(original, item.exercise),
+      extra: extraMuscleCredit(original, item.exercise),
+      recent: recentRank.get(item.exercise.id) ?? recentExerciseIds.length,
+    }))
     .sort(
       (a, b) =>
-        (b.match ?? 0) - (a.match ?? 0) ||
-        (recentRank.get(a.exercise.id) ?? Infinity) - (recentRank.get(b.exercise.id) ?? Infinity) ||
-        a.exercise.name.localeCompare(b.exercise.name),
-    );
+        (b.item.match ?? 0) - (a.item.match ?? 0) ||
+        Number(b.main) - Number(a.main) ||
+        a.extra - b.extra ||
+        a.recent - b.recent ||
+        a.item.exercise.name.localeCompare(b.item.exercise.name),
+    )
+    .map(({ item }) => item);
 }
 
 /**
