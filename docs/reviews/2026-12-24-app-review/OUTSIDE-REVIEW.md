@@ -3,7 +3,7 @@
 Another reviewer looked at these pull requests twice on 24 December and twice on 25 December, and passed on 21 faults. The
 later ones are in [Round 3](#round-3-25-december) and [Round 4](#round-4-25-december). Each one was reproduced with a
 failing test before the fix, fixed in the pull request that owns the code, and then checked by somebody who had not built
-it; one case of round 4, #730, is not finished yet. Nothing was merged. The release version stays 1.5.0.
+it. Nothing was merged. The release version stays 1.5.0.
 
 ## Ready to merge, in this order
 
@@ -236,7 +236,7 @@ who didn't build it.
 | ------------ | ---------- | --------------------------------------------------------- |
 | #711         | `3859843b` | fixed and checked                                         |
 | #707         | `f6bcfb39` | fixed and checked                                         |
-| #730         |            | not finished                                              |
+| #730         | `35916bb3` | fixed and checked                                         |
 | #702         | `3ef1c4bc` | fixed and checked                                         |
 | #735         | `c5b9b1f4` | fixed and checked                                         |
 | #725         | `79bf82b4` | fixed and checked                                         |
@@ -270,6 +270,16 @@ who didn't build it.
 - **Remaining risk:** a favourite, partial sets or a machine photo saved at the same moment as an undo can get a server
   error; nothing broken is saved. A workout started offline with an exercise that is then undone elsewhere can still get
   stuck, which is E7 in [`CHANGES.md`](CHANGES.md).
+
+### #730 The first tap could save a different weight
+
+- **Cause:** the rows waited for a newer list only while a field was in use. When the first thing you did was ticking a
+  set, the list could change the weight between the press and the tick.
+- **Change:** a press on any of an exercise's buttons holds its rows until the tap is handled, also on a touch screen, with
+  the keyboard, during a scroll and while a question about an unusual set is open.
+- **Before and after:** the reviewer's test and 12 of 16 tests of the new rule fail without the fix. In the running app, with
+  real touches, 2 of 20 taps still saved the wrong weight with a first, smaller fix and none of 20 now.
+- **Remaining risk:** not tried in Safari, on a real phone or with a screen reader.
 
 ### #702 A split was lost while it was being saved
 
