@@ -41,6 +41,11 @@ function released(event?: Event) {
 function touched(event: TouchEvent) {
   fingerDown = event.touches.length > 0;
   moved();
+  // A touch ends where it began. If that has left the page, as an outline does when what it stands
+  // for arrives, the document never hears of it.
+  if (event.type !== 'touchstart') return;
+  for (const end of ['touchend', 'touchcancel'] as const)
+    (event.target as HTMLElement).addEventListener(end, touched, { once: true, passive: true });
 }
 
 function clicked(event: MouseEvent) {

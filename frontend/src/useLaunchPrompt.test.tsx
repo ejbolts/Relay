@@ -108,6 +108,16 @@ describe('useLaunchPrompt', () => {
     expect(turn).toBe('weekly-review');
   });
 
+  it('hears a finger lift from something Home replaced under it', async () => {
+    await show();
+    const outline = page.querySelector('p')!;
+    await fire('touchstart', { touches: { length: 1 } }, outline);
+    outline.remove();
+    await fire('touchend', { touches: { length: 0 } }, outline);
+    await wait(600);
+    expect(turn).toBe('weekly-review');
+  });
+
   it('never opens under a finger, nor until scrolling has stopped', async () => {
     await show();
     await finger('touchstart', 1);
