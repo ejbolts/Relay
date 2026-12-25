@@ -44,8 +44,8 @@ CONTRACT_MODULES = {
     "workout_type_exercises.py",
     "youtube_connections.py",
 }
-# Frontend files the backend tests also read: the tip merge cases check the Python port too.
-BACKEND_FIXTURES = {"frontend/src/tipSyncCases.json"}
+# Frontend files the backend tests also read: cases for rules that exist on both sides.
+BACKEND_FIXTURES = {"frontend/src/splitFollowCases.json", "frontend/src/tipSyncCases.json"}
 # Comments can quote module paths ("Alex" from "Alex Morgan", or from './old'), so they are
 # removed before a file's imports are read.
 COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
