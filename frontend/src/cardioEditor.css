@@ -28,6 +28,13 @@
   }
 }
 
+/* Neither screenshot button has room for its words beside the other. */
+@container cardio-fields (max-width: 14.99rem) {
+  .logger-screen .cardio-set-screenshot-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Otherwise three. One field alone in the last row would leave a hole, so seven stand as 3 + 2 + 2
    and eight as 3 + 3 + 2. */
 @container cardio-fields (min-width: 17rem) {
@@ -62,7 +69,7 @@
 .logger-screen .cardio-set-fields select {
   width: 100%;
   min-width: 0;
-  height: 48px;
+  height: max(48px, 2.25rem);
   box-sizing: border-box;
   margin: 0;
   border: 1px solid var(--p-line-strong);
