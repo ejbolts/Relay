@@ -1,4 +1,4 @@
-import { startTransition, useState, type FocusEvent, type KeyboardEvent } from 'react';
+import { useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { calendarDayForKey, calendarTabStop, type DrawnDays } from './calendarKeys';
 
 function dayOf(target: EventTarget): string | null {
@@ -36,8 +36,8 @@ export function useCalendarKeys({
     tabStop: calendarTabStop([visited, today], drawn),
     onFocus: (event: FocusEvent<HTMLElement>) => {
       const date = dayOf(event.target);
-      // Nobody waits for the Tab stop to follow, so a tap or a held arrow key never does either.
-      if (date) startTransition(() => setVisited(date));
+      // Not a transition: it would wait for older months being drawn, and Tab would stop here again.
+      if (date) setVisited(date);
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;

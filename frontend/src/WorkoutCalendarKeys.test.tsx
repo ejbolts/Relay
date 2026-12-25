@@ -86,6 +86,19 @@ it('is one Tab stop, on today, that follows the keyboard over the days', async (
   expect(tabStops()).toEqual(['2026-09-18']);
 });
 
+it('moves the Tab stop at once, so that a Tab pressed right after a key leaves the calendar', async () => {
+  await render(calendar());
+  await visit('2026-10-26');
+  // Without act, which would also wait for work React puts off, as drawing older months does.
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+  cell('2026-10-26').dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
+  );
+  await Promise.resolve();
+  expect(focused()).toBe('2026-10-25');
+  expect(tabStops()).toEqual(['2026-10-25']);
+});
+
 it('starts on the selected day, and moves to one opened since the last visit', async () => {
   await render(calendar({ selectedDate: '2026-09-02' }));
   expect(tabStops()).toEqual(['2026-09-02']);
