@@ -121,13 +121,17 @@ describe('muscle matching', () => {
       'Upper traps': 0.5,
     });
     // Works the lower back harder than the original does, which counts like another muscle.
-    const deadlift = exercise('Deadlift', { Glutes: 1, Hamstrings: 1, 'Spinal erectors': 1 });
-    const ranked = rankSwapAlternatives(romanianDeadlift, [powerClean, deadlift, pullThrough], {
+    const stiffLeg = exercise('Stiff-leg deadlift', {
+      Glutes: 1,
+      Hamstrings: 1,
+      'Spinal erectors': 1,
+    });
+    const ranked = rankSwapAlternatives(romanianDeadlift, [powerClean, stiffLeg, pullThrough], {
       recentExerciseIds: [powerClean.id],
     });
     expect(ranked.map((item) => [item.exercise.id, item.match])).toEqual([
       ['Pull-through', 100],
-      ['Deadlift', 100],
+      ['Stiff-leg deadlift', 100],
       ['A power clean', 100],
     ]);
   });
