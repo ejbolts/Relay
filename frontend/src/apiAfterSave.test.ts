@@ -5,7 +5,6 @@ import { forgetAnswers } from './confirmedAnswers';
 import {
   isSavedCopy,
   isUsingSavedData,
-  reportServerReached,
   resetConnectionStatus,
   setConnectionCheck,
 } from './connectionStatus';

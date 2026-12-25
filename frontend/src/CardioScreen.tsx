@@ -408,6 +408,11 @@ export function CardioScreen({
   }
   const showSession = (saved: CardioSession) =>
     showSessions((sessions) => sessions.map((item) => (item.id === saved.id ? saved : item)));
+  /** The figures that follow from a change. It is on screen already, so no form waits for them. */
+  const readAgain = () =>
+    onDataChange()
+      .catch(() => undefined)
+      .then(() => load(true));
   async function save() {
     if (saving) return;
     setError(null);
@@ -425,8 +430,7 @@ export function CardioScreen({
       if (formOpen) onClose?.();
       invalidateRevisionCache('cardio-overview');
       await showSession(saved);
-      await onDataChange();
-      await load(true);
+      void readAgain();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save cardio.');
     } finally {
@@ -446,8 +450,7 @@ export function CardioScreen({
           ? session.source_workout_id === deletion.id
           : session.id === deletion.id;
       await showSessions((sessions) => sessions.filter((session) => !removed(session)));
-      await onDataChange();
-      await load(true);
+      void readAgain();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not delete cardio.');
     }
@@ -487,8 +490,7 @@ export function CardioScreen({
       onClose={() => setMetricSession(null)}
       onSave={async (metrics) => {
         await showSession(await api.updateCardioMetrics(metricSession.id, metrics));
-        await onDataChange();
-        await load();
+        void readAgain();
       }}
     />
   );
