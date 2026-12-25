@@ -1289,6 +1289,9 @@ export const api = {
     }),
   listSessions: () => request<WorkoutSession[]>('/api/sessions'),
   listExercises: () => accountRead<Exercise[]>(EXERCISES_PATH),
+  /** The exercises the server has now, never this device's saved copy. */
+  listServerExercises: () =>
+    request<Exercise[]>(EXERCISES_PATH, { signal: AbortSignal.timeout(15000) }),
   /**
    * This device's copies of the settings Home is built from. Each is shown until the read of the
    * same name answers; nothing is saved from them.

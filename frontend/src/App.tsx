@@ -265,6 +265,7 @@ import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 import {
   WorkoutLogger,
+  WorkoutRecovery,
   ProgressScreen,
   SettingsScreen,
   HistoryScreen,
@@ -2102,6 +2103,15 @@ function AppContent() {
     return exercise;
   }
 
+  function discardActiveWorkout() {
+    clearActiveWorkoutDraft();
+    setActiveWorkoutStartedAt(null);
+    setActivePartnerId(null);
+    setResumingWorkoutId(null);
+    setTab('dashboard');
+    void trainTogether.refresh({ silent: true });
+  }
+
   function updateRestTimerPreference(enabled: boolean) {
     saveRestTimerPreference(enabled);
     setRestTimerEnabled(enabled);
@@ -3079,49 +3089,33 @@ function AppContent() {
                                   if (editingWorkout) {
                                     deleteWorkout(editingWorkout);
                                     leaveWorkoutEditor();
-                                  } else {
-                                    clearActiveWorkoutDraft();
-                                    setActiveWorkoutStartedAt(null);
-                                    setActivePartnerId(null);
-                                    setResumingWorkoutId(null);
-                                    setTab('dashboard');
-                                    void trainTogether.refresh({ silent: true });
-                                  }
+                                  } else discardActiveWorkout();
                                   setEditingWorkout(null);
                                 }}
                               />
                             )}
                           </WorkoutBrowser>
                         ) : (
-                          <section className="logger-screen content-page" aria-live="polite">
-                            <OverlayScreenHeader
-                              title={activeDraft ? 'Workout recovery' : 'Workout unavailable'}
-                              subtitle={
-                                activeDraft
-                                  ? 'Your workout is saved on this device'
-                                  : 'Load your exercise library to start'
-                              }
-                              onBack={navigateBack}
-                            />
-                            <p>
-                              {exerciseCatalogue.error
-                                ? 'Your exercises could not be loaded.'
-                                : 'Some exercises in your saved workout are not available yet.'}{' '}
-                              {activeDraft
-                                ? 'Your saved workout is safe on this device. Reload the exercises to resume it.'
-                                : 'Reload the exercises to start your workout.'}
-                            </p>
-                            {exerciseCatalogue.error && <p>{exerciseCatalogue.error}</p>}
-                            <button
-                              type="button"
-                              className="pulse-button secondary block"
-                              onClick={() =>
-                                void refreshData({ activityLabel: 'Reloading exercises…' })
-                              }
-                            >
-                              Retry loading exercises
-                            </button>
-                          </section>
+                          <WorkoutRecovery
+                            draft={activeDraft}
+                            exercises={exercises}
+                            loaded={exerciseCatalogue.loaded}
+                            error={exerciseCatalogue.error}
+                            workouts={workouts}
+                            weightUnit={weightUnit}
+                            onExercises={setExercises}
+                            onReload={() =>
+                              void refreshData({ activityLabel: 'Reloading exercises…' })
+                            }
+                            onExerciseFavorite={updateExerciseFavorite}
+                            onCreateExercise={createExercise}
+                            onDiscard={() => {
+                              setRestEndsAt(null);
+                              setRestDoneAt(null);
+                              discardActiveWorkout();
+                            }}
+                            onBack={navigateBack}
+                          />
                         )}
                       </div>
                     </>

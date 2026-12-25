@@ -67,6 +67,10 @@ export const WorkoutLogger = lazyComponent(
   () => import('./WorkoutLoggerScreen').then((module) => module.WorkoutLogger),
   { ...screen, soon: true },
 );
+export const WorkoutRecovery = lazyComponent(
+  () => import('./WorkoutRecovery').then((module) => module.WorkoutRecovery),
+  screen,
+);
 export const ProgressScreen = lazyComponent(
   () => import('./ProgressScreen').then((module) => module.ProgressScreen),
   { ...screen, soon: true },

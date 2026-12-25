@@ -1,5 +1,6 @@
 import { MAX_INACTIVE_WORKOUT_MS } from './activeWorkoutTimeout';
 import { isStoredSetLogged } from './workoutAutoSave';
+import type { StoredExercise } from './missingExercises';
 import { validStoredPause } from './workoutPause';
 import type {
   MachineSetting,
@@ -30,6 +31,11 @@ export interface StoredDraftSet extends WorkoutSetInput {
 export interface StoredDraftMovement {
   key: string;
   exerciseId: string;
+  /**
+   * What it takes to make the exercise again (missingExercises.ts). Drafts from earlier releases
+   * have none, and it is never a reason to refuse a draft.
+   */
+  exercise?: StoredExercise;
   notes: string;
   machinePhotoIds: string[];
   machineSettings?: MachineSetting[];

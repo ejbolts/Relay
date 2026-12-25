@@ -19,6 +19,7 @@ import {
   removeFinishedWorkout,
   type FinishedWorkout,
 } from './finishedWorkoutQueue';
+import { findMissingExercises, missingMovements, withReplacedExercises } from './missingExercises';
 import type { TrackedWorkout, WorkoutInput } from './types';
 import { finishAfterOwnLostSave } from './unansweredDraftSaves';
 import {
@@ -32,11 +33,36 @@ import {
 export const WORKOUT_SAVE_TIMEOUT_MS = 20_000;
 export const OUTDATED_CLIENT_MESSAGE = 'Saved on this device. Update Relay to sync it.';
 
+const MISSING_EXERCISE_MESSAGE =
+  'An exercise in this workout no longer exists. Your sets are safe: review the workout to choose another.';
+
 export interface SavedFromQueue {
   /** The finished workout as it was stored on this device. */
   finished: FinishedWorkout;
   /** Finished workouts still waiting to send after this one. */
   remaining: number;
+}
+
+/**
+ * A refused workout can hold an exercise that no longer exists, such as one whose import was
+ * undone on another device. It gets that exercise again, or the account's own of the same name:
+ * `again` when it can be sent once more, otherwise what the member needs to know, if anything.
+ */
+async function withMissingExercises(
+  item: FinishedWorkout,
+): Promise<{ again: FinishedWorkout | null; missing: boolean }> {
+  try {
+    const { exercises, replacements } = await findMissingExercises(item.movements, {
+      list: api.listServerExercises,
+      create: api.createExercise,
+    });
+    const next = withReplacedExercises(item, replacements);
+    const missing = missingMovements(next.movements, exercises).length > 0;
+    return { again: replacements.size > 0 && !missing ? next : null, missing };
+  } catch {
+    // The refusal stands; reviewing the workout tries again.
+    return { again: null, missing: false };
+  }
 }
 
 function ownedBy(userId: string | null) {
@@ -101,6 +127,8 @@ export function useFinishedWorkoutQueue(
     const sent = new Set<string>();
     // Refused as changed elsewhere and already checked for this device's own lost save.
     const checked = new Set<string>();
+    // Refused and already checked for an exercise that no longer exists.
+    const remade = new Set<string>();
     const waiting = () =>
       ownedBy(userId)(readFinishedWorkouts()).filter((item) => {
         const key = finishedWorkoutKey(item);
@@ -169,7 +197,15 @@ export function useFinishedWorkoutQueue(
                   continue;
                 }
               }
-              setRefusal(key, reason.message, isWorkoutConflict(reason));
+              let message = reason.message;
+              if (reason.status === 422 && !remade.has(key)) {
+                remade.add(key);
+                const { again, missing } = await withMissingExercises(next);
+                if (stopped) return;
+                if (again && stillQueued(key) && addFinishedWorkout(again)) continue;
+                if (missing) message = MISSING_EXERCISE_MESSAGE;
+              }
+              setRefusal(key, message, isWorkoutConflict(reason));
               continue;
             }
             retryTimer = window.setTimeout(
