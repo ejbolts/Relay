@@ -3,6 +3,11 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **25 Dec, 04:25 UTC:** 64 pull requests are open, #677 to #740. New: D10 (#739) and the first part of D22 (#740). With all
+  of them and #676 merged together there is no conflict, and the types, the build and the tests around the newest twelve pass.
+  One test in #702 leaned on a pop-up that #734 moves; fixed in #702. Before Home, everything together loads 288 KB (305 KB
+  without #740, 273 KB today), so the second part of D22 is still needed. After the limit renews at 05:20 UTC: C4, A5, A15
+  and B10 (built or half built), D22's second part, the preview, the final speed measurements and the summary.
 - **25 Dec, 03:45 UTC:** 62 pull requests are open, #677 to #738, counting these documents. New since the last entry: D13
   (#728), D12 (#729), D19 (#730), D21 (#731), D11 (#732), C8 (#733), A11 (#734), D20 (#735), C5 (#736), A14 (#737) and B2
   (#738). The third round of the outside review is finished: its five faults are fixed in #714, #715, #718, #719 and #731,
