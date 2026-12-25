@@ -83,6 +83,11 @@ class PathSelectionTests(unittest.TestCase):
                 self.assertTrue(selected.backend)
                 self.assertFalse(selected.mobile)
 
+    def test_a_table_of_cases_for_both_sides_runs_both_suites(self):
+        selected = select_paths(["frontend/src/splitFollowCases.json"])
+        self.assertTrue(selected.backend)
+        self.assertNotEqual(selected.frontend, "none")
+
     def test_mobile_paths_run_only_the_mobile_checks(self):
         for path in (
             "mobile/src/app/index.tsx",
@@ -200,9 +205,15 @@ const greeting = 'hello from the app';
                 )
 
     def test_shared_fixtures_the_backend_reads_run_the_backend_suite(self):
-        selected = select_paths(["frontend/src/tipSyncCases.json"])
-        self.assertTrue(selected.backend)
-        self.assertNotEqual(selected.frontend, "none")
+        for path in (
+            "frontend/src/tipSyncCases.json",
+            "frontend/src/recordRuleCases.json",
+            "frontend/src/workoutOrderCases.json",
+        ):
+            with self.subTest(path=path):
+                selected = select_paths([path])
+                self.assertTrue(selected.backend)
+                self.assertNotEqual(selected.frontend, "none")
 
     def test_docs_and_empty_diff_need_neither_suite(self):
         for paths in (

@@ -1,5 +1,5 @@
 import type { SplitStep, TrainingSplit } from './types';
-import { addDays, parseLocalDate } from './trainingSummary';
+import { addDays, daysBetween, parseLocalDate } from './trainingSummary';
 
 export const MAX_SPLIT_DAYS = 28;
 /** Workout types a mixed day can add to its main one, as the server allows. */
@@ -80,6 +80,131 @@ export function nextTrainingStep(split: TrainingSplit, step: number): number {
 /** Splits follow logged workouts unless explicitly pinned to the calendar. */
 export function followsWorkouts(split: TrainingSplit): boolean {
   return split.progression !== 'calendar';
+}
+
+/** A logged workout as a split counts it: its day, and its type or built-in category. */
+export interface SplitWorkout {
+  date: string;
+  typeId: string;
+}
+
+/**
+ * Other orders are tried for up to this many workouts of one day, which is 24 orders. A day with
+ * more counts in the order given.
+ */
+const MOST_WORKOUTS_IN_ANY_ORDER = 4;
+
+interface SplitDay {
+  /** Where the split stands after the day's workouts, and how many steps on that is. */
+  index: number;
+  moved: number;
+  /** The steps they did. */
+  done: Set<number>;
+}
+
+/** A day's workouts, in this order, from a split on `index`. */
+function replay(
+  steps: readonly string[][],
+  index: number,
+  workouts: readonly SplitWorkout[],
+): SplitDay {
+  const size = steps.length;
+  let moved = 0;
+  const done = new Set<number>();
+  // The other types of mixed days done, which further workouts that day complete.
+  const unfinished: string[] = [];
+  for (const { typeId } of workouts) {
+    const other = unfinished.indexOf(typeId);
+    if (other >= 0) {
+      unfinished.splice(other, 1);
+      continue;
+    }
+    const offset = steps.findIndex((_, ahead) => steps[(index + ahead) % size].includes(typeId));
+    if (offset < 0) continue;
+    const step = (index + offset) % size;
+    unfinished.push(...steps[step].filter((item) => item !== typeId));
+    done.add(step);
+    moved += offset + 1;
+    index = (step + 1) % size;
+  }
+  return { index, moved, done };
+}
+
+/** Whether the split's next day has the types of one done that same day. */
+function namesDoneDay(steps: readonly string[][], day: SplitDay): boolean {
+  const next = steps[day.index].join();
+  return [...day.done].some((step) => steps[step].join() === next);
+}
+
+function everyOrder<T>(items: readonly T[]): T[][] {
+  if (items.length < 2) return [[...items]];
+  return items.flatMap((item, at) =>
+    everyOrder(items.filter((_, other) => other !== at)).map((rest) => [item, ...rest]),
+  );
+}
+
+/**
+ * A day's workouts, which count by start time and those without one first.
+ *
+ * That order can lead a split past the day's own work: a run without a start time takes Upper,
+ * Cardio, Lower past Upper, and Upper then leads round to Cardio again. So when the next day would
+ * be one just done, the shortest way through the split that the same workouts allow in another
+ * order counts, first of all one that doesn't name a day just done.
+ */
+function doDay(
+  steps: readonly string[][],
+  index: number,
+  workouts: readonly SplitWorkout[],
+  anyOrder: boolean,
+) {
+  const given = replay(steps, index, workouts);
+  if (!anyOrder || workouts.length > MOST_WORKOUTS_IN_ANY_ORDER || !namesDoneDay(steps, given))
+    return given;
+  let best = given;
+  for (const order of everyOrder(workouts)) {
+    const day = replay(steps, index, order);
+    if (day.moved >= given.moved) continue;
+    const better = Number(namesDoneDay(steps, best)) - Number(namesDoneDay(steps, day));
+    if (better > 0 || (better === 0 && day.moved < best.moved)) best = day;
+  }
+  return best;
+}
+
+/**
+ * The step a split that follows workouts stands on at the end of `until`, when it stood on `step`
+ * at the start of `from`. `logged` is in the order the server counts it. A mixed day is done by
+ * one of its types; its other types done the same day count toward it and move nothing. From
+ * `any_order_from`, which an older server doesn't send, a day can count in another order (doDay).
+ *
+ * The server's `follow_progress` (backend/app/training_split.py) in the browser, for workouts
+ * it does not have yet. Both are checked against splitFollowCases.json.
+ */
+export function followSplit(
+  { steps: days, any_order_from: anyOrderFrom }: Pick<TrainingSplit, 'steps' | 'any_order_from'>,
+  { from, step, until }: { from: string; step: number; until: string },
+  logged: readonly SplitWorkout[],
+): number {
+  const steps = days.map(splitDayTypeIds);
+  const size = steps.length;
+  let index = step;
+  let day = from;
+  // A day off completes a planned rest; on a workout day the split waits.
+  const daysOff = (count: number) => {
+    for (let left = count; left > 0 && !steps[index].length; left -= 1) index = (index + 1) % size;
+  };
+  const byDay = new Map<string, SplitWorkout[]>();
+  for (const workout of logged)
+    if (from <= workout.date && workout.date <= until)
+      byDay.set(workout.date, [...(byDay.get(workout.date) ?? []), workout]);
+  for (const [date, workouts] of [...byDay].sort(([left], [right]) => left.localeCompare(right))) {
+    daysOff(daysBetween(day, date));
+    const did = doDay(steps, index, workouts, anyOrderFrom != null && date >= anyOrderFrom);
+    index = did.index;
+    if (!did.done.size && date < until) daysOff(1);
+    day = addDays(date, 1);
+  }
+  daysOff(daysBetween(day, until));
+  return index;
 }
 
 /**

@@ -2,6 +2,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { HistorySetTable } from './HistorySetTable';
+import { HistorySetFlow } from './HistoryWorkoutCard';
+import type { LoadKind } from './relativeStrength';
 import type { MachinePhoto, PersonalRecord, TrackedSet } from './types';
 
 function set(id: string, values: Partial<TrackedSet> = {}): TrackedSet {
@@ -84,6 +86,30 @@ describe('a saved workout’s sets as a table', () => {
     });
     expect(head).toEqual(['Set', 'Weight', 'Reps', 'RPE', '× BW']);
     expect(rows.map((row) => cells(row)[4])).toEqual(['1.25×', '0.80×']);
+  });
+
+  it("reads last time's sets in the logger the same way", () => {
+    const flow = (loadKind?: LoadKind) =>
+      renderToStaticMarkup(
+        <HistorySetFlow
+          activity="Pull-up"
+          bodyweight={80}
+          personalRecords={[]}
+          sets={[set('a', { weight_kg: 20 })]}
+          loadKind={loadKind}
+        />,
+      );
+    expect(flow('help')).toContain('0.75× BW · at 80 kg BW');
+    expect(flow()).toContain('0.25× BW · at 80 kg BW');
+  });
+
+  it('reads the ratio of an assisted lift as the body less the help', () => {
+    const { rows, cells } = render({
+      bodyweight: 80,
+      loadKind: 'help',
+      sets: [set('a', { weight_kg: 60 }), set('b', { weight_kg: 20 })],
+    });
+    expect(rows.map((row) => cells(row)[4])).toEqual(['0.25×', '0.75×']);
   });
 
   it('marks all-time and block records in a last column', () => {

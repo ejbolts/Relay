@@ -148,16 +148,11 @@ def test_reminder_api_requires_subscription_and_cancels(client):
 
 
 def test_sunday_week_is_shared_and_future_cardio_is_excluded(client, monkeypatch):
-    class Today(date):
-        @classmethod
-        def today(cls):
-            return cls(2026, 9, 9)
-
     client.put(
         "/api/training-preferences",
         json={"preferred_weight_unit": "kg", "week_start": "sunday", "zone2_goal_minutes": 150},
     )
-    monkeypatch.setattr("app.tracker.date", Today)
+    monkeypatch.setattr("app.tracker.member_today", lambda: date(2026, 9, 9))
     user_id = client.user["id"]
     with SessionLocal() as db:
         for day, minutes, zone2 in [(5, 90, True), (6, 40, True), (9, 71, False), (10, 80, True)]:

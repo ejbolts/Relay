@@ -44,8 +44,9 @@
 .popup-dialog-back {
   display: grid;
   flex: none;
-  width: 2.75rem;
-  height: 2.75rem;
+  /* Full size for a finger; with large text it leaves the room to the title. */
+  width: min(2.75rem, 48px);
+  height: min(2.75rem, 48px);
   place-items: center;
   border: 1px solid var(--p-line);
   border-radius: 12px;

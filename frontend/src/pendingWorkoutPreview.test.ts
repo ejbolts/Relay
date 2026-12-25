@@ -181,7 +181,9 @@ describe('Home figures counted on this device', () => {
           categories: ['pull'],
           workout_count: 1,
           set_count: 3,
-          workouts: [],
+          workouts: [
+            { id: 'morning', name: 'Rows', category: 'pull', duration_minutes: 45, exercises: [] },
+          ],
         },
       ],
     });
@@ -192,6 +194,8 @@ describe('Home figures counted on this device', () => {
       categories: ['full_body'],
       workout_count: 2,
       set_count: 5,
+      // The one done last comes first, as in the server's list of a day.
+      workouts: [{ id: preview.id }, { id: 'morning' }],
     });
   });
 
@@ -229,6 +233,8 @@ describe('Home figures counted on this device', () => {
     );
     expect(next.workouts_this_week).toBe(1);
     expect(next.current_streak).toBe(2);
+    // An older server sent no weekly streak, so none is made up.
+    expect(next).not.toHaveProperty('week_streak');
     expect(
       dashboardWithPreview(
         { recommendation: null } as unknown as DashboardData,

@@ -11,6 +11,9 @@ Rules:
   weight. A set with no known bodyweight is compared on its estimated 1RM alone and earns an
   estimated 1RM record. First attempts establish a baseline. Weight and reps-at-weight records
   are no longer created.
+* A bodyweight exercise lifts the body plus the logged weight, an empty one being 0. An assisted
+  exercise's logged weight is help and lifts the body less it, so more help is never a record; a
+  set there with no known bodyweight or no logged help earns none. See relative_strength.body_load.
 * PRs compare canonical kilograms rounded to four decimals, independently of
   display units.
 * Cardio exercises earn distance, time and pace records instead; see cardio_records.
@@ -25,7 +28,20 @@ from datetime import date, datetime, timedelta
 from typing import NamedTuple
 from uuid import uuid4
 
-from sqlalchemy import Row, and_, delete, func, or_, select
+from sqlalchemy import (
+    CTE,
+    Row,
+    String,
+    and_,
+    case,
+    cast,
+    delete,
+    func,
+    literal,
+    or_,
+    select,
+    type_coerce,
+)
 from sqlalchemy.orm import Session, selectinload
 
 from .cardio_records import (
@@ -35,6 +51,7 @@ from .cardio_records import (
     record_distance,
     time_over,
 )
+from .member_day import member_today
 from .models import (
     BodyMeasurement,
     Exercise,
@@ -52,15 +69,16 @@ from .models import (
     WorkoutType,
 )
 from .relative_strength import (
+    KG_TO_LB,
     BodyweightHistory,
-    carries_bodyweight,
+    body_load,
     estimated_max,
     strength_for_size,
 )
 from .user_settings import stored_setting
 from .weight_factors import normalising_factors
+from .workout_order import ORDER_COLUMNS, newest_first
 
-KG_TO_LB = 2.2046226218
 EPLEY_FORMULA = "Epley: weight × (1 + reps ÷ 30), reps 1–30"
 
 # Exercise-specific bookkeeping estimates: direct work 1.0, meaningful indirect work 0.5.
@@ -370,6 +388,53 @@ def is_pr_eligible(item: WorkoutSet) -> bool:
     return True
 
 
+def has_estimate_rows():
+    """Working ``WorkoutSet`` rows (``working_set_rows``) whose estimated 1RM is above 0: those
+    ``is_pr_eligible`` accepts, with a weight and 1 to 30 reps."""
+    return and_(
+        WorkoutSet.weight_kg > 0,
+        WorkoutSet.reps.between(1, 30),
+        WorkoutSet.set_type != SetType.DROP,
+        or_(WorkoutSet.failed.is_(False), WorkoutSet.reps >= WorkoutSet.target_reps),
+    )
+
+
+def charted_lifts(user_id: str, *conditions, read_whole: Collection[str] = ()) -> CTE:
+    """Each lift with a working set under ``conditions``: its sessions, counted, and the days its
+    sparkline covers. Those are the eight weeks up to its latest estimate, or the last day
+    trained when no set has one, and every day for the lifts to ``read_whole``."""
+    first_date = func.min(TrainingWorkout.workout_date)
+    last_date = func.max(TrainingWorkout.workout_date)
+    last_estimate = func.max(case((has_estimate_rows(), TrainingWorkout.workout_date)))
+    # Of two values, SQLite's max is the later one: never a day before the ones asked for.
+    eight_weeks = func.max(func.date(last_estimate, "-56 days"), first_date)
+    return (
+        select(
+            literal(user_id).label("user_id"),
+            WorkoutMovement.exercise_id,
+            func.count(TrainingWorkout.id.distinct()).label("session_count"),
+            case(
+                (WorkoutMovement.exercise_id.in_(read_whole), first_date),
+                else_=func.coalesce(eight_weeks, last_date),
+            ).label("shown_from"),
+            last_date.label("last_date"),
+            # The lift's place among all, by the first time it was trained.
+            func.min(
+                type_coerce(TrainingWorkout.workout_date, String)
+                + type_coerce(TrainingWorkout.created_at, String)
+                + cast(1000 + WorkoutMovement.order_index, String)
+            ).label("first_trained"),
+        )
+        .select_from(WorkoutSet)
+        .join(WorkoutMovement, WorkoutSet.movement_id == WorkoutMovement.id)
+        .join(TrainingWorkout, WorkoutMovement.workout_id == TrainingWorkout.id)
+        .join(Exercise, WorkoutMovement.exercise_id == Exercise.id)
+        .where(*conditions, working_set_rows())
+        .group_by(WorkoutMovement.exercise_id)
+        .cte("lifts")
+    )
+
+
 def top_set_candidates(sets: list[WorkoutSet]) -> list[WorkoutSet]:
     """The sets a session's top set is chosen from: a missed rep does not make a set the top one.
 
@@ -407,7 +472,7 @@ def muscle_credits(
             muscle_name = MUSCLE_GROUP_ALIASES.get(item.muscle_name, item.muscle_name)
             credits[muscle_name] = max(credits.get(muscle_name, 0), item.contribution_factor)
         if include_partial is None:
-            include_partial = partial_sets_enabled_on(exercise, on_date or date.today())
+            include_partial = partial_sets_enabled_on(exercise, on_date or member_today())
         return [(name, sets) for name, sets in credits.items() if sets >= 1 or include_partial]
     # Custom exercises retain the user's explicit muscle field until they edit detailed credits.
     muscle_name = exercise.muscle_group.strip()
@@ -468,7 +533,7 @@ def seed_muscle_mappings(db: Session, user_id: str) -> None:
     if changed:
         # Workout snapshots contain these credits; invalidate old snapshots after a default update.
         set_setting(db, user_id, "workout_cache_revision", str(uuid4()))
-        db.commit()
+    db.flush()
 
 
 def workout_query(user_id: str):
@@ -522,18 +587,17 @@ def summary_workouts(
     if end is not None:
         scope.append(TrainingWorkout.workout_date <= end)
     connection = db.connection()
-    workout_rows = connection.execute(
-        select(
-            TrainingWorkout.id,
-            TrainingWorkout.name,
-            TrainingWorkout.workout_date,
-            TrainingWorkout.category,
-            TrainingWorkout.workout_type_id,
-            TrainingWorkout.duration_minutes,
+    workout_rows = newest_first(
+        connection.execute(
+            select(
+                *ORDER_COLUMNS,
+                TrainingWorkout.name,
+                TrainingWorkout.category,
+                TrainingWorkout.workout_type_id,
+                TrainingWorkout.duration_minutes,
+            ).where(*scope)
         )
-        .where(*scope)
-        .order_by(TrainingWorkout.workout_date.desc(), TrainingWorkout.created_at.desc())
-    ).all()
+    )
     movement_rows = connection.execute(
         select(WorkoutMovement.id, WorkoutMovement.workout_id, WorkoutMovement.exercise_id)
         .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)
@@ -614,6 +678,7 @@ class ReplayWorkout:
     id: str
     workout_date: date
     created_at: datetime
+    is_sample: bool
     movements: list[ReplayMovement] = field(default_factory=list)
 
 
@@ -662,10 +727,13 @@ def replay_workouts(
     )
     connection = db.connection()
     workouts = {
-        row.id: ReplayWorkout(row.id, row.workout_date, row.created_at)
+        row.id: ReplayWorkout(row.id, row.workout_date, row.created_at, row.is_sample)
         for row in connection.execute(
             select(
-                TrainingWorkout.id, TrainingWorkout.workout_date, TrainingWorkout.created_at
+                TrainingWorkout.id,
+                TrainingWorkout.workout_date,
+                TrainingWorkout.created_at,
+                TrainingWorkout.is_sample,
             ).where(*scope, *holding)
         )
     }
@@ -686,13 +754,16 @@ def replay_workouts(
         .where(*scope, *wanted)
         .order_by(WorkoutMovement.order_index)
     ):
+        # A save may land between these reads: what the first one missed is left out.
+        if (workout := workouts.get(row.workout_id)) is None:
+            continue
         exercise = exercises.get(row.exercise_id)
         if exercise is None:
             exercise = ReplayExercise(row.kind, row.name, row.equipment)
             exercises[row.exercise_id] = exercise
         movement = ReplayMovement(row.exercise_id, row.order_index, exercise)
         movements[row.id] = movement
-        workouts[row.workout_id].movements.append(movement)
+        workout.movements.append(movement)
     for row in connection.execute(
         select(*REPLAY_SET_COLUMNS)
         .join(WorkoutMovement, WorkoutMovement.id == WorkoutSet.movement_id)
@@ -782,17 +853,19 @@ def record_reading(event: RecordEvent, unit: str, bodyweight: float | None) -> R
         assert event.pace_km is not None and item.distance_km
         seconds = time_over(item.duration_seconds or 0, item.distance_km, event.pace_km)
         return RecordReading(seconds, "seconds", event.pace_km)
-    weight = normalized_weight(item.weight_kg, unit)
+    # An empty weight on a bodyweight exercise reads as 0.
+    weight = normalized_weight(item.weight_kg or 0, unit)
+    load = body_load(event.movement.exercise.name, event.movement.exercise.equipment)
     if event.record_type == PersonalRecordType.RELATIVE_STRENGTH:
         ratio = strength_for_size(
-            item.weight_kg,
+            load.weight(item.weight_kg),
             item.reps,
             bodyweight,
-            bodyweight_exercise=carries_bodyweight(event.movement.exercise.equipment),
+            bodyweight_exercise=load.carries_body,
         )
         return RecordReading(ratio or 0, "× BW", weight, "estimated 1RM / bodyweight")
     if event.record_type == PersonalRecordType.ESTIMATED_1RM:
-        estimate = estimated_max(item.weight_kg, item.reps) or 0
+        estimate = estimated_max(load.weight(item.weight_kg), item.reps) or 0
         return RecordReading(normalized_weight(estimate, unit), unit, weight, "estimated 1RM")
     if event.record_type == PersonalRecordType.WEIGHT:
         return RecordReading(weight, unit, weight)
@@ -843,16 +916,17 @@ def personal_record_events(
             if movement.exercise.kind != ExerciseKind.STRENGTH:
                 continue
             current = state[movement.exercise_id]
+            body = body_load(movement.exercise.name, movement.exercise.equipment)
             for item in sorted(movement.sets, key=lambda row: row.order_index):
+                weight = body.weight(item.weight_kg)
                 if (
-                    not is_pr_eligible(item)
-                    or item.weight_kg is None
-                    or item.weight_kg < 0
+                    weight is None
+                    or not is_pr_eligible(item)
                     or item.reps is None
                     or item.reps <= 0
                 ):
                     continue
-                load = item.weight_kg * machine_factor(factors, movement.exercise_id, item)
+                load = weight * machine_factor(factors, movement.exercise_id, item)
                 bodyweight = (
                     bodyweights.on(workout.workout_date, item.bodyweight_kg)
                     if bodyweights
@@ -863,7 +937,7 @@ def personal_record_events(
                     load,
                     item.reps,
                     bodyweight,
-                    bodyweight_exercise=carries_bodyweight(movement.exercise.equipment),
+                    bodyweight_exercise=body.carries_body,
                 )
                 if ratio is not None:
                     if current["relative"] >= 0 and ratio > current["relative"]:

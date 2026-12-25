@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from .account_backups import TIP_STATE_GENERATION_KEY
 from .account_limits import limit_save_rate
 from .auth import CurrentUser
-from .database import get_db
+from .database import database_is_busy, get_db
 from .errors import api_error
 from .models import UserSetting
 from .training_metrics import set_setting
@@ -278,13 +278,6 @@ def _check_account(user: CurrentUser, account: str | None) -> None:
         )
 
 
-def _busy(error: OperationalError) -> bool:
-    """SQLite gave up waiting for another connection's lock: another writer, since write-ahead
-    logging lets a save commit while others read."""
-    message = str(error.orig).lower()
-    return "locked" in message or "busy" in message
-
-
 @router.get("")
 def get_tip_state(
     db: DbSession, user: CurrentUser, account: ExpectedAccount = None
@@ -328,7 +321,7 @@ def save_tip_state(
     except OperationalError as error:
         # Busy at any step, from taking the write lock to the commit: ask to retry.
         db.rollback()
-        if _busy(error):
+        if database_is_busy(error):
             raise BUSY from error
         raise
     return {**merged, "generation": current}

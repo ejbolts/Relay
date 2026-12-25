@@ -10,6 +10,7 @@ import type {
   WorkoutType,
 } from './types';
 import type { PendingWorkoutSave } from './workoutDraft';
+import { weekStreakWithWorkout } from './weekStreak';
 import { upsertWorkoutByRecency } from './workoutHistory';
 import { isCompletedWorkingSet } from './workoutSets';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
@@ -94,6 +95,7 @@ export function pendingWorkoutPreview(
       machine_settings: movement.machine_settings ?? [],
       superset_group_id: movement.superset_key ?? null,
       superset_name: null,
+      ...(movement.cardio_metrics && { cardio_metrics: movement.cardio_metrics }),
     });
   }
   const finishedAt = new Date(completion.finishedAt).toISOString();
@@ -117,7 +119,10 @@ export function pendingWorkoutPreview(
   };
 }
 
-function alreadySaved(workouts: ReadonlyArray<TrackedWorkout>, preview: TrackedWorkout): boolean {
+export function alreadySaved(
+  workouts: ReadonlyArray<TrackedWorkout>,
+  preview: TrackedWorkout,
+): boolean {
   // A save the server committed but whose answer was lost can already be in refreshed data.
   return Boolean(
     preview.client_session_id &&
@@ -237,7 +242,8 @@ function calendarDay(
     ],
     workout_count: current.workout_count + 1,
     set_count: current.set_count + setCount,
-    workouts: [...current.workouts, entry],
+    // The one just finished comes first, as the server lists the sessions of a day.
+    workouts: [entry, ...current.workouts],
   };
 }
 
@@ -328,7 +334,7 @@ function streakFromCalendar(
 
 /**
  * Home's figures with a newly finished workout counted on this device, until the server's
- * dashboard replaces them: this week's workouts, sets and volume, the week's days, the streak,
+ * dashboard replaces them: this week's workouts, sets and volume, the week's days, the streaks,
  * the calendar day, recent workouts and history totals. Cardio, recommendations and records stay
  * as the server last calculated them. A resumed workout (an update) only replaces its own copy.
  */
@@ -391,6 +397,10 @@ export function dashboardWithPreview(
         ? (dashboard.current_streak ?? 0) + 1
         : dashboard.current_streak,
     ),
+    ...(dashboard.week_streak &&
+      weekStart && {
+        week_streak: weekStreakWithWorkout(dashboard.week_streak, date, weekStart, heatmap),
+      }),
     heatmap: nextHeatmap,
     recent_workouts: recentWorkouts,
     history: history && {

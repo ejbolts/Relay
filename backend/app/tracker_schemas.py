@@ -18,6 +18,7 @@ from pydantic import (
 from .cardio_zones import CardioGoalWeek, CardioPreferences
 from .exercise_aliases import alternative_exercise_names
 from .machine_settings import MachineSetting, NumericMachineSetting
+from .member_day import member_today
 from .models import (
     ExerciseKind,
     MuscleRole,
@@ -115,7 +116,7 @@ class ExerciseRead(BaseModel):
     @computed_field
     @property
     def partial_sets_enabled(self) -> bool:
-        return partial_sets_enabled_on(self, date.today())
+        return partial_sets_enabled_on(self, member_today())
 
     @computed_field
     @property
@@ -287,12 +288,24 @@ class WorkoutSetCreate(BaseModel):
         return self
 
 
+class WorkoutCardioMetrics(BaseModel):
+    """What the cardio form logs that no set has a place for."""
+
+    average_power_watts: int | None = Field(default=None, ge=1, le=3_000)
+    average_mets: float | None = Field(default=None, gt=0, le=50)
+    elevation_gain_m: float | None = Field(default=None, ge=0, le=30_000)
+
+
 class WorkoutMovementCreate(BaseModel):
     exercise_id: str
     notes: str | None = Field(default=None, max_length=2_000)
     machine_photo_ids: list[str] = Field(default_factory=list, max_length=20)
     machine_settings: list[NumericMachineSetting] = Field(default_factory=list, max_length=20)
     superset_key: str | None = Field(default=None, max_length=50)
+    # Sent by the cardio form, even with every metric empty: it marks the exercise as a session
+    # logged there. Only a session not saved before starts from it, so an edit that leaves it out
+    # or sends null keeps the saved metrics, whatever release it comes from.
+    cardio_metrics: WorkoutCardioMetrics | None = None
     sets: list[WorkoutSetCreate] = Field(min_length=1, max_length=100)
 
     @field_validator("notes", mode="before")
@@ -1090,6 +1103,9 @@ class TrainingSplitRead(TrainingSplit):
     missed_days: list[SplitMissedDay] = Field(default_factory=list)
     # The latest skip, which calendar previews count from instead of the start.
     shift: SplitShift | None = None
+    # For a workout-following split, the first day whose workouts can count in another order than
+    # by start time, so the app counts waiting ones alike. Older servers don't send it.
+    any_order_from: date | None = None
 
 
 class TrainingPreferencesUpdate(BaseModel):
@@ -1157,12 +1173,25 @@ class CardioWeekRead(BaseModel):
     goals: list[CardioGoalWeek]
 
 
+class WeekStreakRead(BaseModel):
+    """Weeks trained in a row; ``week_streak.py`` says which weeks off a streak allows."""
+
+    # Trained weeks in the streak still open; 0 when none is.
+    weeks: int = 0
+    # Trained weeks in the longest streak so far.
+    best: int = 0
+    # Whether the current week is trained, so one more session can't add to ``weeks``.
+    this_week: bool = False
+
+
 class DashboardRead(BaseModel):
     cardio_goals: list[CardioGoalWeek]
     workouts_this_week: int
     sets_this_week: int
     volume_this_week_kg: float
+    # Days in a row, for apps from before ``week_streak``.
     current_streak: int
+    week_streak: WeekStreakRead | None = None
     total_cardio_sessions: int
     cardio_minutes_this_week: int
     cardio_energy_periods: list[CardioEnergyPeriodRead]

@@ -126,6 +126,10 @@
 .training-block-swatch.current {
   background: var(--p-accent-text);
 }
+/* That accent is pale in dark mode and deep in light mode; the page is always its opposite. */
+.training-block-segment.current {
+  color: var(--p-page-solid);
+}
 .training-block-segment.tone-0,
 .training-block-swatch.tone-0 {
   background: #8aa4bd;
@@ -318,11 +322,14 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-/* The pill is tiny: give it a finger-sized hit area without changing its look. */
+/*
+ * The pill is tiny: give it a bigger hit area without changing its look. It reaches further down than
+ * up, because the weight above has its own button, and not left, where the set's type is.
+ */
 .logger-screen button.pr-badge::before {
   content: '';
   position: absolute;
-  inset: -10px -6px;
+  inset: -6px -6px -12px 0;
 }
 .logger-screen button.pr-badge:focus-visible {
   outline: 2px solid var(--p-accent, #256abf);

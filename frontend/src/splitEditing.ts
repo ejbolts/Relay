@@ -403,6 +403,7 @@ export function withSplitProgress(
         rest_saved: fresh.rest_saved,
         next_date: fresh.next_date,
         shift: fresh.shift,
+        any_order_from: fresh.any_order_from,
       }
     : shown;
 }

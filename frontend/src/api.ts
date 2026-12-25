@@ -123,6 +123,7 @@ import { readOffline, writeOffline } from './offlineStore';
 import { savedFriendConnections, savedFriendFeed } from './socialSavedCopy';
 import { rememberedFriendsCardHeight } from './friendsCardSize';
 import { withExplicitDayTypes } from './trainingSplit';
+import { requestFailureText, UNREACHABLE_TEXT } from './requestErrors';
 import { dateRangeQuery, type DateRange } from './dateRanges';
 import { importFormFields } from './workoutImportRequest';
 import { emitAuthExpired, NOT_AUTHENTICATED_CODE } from './authEvents';
@@ -170,6 +171,8 @@ export class ApiError extends Error {
     public readonly code = 'request_failed',
     public readonly status = 0,
     public readonly member?: ApiErrorMember,
+    /** The borders and badges a refused edit would take away (see editAwardLoss). */
+    public readonly awards?: WorkoutBorderImpact,
   ) {
     super(message);
   }
@@ -282,6 +285,27 @@ function isUnreachable(reason: unknown): boolean {
 }
 
 /**
+ * The same failure in plain words. A browser only says "Failed to fetch", "Load failed" or where a
+ * page that was not JSON stopped making sense. The kind of error stays, for the checks above.
+ */
+function plainFailure(reason: unknown): unknown {
+  if (reason instanceof DOMException)
+    return reason.name === 'TimeoutError'
+      ? new DOMException(UNREACHABLE_TEXT, reason.name)
+      : reason;
+  if (reason instanceof TypeError) return new TypeError(UNREACHABLE_TEXT, { cause: reason });
+  if (reason instanceof SyntaxError) return new SyntaxError(UNREACHABLE_TEXT, { cause: reason });
+  return reason;
+}
+
+/** `answer`, failing in plain words. */
+function plainly<T>(answer: Promise<T>): Promise<T> {
+  return answer.catch((reason: unknown) => {
+    throw plainFailure(reason);
+  });
+}
+
+/**
  * Waits while the app is open on a remembered account the server has not confirmed yet, so no
  * change is sent on behalf of a session that might be gone or belong to another account. Refuses
  * the change when the session turns out to have ended. Signing in and out are never held.
@@ -293,7 +317,11 @@ async function changeAllowed(path: string): Promise<void> {
     throw new ApiError('Sign in again to continue.', NOT_AUTHENTICATED_CODE, 401);
 }
 
-async function request<T>(
+function request<T>(path: string, init?: RequestInit, options?: RequestOptions): Promise<T> {
+  return plainly(requestJson<T>(path, init, options));
+}
+
+async function requestJson<T>(
   path: string,
   init?: RequestInit,
   { signalExpiredSession = true, onHeaders, ifNoneMatch, send }: RequestOptions = {},
@@ -346,7 +374,7 @@ async function request<T>(
   }
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
-      error?: { code?: string; message?: string; member?: unknown };
+      error?: { code?: string; message?: string; member?: unknown; awards?: WorkoutBorderImpact };
     } | null;
     checkAccount();
     if (isClientOutdated(response.status, body?.error?.code)) reportClientOutdated();
@@ -369,10 +397,11 @@ async function request<T>(
           }
         : undefined;
     throw new ApiError(
-      body?.error?.message ?? `Request failed (${response.status})`,
+      body?.error?.message ?? requestFailureText(response.status),
       body?.error?.code,
       response.status,
       member,
+      body?.error?.awards,
     );
   }
   const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
@@ -538,10 +567,9 @@ async function requestBlob(path: string): Promise<Blob> {
   const checkAccount = () => {
     if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
   };
-  const response = await fetch(path, {
-    headers: withClientVersion(),
-    credentials: 'same-origin',
-  });
+  const response = await plainly(
+    fetch(path, { headers: withClientVersion(), credentials: 'same-origin' }),
+  );
   checkAccount();
   if (!response.ok) {
     if (response.status === 401) emitAuthExpired();
@@ -549,12 +577,12 @@ async function requestBlob(path: string): Promise<Blob> {
       error?: { code?: string; message?: string };
     } | null;
     throw new ApiError(
-      body?.error?.message ?? `Export failed (${response.status})`,
+      body?.error?.message ?? requestFailureText(response.status),
       body?.error?.code ?? 'export_failed',
       response.status,
     );
   }
-  const blob = await response.blob();
+  const blob = await plainly(response.blob());
   checkAccount();
   return blob;
 }
@@ -1629,12 +1657,6 @@ export const api = {
       body: form,
     });
   },
-  createCardio: (payload: CardioSessionInput) =>
-    request<CardioSession>('/api/cardio', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
   updateCardio: (id: string, payload: CardioSessionInput) =>
     request<CardioSession>(`/api/cardio/${id}`, {
       method: 'PUT',
@@ -1752,6 +1774,16 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
+  /**
+   * Saves an edit unless it would take away a border or badge: then nothing is saved and the error
+   * lists them (see editAwardLoss). An older server saves it without looking.
+   */
+  updateWorkoutUnlessAwardsLost: (id: string, payload: WorkoutInput) =>
+    saveWorkoutRequest(`/api/workouts/${id}?check_awards=true`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
   deleteWorkout: (id: string) => request<void>(`/api/workouts/${id}`, { method: 'DELETE' }),
   /** The borders deleting this workout would take away, for its delete confirmation. */
   workoutBorderImpact: (id: string) =>
@@ -1832,7 +1864,7 @@ export const api = {
           xhr.upload.onprogress = (event) => {
             if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
           };
-          xhr.onerror = () => reject(new ApiError('Network error while uploading this clip.'));
+          xhr.onerror = () => reject(new ApiError(UNREACHABLE_TEXT));
           xhr.onload = () => {
             const body = xhr.responseText
               ? (JSON.parse(xhr.responseText) as { error?: { code?: string; message?: string } })
@@ -1846,7 +1878,7 @@ export const api = {
             if (isClientOutdated(xhr.status, body?.error?.code)) reportClientOutdated();
             reject(
               new ApiError(
-                body?.error?.message ?? `Upload failed (${xhr.status})`,
+                body?.error?.message ?? requestFailureText(xhr.status),
                 body?.error?.code,
                 xhr.status,
               ),
