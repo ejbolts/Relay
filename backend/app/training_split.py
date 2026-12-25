@@ -210,14 +210,14 @@ def follow_progress(
 
 def calendar_missed_days(
     split: TrainingSplit,
-    logged: list[SplitWorkout],
+    logged: list[tuple[date, str]],
     start: date,
     today: date,
     shifts: Sequence[SplitShift] = (),
 ) -> list[tuple[date, str]]:
     """Days from ``start`` to yesterday that a calendar split planned but none of whose workout
     types were logged. A mixed day counts as done by any one of its types."""
-    done = {(workout.day, workout.type_id) for workout in logged}
+    done = set(logged)
     missed = []
     day = max(start, split.start_date)
     while day < today:
@@ -282,8 +282,9 @@ def split_read(
     elif progress:
         missed = progress.missed
     else:
+        logged = logged_split_workouts(db, user_id, since, today)
         missed = calendar_missed_days(
-            split, logged_split_workouts(db, user_id, since, today), since, today, shifts
+            split, [(day, type_id) for day, type_id, _ in logged], since, today, shifts
         )
     return TrainingSplitRead(
         **split.model_dump(),
