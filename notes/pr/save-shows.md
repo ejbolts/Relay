@@ -4,15 +4,15 @@
 
 On a slow connection, Relay shows what is saved on the phone when the server hasn't answered after 4 seconds. That also happened straight after a save. So a change was there for a moment, and then the old number came back for up to 30 seconds. It looked as if the save was lost.
 
-- **What you save goes into the saved copy too:** as soon as the server confirms a change, the phone puts it into its own copies. A slow or missing connection then shows the change, not what was there before it. This covers workouts, cardio sessions, exercises, Skip, weight goals, body measurements, split names and days in the list of splits, workout types and training settings.
+- **What you save goes into the saved copy too:** as soon as the server confirms a change, the phone puts it into its own copies. A slow or missing connection then shows the change, not what was there before it. This covers workouts, cardio sessions, exercises, weight goals, body measurements, split names and days in the list of splits, workout types and training settings.
 - **No screen waits longer for it:** when the server stops answering, screens open from the saved copy as fast as before.
 - **A deleted workout stays away:** out of the lists, off the calendar and out of the workout count, from the moment the deletion is sent until the server has answered. If the server refuses it, or its answer is lost, the workout comes back at once.
 - **Also after closing the app:** closing Relay while Undo still shows sends the deletion, as before. When you open it again, the workout no longer reappears.
 - **Merged or renamed exercises:** the new name shows at once in the exercise list and in your workouts.
 - **Edited or deleted cardio sessions:** they show at once, and the form no longer waits until everything has been read again.
-- **An answer that comes late never wins:** when two reads cross on a slow line, the one asked for last is kept. An answer that was asked for before a save gets the save put into it.
+- **An answer that comes late never wins:** when two reads cross on a slow line, the one asked for last is kept. An answer that was asked for before a save gets the save put into it. Two quick saves of the same thing end with the second, whichever answer comes first.
 
-**What still follows later:** figures only the server works out, such as records, the charts of an exercise and this week's sets and volume. On a slow line they show the value from before the save until the server has answered, as they do now. The same goes for Home's next training day after a split was edited.
+**What still follows later:** figures only the server works out, such as records, the charts of an exercise and this week's sets and volume. On a slow line they show the value from before the save until the server has answered, as they do now. The same goes for the day Home names after Skip or a split change, and for the next 7 days on the Splits page.
 
 ## Before and after
 
@@ -68,9 +68,11 @@ When the server stops answering straight after a save, compared with #722 and #7
 
 - **The browser's own Back button:** right after a save, it leaves the app, as before. On return the new length shows at once; before, it was the old one for more than 6 seconds. While a save is on its way, Back works as before. With Undo showing, it leaves the app and the deletion is sent, as before; on return the workout is gone, where it used to show again for more than 12 seconds. (Checked on an earlier state of this branch.)
 - **On a normal connection:** the same number of requests as with #722 and #727 alone: 13 after an edit, 14 after a delete. (Also checked on the earlier state.)
-- **Tests:** 521 related web tests in 26 files, the typecheck, eslint, Prettier and the build. The new ones cover what each kind of save changes, reads that cross, an answer asked for before a save, clocks that jump, refused and lost deletions, Undo, and opening the app again. The tests for the saved copies, crossing reads and the cardio edit were seen to fail with their part of the change taken out.
+- **Tests:** 298 web tests in 20 files on the final state, 520 in 26 files before its last small fixes, plus the typecheck, eslint, Prettier and the build. The new ones cover what each kind of save changes, reads and saves that cross, an answer asked for before a save, a clock that jumps, refused and lost deletions, Undo, and opening the app again. The tests for the saved copies were seen to fail with each part of the change taken out.
+- **Every kind of save against the server:** 59 different saves were made and the phone's changed copy compared with the server's next answer. What differed: the order of some lists, fields the app doesn't show, and figures or colours that were behind before this change too.
+- **Skip on a slow line:** tapped again while Home still named the old day, it moves the split by one day, not two, as before.
 - **Start of the app:** 2.6 KB more to load before Home (1.2%). About 0.6 KB of that also comes with #733.
-- **Merging:** no conflict with any of the 75 open pull requests. Merged with eight branches that touch the same files, the typecheck and 187 tests pass.
+- **Merging:** no conflict with any open pull request. On an earlier state, merged with eight branches that touch the same files, the typecheck and 187 tests pass.
 
 **To try it:** in the browser's developer tools, set the network to a slow profile. Change the end time of a workout and save it, then open its day on the calendar. The new length is there and stays. Delete a workout and close the app while Undo shows; on opening it again, the workout is gone.
 
@@ -86,7 +88,3 @@ When the server stops answering straight after a save, compared with #722 and #7
 _Suggestion, not tested on Android/iOS:_ the native app has its own saved copies and doesn't do this yet. This is recorded in `mobile/PARITY.md`.
 
 Platforms: web (mobile gap recorded in mobile/PARITY.md)
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_01E9xbzb9pEeMXiruaH5hW1y

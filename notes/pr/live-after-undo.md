@@ -10,9 +10,10 @@ The server can't prevent this. It keeps the exercises of a live workout it knows
 - **A finished workout is sent too,** in the same way, without a message.
 - **Never made twice.** The server refuses a second exercise of the same name, so two tabs, a lost answer or a reload halfway end with one.
 - **If that can't work,** for example for a workout started before this update, Workout recovery shows the sets with **Choose an exercise** (the usual list) and **Discard workout** (the usual question).
-- **Without signal** it says that the workout is safe on this device and that Relay looks again once the connection is back.
+- **Without signal** it says that the workout is safe on this device, and Relay looks again by itself, also on a line that carries nothing while the phone counts as online.
+- **Only in your own account:** when someone else signs in meanwhile, nothing of the first account is made in theirs.
 
-Merging exercises was never a problem: the old exercise leads to the one it was merged into. Exercises can't be deleted in any other way.
+Merging exercises was never a problem: the old exercise leads to the one it was merged into. Besides undoing an import, only restoring a backup can take one away.
 
 ## Before and after
 
@@ -42,7 +43,9 @@ Merging exercises was never a problem: the old exercise leads to the one it was 
 - **In the running app at 390 pixels, with taps:** import, signal off, start a workout with the new exercise in a superset, tick sets, undo the import from another session, signal on. Before: stuck. After: open again, every set and note identical, one exercise of that name, and the workout could be finished and arrived on the server.
 - **Also there:** two tabs at once (one exercise), a workout finished without signal (arrives with all its sets), no connection (the read of the exercises blocked), and a workout from before this update (another exercise chosen, sets identical; discarded after the question). No console errors except the server's refusals and the requests without signal.
 - **The server's live workout** takes the new field as it is. An app from before this update leaves it out, without a conflict, and the next new one adds it again.
-- **Tests:** 21 new ones, one of them for the server. The seven that run the whole app fail on #707. The closest 542 web tests, both typechecks, lint and the build pass.
+- **Lost connection:** with the server out of reach but the phone still online, the workout opened by itself 12 seconds after the server was back. A finished workout whose exercises couldn't be read then waits and is sent later.
+- **Another account:** with two exercises missing and another account signing in on a second tab in between, none was made in that account.
+- **Tests:** 24 new ones, one of them for the server. The ones that run the whole app fail without the change, and each later fix has one that fails without it. The closest 542 web tests passed before the last fixes and the closest 249 on the final state, with the typecheck, lint and the build.
 
 **To try it:** import a CSV with one new exercise. On the phone turn on flight mode, start an empty workout, add that exercise and tick a set. Undo the import on a computer, then turn flight mode off.
 
