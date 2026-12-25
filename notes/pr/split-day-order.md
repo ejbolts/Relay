@@ -43,7 +43,8 @@ A run from the cardio form has no start time, and the split counts such a sessio
 - **Starts:** four processes starting at once on one database, and a restart weeks later, keep the same first day.
 - **Speed:** reading the split of an account with 1,652 workouts takes 10.4 ms (6.8 ms before).
 - **In the running app at 390 pixels:** the example with and without signal, then the run set to 07:00 in Edit: Up next stays on Lower. No console errors apart from the requests that failed while the signal was off.
-- **Tests:** 18 new shared cases, checked on both sides. Taking out any one condition of the rule turns at least one red on both. Related tests pass: 146 for the server, 159 for the web and 68 for the native app, with both typechecks and the build.
+- **Backup and new accounts:** a restored account goes by the day of the server it is on, and an account created later counts the same way. Each has a test.
+- **Tests:** 18 new shared cases, checked on both sides. Taking out any one condition of the rule turns at least one red on both. Related tests pass: 148 for the server, 159 for the web and 68 for the native app, with both typechecks and the build.
 
 **To try it:** two days after the server's first start with this branch, save a split Upper, Cardio, Lower that follows your workouts. Log Upper, then add a run in Training > Exercises > Cardio > + > Log cardio session. On a test server you can set `split_any_order_from` in `server_settings` to today instead.
 

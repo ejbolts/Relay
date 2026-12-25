@@ -1,0 +1,10 @@
+import { createRequire } from 'node:module';
+const require = createRequire('/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs');
+const { request } = require('playwright');
+const base = `http://127.0.0.1:${process.argv[2]}`;
+const c = await request.newContext({ baseURL: base, extraHTTPHeaders: { Origin: base } });
+await c.post('/api/auth/login', { data: { username: 'sample-regular', password: 'sample-data-only-1' } });
+const w = await (await c.get('/api/workouts')).json();
+console.log(w.length, w.filter((x) => /Hammer/.test(JSON.stringify(x))).map((x) => [x.name, x.workout_date, x.movements.map((m) => m.exercise.name + ' ' + m.sets.map((q) => `${q.weight_kg}x${q.reps}${q.completed ? '*' : ''}`))]).slice(0, 5).map((x) => JSON.stringify(x)).join('\n'));
+console.log((await (await c.get('/api/exercises')).json()).filter((e) => /^Hammer/.test(e.name)).map((e) => e.name));
+await c.dispose();

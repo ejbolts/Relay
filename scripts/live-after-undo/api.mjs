@@ -1,0 +1,24 @@
+// What the server says about an exercise it doesn't know, and about the new field in a live draft.
+import { createRequire } from 'node:module';
+const require = createRequire('/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs');
+const { request } = require('playwright');
+const base = 'http://127.0.0.1:8432';
+const c = await request.newContext({ baseURL: base, extraHTTPHeaders: { Origin: base } });
+await c.post('/api/auth/login', { data: { username: 'sample-new', password: 'sample-data-only-1' } });
+const id = '3f0f4b56-1a2b-4c3d-8e4f-5a6b7c8d9e0f', now = Date.now();
+const save = await c.post('/api/workouts', { data: { client_session_id: id, name: 'x', workout_date: '2026-12-25', category: 'push', notes: null, duration_minutes: 5, start_time: null, end_time: null, movements: [{ exercise_id: 'gone', notes: null, machine_photo_ids: [], sets: [{ reps: 5, weight_kg: 5, completed: true, notes: null }] }] } });
+console.log('finished workout with unknown exercise:', save.status(), await save.text());
+const draft = (sets, info) => ({ version: 1, clientSessionId: id, startedAt: now, updatedAt: now, name: 'x', workoutDate: '2026-12-25', category: 'push', notes: '', movements: [{ key: 'm', exerciseId: 'gone', ...(info && { exercise: info }), notes: '', machinePhotoIds: [], supersetKey: null, sets: [{ key: 's', reps: sets, weight_kg: 5, completed: true, notes: null }] }] });
+const info = { id: 'gone', name: 'Low Cable Fly', category: 'push', kind: 'strength', muscle_group: 'Chest', equipment: null, muscle_set_credits: [{ muscle_name: 'Chest', sets: 1 }] };
+const put = async (label, data) => { const r = await c.put('/api/active-workout', { data }); const b = await r.json(); console.log(label, r.status(), 'conflict', b.conflict, 'rev', b.revision, JSON.stringify(b.draft?.movements?.map((m) => [m.exerciseId, m.exercise?.name ?? null, m.sets[0].reps]) ?? b)); return b; };
+const cur = await (await c.get('/api/active-workout')).json();
+const a = await put('new app writes', { revision: cur.revision, base: null, draft: draft(5, info) });
+const o = await put('older app writes without the field', { revision: a.revision, base: a.draft, draft: draft(6) });
+const m = await put('new app, base from before', { revision: a.revision, base: a.draft, draft: draft(5, info) });
+await put('new app adds it again', { revision: m.revision, base: m.draft, draft: draft(6, info) });
+const names = async () => (await (await c.get('/api/exercises')).json()).filter((e) => e.name === info.name).length;
+const { id: _, ...input } = info;
+const made = await Promise.all([1, 2, 3].map(() => c.post('/api/exercises', { data: input })));
+console.log('three creates at once:', made.map((r) => r.status()).join(' '), 'exercises of that name:', await names());
+const now2 = await (await c.get('/api/active-workout')).json(); await c.put('/api/active-workout', { data: { revision: now2.revision, base: now2.draft, draft: null } });
+await c.dispose();

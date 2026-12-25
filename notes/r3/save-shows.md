@@ -1,3 +1,8 @@
+# Follow-up after the review (second builder)
+Pushed on feature/save-shows-at-once: F6+F1+F3 (1c391ab5), F4 (3f38248f), #722's af6dcb50 merged with both guards (26daac36), notes/docs/parity.
+New rule: what the server confirms as saved goes into the saved copies (savedCopyChange.ts), and into an answer asked for before it. The 20 s wait, lastSave.ts and savedCopyAge.ts are gone, so everything below about "age of copies" is out of date.
+Next step: measure Skip/finish/more.mjs on the new build, new "after" pictures (shots.mjs), PR text, conflict check with /tmp/prs.txt, remove the worktree /home/user/wt/ss-parents, stop servers 8421/8422 and proxies 8423/8424.
+
 # E2 After a save, never the old numbers (feature/save-shows-at-once)
 
 Head 5f6d3db3. Parents merged in: #722 (a8f63bca, plus 09cd686b from `unchanged-never-again-fix`) and #727 (2edf3011). Only my own commits are described here, measured against those parents together (tree of `parents.commit`).

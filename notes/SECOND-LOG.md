@@ -68,3 +68,6 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
   Next step: builder after E2/E6/#730 are done, then a fresh reviewer; on top of #707 (with bcb4531b). Not before the reset if usage is over 80 %.
 - 10:48 #730 done: 35916bb3 sent to the lead with sentences. Servers 8461/8462 stopped. 77 % at 10:48. Open: E2 review (resumed agent), E6 fixes (e1-order), then E7
 - 10:53 Builders running: fix-save (E2, wt/save-shows, review findings F1-F6) and e7-live (E7, wt/live-after-undo, branch feature/live-workout-after-undo on #707 f6bcfb39). #751 open, checks running
+- 10:54 #751: two tests added at the lead's wish (restored backup, account created later); lead took 35916bb3 into #730
+- 10:58 The lead now follows #751's events itself; don't subscribe again, only look at its checks in the check-in
+- 11:19 83 % (11:16). #743 #746 #747 #748 #751 (15476795) all green and clean. fix-save at d8882485 (measuring, pictures, text), e7-live at 63a3a421 (walk and pictures next)
