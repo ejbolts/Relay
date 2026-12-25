@@ -420,7 +420,7 @@ training, "regular" the one with a year. They show the difference between two ve
   by the server only where they differ. "102.5 kg x 5 · beat 100 kg x 5". "Heaviest yet" is information, not a record.
 - **Done when:** The fullest case is readable at 320 px, nothing jumps when the server answers, and phone and server agree
   in tests, including machine adjustment.
-- **Status:** Built and checked in the app, in review.
+- **Status:** Built and checked in the app; the review's points are fixed and being looked at once more.
 
 ### C5. Your next reward, and a kinder first look
 
@@ -696,7 +696,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** The two lie on top of each other, so a tap on Send opens an exercise and the comment cannot be sent. The released app has the same layout rule.
 - **Plan:** Give the comments a row of their own on cards with a training partner.
 - **Done when:** On a real shared workout a comment can be typed and sent at every phone size, with and without photos.
-- **Status:** Planned
+- **Status:** Being built.
 
 ### D24. The handles for reordering stay on screen
 
@@ -704,7 +704,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** One long name makes the whole list wider than the phone, so no exercise can be moved. The released app has it too.
 - **Plan:** The list keeps to the sheet's width; long names take two lines.
 - **Done when:** With the longest names, every handle is on screen and works at 320 to 440 px and in large text.
-- **Status:** Planned
+- **Status:** Being built.
 
 ### D25. Loose ends with everything together
 
@@ -712,7 +712,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Each change was right by itself. Together, Profile can say "48 / 50 workouts" above "Workouts 47", because the reward also counts cardio.
 - **Plan:** One small fix per point, with a test each; on top of the changes they belong to.
 - **Done when:** Every point is walked again in the app with all changes together and is gone.
-- **Status:** Planned
+- **Status:** Being built.
 
 ## E. Found while finishing
 
