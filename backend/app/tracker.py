@@ -3776,11 +3776,16 @@ def replace_workout(
     # Refuse a stale editor before changing anything. Without a base revision (an older app
     # version) the workout is replaced unconditionally, as it was before revisions existed.
     advance_workout_revision(db, workout, payload.base_revision)
-    # Nothing can change from here on. What did since the workout was loaded, such as an exercise
-    # merged on another device, is read again.
+    # Nothing can change from here on. Another device may have merged an exercise, or saved the
+    # workout, since it was loaded.
     workout_id = workout.id
-    db.expire(workout)
-    workout = load_workout(db, user.id, workout_id)
+    stored = select(WorkoutMovement.id, WorkoutMovement.exercise_id).where(
+        WorkoutMovement.workout_id == workout_id
+    )
+    loaded = {(movement.id, movement.exercise_id) for movement in workout.movements}
+    if {tuple(row) for row in db.execute(stored)} != loaded:
+        db.expire(workout)
+        workout = load_workout(db, user.id, workout_id)
     payload = preserve_unknown_workout_fields(payload, workout, client_version)
     payload = exercises_once(db, settings, user.id, payload)
     places: dict[int, int | None] = {movement.order_index: None for movement in workout.movements}
