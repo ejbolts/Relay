@@ -232,6 +232,26 @@ describe('a split that follows workouts', () => {
     expect(done(next, both, options)).not.toBeNull();
   });
 
+  it('counts a workout resumed without signal once', () => {
+    // Skipped to its first day today. Upper is saved, resumed and finished again; the cardio that
+    // follows is the other half of that day, so the second Upper and Cardio day still waits.
+    const plan = {
+      ...split,
+      start_date: TODAY,
+      shift: { from_date: TODAY, step: 0 } as TrainingSplit['shift'],
+      steps: stepsOf([['upper', 'cardio'], ['cardio', 'upper'], ['lower']]),
+      next_step: 1,
+    };
+    const next = { ...upper, category: 'cardio' as const, workout_type: type('cardio') };
+    const saved = workout('upper');
+    const resumed = waiting({ ...saved, client_session_id: null } as TrackedWorkout, false);
+    const cardio = waiting(workout('cardio'));
+    const options = { plan, last: TODAY, saved: [saved], recent: [saved] };
+    expect(done(next, [cardio], options)).toBeNull();
+    expect(done(next, [resumed, cardio], { ...options, saved: [] })).toBeNull();
+    expect(done(next, [resumed, cardio], options)).toBeNull();
+  });
+
   it('counts on from the day it stands on when its older workouts are not on this device', () => {
     // Three months are loaded; this split is older, and stands on its second Upper.
     const plan = {
