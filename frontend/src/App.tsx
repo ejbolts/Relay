@@ -260,7 +260,7 @@ import {
   type TrainMember,
   type TrainTogetherRead,
 } from './trainTogether';
-import { partnerStartTemplate, unmatchedExercisesNotice } from './trainTogetherView';
+import { partnerStartTemplate, unmatchedExercisesNotice } from './partnerStart';
 import {
   captureTrainInvite,
   claimTrainInviteToken,
