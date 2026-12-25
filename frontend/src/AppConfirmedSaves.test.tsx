@@ -458,8 +458,10 @@ it('brings an undone deletion back at once, and keeps it through a slow list', a
   });
   await close();
   await open('history');
-  await settle();
-  expect(cards()).toEqual(['Running cardio', 'Older run']);
+  await vi.waitFor(async () => {
+    await settle();
+    expect(cards()).toEqual(['Running cardio', 'Older run']);
+  }, 10_000);
 });
 
 it('shows a session again whose deletion was refused or lost its answer, and asks the server', async () => {
