@@ -283,6 +283,8 @@ class ImportSession:
     fingerprint: str = ""
     # The workout this session turned out to be, unless an earlier import already knows it.
     recognised_as: str | None = None
+    # The deleted workouts that its workout stands for from now on.
+    replaces: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -1153,9 +1155,18 @@ def plan_import(
         taken=set(known.values()),
     )
     deleted_since = {
-        key
+        key: workout_id
         for key, fingerprint in fingerprints.items()
-        if key not in recognised and memory.take(fingerprint, present=False) is not None
+        if key not in recognised
+        and (workout_id := memory.take(fingerprint, present=False)) is not None
+    }
+    # Logged again by hand, or brought back by another app's file: here already, so not deleted.
+    here_again = {
+        key: workout_id
+        for key in recognised
+        if key not in known
+        and saved_workout_id(recognised[key])
+        and (workout_id := memory.take(fingerprints[key], present=False)) is not None
     }
     similar = similar_sessions(
         {
@@ -1208,6 +1219,7 @@ def plan_import(
                     "of completed duration."
                 )
         deleted = key in deleted_since
+        earlier = deleted_since.get(key) or here_again.get(key)
         duplicate = key in recognised or key in left_out or (deleted and not restore_deleted)
         name = next((row.session_name for row in session_rows if row.session_name), "")
         sessions.append(
@@ -1222,6 +1234,7 @@ def plan_import(
                 recognised_as=(
                     None if key in known else saved_workout_id((recognised | left_out).get(key))
                 ),
+                replaces=[*memory.before.get(earlier, ()), earlier] if earlier else [],
             )
         )
         if not duplicate:
@@ -1415,6 +1428,10 @@ def import_workouts(
         batch.exercises = [exercise_snapshot(item) for item in created_exercises]
         db.add(batch)
         db.flush()
+        became = [
+            *((item, item.recognised_as) for item in plan.sessions if item.recognised_as),
+            *((item, workout.id) for item, workout in zip(sessions, created_workouts, strict=True)),
+        ]
         # What the next export of this app is compared with.
         remember_import(
             db,
@@ -1424,17 +1441,8 @@ def import_workouts(
                 for name, target in plan.exercise_names.items()
                 if target in exercises or target in by_id
             },
-            [
-                *(
-                    (item.fingerprint, item.recognised_as)
-                    for item in plan.sessions
-                    if item.recognised_as
-                ),
-                *(
-                    (item.fingerprint, workout.id)
-                    for item, workout in zip(sessions, created_workouts, strict=True)
-                ),
-            ],
+            [(item.fingerprint, workout_id) for item, workout_id in became],
+            {old: workout_id for item, workout_id in became for old in item.replaces},
         )
     return ImportSummary(
         batch_id=batch.id if batch is not None else None,

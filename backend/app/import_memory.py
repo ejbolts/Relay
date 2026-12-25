@@ -7,6 +7,10 @@ every name in its file became, and which workout every session became, in the ac
 `import_memory:<batch id>`. Only imports read it: `user_settings.py` leaves keys with a colon out
 of what every request loads.
 
+A workout that was deleted and brought in again is one session, not two: the import that brings it
+back also keeps which deleted workout the new one stands for (`replaced`). Undoing that import
+drops this too, and the session counts as deleted again.
+
 Imports from before this was kept only know the exercises they created and the workouts they
 added. A session that has only its day and sets in common with one of those is never taken for it:
 the review says so and the member decides (`tracker_csv.similar_sessions`).
@@ -54,7 +58,8 @@ class ImportMemory:
     # The name in the file, and for older batches the name an exercise was created under.
     names: dict[str, str] = field(default_factory=dict)
     created: dict[str, str] = field(default_factory=dict)
-    # A session's fingerprint: the workouts it became, deleted ones too.
+    # A session's fingerprint: the workouts it became, deleted ones too. One that was brought back
+    # is listed as the workout it is now.
     sessions: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
     # The workouts that imports added, whichever app they were from.
     imported: set[str] = field(default_factory=set)
@@ -62,6 +67,8 @@ class ImportMemory:
     unrecorded: set[str] = field(default_factory=set)
     # Which of all these workouts the account still has.
     present: set[str] = field(default_factory=set)
+    # The deleted workouts that each later one stands for.
+    before: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
     # The day of the last import from this app.
     last_import: date | None = None
 
@@ -92,11 +99,34 @@ def memory_rows(db: Session, user_id: str) -> list[UserSetting]:
 
 
 def remember_import(
-    db: Session, batch: ImportBatch, exercises: dict[str, str], sessions: list[tuple[str, str]]
+    db: Session,
+    batch: ImportBatch,
+    exercises: dict[str, str],
+    sessions: list[tuple[str, str]],
+    replaced: dict[str, str],
 ) -> None:
-    """Keep the exercise each name in the file became, and (fingerprint, workout id) by session."""
-    value = json.dumps({"exercises": exercises, "sessions": sessions}, separators=(",", ":"))
-    set_setting(db, batch.user_id, PREFIX + batch.id, value)
+    """Keep what the file became: the exercise of each name, (fingerprint, workout id) by session,
+    and the workout that now stands for each deleted one."""
+    value = {"exercises": exercises, "sessions": sessions, "replaced": replaced}
+    set_setting(db, batch.user_id, PREFIX + batch.id, json.dumps(value, separators=(",", ":")))
+
+
+def assumed_replaced(
+    memory: ImportMemory, replaced: dict[str, str], sessions: list[list[str]]
+) -> dict[str, str]:
+    """What an import brought back before it kept this: a session deleted since an earlier import.
+
+    It may have been another one with the same sets instead. Then the deleted one is offered once
+    more, and the review says that it is from before the last import.
+    """
+    found: dict[str, str] = {}
+    for fingerprint, workout_id in sessions:
+        for known in memory.sessions.get(fingerprint, ()):
+            earlier = replaced.get(known, known)
+            if earlier not in memory.present and earlier not in found and earlier != workout_id:
+                found[earlier] = workout_id
+                break
+    return found
 
 
 def load_import_memory(
@@ -112,6 +142,11 @@ def load_import_memory(
             names[key] = exercise_id
 
     saved = {row.key: json.loads(row.value) for row in memory_rows(db, user_id)}
+    if saved:
+        memory.present = set(
+            db.scalars(select(TrainingWorkout.id).where(TrainingWorkout.user_id == user_id))
+        )
+    replaced: dict[str, str] = {}
     for batch_id, batch_source, created_at, workout_ids, exercises in db.execute(
         select(
             ImportBatch.id,
@@ -133,25 +168,50 @@ def load_import_memory(
                 remember(memory.created, created_key(snapshot["name"]), snapshot["id"])
             for name, exercise_id in kept.get("exercises", {}).items():
                 remember(memory.names, name, exercise_id)
-        for fingerprint, workout_id in kept.get("sessions", ()):
-            if workout_id not in memory.sessions[fingerprint]:
-                memory.sessions[fingerprint].append(workout_id)
+        sessions = kept.get("sessions", ())
+        newer = kept.get("replaced")
+        if newer is None:
+            newer = assumed_replaced(memory, replaced, sessions)
+        if newer:
+            replaced = {old: newer.get(new, new) for old, new in replaced.items()} | newer
+        for fingerprint, workout_id in sessions:
+            memory.sessions[fingerprint].append(workout_id)
     memory.unrecorded = memory.imported.difference(*memory.sessions.values())
-    if memory.sessions:
-        memory.present = set(
-            db.scalars(select(TrainingWorkout.id).where(TrainingWorkout.user_id == user_id))
-        )
+    for fingerprint, ids in memory.sessions.items():
+        memory.sessions[fingerprint] = list(dict.fromkeys(replaced.get(item, item) for item in ids))
+    for old, new in replaced.items():
+        memory.before[new].append(old)
     return memory
 
 
 def forget_import(db: Session, batch: ImportBatch) -> None:
-    """An undone import can be imported again: its workouts do not count as deleted."""
+    """An undone import can be imported again: its workouts do not count as deleted.
+
+    What it had brought back is a deleted workout once more, for every import that knows it.
+    """
     gone = set(batch.workout_ids)
-    for row in memory_rows(db, batch.user_id):
-        if row.key == PREFIX + batch.id:
-            db.delete(row)
-            continue
+    rows = {row.key: row for row in memory_rows(db, batch.user_id)}
+    own = rows.pop(PREFIX + batch.id, None)
+    before: dict[str, str] = {}
+    if own is not None:
+        brought_back = json.loads(own.value).get("replaced", {})
+        before = {new: old for old, new in brought_back.items() if new in gone}
+        db.delete(own)
+    for row in rows.values():
         saved = json.loads(row.value)
-        kept = [item for item in saved["sessions"] if item[1] not in gone]
-        if len(kept) != len(saved["sessions"]):
-            row.value = json.dumps({**saved, "sessions": kept}, separators=(",", ":"))
+        kept = {
+            **saved,
+            "sessions": [
+                [fingerprint, before.get(workout_id, workout_id)]
+                for fingerprint, workout_id in saved["sessions"]
+                if workout_id not in gone or workout_id in before
+            ],
+        }
+        if "replaced" in saved:
+            kept["replaced"] = {
+                old: before.get(new, new)
+                for old, new in saved["replaced"].items()
+                if old not in gone and (new not in gone or new in before)
+            }
+        if kept != saved:
+            row.value = json.dumps(kept, separators=(",", ":"))

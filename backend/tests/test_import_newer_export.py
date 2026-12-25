@@ -348,3 +348,28 @@ def test_the_same_file_chosen_as_another_app_is_not_doubled(client):
     rename(client)
     preview = send(client, [*FIRST, NEW], "/preview", source="strengthlevel")
     assert (preview["workouts_to_create"], preview["workouts_to_skip"]) == (1, 10)
+
+
+def test_a_restored_session_does_not_hide_a_second_identical_workout(client):
+    def upload(ids, path="", **options):
+        head = "Date Lifted,Exercise,Weight (kg),Reps,Workout ID,Workout name\n"
+        rows = "".join(f"2026-07-01,Leg Press,50,10,{key},{key}\n" for key in ids)
+        response = client.post(
+            f"/api/workouts/import{path}",
+            files={"file": ("export.csv", (head + rows).encode(), "text/csv")},
+            data=options,
+        )
+        assert response.status_code in (200, 201), response.text
+        return response.json()
+
+    assert upload(["Morning"])["workouts_created"] == 1
+    saved = workouts(client)[0]
+    assert client.delete(f"/api/workouts/{saved['id']}").status_code == 204
+    assert upload(["Morning"], restore_deleted="true")["workouts_created"] == 1
+    preview = upload(["Morning", "Evening"], "/preview")
+    result = upload(["Morning", "Evening"])
+    assert (preview["workouts_deleted"], result["workouts_created"], len(workouts(client))) == (
+        0,
+        1,
+        2,
+    )
