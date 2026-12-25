@@ -44,8 +44,11 @@ function movesOn(
   today: string,
 ): boolean {
   const waiting = new Set(fresh.map((workout) => workout.id));
-  // One whose answer was lost is in both lists, under this device's id and the server's.
-  const once = new Map(saved.map((workout) => [workout.client_session_id ?? workout.id, workout]));
+  // One whose answer was lost is in both lists, under this device's id and the server's. One that
+  // was resumed is there under one id, but only the server's own copy names its session.
+  const sessions = new Map(saved.map(({ id }) => [id, id]));
+  for (const { id, client_session_id: session } of saved) if (session) sessions.set(id, session);
+  const once = new Map(saved.map((workout) => [sessions.get(workout.id), workout]));
   const counted = [...once.values()]
     .filter((workout) => !workout.is_sample && !waiting.has(workout.id))
     .sort((left, right) => left.created_at.localeCompare(right.created_at));
