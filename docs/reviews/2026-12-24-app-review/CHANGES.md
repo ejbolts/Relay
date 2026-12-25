@@ -247,7 +247,7 @@ training, "regular" the one with a year. They show the difference between two ve
   the slow rules with plain ones. No promise about ticking a set: it could not be shown twice (B10).
 - **Done when:** Add set and tap a weight are measured again with old and new taking turns, nothing on Home moves in
   eight card layouts, and a workout type changed on another phone still shows.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### B3. The exercise picker opens at once
 
@@ -664,7 +664,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Right after a first workout logged elsewhere, the rows were empty under the line "stay at 185 lb". The second start was right.
 - **Plan:** Rows and line read the same history.
 - **Done when:** The first start equals the second, online and with a slow server.
-- **Status:** Reviewed, corrections being made.
+- **Status:** Corrected, in a second review.
 
 ### D20. Joining Train together never drops an edit
 
