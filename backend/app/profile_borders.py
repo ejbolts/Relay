@@ -79,8 +79,10 @@ EARLY_FROM, EARLY_UNTIL, LATE_FROM = time(4), time(7), time(21)
 # The seasons family counts months with at least this many training days.
 DAYS_IN_A_TRAINED_MONTH = 4
 # Said of "Log 50 workouts" where a cardio-only session is one of them, so the count does not seem
-# to contradict the number of "Workouts" beside it.
-CARDIO_INCLUDED = ", cardio included"
+# to contradict the number of "Workouts" beside it. The progress says "48 / 50 workouts and cardio",
+# short enough for a phone; the challenge could then read as asking for both, so it says "Log 50
+# workouts, cardio included".
+AND_CARDIO, CARDIO_INCLUDED = " and cardio", ", cardio included"
 # The Specialist counts workouts of at least this many exercises ("three or more").
 SPECIALIST_EXERCISES = 3
 # Old Rival counts a PR that beats a best this many days old.
@@ -1946,7 +1948,7 @@ def _say_cardio_counts(read: BorderRead) -> None:
     if read.unlocked:
         read.requirement += CARDIO_INCLUDED
     elif read.progress:
-        read.progress.unit += CARDIO_INCLUDED
+        read.progress.unit += AND_CARDIO
 
 
 def border_attempt(

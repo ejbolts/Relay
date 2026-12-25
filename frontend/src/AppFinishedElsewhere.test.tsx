@@ -405,7 +405,7 @@ it('asks without the finished workout when that takes too long', async () => {
 
 it('opens a different finished version for review with its own sets', async () => {
   finishedElsewhere([8]);
-  const draft = { ...workout([8, 9, 10]), workoutDate: localDate() };
+  const draft = workout([8, 9, 10]);
   const payload = payloadOf(draft, { active_workout_revision: 5 });
   const pendingSave = { userId: user.id, workoutId: null, finishedAt: Date.now(), payload };
   expect(addFinishedWorkout({ ...draft, pendingSave })).toBe(true);

@@ -111,14 +111,15 @@ def test_log_n_workouts_says_that_cardio_counts_where_the_account_has_cardio_onl
     assert listed["regular"]["progress"] == {
         "current": 5,
         "target": 50,
-        "unit": "workouts, cardio included",
+        "unit": "workouts and cardio",
     }
     assert [item["requirement"] for item in unlocks(client) if item["key"] == "first-steps"] == [
         "Log 5 workouts, cardio included"
     ]
     # Only this number stands beside "Workouts".
     assert not any(
-        "cardio included" in item["requirement"] + (item["progress"] or {}).get("unit", "")
+        "cardio included" in item["requirement"]
+        or "and cardio" in (item["progress"] or {}).get("unit", "")
         for item in listed.values()
         if item["family"] != "workouts"
     )
