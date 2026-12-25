@@ -43,7 +43,7 @@ New, at three sizes: Back while Home is being edited.
 - 60 ways in and out are scripted, and the main ones were compared with the old build: Back, the arrow, the tab bar, browser Forward, a reload, taps 0 to 90 ms apart, starting, finishing and discarding a workout. All 60 end in the right place at 390x844. The main ones were repeated at 360x780, 440x956 and 1440x900, in dark, and with two other sample accounts.
 - Also while something is being saved, with a question open over a popup, after opening from a notification, a friend's link or a Train together link, with simulated edge swipes, and with the browser's real Back key.
 - That found faults of the first version, all fixed: Back from an unchanged split editor left the app, a tap on Home did so after the open address was opened again, Back closed the app during the app guide, and the arrow reopened a settings page. Each has a test that fails without its fix. So has the Save in the split editor.
-- Tried together with the open pull requests that touch the same screens (#734 and #736 to #740): types and tests pass. SAVELINE
+- Tried together with the open pull requests that touch the same screens (#734 and #736 to #740): types and tests pass. With all of them together and the browser slowed four times, Save in the split editor went Home 0 of 10 times without this change and 10 of 10 with it.
 - Texts and layout of the changed screens: nothing new wraps or overlaps from 320 to 440 pixels.
 - Related web and mobile tests, types, lint and build pass.
 

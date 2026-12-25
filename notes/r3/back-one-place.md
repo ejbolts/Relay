@@ -4,7 +4,7 @@ Branch `feature/back-one-place`, head b52b2633. Stacked on A4 (`feature/back-clo
 
 ## Status, 25 Dec: ready for a reviewer
 Everything below is done and pushed. **Left:** nothing I know of. Servers are stopped.
-**Run it:** `cd /tmp/relay-review/back-one-place; bash restart.sh 8362` starts a fresh server (8361 is the old build, A4 + A9, in `/home/user/wt/back-one-place-old`), then `node cases.mjs 8362 390x844 all`. Logs of the last round are in `head2/`.
+**Run it:** `cd /tmp/relay-review/back-one-place; bash restart.sh 8362` starts a fresh server (8361 is the old build, A4 + A9, in `/home/user/wt/back-one-place-old`; `serve-pv.sh pv` puts 99cf7a05 with this branch there, from `/home/user/wt/back-one-place-pv`), then `node cases.mjs 8362 390x844 all`. Logs of the last round are in `head2/`.
 
 ## What is in it
 - `appHistory.ts` (new) keeps the browser's history in order: Home once at the bottom, a tab above it, then what was opened from there. An exercise, a settings page, Edit Home, and a popup or menu open on Home have entries of their own. Going to another tab steps back over the entries above; one step runs at a time, and a tap during the step is put in order when it lands.
@@ -52,7 +52,7 @@ All 60 cases pass on 31cf6a26 (the head but for three test files) at 390x844 (`h
 
 ## Checks on the final code
 - `tsc -b` exit 0, eslint and prettier on the changed files, full build: pass.
-- 946 of 946 tests in the related files (every test file this branch or its three bases changed, plus Settings, Progress, History, Home layout and the finish popup). `mobile/` typecheck passes; its 7 related Jest suites (138 tests) ran before #735 was merged.
+- 946 of 946 tests on fb79237b in the related files (every test file this branch or its three bases changed, plus Settings, Progress, History, Home layout and the finish popup). `mobile/` typecheck passes; its 7 related Jest suites (138 tests) ran before #735 was merged.
 - **Joined over an unfinished edit** (`join.mjs`, 7 ways): link refused and the save ending in the very same moment, or 3 s later; Back, Keep editing, Back, Discard; the arrow; saved; the link twice, then Forward; nothing changed. The editor closes to Training, or the session opens in its place; no entry of a link is left behind.
 - **While something is being saved** (`save.mjs`, each save held back 3 s). Past workout: Back goes to Training and the save goes through. Split and Edit Home: Back waits, then Home shows; the old build leaves the app from Edit Home. Finished workout: Home, then its summary.
 - **A question over a popup** (an exercise's note in the workout): Back asks, Back closes the question, Back asks again, Discard leaves the workout open. Same on both builds.
@@ -80,7 +80,7 @@ All 60 cases pass on 31cf6a26 (the head but for three test files) at 390x844 (`h
 
 5. **#735 and this change together:** a save that finished while the app was still stepping back over the join link stayed on `#log`, because `AppHistory.back()` did nothing during a step. The wish is now kept and carried out after the step, once, and a tap on a tab still counts more. Five tests in `appHistory.test.ts`; three were red before.
 6. Open popups are looked for only on Home. Before, every menu in the workout caused a search of the page for nothing.
-7. **Save in the split editor ended on "Your splits"** in all open pull requests together (found by the walk through 99cf7a05): the app's own step back lands while the editor is still open, and the app takes it for a person's Back. Here only a Back that a person made closes something (`arrived` answers `asked` for the app's own). Test in AppBackNavigation ("shows Home after Save…"): red without that rule. COMBINED
+7. **Save in the split editor ended on "Your splits"** in all open pull requests together (found by the walk through 99cf7a05): the app's own step back lands while the editor is still open, and the app takes it for a person's Back. Here only a Back that a person made closes something (`arrived` answers `asked` for the app's own). Test in AppBackNavigation ("shows Home after Save…"): red without that rule. In the browser, 99cf7a05 alone and with this branch, sample-heavy, slowed 4 times (`combined.mjs`, `comb-all.txt`, `comb-pv.txt`): Save shows Home 0 of 10 times without and 10 of 10 with it. Discard by the arrow or Back (5 each) and saving a past workout (5) are right in both. Four of the `join.mjs` ways, also slowed, are right with it (`comb-join.txt`).
 
 ## Existing tests changed on purpose
 `AppMachinePhotos`, `AppWorkoutRecovery` and `AppBackNavigation` wait for the arrow's step back. `AppWorkoutRecovery` and `AppTipTargets` expect a settings page's own name. `AppBackNavigation` and `AppWorkoutControls` expect `home: 0` in the entry.

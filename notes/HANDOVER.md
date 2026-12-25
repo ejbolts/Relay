@@ -343,3 +343,7 @@ Loose items (owner / end), known: see the summary list in the lead's notes: firs
 06:56 UTC: A15 built, 1a4c00c0; review offered to the second machine, start it here if no message by 07:30.
 07:06 UTC: C4 fixes in, 2f715a19; merging #693 into it, then reviewer rechecks the delta.
 07:09 UTC: walk (r3/walk-combined.md) and preview agents done. Preview tmp/preview 343cb1e6, dist built. New: D23 comment box, D24 reorder handles (one builder), D25 loose ends (second builder). Edit split > Save is A5's. Decision: cardio keeps counting for "Log N workouts" (cardio-only workouts from the logger always did); say "cardio included" beside the number; name it as an owner's choice.
+07:09 UTC: running: A5 builder, D22-2 builder, C4 reviewer (2nd look), D23/D24 builder, D25 builder. A15 review: second machine or here from 07:30.
+07:10 UTC: setup for the second machine proven end to end (restore.sh, serve, sign-in, relay-heavy); /tmp/second-test removed.
+07:12 UTC: A5 built b52b2633 (cures Edit split: 10/10 vs 0/10); reviewer started (ports 8530-8539, due 08:40).
+07:16 UTC: SECOND MACHINE IS UP: session_01E9xbzb9pEeMXiruaH5hW1y. It does A15's review and E1-E5. I send it D22-2 for review when built. Answer via mcp__claude-code-remote__send_message.

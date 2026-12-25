@@ -42,7 +42,7 @@ This branch without the other pull requests: 263,976 instead of 282,126 for the 
 
 There are still four files before Home. In all there are 124 script files instead of 118.
 
-Four more pull requests are being finished (what a finished workout says, Back in one place, editing cardio, ticking one exercise). With those merged too it is 272,972 bytes, as much as today, instead of 291,059.
+Four more pull requests are being finished (what a finished workout says, Back in one place, editing cardio, ticking one exercise). With those merged too it is 272,972 bytes instead of 291,059, which is 592 bytes more than today.
 
 Opening Home on a first visit, the three versions in changing order (middle value). The machine was busy with other work, so these times are longer than those in #740:
 
@@ -53,7 +53,7 @@ Opening Home on a first visit, the three versions in changing order (middle valu
 
 **The differences in time are smaller than what single visits differ**, so the times alone prove nothing. The bytes are certain.
 
-Screens don't open later when they are tapped the moment Home is there. On the poor connection, from opening the app until the screen shows:
+A screen tapped the moment Home is there did not open later either. On the poor connection, from opening the app until the screen shows (middle value):
 
 | | Without this change | With it |
 | --- | --- | --- |
@@ -66,13 +66,13 @@ Here too, single visits differ by more than the two versions.
 
 ## How it was verified and how to try it
 
-- **The whole app, before and after:** a script opened every screen, sheet, menu and form as a sample account, 191 states, on the combined app with and without this change. Texts, positions, sizes, colours and fonts are the same. The few differences are a tip or a message that was just coming or going, and the free disk space in the admin console. No script errors.
+- **The whole app, before and after:** a script opened 191 screens, sheets, menus and forms as a sample account, on the combined app with and without this change. Six more steps were not reached on either. Texts, positions, sizes, colours and fonts are the same. The few differences are a tip or a message that was just coming or going, and the free disk space in the admin console. No script errors.
 - **Files that come late:** with every file after Home held back for 1.5 seconds, 79 states of Home, Training, the split, cardio, Social, notifications, blocks and the logger all opened, without script errors.
-- **Offline after one visit:** all tabs open. A workout with its rest timer can be logged and finished, and a cardio session is refused with 0 minutes and saved with 30. Same as without this change.
+- **Offline after one visit:** all tabs open. A workout with its rest timer can be logged and finished, and a cardio session is refused with 0 minutes and saved with 30. Same as without this change. In one early run, Home's text was missing for a moment after an offline reload. That did not come back in 21 more reloads with this change (27 without it), so its cause is not known.
 - **Two devices:** after both changed the same sets, the question appears and lists the differences.
 - **Rest that runs out** with the workout minimised: the bell and the overtime show in the tab bar.
 - **Sign-in:** a wrong password and a missing connection each give their own message.
-- **Tests:** 1,679 related web tests in 128 files. All pass except three that run into their own time limits (1 and 30 seconds) on the busy test machine. The same three fail there without this change too. With a longer limit in a copy, all 52 tests in those three files pass. 734 related tests of the native app in 47 files pass, as do both typechecks, eslint, prettier and the build. The new test fails when one of the large files is imported again, and when a key gets its hyphen back.
+- **Tests:** 1,679 related web tests in 128 files. On the busy test machine, four of them ran into their own time limits (three of 1 second, one of 30 seconds). The same four fail there without this change too. With longer limits in a copy, all 68 tests in those four files pass. In the native app, 734 related tests in 47 files pass; three of them, in two files, failed in some runs while the machine was very busy, and pass when it is quieter. Two of the three were also seen failing without this change. Both typechecks, eslint, prettier and the build pass. The new test fails when one of the large files is imported again, and when a key gets its hyphen back.
 
 **To try it:** open Relay in a private window, sign in and use it as always. Nothing should look or feel different.
 
