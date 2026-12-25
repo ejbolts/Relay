@@ -162,7 +162,7 @@ unchanged. Each fix is in the pull request that owns the code.
 | Pull request | Head       | GitHub's checks |
 | ------------ | ---------- | --------------- |
 | #714         | `88035e91` | passed          |
-| #715         | `58eebc29` | CHECKS715       |
+| #715         | `58eebc29` | passed          |
 | #718         | `19450052` | passed          |
 | #719         | `367c73ff` | passed          |
 | #731         | `9a908435` | passed          |
@@ -217,10 +217,15 @@ unchanged. Each fix is in the pull request that owns the code.
 - **Change:** both directions are compared, and the question says that finishing here replaces the saved workout and
   deletes what only that one has. It also names machines, settings, type and date.
 - **Before and after:** the reviewer's test and nine of eleven new ones failed.
-- **In the running app:** WALK731
-- **Remaining risk:** while the workout is still open on both devices, the list doesn't name machines.
+- **In the running app:** tried on two phones, one of them without a connection while the other finished. Notes only the
+  saved workout had were listed, and a machine recorded on one phone only was listed and kept. "Use other device" left
+  the saved workout as it was, and one phone alone asked nothing. Nothing ran out sideways from 320 to 440 pixels.
+- **Remaining risk:** while the workout is still open on both devices, the list doesn't name machines. A machine used for
+  the very first time is called "A saved machine".
 
-**Kept green:** #688, #693, #691, #697, #700, #703 and #708 were not changed. KEPT
+**Kept green:** #688, #693, #691, #697, #700, #703 and #708 were not changed, and GitHub's checks
+pass on each. #714 was merged locally with #708, #709 and #720: the tests for the stricter privacy after a restore and the
+20 sharing tests pass.
 
 ## Also changed by these reviews
 
