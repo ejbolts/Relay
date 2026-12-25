@@ -158,7 +158,7 @@ import type { LiveWorkoutSummary } from './liveWorkoutSummary';
 import { WorkoutTimeEditor } from './lazyScreens';
 import { correctedSessionSeconds, workoutTimeSoFarSeconds } from './workoutTimeCorrection';
 import { useDiscardChangesGuard, type LeaveGuard } from './WorkoutEditGuard';
-import { useUnsavedWorkoutChanges } from './workoutEditChanges';
+import { useTellUnsaved, useUnsavedWorkoutChanges } from './workoutEditChanges';
 import { WeeklySetsShelf, type WeeklySetsUpdate } from './WeeklySetsShelf';
 import { shelfAfterExerciseComplete, shelfAfterSetUpdate } from './weeklySetsUpdate';
 import {
@@ -636,13 +636,7 @@ export function WorkoutLogger({
     endTime,
     movements,
   });
-  useEffect(() => {
-    if (!unsavedEdit) return;
-    unsavedEdit.current = unsavedChanges;
-    return () => {
-      unsavedEdit.current = false;
-    };
-  }, [unsavedChanges, unsavedEdit]);
+  useTellUnsaved(unsavedChanges, unsavedEdit);
   const discardChangesDialog = useDiscardChangesGuard({
     guard: workoutEditGuard,
     unsaved: unsavedChanges && !saving,

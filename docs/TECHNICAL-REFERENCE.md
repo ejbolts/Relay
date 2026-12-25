@@ -671,7 +671,9 @@ code (whatever its length) says only that it has expired.
 **Joining over an unfinished edit.** On the web a session opens in place of whatever is on screen.
 While the editor of a saved workout holds changes, being saved or not, the join goes through but
 the session waits (`trainJoinWaiting` in `App.tsx`): it opens once the edit is saved or discarded,
-and a save that fails or asks something shows the editor again.
+and a save that fails or asks something shows the editor again. A popup open over the editor, such
+as the one for the workout's name or an exercise's note, keeps what is typed there to itself, so
+the session waits for it as well (`popupsClosed.ts`).
 
 **Partner writes.** Each member keeps their own live draft (`active_workout_sync`). A partner's
 edit, `PUT /api/train-together/members/{user_id}/workout` with `{revision, base, draft}`, runs

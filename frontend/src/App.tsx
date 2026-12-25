@@ -97,6 +97,7 @@ import { ImportHistoryPrompt } from './lazyScreens';
 import { BackgroundActivityBar } from './BackgroundActivityBar';
 import { CachedTabPanel } from './CachedTabPanel';
 import { usePrefetchScreens } from './screenPrefetch';
+import { onPopupsClosed, popupOpen } from './popupsClosed';
 import { showFirstDashboard } from './firstHome';
 import { EdgeSwipeBack } from './EdgeSwipeBack';
 import { closeTopOverlay } from './overlayBack';
@@ -567,6 +568,9 @@ function AppContent() {
     const draft = readActiveWorkoutDraft();
     return draft?.pendingSave ? null : (draft?.resumingWorkoutId ?? null);
   });
+  /** A popup over a saved workout's editor: closing the editor would lose what was typed there. */
+  const popupOverEdit = () =>
+    workoutEditGuardRef.current !== null && currentTabRef.current === 'log' && popupOpen();
   const [activeWorkoutStartedAt, setActiveWorkoutStartedAt] = useState<number | null>(() => {
     const draft = readActiveWorkoutDraft();
     return draft?.pendingSave ? null : (draft?.startedAt ?? null);
@@ -804,7 +808,7 @@ function AppContent() {
     showToast({ message: trainJoinWaits(session, saving), duration: 'important' });
   const completeTrainJoin = ({ session }: TrainTogetherRead, token: string) => {
     const saving = editingWorkoutSavingRef.current;
-    if (!saving && !unsavedEditRef.current) {
+    if (!saving && !unsavedEditRef.current && !popupOverEdit()) {
       openTrainSession(session);
       return;
     }
@@ -901,6 +905,13 @@ function AppContent() {
     // Only the edit closing or the session ending matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingWorkout, editingWorkoutSaving, tab, trainJoinWaiting, trainTogether.session]);
+  useEffect(() => {
+    if (!trainJoinWaiting || !popupOverEdit()) return;
+    // Closed without changing the edit, the popup was all the session waited for.
+    return onPopupsClosed(() => {
+      if (!editingWorkoutSavingRef.current && !unsavedEditRef.current) setEditingWorkout(null);
+    });
+  }, [trainJoinWaiting]);
   useEffect(() => {
     if (activeWorkoutStartedAt === null) return;
     const reconcileDraft = () => {
@@ -1762,10 +1773,11 @@ function AppContent() {
       // The browser's Back closes an open sheet or dialog first and keeps the screen behind it.
       const goingBack =
         !isAppHistoryState(event.state) || event.state.index < historyIndexRef.current;
-      // A Train together link opened over an unfinished edit joins without leaving the editor.
+      // A Train together link opened over a saved workout's editor joins without leaving it: more
+      // may be typed there before the answer comes.
       if (
         currentTabRef.current === 'log' &&
-        (unsavedEditRef.current || editingWorkoutSavingRef.current) &&
+        workoutEditGuardRef.current !== null &&
         captureTrainInvite()
       ) {
         // Steps back over the link's own entry, marked as the editor's until that has happened.
