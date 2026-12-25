@@ -188,24 +188,30 @@ export function finishLifts(input: FinishLiftsInput): FinishLift[] {
     input.freshStarts,
     input.factors,
   );
-  // The sets a resumed workout was already judged by, each counted: one that was a warm-up, a drop
-  // set, missed or not ticked said nothing then, so the same numbers can still be news.
+  // The sets a resumed workout was already judged by. One that was a warm-up, a drop set, missed or
+  // not ticked said nothing then, so the same numbers can still be news. So can the same numbers
+  // on a machine that counts for more than the one they were lifted on.
   const said = new Map<string, number>();
+  const counted = (exercise: Exercise, machineId: string | null | undefined) =>
+    ((machineId && input.factors?.get(exercise.id)?.[machineId]) || 1) *
+    (loadKind(exercise) === 'help' ? -1 : 1);
   const resumed = workouts.find((workout) => workout.id === resumedWorkoutId);
   for (const { exercise, sets } of resumed?.movements ?? []) {
     for (const saved of sets) {
       const item = { ...saved, key: '' };
       if (!canBeRecord(item, exercise)) continue;
       const key = setKeyOf(exercise.id, item);
-      said.set(key, (said.get(key) ?? 0) + 1);
+      said.set(
+        key,
+        Math.max(said.get(key) ?? -Infinity, counted(exercise, saved.machine_photo_id)),
+      );
     }
   }
-  const isNews = (item: WorkoutDraftMovement['sets'][number], exercise: Exercise) => {
+  const isNews = (movement: WorkoutDraftMovement, item: WorkoutDraftMovement['sets'][number]) => {
+    const { exercise } = movement;
     if (!canBeRecord(item, exercise)) return false;
-    const key = setKeyOf(exercise.id, item);
-    const left = said.get(key) ?? 0;
-    if (left) said.set(key, left - 1);
-    return !left;
+    const before = said.get(setKeyOf(exercise.id, item));
+    return before === undefined || counted(exercise, setMachineId(movement, item)) > before;
   };
   const byExercise = new Map<string, WorkoutDraftMovement[]>();
   for (const movement of movements) {
@@ -221,7 +227,7 @@ export function finishLifts(input: FinishLiftsInput): FinishLift[] {
       movement.sets.map((item) => ({
         movement,
         item,
-        isNew: isNews(item, exercise),
+        isNew: isNews(movement, item),
       })),
     );
     const base = { exerciseId, name: exercise.name, load };
