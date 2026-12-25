@@ -611,6 +611,9 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
     estimate_best: StrengthBestRead | None = None
     exercise_id: str
     best_weight_kg: float | None
+    # The most weight lifted for at least one repetition, as logged, whatever kind of set it was.
+    # best_weight_kg leaves out the sets that earn no record: warm-ups, drop sets, missed targets.
+    heaviest_weight_kg: float | None = None
     reps_by_weight: list[WeightRepsRead]
     latest: ExerciseLatestSessionRead | None
 

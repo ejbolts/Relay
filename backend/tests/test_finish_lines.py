@@ -110,7 +110,7 @@ def test_the_server_agrees_with_the_phone(client, case):
 
 
 def test_apps_that_do_not_ask_for_normalised_bests_read_weights_as_logged(client):
-    """1.5.0 and earlier, and the native app, compare their sets as logged."""
+    """Releases before 1.5.0, and the native app, compare their sets as logged."""
     exercise_id = named(client, "Lat Pulldown")["id"]
     home = upload_machine_photo(client, exercise_id, "Home", "#e86f35")
     travel = upload_machine_photo(client, exercise_id, "Travel", "#293d6b")
@@ -149,3 +149,36 @@ def test_apps_that_do_not_ask_for_normalised_bests_read_weights_as_logged(client
     assert (
         baseline(client, exercise_id, before, normalised=True)["strength_best"]["weight_kg"] == 60
     )
+
+
+def test_the_heaviest_weight_counts_every_set_that_was_lifted(client):
+    """The phone says "heaviest yet" only when no older set was heavier, of any kind."""
+    exercise_id = named(client, "Lat Pulldown")["id"]
+
+    def log(day: int, **entry) -> dict:
+        response = client.post(
+            "/api/workouts",
+            json={
+                "name": "Pull",
+                "workout_date": str(START + timedelta(days=day)),
+                "category": "pull",
+                "movements": [
+                    {"exercise_id": exercise_id, "sets": [{"weight_kg": 50, "reps": 5}, entry]}
+                ],
+            },
+        )
+        assert response.status_code == 201, response.text
+        older = baseline(client, exercise_id, START + timedelta(days=day + 1))
+        return {key: older[key] for key in ("best_weight_kg", "heaviest_weight_kg")}
+
+    assert log(0, weight_kg=100, reps=5) == {"best_weight_kg": 100, "heaviest_weight_kg": 100}
+    missed = {"weight_kg": 110, "reps": 2, "failed": True, "target_reps": 5}
+    assert log(1, **missed) == {"best_weight_kg": 100, "heaviest_weight_kg": 110}
+    drop = {"weight_kg": 115, "reps": 2, "set_type": "drop"}
+    assert log(2, **drop) == {"best_weight_kg": 100, "heaviest_weight_kg": 115}
+    warmup = {"weight_kg": 120, "reps": 1, "set_type": "warmup"}
+    assert log(3, **warmup) == {"best_weight_kg": 100, "heaviest_weight_kg": 120}
+    # Not lifted: never ticked, or no repetition done.
+    for entry in ({"reps": 5, "completed": False}, {"reps": 0, "failed": True, "target_reps": 5}):
+        kept = log(4, weight_kg=130, **entry)
+        assert kept == {"best_weight_kg": 100, "heaviest_weight_kg": 120}

@@ -712,6 +712,11 @@ export interface ExerciseHistoryBaseline extends CardioBests {
   fresh_start_bests?: Array<HistoryBest & { start_date: string }>;
   exercise_id: string;
   best_weight_kg: number | null;
+  /**
+   * The most weight lifted at all, also in a warm-up, a drop set or a missed target. Absent from
+   * answers of servers before 1.5.0.
+   */
+  heaviest_weight_kg?: number | null;
   reps_by_weight: Array<{ weight_kg: number; reps: number }>;
   latest: {
     workout_id: string;

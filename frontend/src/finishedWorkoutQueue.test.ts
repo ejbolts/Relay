@@ -9,6 +9,7 @@ import {
   keepFinishedWorkoutsFor,
   MAX_HELD_FINISHED_WORKOUTS,
   moveLegacyFinishedWorkout,
+  noteNamedRecords,
   readFinishedWorkouts,
   removeFinishedWorkout,
   type FinishedWorkout,
@@ -151,6 +152,30 @@ describe('finished workouts waiting to sync', () => {
     keepFinishedWorkoutsFor('other', storage);
     keepFinishedWorkoutsFor('sample-account', storage);
     expect(readFinishedWorkouts(storage)[1]).toEqual(missed);
+  });
+
+  it('keeps which records the pop-up named, beside what is sent', () => {
+    const storage = new MemoryStorage();
+    const [first, second] = [finished(0), finished(1)];
+    addFinishedWorkout(first, storage);
+    addFinishedWorkout(second, storage);
+    noteNamedRecords(finishedWorkoutKey(first), ['bench'], storage);
+    const [noted, other] = readFinishedWorkouts(storage);
+    expect(noted.pendingSave).toEqual({ ...first.pendingSave, namedRecords: ['bench'] });
+    // Entries without it, such as those of an older release, are read as they were.
+    expect(other).toEqual(second);
+    // Older releases check an entry like this one: they look at the fields they know only.
+    expect(noted.pendingSave.payload).toEqual(first.pendingSave.payload);
+  });
+
+  it('never brings back a sent workout, nor loses one on a full device, for the names', () => {
+    const storage = new MemoryStorage();
+    noteNamedRecords(finishedWorkoutKey(finished(0)), ['bench'], storage);
+    expect(storage.values.size).toBe(0);
+    addFinishedWorkout(finished(0), storage);
+    storage.full = true;
+    noteNamedRecords(finishedWorkoutKey(finished(0)), ['bench'], storage);
+    expect(readFinishedWorkouts(storage)).toEqual([finished(0)]);
   });
 
   it('reports a full device instead of losing a finished workout', () => {

@@ -169,6 +169,19 @@ export function finishSummaryIsFor(
 }
 
 /**
+ * The exercises whose record this pop-up has named, or names once it has the server's `records`.
+ * A line that only said "heaviest yet" or "best since 2 Oct" named none.
+ */
+export function namedRecords({ news, records }: Pick<FinishSummary, 'news' | 'records'>): string[] {
+  const saved = new Set(records?.map((record) => record.exercise_id));
+  return (news?.lifts ?? [])
+    .filter(
+      (lift) => saved.has(lift.exerciseId) || (lift.kind === 'record' && lift.scope !== 'since'),
+    )
+    .map((lift) => lift.exerciseId);
+}
+
+/**
  * True once the summary's workout has synced and loaded history no longer has it: it was
  * deleted, here or on another device, or its unsent save was discarded. A summary that cannot
  * name its workout, or whose day is not loaded, is left alone.

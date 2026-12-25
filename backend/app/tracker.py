@@ -3209,6 +3209,7 @@ def exercise_history_baselines(
     fresh_weights: dict[str, dict[date, dict[float, int]]] = defaultdict(lambda: defaultdict(dict))
     fresh_relative_bests: dict[str, dict[date, float]] = defaultdict(dict)
     reps_by_weight: dict[str, dict[float, int]] = {}
+    heaviest: dict[str, float] = {}
     cardio_bests: dict[str, CardioBests] = defaultdict(CardioBests)
     block_cardio: dict[str, dict[str, CardioBests]] = defaultdict(lambda: defaultdict(CardioBests))
     fresh_cardio: dict[str, dict[date, CardioBests]] = defaultdict(lambda: defaultdict(CardioBests))
@@ -3238,6 +3239,8 @@ def exercise_history_baselines(
                 for bests in scoped:
                     bests.add(row.duration_seconds, row.distance_km, distances)
             continue
+        if row.completed and row.reps and row.weight_kg:
+            heaviest[row.exercise_id] = max(heaviest.get(row.exercise_id, 0), row.weight_kg)
         # Mirrors the client's PR-eligibility check for strength sets.
         if row.kind != ExerciseKind.STRENGTH or not is_pr_eligible(row) or not row.reps:
             continue
@@ -3316,6 +3319,7 @@ def exercise_history_baselines(
             strength_best=strength_best_read(strength_bests.get(exercise_id)),
             estimate_best=strength_best_read(estimate_bests.get(exercise_id)),
             best_weight_kg=max(weights) if weights else None,
+            heaviest_weight_kg=heaviest.get(exercise_id),
             reps_by_weight=[
                 WeightRepsRead(weight_kg=weight, reps=reps)
                 for weight, reps in sorted(weights.items())

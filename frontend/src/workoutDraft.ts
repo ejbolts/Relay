@@ -87,6 +87,11 @@ export interface PendingWorkoutSave {
    * finishedWorkoutQueue.ts, which takes them off again when it reads the entry.
    */
   durationUnknown?: true;
+  /**
+   * The exercises whose record the finished pop-up named, so it is not announced again when the
+   * app is reopened before the workout has synced. Never sent; older releases ignore it.
+   */
+  namedRecords?: string[];
 }
 
 function isPendingSave(value: unknown, draft: Record<string, unknown>): boolean {

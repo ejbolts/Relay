@@ -161,7 +161,7 @@ import {
   useFinishedWorkoutQueue,
   type SavedFromQueue,
 } from './useFinishedWorkoutQueue';
-import { finishedWorkoutKey, readFinishedWorkouts } from './finishedWorkoutQueue';
+import { finishedWorkoutKey, noteNamedRecords, readFinishedWorkouts } from './finishedWorkoutQueue';
 import { useDeferredDelete } from './useDeferredDelete';
 import { usePendingCommentSender } from './pendingComments';
 import {
@@ -196,6 +196,7 @@ import { TrainingBlockDialog } from './lazyScreens';
 import {
   buildFinishSummary,
   finishSummaryIsFor,
+  namedRecords,
   finishSummaryTimeLeft,
   finishSummaryWorkoutGone,
   readFinishSummary,
@@ -1885,9 +1886,11 @@ function AppContent() {
     if (!wasEditing) {
       // The kept Collection does not know of workouts still waiting to send, so it says nothing then.
       const borders = finishedQueue.items.length ? null : cachedCollection()?.borders.borders;
-      finishedQueue.queue(payload);
-      const summary = buildFinishSummary(payload, exercises, shownWorkouts, Date.now(), resumedId);
-      rememberFinish({ ...summary, news: finishNews(summary, borders ?? null, describe) });
+      const pendingSave = finishedQueue.queue(payload);
+      const built = buildFinishSummary(payload, exercises, shownWorkouts, Date.now(), resumedId);
+      const summary = { ...built, news: finishNews(built, borders ?? null, describe) };
+      noteNamedRecords(finishedWorkoutKey({ pendingSave }), namedRecords(summary));
+      rememberFinish(summary);
       setActiveWorkoutStartedAt(null);
       setActivePartnerId(null);
       setResumingWorkoutId(null);
@@ -1978,22 +1981,26 @@ function AppContent() {
         .listPersonalRecords({ workoutId: saved.id })
         .then((records) => {
           const fresh = records.filter((record) => !existing.has(signature(record)));
-          const told = [...closedFinishes.current, finishSummaryRef.current].find(
-            (summary) => summary?.news && finishSummaryIsFor(summary, saved),
-          );
-          // The finished pop-up names its records itself and corrects them in place. One on a
-          // lift it has no line for is celebrated here, so its height never changes.
-          if (told && told === finishSummaryRef.current) {
+          const isTold = (summary: FinishSummary | null) =>
+            summary?.news && finishSummaryIsFor(summary, saved);
+          // Every pop-up of this workout: closed ones, the open one, and one of an earlier visit.
+          const named = new Set([
+            ...(queued?.finished.pendingSave.namedRecords ?? []),
+            ...closedFinishes.current.filter(isTold).flatMap(namedRecords),
+          ]);
+          const open = finishSummaryRef.current;
+          // The open pop-up names its records itself and corrects them in place. One on a lift
+          // it has no line for is celebrated here, so its height never changes.
+          if (open && isTold(open)) {
             const checked = {
-              ...told,
+              ...open,
               records: fresh.map(({ id, exercise_id, scope }) => ({ id, exercise_id, scope })),
             };
+            for (const id of namedRecords(checked)) named.add(id);
             setFinishSummary(checked);
             writeFinishSummary(finishSummaryOwner, checked);
           }
-          const untold = fresh.filter(
-            (record) => !told?.news?.lifts.some((lift) => lift.exerciseId === record.exercise_id),
-          );
+          const untold = fresh.filter((record) => !named.has(record.exercise_id));
           if (!untold.length) return;
           // Several workouts can sync together after a reconnection; celebrate all their records.
           setCompletionRecords((current) => [

@@ -12,6 +12,7 @@ import type {
   PersonalRecord,
   ProfileBorder,
   Routine,
+  TrackedSet,
   TrackedWorkout,
   TrainingBlock,
   WorkoutHistorySummary,
@@ -277,9 +278,14 @@ export function finishLifts(input: FinishLiftsInput): FinishLift[] {
   return lines.sort((left, right) => left.rank - right.rank).map(({ lift }) => lift);
 }
 
+/** A set with at least one repetition done, whatever it was logged as. */
+const wasLifted = (item: WorkoutDraftMovement['sets'][number] | TrackedSet) =>
+  item.completed && (item.reps ?? 0) > 0;
+
 /**
  * The set with more weight than any before it, when that is certain: all of the exercise's
- * history is known, it was done before, and every set was on the same machine.
+ * history is known, it was done before, and every set was on the same machine. A warm-up, a drop
+ * set or a missed target earns no record, but its weight was lifted, so it counts here.
  */
 function heaviestYet(
   { workouts, resumedWorkoutId, olderHistory, unknownBefore, factors }: FinishLiftsInput,
@@ -295,33 +301,40 @@ function heaviestYet(
   if (load === 'help' || unknownBefore || factors?.has(exercise.id)) return null;
   const machines = new Set<string | null>();
   let top: (FinishSet & { isNew: boolean }) | null = null;
+  let today = 0;
   for (const { movement, item, isNew } of sets) {
-    if (!isStrengthPrEligible(item, load)) continue;
+    if (!wasLifted(item)) continue;
     machines.add(setMachineId(movement, item));
     const weightKg = item.weight_kg ?? 0;
+    today = Math.max(today, weightKg);
+    if (!isStrengthPrEligible(item, load)) continue;
     const better =
       !top ||
       prWeight(weightKg) > prWeight(top.weightKg) ||
       (prWeight(weightKg) === prWeight(top.weightKg) && item.reps! > top.reps);
     if (better) top = { weightKg, reps: item.reps!, isNew };
   }
-  if (!top?.isNew) return null;
+  if (!top?.isNew || prWeight(top.weightKg) < prWeight(today)) return null;
   let before = 0;
   for (const workout of workouts) {
     if (workout.id === resumedWorkoutId) continue;
     for (const movement of workout.movements) {
       if (movement.exercise.id !== exercise.id) continue;
       for (const item of movement.sets) {
-        if (!isStrengthPrEligible(item, load)) continue;
+        if (!wasLifted(item)) continue;
         machines.add(item.machine_photo_id ?? null);
         before = Math.max(before, item.weight_kg ?? 0);
       }
     }
   }
-  const older = olderHistory?.get(exercise.id)?.best_weight_kg;
-  // Older sets come without their machine, so they only compare with sets on none.
-  if (older != null && [...machines].some(Boolean)) return null;
-  before = Math.max(before, older ?? 0);
+  const older = olderHistory?.get(exercise.id);
+  if (older) {
+    // Unknown in an answer from before 1.5.0.
+    if (older.heaviest_weight_kg === undefined) return null;
+    // Older sets come without their machine, so they only compare with sets on none.
+    if (older.heaviest_weight_kg !== null && [...machines].some(Boolean)) return null;
+    before = Math.max(before, older.heaviest_weight_kg ?? 0);
+  }
   if (machines.size > 1 || before <= 0 || prWeight(top.weightKg) <= prWeight(before)) return null;
   return { weightKg: top.weightKg, reps: top.reps };
 }

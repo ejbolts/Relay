@@ -163,6 +163,7 @@ describe('what a lift’s line says', () => {
             strength_best: bodyweight === null ? null : held,
             estimate_best: held,
             best_weight_kg: best.weight_kg,
+            heaviest_weight_kg: best.weight_kg,
             reps_by_weight: [],
             latest: null,
           } as ExerciseHistoryBaseline,
@@ -242,6 +243,16 @@ describe('which lifts are listed', () => {
     expect(said(linesFor({ ...known, movements, blocks: [block(5)] }))).toEqual([
       '* Bench Press: 105 kg × 5 · best in this block',
     ]);
+    // Today's own sets are not the best of a block or fresh start with days it does not know.
+    expect(linesFor({ ...known, movements: ramp, blocks: [block(1)] })).toEqual([]);
+    expect(linesFor({ ...known, movements: ramp, freshStarts: [day(1)] })).toEqual([]);
+    expect(said(linesFor({ ...known, movements: ramp, blocks: [block(5)] }))).toEqual([
+      '* Row: 60 kg × 8 · best in this block',
+    ]);
+    // A workout from before those days: only its own sets to compare with, cardio's too.
+    const runs = [draft(run, [cardioOf(5, 1500), cardioOf(6, 1800)])];
+    expect(linesFor({ ...known, movements: runs })).toHaveLength(1);
+    expect(linesFor({ ...known, movements: runs, workoutDate: day(1) })).toEqual([]);
     expect(linesFor({ ...known, movements: ramp, workoutDate: day(1) })).toEqual([]);
   });
 
@@ -278,6 +289,67 @@ describe('which lifts are listed', () => {
       workouts: [workout(1, bench, [setOf([100, 5])]), workout(6, bench, [setOf([110, 1])])],
     });
     expect(lifts).toEqual([]);
+  });
+
+  describe('the heaviest yet', () => {
+    const missed = { ...setOf([110, 2]), failed: true, target_reps: 5 };
+    const drop = { ...setOf([110, 2]), set_type: 'drop' as const };
+    const warmup = { ...setOf([110, 2]), set_type: 'warmup' as const, warmup: true };
+    const single = [draft(bench, [setOf([107.5, 1])])];
+    const lifted = workout(1, bench, [setOf([100, 8])]);
+
+    it.each([
+      ['missed its target', missed],
+      ['was a drop set', drop],
+      ['was a warm-up', warmup],
+    ])('is not claimed after a heavier set that %s', (_, heavier) => {
+      expect(said(linesFor({ movements: single, workouts: [lifted] }))).toEqual([
+        'Bench Press: 107.5 kg × 1 · heaviest yet',
+      ]);
+      const workouts = [lifted, workout(3, bench, [heavier], 'heavier')];
+      expect(linesFor({ movements: single, workouts })).toEqual([]);
+      // The same on the day itself.
+      const movements = [draft(bench, [heavier, setOf([107.5, 1])])];
+      expect(linesFor({ movements, workouts: [lifted] })).toEqual([]);
+    });
+
+    it('is claimed after sets that never moved', () => {
+      const none = { ...setOf([110, 0]), failed: true, target_reps: 5 };
+      const open = { ...setOf([110, 5]), completed: false };
+      const workouts = [lifted, workout(3, bench, [none, open], 'none')];
+      expect(linesFor({ movements: single, workouts })).toHaveLength(1);
+    });
+
+    it('needs every older weight, not only those that count for records', () => {
+      const older = (heaviest?: number | null) =>
+        new Map([
+          [
+            bench.id,
+            {
+              exercise_id: bench.id,
+              best_weight_kg: 90,
+              heaviest_weight_kg: heaviest,
+              reps_by_weight: [],
+              latest: null,
+            } as ExerciseHistoryBaseline,
+          ],
+        ]);
+      const claimed = (heaviest?: number | null) =>
+        linesFor({ movements: single, workouts: [lifted], olderHistory: older(heaviest) }).length;
+      expect(claimed(90)).toBe(1);
+      expect(claimed(110)).toBe(0);
+      expect(claimed(null)).toBe(1);
+      // A copy kept from a server that did not say.
+      expect(claimed(undefined)).toBe(0);
+    });
+
+    it('is not claimed on machines whose weights are converted', () => {
+      const workouts = [lifted];
+      const converted = exerciseOf({ machine_factors: { home: 1, travel: 0.6 } });
+      const input = { movements: single, workouts };
+      expect(linesFor(input)).toHaveLength(1);
+      expect(linesFor({ ...input, factors: machineFactorsOf([converted]) })).toEqual([]);
+    });
   });
 
   it('writes pounds in pounds', () => {

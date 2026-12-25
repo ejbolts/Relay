@@ -99,6 +99,14 @@ describe('the revision reported with a sign-in', () => {
   });
 });
 
+it('asks for older bests with normalised machines converted, as the server compares records', async () => {
+  fetchMock.mockResolvedValueOnce(json([]));
+  await api.exerciseHistoryBaselines('2026-08-01');
+  expect(String(fetchMock.mock.calls[0][0])).toBe(
+    '/api/exercise-history-baselines?before=2026-08-01&normalised=true',
+  );
+});
+
 describe('opening with the copies saved on this device', () => {
   it('has nothing to open with before the opening data has been read', async () => {
     expect(await api.savedStartupData(SINCE)).toBeNull();
