@@ -116,12 +116,23 @@ describe('waiting for the finished workout', () => {
   it('lets Finish wait for the question, and then no longer than 2 seconds', async () => {
     await show(ended);
     let ready = false;
-    void syncQuestionReady().then(() => (ready = true));
+    void syncQuestionReady(ended).then(() => (ready = true));
     await pass(1_900);
     expect([asked, ready]).toEqual([false, false]);
     await pass(200);
     expect([asked, ready]).toEqual([true, true]);
     // Nothing to wait for any more.
-    await syncQuestionReady();
+    await syncQuestionReady(ended);
+  });
+
+  it('lets Finish wait for a question that its own sync brought up', async () => {
+    let ready = false;
+    void syncQuestionReady(ended).then(() => (ready = true));
+    await pass(10);
+    await show(ended);
+    await pass(1_900);
+    expect([asked, ready]).toEqual([false, false]);
+    await pass(200);
+    expect([asked, ready]).toEqual([true, true]);
   });
 });

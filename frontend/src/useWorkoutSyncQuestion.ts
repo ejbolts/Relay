@@ -11,10 +11,21 @@ const OPENING_WAIT_MS = 15_000;
 /** The same once Finish needs the answer. */
 const FINISH_WAIT_MS = 2000;
 
+/** How long Finish waits at most until the app shows what the sync has just found. */
+const SHOWN_WAIT_MS = 1000;
+
+/** Shortens the wait of the question, if it waits, and resolves once it is asked. */
 let hurry: (() => Promise<void>) | null = null;
+let shown: WorkoutSyncConflict | null = null;
+const onShown = new Set<() => void>();
 
 /** For Finish, which needs the answer: a question still waiting comes sooner, this waits for it. */
-export async function syncQuestionReady() {
+export async function syncQuestionReady(conflict: WorkoutSyncConflict) {
+  if (shown !== conflict)
+    await new Promise<void>((resolve) => {
+      onShown.add(resolve);
+      window.setTimeout(resolve, SHOWN_WAIT_MS);
+    });
   await hurry?.();
 }
 
@@ -70,6 +81,14 @@ export function useWorkoutSyncQuestion(
       done();
     };
   }, [ended, opened, waiting]);
+  useEffect(() => {
+    shown = conflict;
+    for (const resolve of onShown) resolve();
+    onShown.clear();
+    return () => {
+      shown = null;
+    };
+  }, [conflict]);
   // Ended on both, as in the moment after the draft went by itself: nothing left to choose.
   if (!conflict || (!local && !conflict.remote.draft)) return null;
   if (!local || ended === null) return conflict;
