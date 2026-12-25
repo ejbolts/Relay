@@ -28,6 +28,8 @@ function respond(path: string, init?: RequestInit): Response {
   const json = (body: unknown, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), { headers });
   if (init?.method === 'PATCH' || path.endsWith('/merge')) return json(server.exercises[0]);
+  if (path === '/api/body-weight-goals')
+    return json(init?.method ? { id: 'new', active: true } : [{ id: 'old', active: true }]);
   if (init?.method) return json({});
   if (path.startsWith('/api/workouts/revision')) return json({ revision: server.revision });
   if (path.startsWith('/api/workouts/snapshot'))
@@ -183,6 +185,17 @@ it('puts a merged exercise into the saved exercises and workouts', async () => {
   expect((await readOffline(EXERCISES, ACCOUNT))?.value).toEqual(before);
   const saved = (await readWorkoutCache())?.workouts as TrackedWorkout[];
   expect(saved[0].movements[0].exercise).toEqual(before[0]);
+});
+
+it('opens Body with the goal that was just set, not the one before it', async () => {
+  await api.listBodyWeightGoals();
+  await pass(1000);
+  await api.createBodyWeightGoal({} as never);
+  // At once, also before the copy on this device is written.
+  expect(await api.saved.bodyWeightGoals()).toEqual([
+    { id: 'new', active: true },
+    { id: 'old', active: false },
+  ]);
 });
 
 it('keeps two saves that follow each other at once', async () => {
