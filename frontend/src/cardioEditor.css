@@ -108,6 +108,11 @@
   margin: 0;
 }
 
+.logger-screen .cardio-session-totals .workout-summary-metrics strong {
+  overflow: visible;
+  white-space: normal;
+}
+
 .logger-screen .set-grid-cardio .set-grid-head > .cardio-result-head {
   grid-column: 2 / 4;
   text-align: left;
@@ -137,7 +142,13 @@
   margin: 0.25rem 0 0.25rem -0.8em;
   clip-path: inset(0 0 0 0.8em);
   line-height: 1.4;
-  white-space: nowrap;
+  white-space: normal;
+}
+
+/* A measurement too wide for its row, in large text, breaks before its unit. */
+.logger-screen .cardio-facts > span > span {
+  padding-left: 0.8em;
+  text-indent: -0.8em;
 }
 
 .logger-screen .cardio-facts > span > span::before {
@@ -145,4 +156,5 @@
   width: 0.8em;
   display: inline-block;
   text-align: center;
+  text-indent: 0;
 }

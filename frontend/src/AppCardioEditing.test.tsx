@@ -11,6 +11,7 @@ import { createToastRoot } from './toastTestUtils';
 
 vi.mock('./api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api')>();
+  const updateWorkout = vi.fn();
   return {
     ...original,
     api: {
@@ -25,7 +26,9 @@ vi.mock('./api', async (importOriginal) => {
       listMachinePhotos: vi.fn().mockResolvedValue([]),
       lastUsedMachinePhotos: vi.fn().mockResolvedValue([]),
       createWorkout: vi.fn(),
-      updateWorkout: vi.fn(),
+      updateWorkout,
+      // The same save, for an edit that could cost a border or badge.
+      updateWorkoutUnlessAwardsLost: updateWorkout,
       deleteWorkout: vi.fn(),
       getWorkout: vi.fn(),
       workoutBorderImpact: vi.fn(),
