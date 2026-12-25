@@ -1,3 +1,4 @@
+import { withFullRepsCounted } from './extraReps';
 import { finishedSet, infersWorkoutType } from './finishedSet';
 import { hasUnassignedMachineSets, setMachineId } from './setMachines';
 import type { WorkoutCategory, WorkoutInput, WorkoutSetInput, WorkoutType } from './types';
