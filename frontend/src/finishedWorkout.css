@@ -21,12 +21,20 @@
   padding: 0.25rem var(--popup-pad) 0.5rem;
 }
 
-/* The weekly review's compact tiles, so "2 h 22 min" stays on one line on most phones. */
+/* The weekly review's compact tiles: equal thirds, unless "2 h 22 min" or "12,350 kg" needs more
+   to stay on one line. A tile too wide for the row takes the next one. */
+.finished-workout-popup .weekly-review-stats {
+  display: flex;
+  flex-wrap: wrap;
+}
+
 .finished-workout-popup .weekly-review-stats > div {
+  flex: 1 1 0;
+  min-width: max-content;
   padding-inline: 0.625rem;
 }
 
-/* On the narrowest phones a volume such as "8,350 kg" still fits one line. */
+/* On the narrowest phones the three still share one row. */
 @media (max-width: 21.5rem) {
   .finished-workout-popup .weekly-review-stats > div {
     padding-inline: 0.5rem;
@@ -239,12 +247,13 @@
   }
 
   .finished-workout-popup .weekly-review-stats {
-    grid-template-columns: minmax(0, 1fr);
+    flex-flow: column;
     gap: 0.25rem;
   }
 
   .finished-workout-popup .weekly-review-stats > div {
     display: flex;
+    min-width: 0;
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
