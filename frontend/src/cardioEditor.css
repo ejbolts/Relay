@@ -9,7 +9,12 @@
   gap: 0.625rem;
 }
 
-/* Two in a row on the narrowest phones, one with large text. */
+/* The room for the fields decides, in rem, so it follows the text size as well as the screen. */
+.logger-screen :is(.cardio-entry, .set-grid-cardio .set-editor-extras) {
+  container: cardio-fields / inline-size;
+}
+
+/* Two in a row where it is narrow, one with large text. */
 .logger-screen .cardio-set-fields {
   min-width: 0;
   display: grid;
@@ -17,7 +22,7 @@
   gap: 0.625rem 0.5rem;
 }
 
-@media (max-width: 22.39rem) {
+@container cardio-fields (max-width: 16.99rem) {
   .logger-screen .cardio-set-fields > label:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
@@ -25,7 +30,7 @@
 
 /* Otherwise three. One field alone in the last row would leave a hole, so seven stand as 3 + 2 + 2
    and eight as 3 + 3 + 2. */
-@media (min-width: 22.4rem) {
+@container cardio-fields (min-width: 17rem) {
   .logger-screen .cardio-set-fields {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
