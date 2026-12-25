@@ -100,7 +100,7 @@ it('names nothing further away than about half a year, or at no pace at all', ()
   expect(nextReward(workouts(3, 200), PACE)?.key).toBe('workouts-4');
   expect(nextReward(workouts(3, 160), PACE)).toBeNull();
   // Just past First Steps at two workouts a week, with no times logged.
-  const slow = { workouts: 2 / 7, hours: 0, tonnes: 0, days: 2 / 7 };
+  const slow = { today: TODAY, workouts: 2 / 7, hours: 0, tonnes: 0, days: 2 / 7 };
   expect(nextReward(workouts(1, 5), slow)?.key).toBe('workouts-2');
   expect(nextReward(workouts(1, 49), trainingPace([], TODAY))).toBeNull();
   expect(nextReward(workouts(4, 900), PACE)).toBeNull();
