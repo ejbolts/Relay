@@ -164,28 +164,32 @@ def best_lifts(
     factors = normalising_factors_for_users(db, user_ids)
     bests: dict[str, dict[str, LiftBest]] = {}
     ranks: dict[tuple[str, str], tuple[float, int]] = {}
-    # Each exercise's lift, and whether it logs help.
-    known: dict[str, tuple[str, bool]] = {}
+    # What each exercise's sets share: whose lift it is, whether they log help, its multipliers.
+    exercises: dict[str, tuple[tuple[str, str], bool, dict[str, float] | None]] = {}
     for row in rows:
         if not is_pr_eligible(row):
             continue
-        user_id = row.user_id
         exercise_id = row.exercise_id
-        if exercise_id not in known:
-            assisted = body_load(row.name, row.equipment).assisted
-            known[exercise_id] = lift_key(row.name), assisted
-        key, assisted = known[exercise_id]
-        if row.weight_kg == 0 and not assisted:
-            continue
-        machines = factors.get(user_id, {}).get(exercise_id)
+        shared = exercises.get(exercise_id)
+        if shared is None:
+            shared = exercises[exercise_id] = (
+                (row.user_id, lift_key(row.name)),
+                body_load(row.name, row.equipment).assisted,
+                factors.get(row.user_id, {}).get(exercise_id),
+            )
+        lift, assisted, machines = shared
         weight = row.weight_kg
+        if not weight and not assisted:
+            continue
         if machines is not None and row.machine_photo_id:
             weight = round(weight * machines.get(row.machine_photo_id, 1.0), 1)
         estimate = round(estimated_one_rep_max(weight, row.reps), 1)
         rank = lift_rank(assisted, weight, row.reps, estimate)
-        if (user_id, key) in ranks and ranks[user_id, key] >= rank:
+        best = ranks.get(lift)
+        if best is not None and best >= rank:
             continue
-        ranks[user_id, key] = rank
+        ranks[lift] = rank
+        user_id, key = lift
         bests.setdefault(user_id, {})[key] = LiftBest(
             exercise_id=exercise_id,
             weight_kg=weight,

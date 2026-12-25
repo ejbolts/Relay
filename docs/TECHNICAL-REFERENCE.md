@@ -98,7 +98,12 @@ with both bests, and `PUT /api/sharing/lifts` saves the choice. `GET
 your exercises, ranked against the friends who have logged it too. Each account owns its own
 exercises, so lifts are matched by name, ignoring case and using the import aliases. A member's
 best is the completed working set with the highest estimated one-rep max (Epley, one to thirty
-reps); warm-ups, missed sets and sample workouts never count. Each account is compared in its own
+reps); warm-ups, missed sets and sample workouts never count. On an assisted lift the logged weight
+is help, so the best is the set with the least help, then the most reps, and 0 kg is no help at all
+(`lift_rank` in `backend/app/lift_comparison.py`, `leaderOf` in
+`frontend/src/liftComparisonDisplay.ts`). Whether it is assisted follows each member's own exercise,
+by the rule records use, and a weight lifted ranks above help. Those bests carry `assisted: true`;
+the apps then show the help instead of `estimated_1rm`, which stays filled for older apps. Each account is compared in its own
 normalised machine weights when it normalises that exercise, as its progress chart's **All
 machines** view is, and as logged otherwise, so one side can be normalised while the other is not;
 normalised figures are marked with ≈. The comparison routes follow profile access: a private or

@@ -59,6 +59,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.
 - **Time off:** Seven borders now leave room for rest days, illness and holidays: Locked In, Hundred Days, Iron Habit, Iron Legion, Four Seasons, Seven Strong (was Seven Straight) and Monday Club (was Never Miss a Monday). You keep every border you have.
 - **Records:** On assisted lifts less help is now the better set, for records and on the exercise's own page, and Relay no longer suggests more of it. Pull-ups with the weight left empty can set a record. You keep every border and badge you have.
+- **Friends and Head to head:** On an assisted lift, whoever needs the least help now leads, and you see the help and the reps instead of an estimated 1RM.
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
