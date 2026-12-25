@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { setKindOf, setKindUpdate, setNumberLabels } from './setFieldValues';
+import { setKindOf, setKindUpdate, setNames, setNumberLabels } from './setFieldValues';
 
 describe('set field values', () => {
   it('numbers working sets and marks warm-up, drop and attempted sets', () => {
@@ -12,6 +12,15 @@ describe('set field values', () => {
       { set_type: undefined, warmup: true },
     ];
     expect(setNumberLabels(sets)).toEqual(['W', '1', 'A', '2', 'D', 'W']);
+    // Spoken names go by the number shown; only several of a kind are told apart by a number.
+    expect(setNames(sets)).toEqual([
+      'warm-up 1',
+      'set 1',
+      'attempted set',
+      'set 2',
+      'drop set',
+      'warm-up 2',
+    ]);
     expect(setKindOf({ set_type: undefined, warmup: false })).toBe('normal');
   });
 

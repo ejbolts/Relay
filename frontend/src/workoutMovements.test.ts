@@ -42,6 +42,19 @@ describe('switching an exercise', () => {
       restoreWorkoutDraftMovements([{ ...stored[0], exerciseId: 'missing' }], [target]),
     ).toBeNull();
   });
+  it('ends a superset the draft holds one exercise of', () => {
+    const stored = ['a', 'b', 'c'].map((key) => ({
+      key,
+      exerciseId: key,
+      notes: '',
+      machinePhotoIds: [],
+      supersetKey: key === 'a' ? 'left-alone' : 'pair',
+      sets: [],
+    }));
+    const library = stored.map(({ key }) => exercise(key, key));
+    const restored = restoreWorkoutDraftMovements(stored, library)!;
+    expect(restored.map((item) => item.supersetKey)).toEqual([null, 'pair', 'pair']);
+  });
   it('keeps entered sets, notes, and supersets while resetting incompatible photos', () => {
     const sets = [
       {

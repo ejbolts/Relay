@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applySupersetSelection,
   clearSuperset,
+  dissolveLoneSupersets,
   isSupersetUpNext,
   keepSupersetTogether,
   nextInSupersetRound,
@@ -49,6 +50,28 @@ describe('superset selection', () => {
 
     expect(cleared.find((movement) => movement.key === 'bench')?.supersetKey).toBeNull();
     expect(cleared.find((movement) => movement.key === 'row')?.supersetKey).toBeNull();
+  });
+});
+
+describe('a superset left with one exercise', () => {
+  const groups = (...supersetKeys: (string | null)[]) =>
+    supersetKeys.map((supersetKey, index) => ({ key: `exercise-${index}`, supersetKey }));
+
+  it('ends, while groups of two or more stay', () => {
+    const next = dissolveLoneSupersets(groups('alone', 'pair', null, 'pair', 'also-alone'));
+    expect(next.map((movement) => movement.supersetKey)).toEqual([
+      null,
+      'pair',
+      null,
+      'pair',
+      null,
+    ]);
+  });
+
+  it('returns the same list when there is none', () => {
+    const grouped = groups('tri', 'tri', null, 'tri');
+    expect(dissolveLoneSupersets(grouped)).toBe(grouped);
+    expect(dissolveLoneSupersets([])).toEqual([]);
   });
 });
 

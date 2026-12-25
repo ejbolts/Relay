@@ -17,8 +17,9 @@
   backdrop-filter: none;
 }
 
-/* Keep annotations aligned while the tour switches between cached screens. */
-body:has(.app-guide[open]) .tracker-content > .cached-tab-panel:not([hidden]) > * {
+/* Keep annotations aligned while the tour switches between cached screens. The class comes from
+   useAppGuideOpen, and is named twice to win over the screens' own entrance (pulse.css). */
+html.app-guide-open.app-guide-open .tracker-content > .cached-tab-panel:not([hidden]) > * {
   animation: none;
 }
 

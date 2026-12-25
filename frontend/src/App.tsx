@@ -477,6 +477,19 @@ function AppContent() {
   /** A revision pushed while the app was too busy to refresh for it, until a check settles it. */
   const missedRevisionRef = useRef<string | null>(null);
   const dashboardDateRef = useRef(localDate());
+  // The day is read while drawing, so a new one draws the app again: on return, or while it is open.
+  const [, setDay] = useState(localDate);
+  useEffect(() => {
+    const look = () => setDay(localDate());
+    const timer = window.setInterval(look, 30_000);
+    window.addEventListener('focus', look);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', look);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, []);
   const [dataRevision, setDataRevision] = useState<string | null>(null);
   const [visitedTabs, setVisitedTabs] = useState(() => new Set<AppTab>([tab]));
   // Record the visit before rendering the panels, like Training's visited sections. An effect

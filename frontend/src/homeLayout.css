@@ -48,10 +48,12 @@
   display: flex;
   flex-direction: column;
 }
-.home-section-content > .pulse-card:has(> .pulse-card-header) > .pulse-card-header + * {
+/* Without :has(), which made the browser look at every card again whenever anything on the page
+   changed. Naming the header's class twice lets the first rule still win over a card's own margin. */
+.home-section-content > .pulse-card > .pulse-card-header.pulse-card-header + * {
   margin-top: auto;
 }
-.home-section-content > .pulse-card:has(> .pulse-card-header) > :last-child {
+.home-section-content > .pulse-card > .pulse-card-header ~ :last-child {
   margin-bottom: auto;
 }
 

@@ -242,6 +242,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   window.localStorage.clear();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -278,6 +279,18 @@ describe('the Training calendar', () => {
     );
     // Upper body is only planned, today and later, in the faint outline of its colour.
     expect(labels).toEqual(['Upper body', 'Lower body', 'Cardio']);
+  });
+
+  it('moves to the new day when the app is opened again without a connection', async () => {
+    await act(async () => root.render(<App />));
+    const markedDay = () =>
+      visible<HTMLElement>('.calendar-day.today').map((day) => day.dataset.date);
+    expect(markedDay()).toEqual([today]);
+    for (const read of [api.workoutRevision, api.dashboard, api.listWorkouts, api.listExercises])
+      vi.mocked(read).mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${tomorrow}T07:30:00`) });
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    expect(markedDay()).toEqual([tomorrow]);
   });
 
   it("shows a later planned day and starts it today, never on that day's date", async () => {

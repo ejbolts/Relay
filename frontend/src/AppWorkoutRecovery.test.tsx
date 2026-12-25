@@ -35,6 +35,7 @@ import type {
   WorkoutInput,
   WeeklyMuscleContribution,
 } from './types';
+import { UserContext, type UserSession } from './userContext';
 import { createToastRoot, toastButton, toastElement, toastText } from './toastTestUtils';
 import { TOAST_MS } from './Toast';
 
@@ -468,18 +469,39 @@ describe('workout sync status in the logger', () => {
   afterEach(() => vi.mocked(useActiveWorkoutSync).mockReset());
   const syncState = (state: Partial<ReturnType<typeof useActiveWorkoutSync>>) =>
     vi.mocked(useActiveWorkoutSync).mockReturnValue({
-      status: 'synced',
       conflict: null,
-      error: null,
       retry: vi.fn(),
       resolve: vi.fn(),
       ...state,
     });
 
   it('keeps retrying a failed sync in the background without a pill above the workout', async () => {
-    syncState({ status: 'offline', error: 'Failed to fetch' });
+    const failed = vi
+      .spyOn(api, 'activeWorkout')
+      .mockRejectedValue(new TypeError('Failed to fetch'));
     writeActiveWorkoutDraft(storedDraft());
-    await mount();
+    // Only a signed-in account's workout is synced.
+    const session: UserSession = {
+      user: {
+        id: 'user-1',
+        username: 'lifter',
+        display_name: 'Lifter',
+        is_admin: false,
+        can_upload_videos: false,
+        created_at: '2020-01-01T10:00:00Z',
+      },
+      updateUser: vi.fn(),
+      signOut: vi.fn(),
+      accountDeleted: vi.fn(),
+    };
+    await act(async () =>
+      root.render(
+        <UserContext.Provider value={session}>
+          <App />
+        </UserContext.Provider>,
+      ),
+    );
+    expect(failed).toHaveBeenCalled();
     expect(container.querySelector('.movement-card')).not.toBeNull();
     expect(document.body.textContent).not.toContain('Retry sync');
     expect(document.body.textContent).not.toContain('Saved on device');
@@ -489,7 +511,6 @@ describe('workout sync status in the logger', () => {
   it('floats the resolve button over the workout after the conflict dialog is closed', async () => {
     const draft = storedDraft();
     syncState({
-      status: 'conflict',
       conflict: { local: draft, remote: { revision: 2, draft: { ...draft, name: 'Phone edit' } } },
     });
     writeActiveWorkoutDraft(draft);
@@ -536,20 +557,20 @@ describe('cross-device live workout updates', () => {
       },
     ]);
     await mount();
-    // A set still to lift shows no ratio yet.
-    expect(container.querySelector('.completed-set-bodyweight')).toBeNull();
+    // A set still to lift shows no ratio yet, but its line is kept so that nothing moves on the tick.
+    expect(container.querySelector('.heaviest-set-line')?.textContent).toBe('');
     await act(async () =>
       container.querySelector<HTMLButtonElement>('[aria-label="Complete set 1"]')!.click(),
     );
-    expect(container.querySelector('.completed-set-bodyweight')?.textContent).toBe(
-      '1.25× BW · at 80 kg BW',
+    expect(container.querySelector('.heaviest-set-line')?.textContent).toBe(
+      'Heaviest 100 kg · 1.25× BW (80 kg)',
     );
     expect(readActiveWorkoutDraft()?.movements[0].sets[0].bodyweight_kg).toBe(80);
     await act(async () => root.unmount());
     root = createToastRoot(container);
     await mount();
-    expect(container.querySelector('.completed-set-bodyweight')?.textContent).toBe(
-      '1.25× BW · at 80 kg BW',
+    expect(container.querySelector('.heaviest-set-line')?.textContent).toBe(
+      'Heaviest 100 kg · 1.25× BW (80 kg)',
     );
     expect(readActiveWorkoutDraft()?.movements[0].sets[0].bodyweight_kg).toBe(80);
   });
@@ -754,11 +775,11 @@ describe('RPE and set type presentation', () => {
     writeActiveWorkoutDraft(draft);
     await mount();
     const row = () => container.querySelector<HTMLElement>('.set-details')!;
-    for (const [label, kind] of [
-      ['Warm-up', 'warmup'],
-      ['Drop set', 'drop'],
-      ['Attempted', 'failure'],
-      ['Working set', 'normal'],
+    for (const [label, kind, name] of [
+      ['Warm-up', 'warmup', 'warm-up'],
+      ['Drop set', 'drop', 'drop set'],
+      ['Attempted', 'failure', 'attempted set'],
+      ['Working set', 'normal', 'set 1'],
     ]) {
       await act(async () => row().querySelector<HTMLButtonElement>('.set-number-cell')!.click());
       const option = [
@@ -769,12 +790,12 @@ describe('RPE and set type presentation', () => {
       expect(row().classList.contains('completed')).toBe(true);
       expect(row().querySelector<HTMLElement>('.completed-set-rpe')?.dataset.rpe).toBe('10');
       expect(readActiveWorkoutDraft()?.movements[0].sets[0].rpe).toBe(10);
-      await click('Edit RPE for set 1');
+      await click(`Edit RPE for ${name}`);
       expect(row().dataset.setType).toBe(kind);
       expect(row().querySelector<HTMLElement>('[data-set-field="rpe"]')?.dataset.rpe).toBe('10');
-      await click('Done editing set 1');
+      await click(`Done editing ${name}`);
     }
-    await click('Mark set 1 incomplete');
+    await click('Complete set 1');
     expect(row().classList.contains('completed')).toBe(false);
     expect(row().dataset.setType).toBe('normal');
     expect(row().querySelector<HTMLElement>('[data-set-field="rpe"]')?.dataset.rpe).toBe('10');
@@ -1361,7 +1382,7 @@ describe('rest time controls', () => {
     writeActiveWorkoutDraft(draft);
     await mount();
     const shelf = () => container.querySelector('.weekly-sets-shelf');
-    await click('Complete set 2');
+    await click('Complete warm-up');
     expect(shelf()).toBeNull();
     await click('Complete set 1');
     // The row's completed set already counts towards Chest, so this set moves it from 5 to 6.
@@ -1372,7 +1393,7 @@ describe('rest time controls', () => {
     expect(container.querySelector('.weekly-shelf-name')?.textContent).toBe('Chest');
     expect(container.querySelector('.weekly-shelf-gain')?.textContent).toBe('+1');
     expect(container.querySelector('.weekly-shelf-roll')?.textContent).toBe('56');
-    await click('Mark set 1 incomplete');
+    await click('Complete set 1');
     expect(shelf()).toBeNull();
   });
 
@@ -1392,7 +1413,7 @@ describe('rest time controls', () => {
     expect(restControl()?.value).toBe('180');
     expect(restSuggested()).toBe(false);
     expect(container.querySelector('[role="timer"]')).not.toBeNull();
-    await click('Mark set 1 incomplete');
+    await click('Complete set 1');
     expect(restControl()).not.toBeNull();
     await act(async () => root.unmount());
     root = createToastRoot(container);
@@ -1877,9 +1898,9 @@ describe('rest time controls', () => {
     draft.movements[0].sets[0].completed = false;
     writeActiveWorkoutDraft(draft);
     await mount();
-    // An unticked set is open, with Delete set among its own actions.
-    const remove = [...container.querySelectorAll('button')].find((button) =>
-      button.textContent?.includes('Delete set'),
+    // An unticked set is open, with Delete among its own actions.
+    const remove = [...container.querySelectorAll('button')].find(
+      (button) => button.getAttribute('aria-label') === 'Delete set 1',
     )!;
     await act(async () => remove.click());
     const notice = toastElement();
@@ -4155,6 +4176,8 @@ describe('inactive workout suggestions', () => {
     draft.movements = [
       {
         ...draft.movements[0],
+        // On its own here: its superset partner is not part of this draft.
+        supersetKey: null,
         sets: [0, 1, 2].map((index) => ({
           ...draft.movements[0].sets[0],
           key: `set-${index}`,
@@ -4728,7 +4751,9 @@ describe('live muscle totals while logging', () => {
     );
     expect(window.location.hash).toBe('#log');
     await act(async () =>
-      container.querySelector<HTMLButtonElement>('[aria-label="Mark set 1 incomplete"]')!.click(),
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Complete set 1"][aria-pressed="true"]')!
+        .click(),
     );
     expect(chestTotals()).toEqual([]);
   });

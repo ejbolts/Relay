@@ -1,3 +1,4 @@
+import type { SharedWorkoutChange } from './activeWorkoutSynchronizer';
 import type { AppNotices } from './appNotices';
 import type { BodySizeLog } from './bodySizes';
 import { freshStartPath, type FreshStartKind } from './freshStartView';
@@ -857,13 +858,7 @@ export const api = {
     request<{ revision: number; draft: ActiveWorkoutDraft | null }>('/api/active-workout', {
       signal: AbortSignal.timeout(10_000),
     }),
-  syncActiveWorkout: (change: {
-    revision: number;
-    base: ActiveWorkoutDraft | null;
-    draft: ActiveWorkoutDraft | null;
-    replace?: boolean;
-    autoSave?: WorkoutInput;
-  }) =>
+  syncActiveWorkout: (change: SharedWorkoutChange & { autoSave?: WorkoutInput }) =>
     request<{ revision: number; draft: ActiveWorkoutDraft | null; conflict: boolean }>(
       '/api/active-workout',
       {

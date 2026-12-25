@@ -73,29 +73,34 @@ export async function sharedWorkoutFinishFields() {
 }
 
 export function useActiveWorkoutSync(userId: string | null) {
-  const [state, setState] = useState<{
-    status: WorkoutSyncStatus;
-    conflict: WorkoutSyncConflict | null;
-    error: string | null;
-  }>({ status: 'syncing', conflict: null, error: null });
+  const [conflict, setConflict] = useState<WorkoutSyncConflict | null>(null);
   const controller = useRef<ActiveWorkoutSynchronizer | null>(null);
   useEffect(() => {
     if (!userId) return;
+    // The app shows only the conflict. Each save also passes through several statuses, and
+    // holding those would redraw the whole app several times for every set.
+    const setState = (state: {
+      status: WorkoutSyncStatus;
+      conflict: WorkoutSyncConflict | null;
+      error: string | null;
+    }) => setConflict(state.conflict);
     let applying = false;
     let timer: number | undefined;
-    let savedBase: SharedWorkoutSnapshot | null = null;
-    try {
-      const saved = JSON.parse(localStorage.getItem(ACTIVE_WORKOUT_SYNC_KEY) ?? 'null');
-      if (
-        saved?.userId === userId &&
-        Number.isInteger(saved.base?.revision) &&
-        saved.base.revision >= 0 &&
-        (saved.base.draft === null || isActiveWorkoutDraft(saved.base.draft))
-      )
-        savedBase = saved.base;
-    } catch {
-      /* A missing or invalid journal requires a fresh server read. */
-    }
+    const savedBase = (): SharedWorkoutSnapshot | null => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(ACTIVE_WORKOUT_SYNC_KEY) ?? 'null');
+        if (
+          saved?.userId === userId &&
+          Number.isInteger(saved.base?.revision) &&
+          saved.base.revision >= 0 &&
+          (saved.base.draft === null || isActiveWorkoutDraft(saved.base.draft))
+        )
+          return saved.base;
+      } catch {
+        /* A missing or invalid journal requires a fresh server read. */
+      }
+      return null;
+    };
     const sync = new ActiveWorkoutSynchronizer(
       {
         read: api.activeWorkout,
@@ -133,10 +138,11 @@ export function useActiveWorkoutSync(userId: string | null) {
             /* A subsequent reload compares with the server before replacing anything. */
           }
         },
+        savedBase,
         changed: (status, conflict, error) => setState({ status, conflict, error }),
         unanswered: (put) => noteUnansweredDraftSave(userId, put),
       },
-      savedBase,
+      savedBase(),
     );
     controller.current = currentSync = sync;
     const wake = () => {
@@ -200,7 +206,7 @@ export function useActiveWorkoutSync(userId: string | null) {
     };
   }, [userId]);
   return {
-    ...state,
+    conflict,
     retry: () => void controller.current?.sync(),
     resolve: (useLocal: boolean) => void controller.current?.resolve(useLocal),
   };
