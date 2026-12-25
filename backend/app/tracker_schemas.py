@@ -287,12 +287,24 @@ class WorkoutSetCreate(BaseModel):
         return self
 
 
+class WorkoutCardioMetrics(BaseModel):
+    """What the cardio form logs that no set has a place for."""
+
+    average_power_watts: int | None = Field(default=None, ge=1, le=3_000)
+    average_mets: float | None = Field(default=None, gt=0, le=50)
+    elevation_gain_m: float | None = Field(default=None, ge=0, le=30_000)
+
+
 class WorkoutMovementCreate(BaseModel):
     exercise_id: str
     notes: str | None = Field(default=None, max_length=2_000)
     machine_photo_ids: list[str] = Field(default_factory=list, max_length=20)
     machine_settings: list[NumericMachineSetting] = Field(default_factory=list, max_length=20)
     superset_key: str | None = Field(default=None, max_length=50)
+    # Sent by the cardio form, even with every metric empty: it marks the exercise as a session
+    # logged there. Only a session not saved before starts from it, so an edit that leaves it out
+    # or sends null keeps the saved metrics, whatever release it comes from.
+    cardio_metrics: WorkoutCardioMetrics | None = None
     sets: list[WorkoutSetCreate] = Field(min_length=1, max_length=100)
 
     @field_validator("notes", mode="before")
@@ -514,6 +526,8 @@ class BlockStatsRead(BaseModel):
     start_date: date
     deload: bool = False
     workout_count: int
+    # Without cardio-only workouts, as every count shown as "Workouts".
+    strength_workout_count: int | None = None
     set_count: int
     volume_kg: float
     # Weight and volume PRs dated inside the block, as listed when browsing it.
@@ -591,6 +605,8 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
 
 class CalendarExerciseRead(BaseModel):
     exercise_name: str
+    # Cardio entries are in set_count too, for older apps; newer ones name cardio instead.
+    kind: ExerciseKind | None = None
     set_count: int
     bodyweight_kg: float | None
 
@@ -1063,6 +1079,8 @@ class SplitMissedDay(BaseModel):
     workout_type_id: str
     # Every type the missed day planned, ``workout_type_id`` first.
     workout_type_ids: list[str] = Field(default_factory=list)
+    # The split day it was, so an app can offer that day's own exercises. Added in 1.5.0.
+    step: int | None = None
 
 
 class SplitShift(BaseModel):
@@ -1157,13 +1175,31 @@ class CardioWeekRead(BaseModel):
     goals: list[CardioGoalWeek]
 
 
+class WeekStreakRead(BaseModel):
+    """Weeks trained in a row; ``week_streak.py`` says which weeks off a streak allows."""
+
+    # Trained weeks in the streak still open; 0 when none is.
+    weeks: int = 0
+    # Trained weeks in the longest streak so far.
+    best: int = 0
+    # Whether the current week is trained, so one more session can't add to ``weeks``.
+    this_week: bool = False
+
+
 class DashboardRead(BaseModel):
     cardio_goals: list[CardioGoalWeek]
     workouts_this_week: int
+    # Without cardio-only workouts, whose sessions are counted as cardio.
+    strength_workouts_this_week: int | None = None
     sets_this_week: int
     volume_this_week_kg: float
+    # Days in a row, for apps from before ``week_streak``.
     current_streak: int
+    week_streak: WeekStreakRead | None = None
     total_cardio_sessions: int
+    # Days of sessions older apps saved without a workout. Apps count a week's cardio from its
+    # workouts and add these.
+    cardio_dates_without_workout: list[date] = []
     cardio_minutes_this_week: int
     cardio_energy_periods: list[CardioEnergyPeriodRead]
     heatmap: list[HeatmapDay]

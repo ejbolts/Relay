@@ -3,7 +3,10 @@ import type { ExerciseKind, WorkoutSetInput } from './types';
 
 type DraftSetForAutoSave = WorkoutSetInput & { fromPrevious?: boolean };
 
-/** Editing rest, notes or set type does not turn copied performance into a performed set. */
+/**
+ * Editing rest, notes or set type does not turn copied performance into a performed set, nor does
+ * an update that puts the copied values back and says so with `fromPrevious`.
+ */
 export function workoutSetAfterEdit<T extends DraftSetForAutoSave>(set: T, update: Partial<T>): T {
   const performanceFields: (keyof WorkoutSetInput)[] = [
     'completed',
@@ -21,7 +24,9 @@ export function workoutSetAfterEdit<T extends DraftSetForAutoSave>(set: T, updat
     'steps_per_minute',
     'speed_kph',
   ];
-  const enteredPerformance = performanceFields.some((field) => update[field] !== undefined);
+  const enteredPerformance =
+    update.fromPrevious === undefined &&
+    performanceFields.some((field) => update[field] !== undefined);
   return { ...set, ...update, ...(enteredPerformance && { fromPrevious: false }) };
 }
 

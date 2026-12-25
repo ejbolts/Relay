@@ -16,6 +16,7 @@ import type {
   WorkoutInput,
 } from './types';
 import { createToastRoot } from './toastTestUtils';
+import { localDate } from './utils';
 
 vi.mock('./api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api')>();
@@ -158,7 +159,7 @@ afterEach(async () => {
 });
 
 it('opens the finished workout over Home at once, before it has synced, and again after a reload', async () => {
-  liveDraft();
+  liveDraft(localDate());
   await mount();
   expect(popup()).toBeNull();
   await finish();

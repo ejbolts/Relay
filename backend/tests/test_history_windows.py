@@ -167,12 +167,12 @@ def test_history_counts_workouts_beside_cardio_without_cardio_only_sessions(clie
     exercises = {item["name"]: item["id"] for item in client.get("/api/exercises").json()}
     today = date.today().isoformat()
 
-    def save(movements: list[dict]) -> None:
+    def save(movements: list[dict], workout_date: str = today) -> None:
         response = client.post(
             "/api/workouts",
             json={
                 "name": "Session",
-                "workout_date": today,
+                "workout_date": workout_date,
                 "category": "lower",
                 "movements": movements,
             },
@@ -200,7 +200,71 @@ def test_history_counts_workouts_beside_cardio_without_cardio_only_sessions(clie
     )
     save([{"exercise_id": exercises["Incline Treadmill Walking"], "sets": [cardio]}])
 
-    history = client.get("/api/dashboard").json()["history"]
+    dashboard = client.get("/api/dashboard").json()
+    history = dashboard["history"]
     assert (history["total_workouts"], history["strength_workouts"]) == (3, 2)
+    assert dashboard["workouts_this_week"] == 3
+    assert dashboard["strength_workouts_this_week"] == 2
+    assert dashboard["cardio_dates_without_workout"] == []
+    # Older apps could save cardio without a workout, which no workout list shows.
+    session = {"session_date": today, "activity_type": "Rowing", "duration_minutes": 20}
+    rowing = client.post("/api/cardio", json=session)
+    assert rowing.status_code == 201, rowing.text
+    dashboard = client.get("/api/dashboard").json()
+    assert dashboard["cardio_dates_without_workout"] == [today]
+    assert dashboard["total_cardio_sessions"] == 3
+    assert client.delete(f"/api/cardio/{rowing.json()['id']}").status_code == 204
     own = client.get(f"/api/sharing/profiles/{client.user['id']}").json()
     assert (own["workout_count"], own["strength_workout_count"], own["cardio_count"]) == (3, 2, 2)
+    assert (own["recent_workout_count"], own["recent_strength_workout_count"]) == (3, 2)
+
+    # A training block counts the same workouts, in its list and in its summary.
+    created = client.post("/api/training-blocks", json={"name": "Base", "start_date": today})
+    assert created.status_code == 201, created.text
+    [block] = created.json()["blocks"]
+    assert (block["workout_count"], block["strength_workout_count"]) == (3, 2)
+    summary = client.get(f"/api/training-blocks/{block['id']}/summary").json()["block"]
+    assert (summary["workout_count"], summary["strength_workout_count"]) == (3, 2)
+
+    # Before the block, and longer ago than the profile's 30 days: one workout and one run.
+    earlier = (date.today() - timedelta(days=40)).isoformat()
+    save(
+        [{"exercise_id": exercises["Back Squat"], "sets": [{"weight_kg": 90, "reps": 5}]}], earlier
+    )
+    save([{"exercise_id": exercises["Incline Treadmill Walking"], "sets": [cardio]}], earlier)
+    blocks = client.get("/api/training-blocks").json()
+    counts = (blocks["earlier_workout_count"], blocks["earlier_strength_workout_count"])
+    assert counts == (2, 1)
+    own = client.get(f"/api/sharing/profiles/{client.user['id']}").json()
+    assert (own["workout_count"], own["strength_workout_count"]) == (5, 3)
+    assert (own["recent_workout_count"], own["recent_strength_workout_count"]) == (3, 2)
+
+
+def test_calendar_days_name_cardio_apart_from_sets(client):
+    today = date.today()
+    bench, run = exercise(client, "Barbell Bench Press"), exercise(client, "Running")
+    response = client.post(
+        "/api/workouts",
+        json={
+            "name": "Push and a run",
+            "workout_date": today.isoformat(),
+            "category": "push",
+            "movements": [
+                {"exercise_id": bench["id"], "sets": [{"weight_kg": 60, "reps": 5}] * 2},
+                {"exercise_id": run["id"], "sets": [{"duration_seconds": 1_800}]},
+            ],
+        },
+    )
+    assert response.status_code == 201, response.text
+    window = {"start": today.isoformat(), "end": today.isoformat()}
+    for days in (
+        client.get("/api/dashboard").json()["heatmap"],
+        client.get("/api/calendar", params=window).json(),
+    ):
+        lines = [
+            (item["exercise_name"], item["kind"], item["set_count"])
+            for item in days[0]["workouts"][0]["exercises"]
+        ]
+        assert lines == [("Barbell Bench Press", "strength", 2), ("Running", "cardio", 1)]
+        # Older apps show this count, so it keeps its meaning.
+        assert days[0]["set_count"] == 3

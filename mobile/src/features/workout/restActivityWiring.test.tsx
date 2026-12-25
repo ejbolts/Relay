@@ -156,7 +156,7 @@ test('a logged set starts the activity, which follows pause, resume, ±30 s and 
   expect(native.show).toHaveBeenLastCalledWith(
     session,
     'Bench Press',
-    'Set 2 · 80 kg × 8',
+    'Set 2 · 80 kg × 7',
     now + 120_000,
     120,
     null,
@@ -164,11 +164,11 @@ test('a logged set starts the activity, which follows pause, resume, ±30 s and 
 
   now += 20_000;
   await fireEvent.press(screen.getByRole('button', { name: 'Pause workout and rest timer' }));
-  expect(lastShown()).toEqual(['Bench Press', 'Set 2 · 80 kg × 8', now + 100_000, 120, 100]);
+  expect(lastShown()).toEqual(['Bench Press', 'Set 2 · 80 kg × 7', now + 100_000, 120, 100]);
 
   now += 60_000;
   await fireEvent.press(screen.getByRole('button', { name: 'Resume workout and rest timer' }));
-  expect(lastShown()).toEqual(['Bench Press', 'Set 2 · 80 kg × 8', now + 100_000, 120, null]);
+  expect(lastShown()).toEqual(['Bench Press', 'Set 2 · 80 kg × 7', now + 100_000, 120, null]);
 
   await fireEvent.press(screen.getByRole('button', { name: 'Add 30 seconds to the rest' }));
   expect(lastShown()?.slice(2)).toEqual([now + 130_000, 130, null]);

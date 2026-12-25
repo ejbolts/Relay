@@ -48,6 +48,9 @@ class CardioGoalWeek(BaseModel):
     completed_minutes: int
     remaining_minutes: int
     complete: bool
+    # Whether the account has heart-rate ranges. Without them only zones picked by hand count, so
+    # no minutes means "not known" rather than none.
+    zones_set: bool = True
 
 
 def cardio_preferences(db: Session, user_id: str) -> CardioPreferences:
@@ -122,6 +125,7 @@ def cardio_goal_weeks(
             completed_minutes=totals.get(goal.zone, 0),
             remaining_minutes=max(0, goal.minutes - totals.get(goal.zone, 0)),
             complete=totals.get(goal.zone, 0) >= goal.minutes,
+            zones_set=bool(preferences.heart_rate_zones),
         )
         for goal in preferences.goals
     ]

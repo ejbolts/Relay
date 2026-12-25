@@ -51,7 +51,3 @@
   background: var(--p-surface-2);
   color: var(--p-ink);
 }
-
-:root[data-colour-mode='light'] :is(.body-entry-form, .body-goal-form) ::placeholder {
-  color: var(--p-muted);
-}

@@ -26,7 +26,12 @@ from .auth import as_utc
 from .errors import api_error, format_validation_errors
 from .models import ActiveWorkoutSync, TrainingWorkout, UserSetting, utc_now
 from .presence import hub
-from .tracker_schemas import RepRange, TrainingWorkoutCreate, WorkoutSetCreate
+from .tracker_schemas import (
+    RepRange,
+    TrainingWorkoutCreate,
+    WorkoutCardioMetrics,
+    WorkoutSetCreate,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +80,8 @@ class DraftMovement(BaseModel):
     isComplete: bool | None = None
     swappedFrom: str | None = Field(default=None, max_length=200)
     repRange: RepRange | None = None
+    # A cardio session the server refused, reopened in the logger for review.
+    cardioMetrics: WorkoutCardioMetrics | None = None
     sets: list[DraftSet] = Field(max_length=100)
 
     @model_validator(mode="after")
@@ -485,6 +492,8 @@ def already_saved(workout: TrainingWorkout, payload: TrainingWorkoutCreate) -> b
             movement["superset_key"] = groups.get(group)
             movement["machine_photo_ids"] = sorted(movement.get("machine_photo_ids", []))
             movement.setdefault("machine_settings", [])
+            # Kept on the cardio session, not on the workout this is compared with.
+            movement.pop("cardio_metrics", None)
         return value
 
     # Reconstruct the accepted request from stored performance, leaving out response-only ids.

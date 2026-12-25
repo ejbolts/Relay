@@ -383,6 +383,26 @@ describe('active workout draft persistence', () => {
     expect(readActiveWorkoutDraft(storage)).toBeNull();
   });
 
+  it('keeps what each set was suggested, and still opens drafts without it or with junk in it', () => {
+    const [movement] = draft.movements;
+    const [set] = movement.sets;
+    const withSuggestion = (suggested: unknown) =>
+      ({
+        ...draft,
+        movements: [{ ...movement, sets: [{ ...set, suggested }] }],
+      }) as ActiveWorkoutDraft;
+    const storage = new MemoryStorage();
+    writeActiveWorkoutDraft(withSuggestion({ weight_kg: 97.5, reps: 5 }), storage);
+    expect(readActiveWorkoutDraft(storage)?.movements[0].sets[0].suggested).toEqual({
+      weight_kg: 97.5,
+      reps: 5,
+    });
+    for (const odd of [undefined, null, 'heavier', {}]) {
+      writeActiveWorkoutDraft(withSuggestion(odd), storage);
+      expect(readActiveWorkoutDraft(storage)?.movements[0].sets[0].weight_kg).toBe(100);
+    }
+  });
+
   it('keeps the saved workout identity and previous duration when a resumed session reloads', () => {
     const storage = new MemoryStorage();
     writeActiveWorkoutDraft(

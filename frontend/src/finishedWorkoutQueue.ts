@@ -55,12 +55,40 @@ export function finishedWorkoutKey(item: Pick<FinishedWorkout, 'pendingSave'>): 
   return payload.client_session_id ?? `${workoutId}@${finishedAt}`;
 }
 
+/**
+ * A finished workout as this device stores it. One logged after its day has no known duration
+ * (null), but releases before 1.5.0 take a stored workout without whole minutes for damaged and
+ * drop it the next time they write the queue. So it is stored with one minute and a mark. Such a
+ * release then saves "1 min", as it always did, and no workout is lost.
+ */
+export function storedFinishedWorkout(item: FinishedWorkout): FinishedWorkout {
+  const { payload } = item.pendingSave;
+  if (payload.duration_minutes !== null) return item;
+  return {
+    ...item,
+    pendingSave: {
+      ...item.pendingSave,
+      payload: { ...payload, duration_minutes: 1 },
+      durationUnknown: true,
+    },
+  };
+}
+
+function restoredFinishedWorkout(item: FinishedWorkout): FinishedWorkout {
+  const { durationUnknown, ...pendingSave } = item.pendingSave;
+  if (durationUnknown !== true) return item;
+  return {
+    ...item,
+    pendingSave: { ...pendingSave, payload: { ...pendingSave.payload, duration_minutes: null } },
+  };
+}
+
 function readStored(storage: DraftStorage, key = FINISHED_WORKOUTS_KEY): FinishedWorkout[] {
   try {
     const parsed = JSON.parse(storage.getItem(key) ?? 'null') as StoredQueue;
     if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.items)) return [];
     // One damaged entry must not hide the others.
-    return parsed.items.filter(isFinishedWorkout);
+    return parsed.items.filter(isFinishedWorkout).map(restoredFinishedWorkout);
   } catch {
     return [];
   }
@@ -68,7 +96,8 @@ function readStored(storage: DraftStorage, key = FINISHED_WORKOUTS_KEY): Finishe
 
 function writeItems(storage: DraftStorage, key: string, items: FinishedWorkout[]): boolean {
   try {
-    if (items.length) storage.setItem(key, JSON.stringify({ version: 1, items }));
+    if (items.length)
+      storage.setItem(key, JSON.stringify({ version: 1, items: items.map(storedFinishedWorkout) }));
     else storage.removeItem(key);
   } catch {
     return false;

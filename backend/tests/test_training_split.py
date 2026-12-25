@@ -452,8 +452,13 @@ def test_a_followed_split_misses_only_the_days_off_after_the_first(client):
     assert client.get("/api/training-split", params={"on_date": "2026-10-31"}).json()[
         "missed_days"
     ] == [
-        {"workout_date": "2026-10-28", "workout_type_id": "lower", "workout_type_ids": ["lower"]},
-        {"workout_date": "2026-10-29", "workout_type_id": "lower", "workout_type_ids": ["lower"]},
+        {
+            "workout_date": day,
+            "workout_type_id": "lower",
+            "workout_type_ids": ["lower"],
+            "step": 1,
+        }
+        for day in ("2026-10-28", "2026-10-29")
     ]
 
 
@@ -466,6 +471,24 @@ def test_a_calendar_split_misses_each_dated_workout_not_logged(client):
     assert missed_days(client, "2026-10-31") == [("2026-10-27", "lower"), ("2026-10-29", "upper")]
     # Only the last year is reported.
     assert missed_days(client, "2027-12-01")[0][0] == "2026-12-01"
+
+
+@pytest.mark.parametrize("progression", ["workouts", "calendar"])
+def test_a_missed_day_names_which_of_two_days_of_one_type_it_was(client, progression):
+    # Upper A, Lower, Upper B: the type alone would not tell the two Upper days apart.
+    save_split(client, "upper", "lower", "upper", None, progression=progression)
+    log_workout(client, "2026-10-26", "upper")
+    log_workout(client, "2026-10-27", "lower")
+
+    def missed_steps(on_date):
+        split = client.get("/api/training-split", params={"on_date": on_date}).json()
+        return [(day["workout_date"], day["step"]) for day in split["missed_days"]]
+
+    if progression == "calendar":
+        assert missed_steps("2026-10-29") == [("2026-10-28", 2)]
+    else:
+        # The 28th is the first day off, so Upper B is missed on the 29th.
+        assert missed_steps("2026-10-30") == [("2026-10-29", 2)]
 
 
 def test_a_disabled_or_missing_split_reports_no_missed_days(client):

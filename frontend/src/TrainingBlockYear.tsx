@@ -11,6 +11,7 @@ import { Icon } from './Icon';
 import { LandscapeChartFrame } from './LandscapeChartFrame';
 import { blockDay, blockOn, blockProgress, blockRange, daysLeftLabel } from './trainingBlocks';
 import {
+  blockWorkouts,
   blockYearSegments,
   blocksInYear,
   firstBlockYear,
@@ -333,7 +334,7 @@ function BlockTimelineFull({
             <span>
               {joined(
                 blockRange(selected.start_date, selected.end_date),
-                workouts(selected.workout_count),
+                workouts(blockWorkouts(selected)),
               )}
             </span>
           </>
@@ -549,7 +550,7 @@ export function TrainingBlockYearView({
                   )}
                 </small>
               )}
-              {item.workout_count !== undefined && <small>{workouts(item.workout_count)}</small>}
+              {item.workout_count !== undefined && <small>{workouts(blockWorkouts(item))}</small>}
             </div>
             <button
               type="button"
@@ -568,7 +569,9 @@ export function TrainingBlockYearView({
             <div>
               <strong>Before blocks</strong>
               <small>{blockRange(config.history_start!, config.blocks[0].start_date)}</small>
-              <small>{workouts(config.earlier_workout_count)}</small>
+              <small>
+                {workouts(config.earlier_strength_workout_count ?? config.earlier_workout_count)}
+              </small>
             </div>
           </li>
         )}

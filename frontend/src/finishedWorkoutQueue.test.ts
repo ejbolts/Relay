@@ -130,6 +130,29 @@ describe('finished workouts waiting to sync', () => {
     expect(readFinishedWorkouts(storage)).toEqual([]);
   });
 
+  it('stores an unknown duration so that an older release keeps the workout', () => {
+    const storage = new MemoryStorage();
+    const known = finished(0);
+    const missed = finished(1);
+    missed.pendingSave.payload.duration_minutes = null as never;
+    addFinishedWorkout(missed, storage);
+    const items = () => JSON.parse(storage.getItem(FINISHED_WORKOUTS_KEY)!).items;
+    // Releases before 1.5.0 drop an entry without whole minutes, so it has one minute and a mark.
+    expect(items()[0].pendingSave.payload.duration_minutes).toBe(1);
+    expect(items()[0].pendingSave.durationUnknown).toBe(true);
+    expect(readFinishedWorkouts(storage)).toEqual([missed]);
+    // Such a release writes entries back as it read them; adding another keeps the mark.
+    storage.setItem(FINISHED_WORKOUTS_KEY, JSON.stringify({ version: 1, items: items() }));
+    addFinishedWorkout(known, storage);
+    expect(
+      readFinishedWorkouts(storage).map((item) => item.pendingSave.payload.duration_minutes),
+    ).toEqual([45, null]);
+    // Set aside for its account and back again, it is still unknown.
+    keepFinishedWorkoutsFor('other', storage);
+    keepFinishedWorkoutsFor('sample-account', storage);
+    expect(readFinishedWorkouts(storage)[1]).toEqual(missed);
+  });
+
   it('reports a full device instead of losing a finished workout', () => {
     const storage = new MemoryStorage();
     addFinishedWorkout(finished(0), storage);
