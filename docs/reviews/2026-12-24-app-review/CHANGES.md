@@ -696,7 +696,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** The two lie on top of each other, so a tap on Send opens an exercise and the comment cannot be sent. The released app has the same layout rule.
 - **Plan:** Give the comments a row of their own on cards with a training partner.
 - **Done when:** On a real shared workout a comment can be typed and sent at every phone size, with and without photos.
-- **Status:** Built and checked in the app, in review.
+- **Status:** Pull request open: [#744](https://github.com/ejbolts/Relay/pull/744).
 
 ### D24. The handles for reordering stay on screen
 
@@ -704,7 +704,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** One long name makes the whole list wider than the phone, so no exercise can be moved. Dragging a handle two places down also closes the sheet. The sheet is new in 1.5.0, so nobody has met this yet.
 - **Plan:** The list keeps to the sheet's width; long names take two lines. A drag that starts on a handle never closes the sheet.
 - **Done when:** With the longest names, every handle is on screen and works at 320 to 440 px and in large text.
-- **Status:** Built and checked in the app, in review.
+- **Status:** Pull request open: [#745](https://github.com/ejbolts/Relay/pull/745).
 
 ### D25. Loose ends with everything together
 
