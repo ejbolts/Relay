@@ -724,7 +724,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** They are sorted by their random ids, so "latest" can be the morning's session instead of the evening's.
 - **Plan:** One rule for the order within a day (start time, then when it was saved), used wherever the server puts sessions of one day in order.
 - **Done when:** A test with ids in the wrong order shows the later session as the latest, in the chart, in "last time" and on the exercise's page.
-- **Status:** Built, corrections after its review.
+- **Status:** Pull request open: [#746](https://github.com/ejbolts/Relay/pull/746).
 
 ### E2. After a save, never the old numbers
 
@@ -748,7 +748,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** The ranking sorts by the largest number, and there the number is the help. The person who needs the most help leads.
 - **Plan:** The rule that records and the exercise page already use for assisted lifts also orders the ranking and the comparison. Volume and rewards stay as they are.
 - **Done when:** Two sample friends with 20 kg and 40 kg of help rank in that order, with words that say it is help, and no other lift's ranking changes.
-- **Status:** Built, in review.
+- **Status:** Built and reviewed; two small points are being fixed.
 
 ### E5. The training calendar works from a keyboard
 
