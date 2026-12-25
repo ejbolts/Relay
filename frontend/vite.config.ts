@@ -118,6 +118,7 @@ export default defineConfig({
       // Registration is managed in appUpdates.ts without interrupting open forms.
       injectRegister: false,
       registerType: 'prompt',
+      includeManifestIcons: false,
       workbox: {
         skipWaiting: false,
         clientsClaim: true,
@@ -127,11 +128,14 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
         importScripts: ['push-notifications.js'],
         // Everything the app shows must be precached so the installed PWA works offline: the
-        // bundled Inter font, exercise icons and in-app images (manifest icons are added
-        // automatically). Release videos stay online-only.
+        // bundled Inter font, exercise icons and in-app images, with the logo that shared
+        // workout cards draw and the icon that notifications show. The larger launcher icons are
+        // shown nowhere in the app: the browser downloads them when it installs it. Release
+        // videos stay online-only.
         globPatterns: [
           '**/*.{js,css,html,woff2,webp}',
           'relay-logo.png',
+          'icon-192.png',
           'favicon.png',
           'import-apps/*.png',
         ],

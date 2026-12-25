@@ -97,7 +97,11 @@ export function WorkoutReactionPeople({
                   ref={person.id === highlightPersonId ? highlighted : undefined}
                   className={person.id === highlightPersonId ? 'is-highlighted' : undefined}
                 >
-                  <ProfileAvatar user={{ ...person, username: '' }} className="profile-avatar" />
+                  <ProfileAvatar
+                    className="profile-avatar"
+                    size={2.5}
+                    user={{ ...person, username: '' }}
+                  />
                   <strong>{person.display_name}</strong>
                   <span className="reaction-person-emoji" role="img" aria-label={reaction.label}>
                     {reaction.emoji}

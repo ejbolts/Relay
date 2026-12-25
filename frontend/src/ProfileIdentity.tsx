@@ -253,6 +253,7 @@ export function ProfileIdentity({
           >
             <ProfileAvatar
               className="profile-avatar"
+              size={4.5}
               user={{ ...user, profile_photo_url: photoUrl }}
             />
             <Icon name="edit" />
@@ -268,7 +269,7 @@ export function ProfileIdentity({
             }
             onClick={(event) => setCollection({ place: null, opener: event.currentTarget })}
           >
-            <ProfileAvatar className="profile-avatar" user={user} animated />
+            <ProfileAvatar className="profile-avatar" size={4.5} user={user} animated />
           </button>
         )}
         <div className="profile-summary-copy">

@@ -142,7 +142,7 @@ export function HeadToHeadCard({
         <div className="head-to-head-template" aria-hidden="true">
           <div className="head-to-head-score">
             <span className="head-to-head-side">
-              {user && <ProfileAvatar className="profile-avatar" user={user} />}
+              {user && <ProfileAvatar className="profile-avatar" size={2.25} user={user} />}
               <b>You</b>
             </span>
             <strong className="num">
@@ -152,7 +152,11 @@ export function HeadToHeadCard({
             </strong>
             <span className="head-to-head-side them">
               <b>{member.display_name}</b>
-              <ProfileAvatar className="profile-avatar" user={{ ...member, username: '' }} />
+              <ProfileAvatar
+                className="profile-avatar"
+                size={2.25}
+                user={{ ...member, username: '' }}
+              />
             </span>
           </div>
           <div className="head-to-head-ghost">
@@ -168,7 +172,7 @@ export function HeadToHeadCard({
       {yours + theirs + level > 0 && (
         <p className="head-to-head-score" aria-label={score} data-flip-key="score">
           <span className={`head-to-head-side${yours > theirs ? ' ahead' : ''}`} aria-hidden="true">
-            {user && <ProfileAvatar className="profile-avatar" user={user} />}
+            {user && <ProfileAvatar className="profile-avatar" size={2.25} user={user} />}
             <b>You</b>
           </span>
           <strong className="num" aria-hidden="true">
@@ -181,7 +185,11 @@ export function HeadToHeadCard({
             aria-hidden="true"
           >
             <b>{member.display_name}</b>
-            <ProfileAvatar className="profile-avatar" user={{ ...member, username: '' }} />
+            <ProfileAvatar
+              className="profile-avatar"
+              size={2.25}
+              user={{ ...member, username: '' }}
+            />
           </span>
         </p>
       )}
@@ -418,7 +426,9 @@ function LiftPicker({
                       {lift.yours && (
                         <span className="lift-picker-best">
                           <span className="sr-only">You: </span>
-                          {you && <ProfileAvatar className="profile-avatar" user={you} />}
+                          {you && (
+                            <ProfileAvatar className="profile-avatar" size={1.25} user={you} />
+                          )}
                           <b className="num">{estimate(lift.yours, unit)}</b>
                         </span>
                       )}
@@ -427,6 +437,7 @@ function LiftPicker({
                           <span className="sr-only">{member.display_name}: </span>
                           <ProfileAvatar
                             className="profile-avatar"
+                            size={1.25}
                             user={{ ...member, username: '' }}
                           />
                           <b className="num">{estimate(lift.theirs, unit)}</b>
@@ -519,7 +530,11 @@ export function LiftLeaderboardCard({
               <span className="lift-leaderboard-rank num" aria-hidden="true">
                 {index + 1}
               </span>
-              <ProfileAvatar className="profile-avatar" user={{ ...entry.member, username: '' }} />
+              <ProfileAvatar
+                className="profile-avatar"
+                size={2.25}
+                user={{ ...entry.member, username: '' }}
+              />
               <span className="lift-leaderboard-name">
                 <strong>{name}</strong>
                 <small className="num">{bestSet(entry.best, unit)}</small>

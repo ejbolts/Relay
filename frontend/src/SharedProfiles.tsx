@@ -513,7 +513,11 @@ function FriendRow({
         aria-label={onOpen ? `Open ${person.display_name}'s profile` : undefined}
         onClick={onOpen}
       >
-        <ProfileAvatar className="shared-profile-avatar small" user={avatarUser(person)} />
+        <ProfileAvatar
+          className="shared-profile-avatar small"
+          size={2.4}
+          user={avatarUser(person)}
+        />
         <span className="shared-connection-copy">
           <strong>{person.display_name}</strong>
           {detail && <small>{detail}</small>}
@@ -1748,6 +1752,7 @@ export function SharedProfileScreen({
             ) : (
               <ProfileAvatar
                 className="profile-avatar"
+                size={4.5}
                 user={avatarUser(profile)}
                 viewable
                 animated
