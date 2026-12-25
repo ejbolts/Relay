@@ -367,6 +367,30 @@ describe('bodyweight goal kinds', () => {
     expect(moved(goalFrom(70, 90), 72, 80, { days: 7 })).toBe(true);
   });
 
+  it('praises a loss back into a maintenance range by the same rule', () => {
+    const keep = goalFrom(83, 83, [82, 84]);
+    expect(moved(keep, 90, 83, { days: 1 })).toBe(false);
+    // 2.5% for water and 1% a week, as for a goal to lose.
+    expect(moved(keep, 85, 83.5, { days: 1 })).toBe(true);
+    expect(moved(keep, 90, 84, { days: 28 })).toBe(false);
+    expect(moved(keep, 90, 84, { days: 35 })).toBe(true);
+    // A wide range is good down to its lower end, however far that is from its middle.
+    const wide = goalFrom(85, 85, [80, 90]);
+    expect(moved(wide, 91, 80.5, { days: 90 })).toBe(true);
+    // Up into the range has no such limit.
+    expect(moved(keep, 76, 83, { days: 7 })).toBe(true);
+  });
+
+  it('keeps a rapid loss grey even when it returns to the maintenance band', () => {
+    const history = [
+      { measurement_date: '2026-10-20', weight_kg: 83 },
+      { measurement_date: '2026-10-19', weight_kg: 90 },
+    ];
+    const goal = { ...goalFrom(83, 83, [82, 84]), start_date: '2026-01-01' };
+    const [row] = bodyHistoryWithWeightChanges(history, [goal], (item) => item.measurement_date);
+    expect(row.weight_change?.status).toBe('neutral');
+  });
+
   it('measures a fast loss against every check-in before it, not only the last one', () => {
     const lose = goalFrom(110, 80);
     const weighIn = (measurement_date: string, weight_kg: number) => ({
