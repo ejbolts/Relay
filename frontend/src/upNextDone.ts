@@ -34,17 +34,19 @@ function loggedTypeId(workout: TrackedWorkout): string {
  * Whether a split that follows workouts moves on from the day Up next names, once the server has
  * the waiting workouts: `done`, of that day's types, are enough for it, and with all of `fresh`
  * the server doesn't name that day again. Neither is so for the other half of a mixed day done
- * the same day. The server's own workouts, those of `workouts` up to the day `seen` it answered
- * for, brought the split to `next_step`.
+ * the same day. The server's own, those of `saved` up to the day `seen` it answered for, brought
+ * the split to `next_step`.
  */
 function movesOn(
   split: TrainingSplit,
   seen: string,
-  { done, fresh, workouts }: Record<'done' | 'fresh' | 'workouts', readonly TrackedWorkout[]>,
+  { done, fresh, saved }: Record<'done' | 'fresh' | 'saved', readonly TrackedWorkout[]>,
   today: string,
 ): boolean {
   const waiting = new Set(fresh.map((workout) => workout.id));
-  const counted = workouts
+  // One whose answer was lost is in both lists, under this device's id and the server's.
+  const once = new Map(saved.map((workout) => [workout.client_session_id ?? workout.id, workout]));
+  const counted = [...once.values()]
     .filter((workout) => !workout.is_sample && !waiting.has(workout.id))
     .sort((left, right) => left.created_at.localeCompare(right.created_at));
   // The server's order: by start time, those without one first, then as they reached it.
@@ -136,7 +138,9 @@ export function upNextDone({
   // Dashboards stored by an earlier release can lack where the split stands.
   if (recommendation.split_name && split?.next_step != null) {
     const seen = dashboard.recommendation?.scheduled_date ?? today;
-    if (!movesOn(split, seen, { done, fresh, workouts }, today)) return null;
+    // The figures can be newer than the loaded list, as when the signal goes while Home opens.
+    const saved = [...workouts, ...(dashboard.recent_workouts ?? [])];
+    if (!movesOn(split, seen, { done, fresh, saved }, today)) return null;
   } else if (date < lastCountedDate) return null;
   return { date, nextAfterSync: true };
 }

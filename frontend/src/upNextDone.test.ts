@@ -210,6 +210,26 @@ describe('a split that follows workouts', () => {
     const next = { ...upper, category: 'cardio' as const, workout_type: type('cardio') };
     const options = { plan, last: TODAY, saved, recent: saved };
     expect(done(next, [waiting(workout('cardio'))], options)).toBeNull();
+    // Also when the signal went before the list with today's Upper was read.
+    expect(done(next, [waiting(workout('cardio'))], { ...options, saved: [] })).toBeNull();
+  });
+
+  it('counts a workout whose answer was lost once', () => {
+    // The figures have today's Upper, and this device still holds it: one cardio belongs to its
+    // mixed day, the second does the next day.
+    const plan = {
+      ...split,
+      start_date: TODAY,
+      steps: stepsOf([['upper', 'cardio'], ['cardio'], ['lower']]),
+      next_step: 1,
+    };
+    const next = { ...upper, category: 'cardio' as const, workout_type: type('cardio') };
+    const lost = waiting(workout('upper', { id: 'pending' }));
+    const second = workout('cardio', { id: 'second', client_session_id: 'second' });
+    const options = { plan, last: TODAY, recent: [workout('upper')] };
+    expect(done(next, [lost, waiting(workout('cardio'))], options)).toBeNull();
+    const both = [lost, waiting(workout('cardio')), waiting(second)];
+    expect(done(next, both, options)).not.toBeNull();
   });
 
   it('counts on from the day it stands on when its older workouts are not on this device', () => {
