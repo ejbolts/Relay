@@ -1,5 +1,5 @@
 import { ApiError } from './api';
-import { isNetworkFailure } from './authForm';
+import { isNetworkFailure } from './authErrorMessage';
 import {
   clearUserDeviceData,
   endedSessionAccount,

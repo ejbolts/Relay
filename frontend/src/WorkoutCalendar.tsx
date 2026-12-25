@@ -422,10 +422,10 @@ const CalendarMonth = memo(function CalendarMonth({
         {Array.from({ length: 6 }, (_, row) => month.cells.slice(row * 7, row * 7 + 7)).map(
           (week, row) => {
             return (
-              <Fragment key={`row-${row}`}>
+              <Fragment key={`row:${row}`}>
                 {week.map((day, index) => {
                   if (!day) {
-                    return <span className="calendar-day empty" key={`empty-${row}-${index}`} />;
+                    return <span className="calendar-day empty" key={`empty:${row}:${index}`} />;
                   }
                   const key = localCalendarDate(day);
                   const entry = map.get(key);

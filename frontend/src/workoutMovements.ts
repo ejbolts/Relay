@@ -11,7 +11,7 @@ import type { ExerciseMachineChoices } from './exerciseMachineChoices';
 import type { StoredDraftMovement } from './workoutDraft';
 import { hasUnassignedMachineSets } from './setMachines';
 import { reorder } from './utils';
-import { dissolveLoneSupersets } from './workoutSupersets';
+import { dissolveLoneSupersets } from './loneSupersets';
 
 export type WorkoutDraftSet = WorkoutSetInput & {
   key: string;

@@ -1,8 +1,8 @@
 import { MAX_INACTIVE_WORKOUT_MS } from './activeWorkoutTimeout';
 import { setMachineId } from './setMachines';
+import { finishedSet, infersWorkoutType } from './finishedSet';
 import { isStoredSetLogged } from './workoutAutoSave';
 import { finalizeWorkoutIdentity, isAutomaticWorkoutName } from './workoutCategory';
-import { finishedSet, infersWorkoutType } from './workoutFinish';
 import { validStoredPause } from './workoutPause';
 import type {
   ExerciseKind,
@@ -466,6 +466,17 @@ function isSavedDraft(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boole
     next += 1;
   }
   return !workout.movements.slice(next).some(isTicked) && keepsSupersets(supersets);
+}
+
+/** The saved workout an open one belongs to: the one it was opened again from, or its own. */
+export function savedWorkoutOf(
+  open: ActiveWorkoutDraft,
+  workouts: TrackedWorkout[],
+): TrackedWorkout | null {
+  const { resumingWorkoutId: id, clientSessionId: session } = open;
+  const own = (item: TrackedWorkout) =>
+    id ? item.id === id : Boolean(session) && item.client_session_id === session;
+  return workouts.find(own) ?? null;
 }
 
 /**

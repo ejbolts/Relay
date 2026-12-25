@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { savedWorkoutOf } from './activeWorkoutSyncDiff';
 import type { WorkoutSyncConflict } from './activeWorkoutSynchronizer';
 import type { TrackedWorkout } from './types';
-import { savedWorkoutMatchesOldDraft, type ActiveWorkoutDraft } from './workoutDraft';
+import {
+  savedWorkoutMatchesOldDraft,
+  savedWorkoutOf,
+  type ActiveWorkoutDraft,
+} from './workoutDraft';
 
 /** How long the question waits for the workouts before it is asked without them. */
 const QUESTION_WAIT_MS = 5000;

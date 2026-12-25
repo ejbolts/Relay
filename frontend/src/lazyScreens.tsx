@@ -8,10 +8,9 @@
  */
 import type { ComponentProps } from 'react';
 import { CardioWeekStripCard } from './CardioWeekStripCard';
-import { readFriendConnectionsAhead } from './friendConnections';
 import { lazyComponent, type LazyOptions } from './lazyComponent';
 import { DialogLoadFailed, LoadFailed, ScreenSkeleton } from './lazyFallbacks';
-import { readTimelineAhead } from './timeline';
+import { readFriendConnectionsAhead, readTimelineAhead } from './socialReadAhead';
 
 /** A tab or full screen: its outline while it downloads. */
 const screen = { placeholder: () => <ScreenSkeleton />, failed: () => <LoadFailed /> };
