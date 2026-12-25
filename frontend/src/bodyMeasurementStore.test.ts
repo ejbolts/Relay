@@ -297,6 +297,19 @@ describe('durable local body check-ins', () => {
     expect((await localBodyMeasurements())[0].weight_kg).toBe(86);
   });
 
+  it('keeps the later answer when an earlier question is answered last', async () => {
+    const answers: ((rows: BodyMeasurement[]) => void)[] = [];
+    vi.mocked(transport.list).mockImplementation(() => new Promise((done) => answers.push(done)));
+    const first = refreshBodyMeasurements(transport);
+    const second = refreshBodyMeasurements(transport);
+    const newer = { ...row, weight_kg: 83 };
+    answers[1]([newer]);
+    expect(await second).toEqual([newer]);
+    answers[0]([row]);
+    expect(await first).toEqual([newer]);
+    expect(await localBodyMeasurements()).toEqual([newer]);
+  });
+
   it('refuses a local save if storage is full, leaving the previous entry intact', async () => {
     await saveLocalBodyMeasurement(input);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

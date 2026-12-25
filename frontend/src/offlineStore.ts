@@ -9,6 +9,8 @@
  */
 
 import { isReadTag, sameReadTag, type ReadTag } from './conditionalReads';
+import { isFromBeforeLastSave } from './lastSave';
+import { isFromBeforeSave } from './savedCopyAge';
 
 const DATABASE_NAME = 'gym-video-logger-cache';
 const DATABASE_VERSION = 1;
@@ -334,7 +336,13 @@ export async function writeOffline(
       );
     }
     if (started !== generation || !isCurrent()) throw new Error('The signed-in account changed.');
-    await backend.put(key, record);
+    // Answers can come in another order than they were asked for: the later question wins.
+    const isNewer = (kept: unknown) =>
+      isStoredRecord(kept) &&
+      kept.owner === owner &&
+      isFromBeforeSave(savedAt, kept.savedAt, Date.now());
+    if (backend.update) await backend.update(key, (kept) => (isNewer(kept) ? null : record));
+    else await backend.put(key, record);
   } catch (reason) {
     if (required) throw reason;
     // IndexedDB can be unavailable or full. The server remains the source of truth.
@@ -426,7 +434,8 @@ export async function peekOffline<T>(key: string, owner: string): Promise<Peeked
 
 /**
  * Notes that the server, asked at `savedAt`, confirmed the copy saved for `owner`: the one it
- * labelled `tag`, or any when there is no label to compare.
+ * labelled `tag`, or any when there is no label to compare. Only a copy from before the last
+ * save made here needs it, so an ordinary "not modified" writes nothing.
  */
 export async function confirmOffline(
   key: string,
@@ -439,6 +448,7 @@ export async function confirmOffline(
       isStoredRecord(record) &&
       record.owner === owner &&
       record.savedAt < savedAt &&
+      isFromBeforeLastSave(record.savedAt) &&
       (!tag || sameReadTag(record.tag, tag))
         ? { ...record, savedAt }
         : null,

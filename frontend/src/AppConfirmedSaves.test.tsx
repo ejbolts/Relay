@@ -441,6 +441,7 @@ it('brings an undone deletion back at once, and keeps it through a slow list', a
   });
   await close();
   await open('history');
+  await settle();
   expect(cards()).toEqual(['Running cardio', 'Older run']);
 });
 

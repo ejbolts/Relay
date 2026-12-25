@@ -285,3 +285,45 @@ it('puts a merged exercise into the copies, which stay as old as they were', asy
   const saved = (await readWorkoutCache())?.workouts as TrackedWorkout[];
   expect(saved[0].movements[0].exercise).toEqual(after[0]);
 });
+
+it('keeps the answer that was asked for last, in whatever order the answers come', async () => {
+  // Without a label, as from an older server, the copy on this device is all there is.
+  holding = true;
+  const first = watch(api.listExercises());
+  await pass(1000);
+  server.exercises = after;
+  const second = watch(api.listExercises());
+  await pass(100);
+  held[1].answer();
+  await pass(0);
+  expect(second.value).toEqual(after);
+  server.exercises = before;
+  held[0].answer();
+  await pass(0);
+  expect(first.value).toEqual(before);
+  expect((await readOffline(EXERCISES, ACCOUNT))?.value).toEqual(after);
+  // A clock that was put back since does not keep the copy as it is for ever.
+  holding = false;
+  server.exercises = [...after, { id: 'squat', name: 'Squat' } as Exercise];
+  vi.setSystemTime(START - 3_600_000);
+  await api.listExercises();
+  await pass(0);
+  expect((await readOffline(EXERCISES, ACCOUNT))?.value).toHaveLength(2);
+});
+
+it('leaves a newer copy alone when a change here is put into an older one', async () => {
+  const old = { id: 'old', name: 'Old press' } as Exercise;
+  server.exercises = [...before, old];
+  await api.listExercises();
+  await pass(1000);
+  // The server's own answer lands while the change is being put into the copy it replaces.
+  const changing = changeSavedExercise(savedExerciseChange(before[0], 'old'));
+  server.exercises = [...after, { id: 'squat', name: 'Squat' } as Exercise];
+  await api.listExercises();
+  await changing;
+  await pass(0);
+  expect((await readOffline<Exercise[]>(EXERCISES, ACCOUNT))?.value.map(({ id }) => id)).toEqual([
+    'bench',
+    'squat',
+  ]);
+});

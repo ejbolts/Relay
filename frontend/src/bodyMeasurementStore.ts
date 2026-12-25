@@ -173,15 +173,22 @@ export async function deleteLocalBodyMeasurement(id: string) {
   });
 }
 
+/** How many reads of the check-ins have begun, and the latest of them that was answered. */
+let readsBegun = 0;
+let readAnswered = 0;
+
 export async function refreshBodyMeasurements(transport: BodyMeasurementTransport) {
   const scope = captureAccountCacheScope();
   const owner = check(scope);
   const started = revision;
+  const read = ++readsBegun;
   const rows = await transport.list();
   return locked(async () => {
     check(scope);
-    // A response started before a local save or sync must not replace its acknowledged result.
-    if (started === revision) {
+    // A response started before a local save or sync must not replace its acknowledged result,
+    // nor one asked for earlier the answer to a later question.
+    if (started === revision && read > readAnswered) {
+      readAnswered = read;
       await writeOffline(CACHE_KEY, rows, owner, scope.isCurrent);
       check(scope);
       // A save can reach the server without its answer reaching this device. What the server
