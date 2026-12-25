@@ -86,11 +86,64 @@ export function followsWorkouts(split: TrainingSplit): boolean {
 export interface SplitWorkout {
   date: string;
   typeId: string;
+  /** Whether it has a start time. */
+  timed: boolean;
+}
+
+/**
+ * Earlier days count as they always did, so a split that has moved on since stays where it is.
+ * The same day is in backend/app/training_split.py.
+ */
+const UNTIMED_CAN_COUNT_LAST_FROM = '2027-01-04';
+
+/**
+ * A day's workouts, in this order, from a split on `index`: where it stands after them, how many
+ * steps on that is, and those done.
+ */
+function replay(steps: readonly string[][], index: number, workouts: readonly SplitWorkout[]) {
+  const size = steps.length;
+  let moved = 0;
+  const done = new Set<number>();
+  // The other types of mixed days done, which further workouts that day complete.
+  const unfinished: string[] = [];
+  for (const { typeId } of workouts) {
+    const other = unfinished.indexOf(typeId);
+    if (other >= 0) {
+      unfinished.splice(other, 1);
+      continue;
+    }
+    const offset = steps.findIndex((_, ahead) => steps[(index + ahead) % size].includes(typeId));
+    if (offset < 0) continue;
+    const step = (index + offset) % size;
+    unfinished.push(...steps[step].filter((item) => item !== typeId));
+    done.add(step);
+    moved += offset + 1;
+    index = (step + 1) % size;
+  }
+  return { index, moved, done };
+}
+
+/**
+ * A day's workouts in the order they count: those without a start time first.
+ *
+ * When they were done is unknown. Counted first, a run after Upper leads Upper, Cardio, Lower past
+ * Upper, and Upper then round to Cardio again. So if the split comes round to a step that the day's
+ * workouts do either way, they count last where that is the shorter way: Up next then names a later
+ * step, never one before it.
+ */
+function doDay(steps: readonly string[][], index: number, workouts: readonly SplitWorkout[]) {
+  const timed = workouts.filter((workout) => workout.timed);
+  const untimed = workouts.filter((workout) => !workout.timed);
+  const first = replay(steps, index, [...untimed, ...timed]);
+  if (workouts[0].date < UNTIMED_CAN_COUNT_LAST_FROM) return first;
+  const last = replay(steps, index, [...timed, ...untimed]);
+  const comesRound = first.done.has(first.index) && last.done.has(first.index);
+  return comesRound && last.moved < first.moved ? last : first;
 }
 
 /**
  * The step a split that follows workouts stands on at the end of `until`, when it stood on `step`
- * at the start of `from`. `logged` is in the order the server counts it. A mixed day is done by
+ * at the start of `from`. `logged` has each day's workouts by start time. A mixed day is done by
  * one of its types; its other types done the same day count toward it and move nothing.
  *
  * The server's `follow_progress` (backend/app/training_split.py) in the browser, for workouts
@@ -115,25 +168,9 @@ export function followSplit(
       byDay.set(workout.date, [...(byDay.get(workout.date) ?? []), workout]);
   for (const [date, workouts] of [...byDay].sort(([left], [right]) => left.localeCompare(right))) {
     daysOff(daysBetween(day, date));
-    let moved = false;
-    // The other types of mixed days done this day, which its further workouts complete.
-    const unfinished: string[] = [];
-    for (const workout of workouts) {
-      const other = unfinished.indexOf(workout.typeId);
-      if (other >= 0) {
-        unfinished.splice(other, 1);
-        continue;
-      }
-      const offset = steps.findIndex((_, ahead) =>
-        steps[(index + ahead) % size].includes(workout.typeId),
-      );
-      if (offset < 0) continue;
-      const done = (index + offset) % size;
-      unfinished.push(...steps[done].filter((typeId) => typeId !== workout.typeId));
-      index = (done + 1) % size;
-      moved = true;
-    }
-    if (!moved && date < until) daysOff(1);
+    const did = doDay(steps, index, workouts);
+    index = did.index;
+    if (!did.done.size && date < until) daysOff(1);
     day = addDays(date, 1);
   }
   daysOff(daysBetween(day, until));

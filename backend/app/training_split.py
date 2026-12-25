@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import groupby
+from typing import NamedTuple
 
 from fastapi import HTTPException
 from pydantic import BaseModel
@@ -27,6 +28,9 @@ TRAINING_SPLIT_KEY = "training_split"
 TRAINING_SPLIT_SHIFTS_KEY = "training_split_shifts"
 # Missed split days are reported for this long, enough for every month the calendar opens with.
 MISSED_DAYS_LOOKBACK = timedelta(days=366)
+# Earlier days count as they always did, so a split that has moved on since stays where it is.
+# The same day is in frontend/src/trainingSplit.ts.
+UNTIMED_CAN_COUNT_LAST_FROM = date(2027, 1, 4)
 
 
 def saved_training_split(db: Session, user_id: str) -> TrainingSplit | None:
@@ -95,9 +99,65 @@ class SplitProgress:
     missed: tuple[tuple[date, list[str]], ...] = ()
 
 
+class SplitWorkout(NamedTuple):
+    """A logged workout as a split counts it: its type or built-in category."""
+
+    day: date
+    type_id: str
+    # Whether it has a start time.
+    timed: bool
+
+
+class SplitDay(NamedTuple):
+    # Where the split stands after the day's workouts, how many steps on that is, and those done.
+    index: int
+    moved: int
+    done: set[int]
+
+
+def _replay(steps: list[list[str]], index: int, types: Sequence[str]) -> SplitDay:
+    """A day's workouts, in this order, from a split on ``index``."""
+    size = len(steps)
+    moved = 0
+    done: set[int] = set()
+    # The other types of mixed days done, which further workouts that day complete.
+    unfinished: list[str] = []
+    for type_id in types:
+        if type_id in unfinished:
+            unfinished.remove(type_id)
+            continue
+        offset = next((n for n in range(size) if type_id in steps[(index + n) % size]), None)
+        if offset is None:
+            continue
+        step = (index + offset) % size
+        unfinished.extend(item for item in steps[step] if item != type_id)
+        done.add(step)
+        moved += offset + 1
+        index = (step + 1) % size
+    return SplitDay(index, moved, done)
+
+
+def _do_day(steps: list[list[str]], index: int, workouts: Sequence[SplitWorkout]) -> SplitDay:
+    """A day's workouts in the order they count: those without a start time first.
+
+    When they were done is unknown. Counted first, a run after Upper leads Upper, Cardio, Lower
+    past Upper, and Upper then round to Cardio again. So if the split comes round to a step that
+    the day's workouts do either way, they count last where that is the shorter way: Up next then
+    names a later step, never one before it.
+    """
+    timed = [workout.type_id for workout in workouts if workout.timed]
+    untimed = [workout.type_id for workout in workouts if not workout.timed]
+    first = _replay(steps, index, untimed + timed)
+    if workouts[0].day >= UNTIMED_CAN_COUNT_LAST_FROM:
+        last = _replay(steps, index, timed + untimed)
+        if first.index in first.done & last.done and last.moved < first.moved:
+            return last
+    return first
+
+
 def follow_progress(
     split: TrainingSplit,
-    logged: list[tuple[date, str]],
+    logged: list[SplitWorkout],
     today: date,
     shifts: Sequence[SplitShift] = (),
 ) -> SplitProgress:
@@ -116,36 +176,23 @@ def follow_progress(
     index, rested = 0, False
     missed: list[tuple[date, list[str]]] = []
     shift_on = {shift.from_date: shift for shift in shifts}
-
-    def arrive(position: int) -> int:
-        nonlocal rested
-        # Reaching a planned rest allows one more unplanned day off before days are missed.
-        if not steps[position]:
-            rested = False
-        return position
-
-    by_day = {
-        day: [type_id for _, type_id in items] for day, items in groupby(logged, lambda x: x[0])
-    }
+    by_day = {day: list(items) for day, items in groupby(logged, lambda workout: workout.day)}
     day = split.start_date
     progressed = False
     while day <= today:
         progressed = False
+        reached: set[int] = set()
         if (shift := shift_on.get(day)) is not None:
-            index = arrive(shift.step)
-        # The other types of mixed days done today, which further workouts today complete.
-        unfinished: list[str] = []
-        for type_id in by_day.get(day, []):
-            if type_id in unfinished:
-                unfinished.remove(type_id)
-                continue
-            offset = next((n for n in range(size) if type_id in steps[(index + n) % size]), None)
-            if offset is None:
-                continue
-            done = steps[(index + offset) % size]
-            unfinished.extend(item for item in done if item != type_id)
-            index = arrive((index + offset + 1) % size)
-            progressed = True
+            index = shift.step
+            reached.add(index)
+        if day in by_day:
+            did = _do_day(steps, index, by_day[day])
+            index = did.index
+            reached |= {(step + 1) % size for step in did.done}
+            progressed = bool(did.done)
+        # Reaching a planned rest allows one more unplanned day off before days are missed.
+        if any(not steps[step] for step in reached):
+            rested = False
         if day < today and not progressed:
             planned = steps[index]
             if not planned:
@@ -163,14 +210,14 @@ def follow_progress(
 
 def calendar_missed_days(
     split: TrainingSplit,
-    logged: list[tuple[date, str]],
+    logged: list[SplitWorkout],
     start: date,
     today: date,
     shifts: Sequence[SplitShift] = (),
 ) -> list[tuple[date, str]]:
     """Days from ``start`` to yesterday that a calendar split planned but none of whose workout
     types were logged. A mixed day counts as done by any one of its types."""
-    done = set(logged)
+    done = {(workout.day, workout.type_id) for workout in logged}
     missed = []
     day = max(start, split.start_date)
     while day < today:
@@ -181,14 +228,13 @@ def calendar_missed_days(
     return missed
 
 
-def logged_split_workouts(
-    db: Session, user_id: str, start: date, end: date
-) -> list[tuple[date, str]]:
+def logged_split_workouts(db: Session, user_id: str, start: date, end: date) -> list[SplitWorkout]:
     rows = db.execute(
         select(
             TrainingWorkout.workout_date,
             TrainingWorkout.workout_type_id,
             TrainingWorkout.category,
+            TrainingWorkout.start_time,
         )
         .where(
             TrainingWorkout.user_id == user_id,
@@ -202,7 +248,10 @@ def logged_split_workouts(
             TrainingWorkout.created_at,
         )
     )
-    return [(day, type_id or category.value) for day, type_id, category in rows]
+    return [
+        SplitWorkout(day, type_id or category.value, start_time is not None)
+        for day, type_id, category, start_time in rows
+    ]
 
 
 def split_progress(

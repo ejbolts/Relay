@@ -1,5 +1,5 @@
 {
-  "about": "Splits that follow workouts, shared by frontend/src/upNextDone.test.ts and backend/tests/test_split_follow_cases.py. `split` has the types of each day from 2026-10-26, a rest day none. The server had the `counted` workouts ([date, type, start time]) on the day `seen` and named day `next`, after a skip to `skipTo` on 2026-10-26 if there is one. With those `waiting` on the device as well it names day `then` on `today`. `done` is the date Home shows for the day it named, or null while that day is still to do.",
+  "about": "Splits that follow workouts, shared by frontend/src/upNextDone.test.ts and backend/tests/test_split_follow_cases.py. `split` has the types of each day from 2026-10-26, a rest day none. The server had the `counted` workouts ([date, type, start time]) on the day `seen` and named day `next`, after a skip to `skipTo` on 2026-10-26 if there is one. With those `waiting` on the device as well it names day `then` on `today`. `done` is the date Home shows for the day it named, or null while that day is still to do. From 2027-01-04 workouts without a start time can count last in their day.",
   "cases": [
     {
       "name": "the other half of today's mixed day leaves the next cardio day",
@@ -110,7 +110,7 @@
       "done": "2026-10-26"
     },
     {
-      "name": "without a start time it counts before the day's others, so the split comes round again",
+      "name": "before 2027-01-04 one without a start time always counts first, so the split comes round again",
       "split": [["upper"], ["cardio"], ["lower"]],
       "counted": [["2026-10-26", "upper", "17:00"]],
       "seen": "2026-10-26",
@@ -234,6 +234,133 @@
       "today": "2026-10-27",
       "then": 0,
       "done": null
+    },
+    {
+      "name": "a run without a start time after Upper does the cardio day",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2027-01-04", "upper", "17:00"]],
+      "seen": "2027-01-04",
+      "next": 1,
+      "waiting": [["2027-01-04", "cardio", null]],
+      "today": "2027-01-04",
+      "then": 2,
+      "done": "2027-01-04"
+    },
+    {
+      "name": "on the day before it still counts first",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2027-01-03", "upper", "17:00"]],
+      "seen": "2027-01-03",
+      "next": 1,
+      "waiting": [["2027-01-03", "cardio", null]],
+      "today": "2027-01-03",
+      "then": 1,
+      "done": null
+    },
+    {
+      "name": "Upper after a run without a start time leaves the day after both",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2027-01-04", "cardio", null]],
+      "seen": "2027-01-04",
+      "next": 2,
+      "waiting": [["2027-01-04", "upper", "17:00"]],
+      "today": "2027-01-04",
+      "then": 2,
+      "done": null
+    },
+    {
+      "name": "a run without a start time still counts first where the split has cardio first",
+      "split": [["cardio"], ["upper"], ["lower"]],
+      "counted": [["2027-01-04", "upper", "18:00"]],
+      "seen": "2027-01-04",
+      "next": 2,
+      "waiting": [["2027-01-04", "cardio", null]],
+      "today": "2027-01-04",
+      "then": 2,
+      "done": null
+    },
+    {
+      "name": "so the two do two days",
+      "split": [["cardio"], ["upper"], ["lower"]],
+      "counted": [],
+      "seen": "2027-01-04",
+      "next": 0,
+      "waiting": [
+        ["2027-01-04", "upper", "18:00"],
+        ["2027-01-04", "cardio", null]
+      ],
+      "today": "2027-01-04",
+      "then": 2,
+      "done": "2027-01-04"
+    },
+    {
+      "name": "with only two days the split comes round to the first",
+      "split": [["upper"], ["cardio"]],
+      "counted": [["2027-01-04", "upper", "17:00"]],
+      "seen": "2027-01-04",
+      "next": 1,
+      "waiting": [["2027-01-04", "cardio", null]],
+      "today": "2027-01-04",
+      "then": 0,
+      "done": "2027-01-04"
+    },
+    {
+      "name": "a second Upper day is still to do after the first",
+      "split": [["upper"], ["cardio"], ["upper"], ["lower"]],
+      "counted": [["2027-01-04", "cardio", "18:00"]],
+      "seen": "2027-01-04",
+      "next": 2,
+      "waiting": [["2027-01-04", "upper", null]],
+      "today": "2027-01-04",
+      "then": 2,
+      "done": null
+    },
+    {
+      "name": "counting it last must not pass over more days",
+      "split": [["cardio"], ["lower"], ["push"]],
+      "counted": [["2027-01-04", "push", "07:00"]],
+      "seen": "2027-01-04",
+      "next": 0,
+      "waiting": [["2027-01-04", "cardio", null]],
+      "today": "2027-01-04",
+      "then": 0,
+      "done": null
+    },
+    {
+      "name": "the other half of a mixed day needs no start time either",
+      "split": [["upper", "cardio"], ["cardio"], ["lower"]],
+      "counted": [["2027-01-04", "upper", "17:00"]],
+      "seen": "2027-01-04",
+      "next": 1,
+      "waiting": [["2027-01-04", "cardio", null]],
+      "today": "2027-01-04",
+      "then": 1,
+      "done": null
+    },
+    {
+      "name": "two without a start time do the two days after Upper",
+      "split": [["upper"], ["cardio"], ["lower"], ["push"]],
+      "counted": [["2027-01-04", "upper", "17:00"]],
+      "seen": "2027-01-04",
+      "next": 1,
+      "waiting": [
+        ["2027-01-04", "cardio", null],
+        ["2027-01-04", "lower", null]
+      ],
+      "today": "2027-01-04",
+      "then": 3,
+      "done": "2027-01-04"
+    },
+    {
+      "name": "a rest day after them is next",
+      "split": [["upper"], ["cardio"], []],
+      "counted": [["2027-01-04", "upper", "17:00"]],
+      "seen": "2027-01-04",
+      "next": 1,
+      "waiting": [["2027-01-04", "cardio", null]],
+      "today": "2027-01-04",
+      "then": 2,
+      "done": "2027-01-04"
     }
   ]
 }
