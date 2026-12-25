@@ -363,6 +363,9 @@
   gap: 0.7rem;
   font-size: 0.85rem;
 }
+.split-load-error {
+  margin: 1rem;
+}
 .split-type-error {
   margin-bottom: 0.75rem;
 }

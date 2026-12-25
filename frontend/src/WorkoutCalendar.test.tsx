@@ -132,7 +132,7 @@ it('preserves history month order, workout colours and date selection without pr
   await act(async () => trained.click());
   expect(select).toHaveBeenLastCalledWith('2026-08-11', entry);
   const empty = host.querySelector<HTMLButtonElement>('[data-date="2026-10-26"]')!;
-  expect(empty.disabled).toBe(false);
+  expect(empty.hasAttribute('aria-disabled')).toBe(false);
   await act(async () => empty.click());
   expect(select).toHaveBeenLastCalledWith('2026-10-26', undefined);
 });
@@ -152,8 +152,11 @@ it('retains shared-profile read-only dates and active-workout resume behavior', 
       />,
     ),
   );
-  expect(host.querySelector<HTMLButtonElement>('[data-date="2026-10-25"]')!.disabled).toBe(true);
-  expect(host.querySelector<HTMLButtonElement>('[data-date="2026-08-11"]')!.disabled).toBe(false);
+  // An empty day is there to read, and does nothing when pressed.
+  expect(cell('2026-10-25').getAttribute('aria-disabled')).toBe('true');
+  await act(async () => cell('2026-10-25').click());
+  expect(select).not.toHaveBeenCalled();
+  expect(cell('2026-08-11').hasAttribute('aria-disabled')).toBe(false);
   // History's in-progress interaction remains unchanged when creation is available.
   await act(async () =>
     root.render(
@@ -191,8 +194,9 @@ it('renders two future schedule months as planned dates, without workout creatio
     'January 2027',
   ]);
   expect(host.querySelectorAll('.calendar-day.trained')).toHaveLength(0);
-  expect(host.querySelector('[aria-label^="Create workout"]')).toBeNull();
-  expect(host.querySelectorAll('.calendar-day:not(.empty):not(:disabled)')).toHaveLength(0);
+  expect(host.querySelector('[aria-label*="Create workout"]')).toBeNull();
+  expect(host.querySelectorAll('.calendar-day:not(.empty)')).toHaveLength(62);
+  expect(host.querySelectorAll('.calendar-day[aria-disabled="true"]')).toHaveLength(62);
   expect(host.querySelector('[data-date="2026-12-30"]')?.getAttribute('aria-label')).toContain(
     'Full body A',
   );
@@ -364,7 +368,7 @@ it('outlines split days with nothing logged in the planned workout colour', asyn
   expect(cell('2026-10-28').title).toMatch(/2026: Upper body \+ Lower body planned$/);
   // Dates are written in the reader's locale, so only the plan's wording is checked.
   expect(cell('2026-10-23').getAttribute('aria-label')).toMatch(
-    /^Create workout for .*2026, Lower body missed$/,
+    /2026: Lower body missed\. View plan$/,
   );
   expect(cell('2026-10-27').title).toMatch(/2026: Lower body planned$/);
   // The logged day keeps its full outline and dot; the plan adds nothing to it.
@@ -566,7 +570,9 @@ it('leads Home with this week, naming each day’s workout types', async () => {
 
   select.mockClear();
   await render(1, [], '2026-10-26');
-  expect(cell('2026-10-26').getAttribute('aria-label')).toContain('Resume workout in progress');
+  expect(cell('2026-10-26').getAttribute('aria-label')).toMatch(
+    /, today: Workout in progress\. Resume$/,
+  );
   expect(ring('2026-10-26')).toBe('');
   await act(async () => cell('2026-10-26').click());
   expect(resume).toHaveBeenCalledOnce();
@@ -659,8 +665,8 @@ it('colours the week strip like the calendar: today’s ring, and days planned o
   expect(look(strip('2026-10-25'))).toMatchObject({ ring: colors.pull, scheduled: true });
   expect(look(strip('2026-10-27')).ring).toBe(dayRing([colors.lower, colors.cardio]));
   expect(look(strip('2026-10-28'))).toEqual({ ring: '', live: '', scheduled: false });
-  expect(strip('2026-10-25').getAttribute('aria-label')).toMatch(/, Pull missed$/);
-  expect(strip('2026-10-29').getAttribute('aria-label')).toMatch(/^Plan for .*, Push planned$/);
+  expect(strip('2026-10-25').getAttribute('aria-label')).toMatch(/: Pull missed\. View plan$/);
+  expect(strip('2026-10-29').getAttribute('aria-label')).toMatch(/: Push planned\. View plan$/);
 
   // Once logged, today takes the logged type instead of the plan.
   await render([{ ...entry, workout_date: '2026-10-26', categories: ['lower'] }]);

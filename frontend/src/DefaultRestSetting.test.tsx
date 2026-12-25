@@ -71,6 +71,19 @@ describe('default rest setting', () => {
     expect(optionLabels()).toContain('3:00');
   });
 
+  it('says what None means, only while None is saved', async () => {
+    const help = 'The timer only starts after sets that have their own rest.';
+    await show(null);
+    expect(host.textContent).not.toContain(help);
+    await show(saved);
+    expect(document.getElementById(select().getAttribute('aria-describedby')!)?.textContent).toBe(
+      help,
+    );
+    await show({ ...saved, default_rest_seconds: 90 });
+    expect(host.textContent).not.toContain(help);
+    expect(select().hasAttribute('aria-describedby')).toBe(false);
+  });
+
   it('saves a chosen rest and clears it with None', async () => {
     await show(saved);
     await choose('120');

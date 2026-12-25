@@ -33,9 +33,12 @@ it('shows Home’s outline until the signed-in app has downloaded', async () => 
   await act(async () => root.render(<AppLoader load={load} />));
   expect(container.querySelector('.today-loading-skeleton')).not.toBeNull();
   expect(container.textContent).not.toContain('Signed-in app');
+  expect(container.textContent).not.toContain('Skip to content');
 
   await act(async () => arrive(app));
   expect(container.textContent).toContain('Signed-in app');
+  // The app's first Tab stop.
+  expect(container.querySelector('a, button')?.textContent).toBe('Skip to content');
   expect(container.querySelector('.today-loading-skeleton')).toBeNull();
 });
 

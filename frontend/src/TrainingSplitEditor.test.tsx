@@ -369,7 +369,7 @@ it('toggles the shared two-month calendar without month paging and returns to th
     'November 2026',
   ]);
   expect(host.textContent).not.toContain('Next 2 months');
-  expect(host.querySelector('.calendar-day:not(.empty):not(:disabled)')).toBeNull();
+  expect(host.querySelector('.calendar-day:not(.empty):not([aria-disabled="true"])')).toBeNull();
   await click('Two-month calendar');
   expect(host.querySelector('.split-preview > li')?.getAttribute('aria-label')).toBe(first);
 });

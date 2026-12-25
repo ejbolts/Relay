@@ -339,6 +339,13 @@ def is_warmup(item: WorkoutSet) -> bool:
     return item.set_type == SetType.WARMUP or item.warmup
 
 
+def logged_only_cardio(workout) -> bool:
+    """``training_time.is_cardio_only_workout`` for a loaded workout."""
+    return bool(workout.movements) and all(
+        movement.exercise.kind == ExerciseKind.CARDIO for movement in workout.movements
+    )
+
+
 def is_working_set(item: WorkoutSet) -> bool:
     return bool(
         item.completed and not is_warmup(item) and (not item.failed or (item.reps or 0) > 0)

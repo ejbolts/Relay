@@ -1,4 +1,4 @@
-import { setKindOf, type SetKindFields } from './setFieldValues';
+import { setKindOf, setKindUpdate, type SetKindFields } from './setFieldValues';
 import type { ExerciseKind } from './types';
 import { formatWeight, type WeightUnit } from './weightUnits';
 
@@ -19,6 +19,34 @@ export function warmupOnlyMovements<
   return movements.filter(
     (movement) => movement.exercise.kind !== 'cardio' && loggedOnlyWarmups(movement.sets),
   );
+}
+
+/**
+ * That reminder's "Finish as working sets": the logged warm-ups of those exercises as working sets.
+ * Sets that aren't ticked, and every other exercise, stay as they are.
+ */
+export function countWarmupsAsWorking<
+  T extends { exercise: { kind: ExerciseKind }; sets: CheckedSet[] },
+>(movements: T[]): T[] {
+  const warmupOnly = new Set(warmupOnlyMovements(movements));
+  return movements.map((movement) =>
+    warmupOnly.has(movement)
+      ? {
+          ...movement,
+          sets: movement.sets.map((item) =>
+            item.completed ? { ...item, ...setKindUpdate('normal') } : item,
+          ),
+        }
+      : movement,
+  );
+}
+
+/** The line for entered sets left unticked at Finish, or null when every one is ticked. */
+export function untickedSetsNote(count: number): string | null {
+  if (count <= 0) return null;
+  return count === 1
+    ? "1 set isn't ticked and won't count."
+    : `${count} sets aren't ticked and won't count.`;
 }
 
 /** A logged warm-up in that reminder: "60 kg × 10", "10 reps", "60 kg", or "Set 2". */

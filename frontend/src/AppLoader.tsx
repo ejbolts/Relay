@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { loadApp, loadedApp, type AppModule } from './appLoad';
 import { AuthLoading, AuthUnreachable } from './AuthGate';
+import { SkipLink } from './SkipLink';
 
 type Load = { app: AppModule | null; failed: boolean };
 
@@ -45,5 +46,10 @@ export function AppLoader({
     );
   if (!state.app) return <AuthLoading />;
   const { App } = state.app;
-  return <App />;
+  return (
+    <>
+      <SkipLink />
+      <App />
+    </>
+  );
 }

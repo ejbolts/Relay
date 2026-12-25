@@ -1,6 +1,8 @@
 // Sign-in, password and profile rules shared by the web and the native app (mobile/). Keep this
 // file free of packages and browser APIs: the app bundles it as it is.
 
+import { requestFailureText } from './requestErrors';
+
 export const MIN_PASSWORD_LENGTH = 10;
 export const USERNAME_HINT =
   '3–32 letters, numbers, dots, underscores or hyphens. Start with a letter or number.';
@@ -138,10 +140,13 @@ export function authErrorText(error: ServerError): string {
       return 'This account has been disabled. Contact the person who runs this server.';
     case 'not_authenticated':
       return 'Your session has ended. Sign in again to continue.';
+    // Not a fault: the server says it is busy saving, and that trying again soon helps.
+    case 'database_busy':
+      return error.message;
   }
   if (error.status === 422) return 'Check your details and try again.';
   if (error.status === 429) return 'Too many attempts. Wait a few minutes before trying again.';
-  if (error.status >= 500) return 'The server had a problem. Try again in a moment.';
+  if (error.status >= 500) return requestFailureText(error.status);
   return error.message;
 }
 

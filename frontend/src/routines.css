@@ -30,6 +30,7 @@
   cursor: pointer;
 }
 .routine-panel button:disabled,
+.routine-panel .calendar-day[aria-disabled='true'],
 .routine-editor button:disabled {
   opacity: 0.5;
   cursor: default;

@@ -14,6 +14,7 @@ import {
 import type { DashboardData, WorkoutType, WorkoutTypeColors } from './types';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { calendarDayLook, todayOutlineColors, weekStripLabels } from './calendarDayLook';
+import { calendarDayName } from './calendarDayName';
 import { calendarMonths, calendarWeekdays, monthCountFromOldestWorkout } from './calendarRange';
 import { useWeekStartDay } from './trainingPreferencesContext';
 import { Icon } from './Icon';
@@ -24,7 +25,9 @@ import {
   weekStartFor,
 } from './trainingSummary';
 import { dayRing, workoutTypeColor } from './dayColors';
+import { calendarDayLabel, calendarDaySets, loggedSetsLabel } from './workoutSetCounts';
 import { usePanelShown } from './panelShown';
+import { useCalendarKeys } from './useCalendarKeys';
 const prettyDateFormat = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
@@ -274,6 +277,38 @@ export function WorkoutCalendar({
     }
   }, [previewMode, reportVisibleMonths]);
 
+  /** Brings the day a key moved to on screen, with the month it is in. */
+  const showDay = useCallback(
+    (day: HTMLElement) => {
+      const calendar = calendarScrollRef.current;
+      const month = day.closest('.calendar-month');
+      if (!calendar || !month) return;
+      const view = calendar.getBoundingClientRect();
+      const box = month.getBoundingClientRect();
+      if (box.left < view.left - 1) calendar.scrollLeft += box.left - view.left;
+      else if (box.right > view.right + 1) calendar.scrollLeft += box.right - view.right;
+      day.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      // From here on this month keeps its place, and near the oldest one older history loads.
+      restoringScrollRef.current = false;
+      handleScroll();
+    },
+    [handleScroll],
+  );
+  const drawn = useMemo(() => {
+    const newest = shownMonths[shownMonths.length - 1];
+    return {
+      first: shownMonths[0].first,
+      last: localCalendarDate(newest.cells.filter((day) => day !== null).at(-1)!),
+    };
+  }, [shownMonths]);
+  const { tabStop, ...keys } = useCalendarKeys({
+    drawn,
+    today: todayKey,
+    selectedDate,
+    weekStartDay,
+    onMove: showDay,
+  });
+
   // Each tab switch re-renders the cached screens, and redrawing thousands of day cells was most
   // of that cost. The grid now only rebuilds when its data changes, and adding older months
   // leaves the months already drawn alone.
@@ -287,10 +322,11 @@ export function WorkoutCalendar({
           map={map}
           previewMap={previewMap}
           previewMode={previewMode}
-          // Only the month holding the live or selected day changes when either does.
+          // Only the month holding the live, selected or Tab stop day changes when one does.
           activeWorkoutDate={inMonth(activeWorkoutDate, month) ? activeWorkoutDate : null}
           activeWorkoutColor={activeWorkoutColor}
           selectedDate={inMonth(selectedDate, month) ? selectedDate : null}
+          tabStop={inMonth(tabStop, month) ? tabStop : null}
           categoryColors={categoryColors}
           hiddenCategories={hiddenCategories}
           todayKey={todayKey}
@@ -304,6 +340,7 @@ export function WorkoutCalendar({
       activeWorkoutDate,
       activeWorkoutColor,
       selectedDate,
+      tabStop,
       categoryColors,
       hiddenCategories,
       map,
@@ -323,6 +360,12 @@ export function WorkoutCalendar({
       className={`calendar-scroll${previewMode ? ' calendar-preview' : ''}`}
       ref={calendarScrollRef}
       onScroll={handleScroll}
+      // Day buttons in a labelled group rather than a grid: a complete grid needs a cell around
+      // every one of the thousands of buttons and a row around every week, or takes "button" away
+      // from what a phone's screen reader says for a day. Each day's name has all a grid would add.
+      role="group"
+      aria-label={previewMode ? 'Split calendar' : 'Training calendar'}
+      {...keys}
     >
       {hasOlder && olderHistory && allMonthsShown && (
         <div className="calendar-month calendar-month-older" aria-live="polite">
@@ -343,9 +386,12 @@ export function WorkoutCalendar({
               <p>Loading earlier months…</p>
             </>
           ) : (
+            // Not a Tab stop: moving to the oldest month loads more, and stopping here on the way
+            // in would scroll the calendar back to it.
             <button
               type="button"
               className="pulse-button secondary small"
+              tabIndex={-1}
               onClick={olderHistory.onLoadOlder}
             >
               Load earlier months
@@ -378,6 +424,7 @@ const CalendarMonth = memo(function CalendarMonth({
   activeWorkoutDate,
   activeWorkoutColor,
   selectedDate,
+  tabStop,
   categoryColors,
   hiddenCategories,
   todayKey,
@@ -394,6 +441,8 @@ const CalendarMonth = memo(function CalendarMonth({
   activeWorkoutDate: string | null;
   activeWorkoutColor: string | null;
   selectedDate: string | null;
+  /** The calendar's one Tab stop, when it is in this month. */
+  tabStop: string | null;
   categoryColors: WorkoutTypeColors | undefined;
   hiddenCategories: ReadonlySet<string> | undefined;
   todayKey: string;
@@ -406,6 +455,7 @@ const CalendarMonth = memo(function CalendarMonth({
     <article
       className="calendar-month"
       key={month.key}
+      aria-label={month.title}
       data-month={month.key}
       data-month-start={month.first.slice(0, 7)}
     >
@@ -453,6 +503,7 @@ const CalendarMonth = memo(function CalendarMonth({
                       ? todayOutlineColors({ ring, scheduledRing })
                       : [];
                   const todayRing = todayColors.length > 0;
+                  const opens = !previewMode && (!readOnly || !!entry);
                   return (
                     <button
                       type="button"
@@ -466,30 +517,35 @@ const CalendarMonth = memo(function CalendarMonth({
                             ? ({ '--day-ring': dayRingStyle } as CSSProperties)
                             : undefined
                       }
-                      disabled={previewMode || (readOnly && !entry)}
+                      tabIndex={key === tabStop ? 0 : -1}
+                      // Not `disabled`, so the keyboard can still move over the day and read it.
+                      aria-disabled={!opens || undefined}
                       onClick={() => {
+                        if (!opens) return;
                         const handlers = handlersRef.current;
                         if (inProgress && handlers.onActiveWorkoutClick) {
                           handlers.onActiveWorkoutClick();
                         } else handlers.onDayClick?.(key, entry);
                       }}
                       aria-current={key === todayKey ? 'date' : undefined}
-                      aria-label={
-                        previewMode
-                          ? `${prettyDate(key)}: ${planned?.label ?? 'Not started'}`
-                          : inProgress
-                            ? `Resume workout in progress for ${prettyDate(key)}`
-                            : entry
-                              ? `View ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'} for ${prettyDate(key)}`
-                              : `${readOnly ? 'No workouts' : key > todayKey ? 'Plan' : 'Create workout'} for ${prettyDate(key)}${scheduledNote ? `, ${scheduledNote}` : ''}`
-                      }
+                      aria-label={calendarDayName({
+                        date: key,
+                        today: todayKey,
+                        selected: key === selectedDate,
+                        preview: previewMode ? (planned?.label ?? 'Not started') : undefined,
+                        entry,
+                        dayTypes,
+                        scheduledNote,
+                        inProgress,
+                        readOnly,
+                      })}
                       title={
                         previewMode
                           ? `${prettyDate(key)}: ${planned?.label ?? 'Not started'}`
                           : inProgress
                             ? `${prettyDate(key)}: workout in progress`
                             : entry
-                              ? `${prettyDate(key)}: ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'}, ${entry.set_count} ${entry.set_count === 1 ? 'set' : 'sets'}`
+                              ? `${prettyDate(key)}: ${calendarDayLabel(entry)}${calendarDaySets(entry) ? `, ${loggedSetsLabel(calendarDaySets(entry))}` : ''}`
                               : scheduledNote
                                 ? `${prettyDate(key)}: ${scheduledNote}`
                                 : prettyDate(key)
@@ -581,8 +637,16 @@ export function WeekStrip({
     () => new Map(entries.map((entry) => [entry.workout_date, entry])),
     [entries],
   );
+  const { tabStop, ...keys } = useCalendarKeys({
+    drawn: { first: weekStart, last: addDays(weekStart, 6) },
+    today: todayKey,
+    selectedDate,
+    weekStartDay,
+    // Page Down and the down arrow scroll the page here, so the days can be off screen.
+    onMove: (day) => day.scrollIntoView?.({ block: 'nearest' }),
+  });
   return (
-    <div className="week-strip" role="group" aria-label="This week">
+    <div className="week-strip" role="group" aria-label="This week" {...keys}>
       {Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)).map((key) => {
         const date = parseLocalDate(key);
         const entry = map.get(key);
@@ -620,13 +684,16 @@ export function WeekStrip({
               else onDayClick(key, entry);
             }}
             aria-current={key === todayKey ? 'date' : undefined}
-            aria-label={
-              inProgress
-                ? `Resume workout in progress for ${prettyDate(key)}`
-                : entry
-                  ? `View ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'} for ${prettyDate(key)}`
-                  : `${key > todayKey ? 'Plan' : 'Create workout'} for ${prettyDate(key)}${scheduledNote ? `, ${scheduledNote}` : ''}`
-            }
+            tabIndex={key === tabStop ? 0 : -1}
+            aria-label={calendarDayName({
+              date: key,
+              today: todayKey,
+              selected: key === selectedDate,
+              entry,
+              dayTypes,
+              scheduledNote,
+              inProgress,
+            })}
           >
             {key === todayKey && (
               <span
