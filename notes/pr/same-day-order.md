@@ -2,14 +2,17 @@
 
 ## What changed and why
 
-With two sessions of a lift on one day, "latest" could be the morning's. The exercise page sorted the sessions of a day by their ids, which are random. The lists went by the moment a session was saved, so a morning session typed in that evening came out as the last one.
+With two sessions of a lift on one day, "latest" could be the morning's. The exercise page sorted the sessions of a day by their ids, which are random. The lists went by the moment a session was saved, so a morning session typed in later stayed the last one, even after you gave it its start time.
 
 - **One rule for a day:** the session that started first comes first. A session without a start time, such as a run from the cardio form, keeps the place it was saved in.
 - **Used wherever you can see the order:** the chart, change and sessions on the exercise page, the exercise list, "last time" in the logger, Sessions, the calendar, the previous and next arrows, the last machine used, the feed, friends' profiles and a friend's latest session.
+- **A session typed in for another day:** the live logger has a Date field but no start time, so it stored the time you were typing. Yesterday's evening typed in at 8:40 this morning would then come before yesterday's 10:00 session. It now saves its duration without a start and end time, and you can add them in Edit. A session that ran past midnight keeps its start, also when it was paused.
 - **The same on both sides:** the server and the web app each have the rule in one file, and both are tested with the same cases.
 - **Records, borders and badges don't change.** They are still earned in the order sessions were saved.
 
 **Why not the start time alone:** many sessions have none. Relay doesn't know the time zone of the phone that saved a session, so the time it was saved can't be compared with another session's start. Putting sessions without a time first or last would mix up days that are right today.
+
+**Sessions already stored** with the time of typing keep it until someone edits them. Relay can't tell them apart for certain: it knows when a session was saved, but not in which time zone.
 
 ## Before and after
 
@@ -46,19 +49,22 @@ Ten days with a morning and an evening session, and one day where the morning's 
 
 - **Records, borders and badges:** rebuilt and compared for all 17 sample accounts, before and after. No difference in 3,190 records, and none after giving the accounts 1,747 days with two sessions saved the other way round.
 - **Pages:** the feed and a profile's sessions hold every session once, at page sizes of 1 to 4 and with a filter.
-- **New tests:** 17 for the server and 13 for the web, seven of them the same shared cases in every possible order. Without the change they fail.
-- **Related tests:** about 950 for the server and 2,814 for the web. Three of the web tests ran into their time limit on a busy machine: two pass on a second run, and one fails without this change too. Also 293 for the native app, both typechecks and the build.
-- **Speed:** with 1,652 sessions, the older history takes 427 ms instead of 406 ms, and the calendar over all years 115 ms instead of 106 ms. The other lists are within about 2 ms.
+- **New tests:** 18 for the server and 16 for the web, seven of them the same shared cases in every possible order. Without the change they fail.
+- **Typed in for another day, in the running app at 390 pixels:** yesterday's evening, typed in this morning, is "last time" again. A session logged today keeps its times.
+@@TESTS@@
+- **Speed:** with 1,652 sessions, the older history takes 435 ms instead of 430 ms, and the calendar over all years 142 ms instead of 136 ms. The other lists are within a few milliseconds.
 - Pictures at 360, 390 and 440 pixels, without console errors.
 
-**To try it:** save an evening session with a start time, then one for that morning with the same exercise. Open the exercise: the last point and the first row are the evening's, and a new workout suggests its sets.
+**To try it:** log a session today, then a second one with the same exercise. Open the second one, tap Edit and give it a start and end time before the first one's. Open the exercise: the last point and the first row are the first one's, and a new workout suggests its sets.
 
 ## Risks
 
-- A session without a start time stays where it was saved. If you type it in later, it still counts as the later one.
+- A session without a start time stays where it was saved. If you type it in later, it still counts as the later one until you set its start time in Edit.
+- The borders for early and late sessions (Dawn Patrol and Night Shift) go by the start time. Nothing stored changes, so nobody loses one. From now on a session typed in for another day counts for them only once it has a start time; before, the time of typing counted. The same goes for one started after midnight that you date the evening before.
+- A split that follows your workouts counts a session without a start time first in its day, as before. If you log the morning's session live and type the evening's in the next day, the split now counts the evening's first. A separate change is planned for that.
 - If a morning session is typed in after an evening record, the record stays with the session that was saved first.
 - The feed shows when a session was saved, so a morning session saved at 21:00 can stand below an evening one saved at 19:00.
-- Two lists keep the old order: cardio sessions of one day (the server doesn't send their start time), and sessions of one day inside one CSV file, which have no times.
+- Two lists keep the old order: cardio sessions of one day (the server doesn't send their start time), and sessions of one day inside one CSV file. Hevy and Strong files do have times, but the import keeps only the date.
 
 ## Android and iOS
 

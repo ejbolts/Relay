@@ -8,7 +8,7 @@ const day = () => page.locator(`[data-date="${DAY}"]`).first().click();
 await day(); await page.waitForTimeout(700); await page.screenshot({ path: `/tmp/relay-review/media/save-shows/${name}-start-${device}.png` });
 await btn(page, '^Edit workout').click(); await page.waitForTimeout(900);
 L.delay = (r) => (r.method === 'GET' && !/health/.test(r.url) ? 10000 : 0);
-await page.getByLabel('Workout end time').fill('19:45'); await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+await page.getByLabel('Workout end time').fill({ '390x844': '19:45', '360x780': '19:50', '440x956': '19:55' }[device]); await page.getByRole('button', { name: 'Save', exact: true }).first().click();
 await page.waitForTimeout(7300);
 if (!(await page.getByRole('dialog').count())) await day(); await page.waitForTimeout(700);
 await page.screenshot({ path: `/tmp/relay-review/media/save-shows/${name}-saved-${device}.png` });

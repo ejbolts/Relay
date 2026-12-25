@@ -9,3 +9,5 @@
 - Import path for an accidental 0: a Strong file with weight 0.0 for "Assisted Pull-up" becomes 0 kg, and that friend leads with "No help". Records treat it the same; 0 and "not entered" can't be told apart there. Optional: note it.
 - Fine (real server): name case, own equipment differing (Barbell = lifted, ranks above help, both viewers agree), renamed there and back, merged, warm-up, failed, drop, 31 reps, tomorrow, negative (refused 422), empty.
 - Fine (screens, kg 320-440, lb + dark, 200 %): one decimal more makes a name 10 px narrower than on the parent (83 -> 73 px at 320); nothing else wraps that didn't. 200 % text overlaps on both, no worse.
+- SHOULD-FIX: `test_equal_help_is_decided_by_reps_then_by_who_was_first` doesn't test pounds: with `-typed_weight(weight)` -> `-weight` in lift_rank all 17 tests stay green (the imported 19.958 is both less and earlier). Give `client` day 2026-01-01 and expect it before `other_client`. 20 other parts taken out: all red.
+- Fine: old web + new server and new web + old server in a browser: no crash, no console error; the old one shows 0 kg / 6.3 / 63.5 upward under "All-time est. 1RM", its head to head as before.
