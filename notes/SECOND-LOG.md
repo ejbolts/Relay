@@ -85,3 +85,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 14:50 PR texts written, wait for rev-e8/rev-e9; {{REVIEW}} line to fill, then pr.py
 - 15:05 E9 = #755 (d461f85e) open, subscribed. E8 waits for rev-e8
 - 14:06 UTC E9 = #755 d461f85e, checks running (times above are about 50 min ahead). Removed my e9-parent and mem-fix worktrees. Waiting for rev-e8.
+- 14:14 UTC E9 #755 green (d461f85e, clean, 0 comments), lead told. Left: E8 review -> PR -> green -> tell lead -> finish (#15). Check-in scheduled 14:56.
