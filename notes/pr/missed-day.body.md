@@ -1,4 +1,4 @@
-Can be merged on its own, in any order. Planned as [A12 in the review's change list](https://github.com/ejbolts/Relay/blob/30bc502417e241ec975dd6eeda0841c88408f992/docs/reviews/2026-12-24-app-review/CHANGES.md#a12-a-missed-day-opens-with-its-plan).
+Can be merged on its own, in any order. Planned as [A12 in the review's change list](https://github.com/ejbolts/Relay/blob/5ee22cd65fefdac72b94ec8b27d78df86a720d4d/docs/reviews/2026-12-24-app-review/CHANGES.md#a12-a-missed-day-opens-with-its-plan).
 
 ## What changed and why
 
@@ -15,15 +15,15 @@ Now tapping a missed day shows that day's exercises, with **Log workout** and **
 
 | A missed day tapped, before | After |
 | --- | --- |
-| <img width="250" alt="Before at 390 pixels: a question whether to start a workout for 21 December" src="https://raw.githubusercontent.com/ejbolts/Relay/32339cef8dad1940a2221b4e56cdae51492e1c39/app-review-2026-12-24/missed-day/home-missed-day-tapped-before-390x844.jpg"> | <img width="250" alt="After at 390 pixels: the five exercises of Monday 21 December, with Log workout and Empty" src="https://raw.githubusercontent.com/ejbolts/Relay/32339cef8dad1940a2221b4e56cdae51492e1c39/app-review-2026-12-24/missed-day/home-missed-day-tapped-after-390x844.jpg"> |
+| <img width="250" alt="Before at 390 pixels: a question whether to start a workout for 21 December" src="https://raw.githubusercontent.com/ejbolts/Relay/7b5213d4a8bf27a83a8fb90aba31aa8f7d3bb99d/app-review-2026-12-24/missed-day/home-missed-day-tapped-before-390x844.jpg"> | <img width="250" alt="After at 390 pixels: the five exercises of Monday 21 December, with Log workout and Empty" src="https://raw.githubusercontent.com/ejbolts/Relay/7b5213d4a8bf27a83a8fb90aba31aa8f7d3bb99d/app-review-2026-12-24/missed-day/home-missed-day-tapped-after-390x844.jpg"> |
 
 | The workout opened, before | After |
 | --- | --- |
-| <img width="250" alt="Before at 390 pixels: an empty workout with a running clock" src="https://raw.githubusercontent.com/ejbolts/Relay/32339cef8dad1940a2221b4e56cdae51492e1c39/app-review-2026-12-24/missed-day/logger-missed-day-opened-before-390x844.jpg"> | <img width="250" alt="After at 390 pixels: the exercises filled in, and Add time instead of a clock" src="https://raw.githubusercontent.com/ejbolts/Relay/32339cef8dad1940a2221b4e56cdae51492e1c39/app-review-2026-12-24/missed-day/logger-missed-day-opened-after-390x844.jpg"> |
+| <img width="250" alt="Before at 390 pixels: an empty workout with a running clock" src="https://raw.githubusercontent.com/ejbolts/Relay/7b5213d4a8bf27a83a8fb90aba31aa8f7d3bb99d/app-review-2026-12-24/missed-day/logger-missed-day-opened-before-390x844.jpg"> | <img width="250" alt="After at 390 pixels: the exercises filled in, and Add time instead of a clock" src="https://raw.githubusercontent.com/ejbolts/Relay/7b5213d4a8bf27a83a8fb90aba31aa8f7d3bb99d/app-review-2026-12-24/missed-day/logger-missed-day-opened-after-390x844.jpg"> |
 
 | Finished, before | After |
 | --- | --- |
-| <img width="250" alt="Before at 390 pixels: the finish popup says 1 min" src="https://raw.githubusercontent.com/ejbolts/Relay/32339cef8dad1940a2221b4e56cdae51492e1c39/app-review-2026-12-24/missed-day/finish-popup-before-390x844.jpg"> | <img width="250" alt="After at 390 pixels: the finish popup shows no time" src="https://raw.githubusercontent.com/ejbolts/Relay/32339cef8dad1940a2221b4e56cdae51492e1c39/app-review-2026-12-24/missed-day/finish-popup-after-390x844.jpg"> |
+| <img width="250" alt="Before at 390 pixels: the finish popup says 1 min" src="https://raw.githubusercontent.com/ejbolts/Relay/7b5213d4a8bf27a83a8fb90aba31aa8f7d3bb99d/app-review-2026-12-24/missed-day/finish-popup-before-390x844.jpg"> | <img width="250" alt="After at 390 pixels: the finish popup shows no time" src="https://raw.githubusercontent.com/ejbolts/Relay/7b5213d4a8bf27a83a8fb90aba31aa8f7d3bb99d/app-review-2026-12-24/missed-day/finish-popup-after-390x844.jpg"> |
 
 ## How it was checked
 
@@ -44,6 +44,7 @@ Now tapping a missed day shows that day's exercises, with **Log workout** and **
 - An older app still opens the empty workout and saves a minute, until it is updated.
 - If you go back to an older app while a workout still waits to be sent, that app sends it as one minute. It does not lose it.
 - Workouts already saved as one minute stay as they are.
+- Dawn Patrol and Night Shift go by the start time. From now on, a workout logged for another day counts for them once you give it a time; before, the time of typing counted. Nothing stored changes, so nobody loses one.
 - In Train together (read in the code, not run), your partner still sees "Live" and a running time while you log a missed day, as before.
 - Replacing an open workout can ask "Workout sync conflict" first. It did so before this change too.
 

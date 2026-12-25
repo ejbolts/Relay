@@ -1,4 +1,4 @@
-**Merge #685, #702 and #735 first:** this branch contains their commits. Planned as {{plan:A5|A5 in the review's change list}}.
+**Merge #685, #702 and #735 first** (#735 needs #713 and what comes before it). This branch contains their commits, so until then their changes show up here too. Planned as {{plan:A5|A5 in the review's change list}}.
 
 ## What changed and why
 
@@ -18,15 +18,16 @@ Back often went somewhere else than where you came from.
 - **A reload keeps your place** on an exercise or a settings page.
 - **Tabs are not replayed:** after Training, Social, Body, one Back goes Home.
 - **The browser's own Back button** can close a menu or a question and then go on. Before, a second press after closing something left the app, and typed text was lost.
+- **A friend's or Train together link** opened while Home's notifications are showing is no longer lost.
 - **Large text:** a page's title takes two lines instead of being cut off.
 
 The order is kept in one new file, `appHistory.ts`: Home at the bottom, a tab above it, then what you opened from there.
 
-#735 steps back by itself when a Train together link is opened over an unfinished edit. If the save finishes in that same moment, the editor now still closes.
+Pull request #735 steps back by itself when a Train together link is opened over an unfinished edit. If the save finishes in that same moment, the editor now still closes.
 
 **Please merge this in the same release as the other pull requests.** With all of them together, Save in the split editor often ended on "Your splits", without a tab bar, instead of Home: the app took its own step back for yours. With this change that cannot happen, because only a Back you make yourself closes something.
 
-## Before and after
+## Pictures
 
 One press of Back, from the settings page Appearance and from an exercise:
 
@@ -45,7 +46,9 @@ New, at three sizes: Back while Home is being edited.
 - 60 ways in and out are scripted, and the main ones were compared with the old build: Back, the arrow, the tab bar, browser Forward, a reload, taps 0 to 90 ms apart, starting, finishing and discarding a workout. All 60 end in the right place at 390x844. The main ones were repeated at 360x780, 440x956 and 1440x900, in dark, and with two other sample accounts.
 - Also while something is being saved, with a question open over a popup, after opening from a notification, a friend's link or a Train together link, with simulated edge swipes, and with the browser's own Back button (14 ways, and 8 with quick presses) and Alt+Left.
 - That found faults of the first version, all fixed: Back from an unchanged split editor left the app, a tap on Home did so after the open address was opened again, Back closed the app during the app guide, and the arrow reopened a settings page. Each has a test that fails without its fix. So has the Save in the split editor.
+- With a split whose save fails after you went to another screen (#702): "Edit split" in the message opens it as you typed it, one Back asks, and Discard ends where you were.
 - An independent review found two more, fixed with tests as well: after a reload with a popup open the app missed its own first step back, so a later tap on Home could leave the app, and the Back button left the app right after it had closed something.
+- **A last independent check** of the finished branch recommends merging. After 34 finished workouts with answers 1, 3 and 6 seconds late, Back never lost the summary and no workout was lost or saved twice. Opening the summary takes as long as before, about 6 seconds with answers 3 seconds late. It found the lost link above, which is fixed with a test.
 - Tried together with the open pull requests that touch the same screens (#734, #736 to #742): types and tests pass. With all of them together and the browser slowed four times, Save in the split editor went Home 0 of 10 times without this change and 10 of 10 with it.
 - Texts and layout of the changed screens: nothing new wraps or overlaps from 320 to 440 pixels.
 - Related web and mobile tests, types, lint and build pass.
@@ -67,7 +70,3 @@ New, at three sizes: Back while Home is being edited.
 _Suggestion, not tested on Android/iOS:_ by its source the native app already goes from a tab to Home and asks before leaving Edit Home. Try the phone's Back from an exercise opened in a workout, and from a settings page.
 
 Platforms: web
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_01E9xbzckBUghFQX9mwxBQ5W

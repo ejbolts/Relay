@@ -1,6 +1,6 @@
 **Merge #693, #720, #733 (one number, one meaning) and #736 (next reward) first**, and what they need: #681, #682, #686, #694, #695, #705, #706, #712, #724, #727 and theirs. In number order they all come before this one. All are already merged into this branch, so nothing has to be settled by hand; until then their changes show up here too.
 
-Part of the app review: [C4 in the review's change list](https://github.com/ejbolts/Relay/blob/a7d5365a406123b115be1064b6a2ed69169e5a33/docs/reviews/2026-12-24-app-review/CHANGES.md#c4-a-finish-popup-that-says-what-you-achieved).
+Part of the app review: [C4 in the review's change list](https://github.com/ejbolts/Relay/blob/4c2182e4f5fcf0eab44b71a473d1567cc61514d9/docs/reviews/2026-12-24-app-review/CHANGES.md#c4-a-finish-popup-that-says-what-you-achieved).
 
 ## What changed and why
 
@@ -32,27 +32,27 @@ The same workout (six lifts, sample data) at three sizes, once the server had an
 
 | Size | Before | After |
 | --- | --- | --- |
-| 360 × 780 | <img width="250" alt="Before at 360 × 780: records as Relative strength PR with a body weight ratio" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/before-360x780-2.jpg"> | <img width="250" alt="After at 360 × 780: three lifts with the set each record beat, and 2 more" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/after-360x780-2.jpg"> |
-| 390 × 844 | <img width="250" alt="Before at 390 × 844: records as Relative strength PR with a body weight ratio" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/before-390x844-2.jpg"> | <img width="250" alt="After at 390 × 844: three lifts with the set each record beat, and 2 more" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/after-390x844-2.jpg"> |
-| 440 × 956 | <img width="250" alt="Before at 440 × 956: records as Relative strength PR with a body weight ratio" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/before-440x956-2.jpg"> | <img width="250" alt="After at 440 × 956: three lifts with the set each record beat, and 2 more" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/after-440x956-2.jpg"> |
+| 360 × 780 | <img width="250" alt="Before at 360 × 780: records as Relative strength PR with a body weight ratio" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/before-360x780-2.jpg"> | <img width="250" alt="After at 360 × 780: three lifts with the set each record beat, and 2 more" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/after-360x780-2.jpg"> |
+| 390 × 844 | <img width="250" alt="Before at 390 × 844: records as Relative strength PR with a body weight ratio" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/before-390x844-2.jpg"> | <img width="250" alt="After at 390 × 844: three lifts with the set each record beat, and 2 more" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/after-390x844-2.jpg"> |
+| 440 × 956 | <img width="250" alt="Before at 440 × 956: records as Relative strength PR with a body weight ratio" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/before-440x956-2.jpg"> | <img width="250" alt="After at 440 × 956: three lifts with the set each record beat, and 2 more" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/after-440x956-2.jpg"> |
 
 How the pop-up opens, before the server answers:
 
 | Before | After |
 | --- | --- |
-| <img width="250" alt="Before at opening: three figures only" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/before-390x844-1.jpg"> | <img width="250" alt="After at opening: complete" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/after-390x844-1.jpg"> |
+| <img width="250" alt="Before at opening: three figures only" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/before-390x844-1.jpg"> | <img width="250" alt="After at opening: complete" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/after-390x844-1.jpg"> |
 
 The narrowest phone, large text and dark:
 
 | 320 px, 200 % text: top | 320 px, 200 % text: lifts | 320 px, dark |
 | --- | --- | --- |
-| <img width="250" alt="Title and figures under each other at 200 percent text" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/t200-320x568-1.jpg"> | <img width="250" alt="Lifts at 200 percent text, set and what it beat on two lines" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/t200-320x568-3.jpg"> | <img width="250" alt="The pop-up in dark at 320 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/dark-320x568-2.jpg"> |
+| <img width="250" alt="Title and figures under each other at 200 percent text" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/t200-320x568-1.jpg"> | <img width="250" alt="Lifts at 200 percent text, set and what it beat on two lines" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/t200-320x568-3.jpg"> | <img width="250" alt="The pop-up in dark at 320 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/dark-320x568-2.jpg"> |
 
 An easy day with a reward near, and a workout with a warm-up, a run and long figures:
 
 | 390 px, next reward | 390 px, long figures | 320 px, long figures |
 | --- | --- | --- |
-| <img width="250" alt="An easy day: the figures and the next reward, 44 of 50 workouts" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/reward-390x844-2.jpg"> | <img width="250" alt="2 h 23 min and 12.1 t on one line each, warm-ups and cardio named below" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/more-390x844-2.jpg"> | <img width="250" alt="The same workout at 320 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/6ff556ce87a81c950524985fef3963205de4c700/app-review-2026-12-24/finish-popup/more-320x568-1.jpg"> |
+| <img width="250" alt="An easy day: the figures and the next reward, 44 of 50 workouts" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/reward-390x844-2.jpg"> | <img width="250" alt="2 h 23 min and 12.1 t on one line each, warm-ups and cardio named below" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/more-390x844-2.jpg"> | <img width="250" alt="The same workout at 320 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/eb62fc70fa7e7a9fa020a3317c5910b3c1d873dd/app-review-2026-12-24/finish-popup/more-320x568-1.jpg"> |
 
 | | Before | After |
 | --- | --- | --- |
@@ -67,8 +67,8 @@ On the merged code (#693, #720, #733 and #736 included), with sample accounts on
 - **In the real app**, with the server's answer held back for 2.5 s: one height from the first picture on, at 360, 390 and 440 px and at 200 % text on 320 px.
 - **Without signal**, then back online: one height, and the server's four records are the ones the pop-up had named.
 - **Every width from 320 to 440 px** in steps of 10: no figure or button breaks in the middle, and nothing runs over the edge, also with very long exercise names.
-- **Said once:** three walks in the real app at 390 px. After "Resume workout" and finishing again, no message repeats a record. After closing the popup offline, reopening the app and going online, no message comes and the server has both records. A lighter set after a missed heavier one is not called the heaviest. Tests cover the same cases and fail without the change.
-- **An independent review** compared the phone's lines with the server's records for 1,125 lifts of made-up accounts: all agree. It found six things, all fixed here with tests, and recommends merging.
+- **Said once:** three walks in the real app at 390 px. After "Resume workout" and finishing again, no message repeats a record. After closing the popup offline, reopening the app and going online, no message comes and the server has both records. A lighter set after a missed heavier one is not called the heaviest. Tests cover the same cases and fail without the change. An outside review found the opposite case: a warm-up with the same weight and reps, from before resuming, hid a new record. Now only sets that could be a record count as said. Six more tests, all failing without it.
+- **An independent review** compared the phone's lines with the server's records for 1,125 lifts of made-up accounts: all agree. It found six things, all fixed here with tests, and recommends merging. A later check resumed 20,000 made-up workouts and found one rare repeat, when a set on a lighter machine was corrected to the numbers of an announced record. That is fixed too, with a test that fails without it.
 - **First workout and next reward** were seen in the app, the reward also at 200 % text. A test finishes a second workout while the first still waits, and the reward stays away.
 - **Together with #739:** both merged in a throwaway copy, built, and its tests and mine run (290 pass).
 

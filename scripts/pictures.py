@@ -30,6 +30,8 @@ def text(change, body):
         if i is None:
             i = next(k for k, b in enumerate(keep) if b.startswith('## How it was checked')); keep.insert(i, '## Pictures')
         keep.insert(i + 1, where); s = '\n\n'.join(keep)
+        s = re.sub(r'<details>\s*<summary>[^\n]*</summary>\s*</details>\s*', '', s)   # a fold-out that held only pictures
+        s = re.sub(r'\n## [^\n]+\n+(?=## )', '\n', s)   # and a heading
     left = re.findall(r'<img|!\[|\]\(|https?://\S+', s)
     assert not left, left
     return s

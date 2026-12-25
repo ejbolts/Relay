@@ -22,12 +22,16 @@ Files: `App.tsx`, `WorkoutLoggerScreen.tsx`, `workoutEditChanges.ts`, new `popup
 | review's test on the reviewed head | fails (field undefined) |
 | six new tests on the reviewed heads of #735 and #702 merged | 5 fail, 1 guards what worked |
 | eight related files | 76 of 76 |
-| #735 and #702 fixed and merged, both files | 45 of 45, types exit 0 |
+| #735 and #702 (6c68124a) merged: opening data, join, train together, earlier workouts | 81 of 81 |
+| GitHub Checks on c5b9b1f4 | passed |
 
 **Merges.** No new conflict with any branch in `open-refs.txt`, #702 included.
 
+**Own taps.** The coordinator's rule for #702 (a tap opens at once) needs nothing here: only a join's answer waits. Merged with #702, a join's answer also waits
+for a split being saved.
+
 **Left.** Signed out from another device while typing loses the text. A workout deleted on another device: the save fails and the editor stays (from the code).
 
-**Into `feature/back-one-place` (tried on f2c11229, throwaway copy).** #702 merges cleanly. #735 has one conflict, in `App.tsx` around `restoreNavigation`:
+**Into `feature/back-one-place` (tried on e2a3d3f8 with 6c68124a and c5b9b1f4, throwaway copy: types exit 0, six files 316 of 316).** #702 merges cleanly. #735 has one conflict, in `App.tsx` around `restoreNavigation`:
 keep back-one-place's side whole, and in its join link block (the one with `appHistory.dropLink()`) replace
 `(unsavedEditRef.current || editingWorkoutSavingRef.current) &&` with `workoutEditGuardRef.current !== null &&`. Nothing else.

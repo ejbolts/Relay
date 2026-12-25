@@ -1,13 +1,11 @@
-# Editing cardio shows cardio
-
-**Merge #733 first** (it brings #695, #724, #727 and what they need). It is already merged into this branch, so nothing has to be settled by hand; until then its changes show up here too. No server change, no migration. Planned as {{plan:A15|A15 in the review's change list}}.
+**Merge #702 and #733 first** (#733 brings #695, #724, #727 and what they need). Both are already merged into this branch, so nothing has to be settled by hand; until then its changes show up here too. No server change, no migration. Planned as {{plan:A15|A15 in the review's change list}}.
 
 ## What changed and why
 
 Editing a run opened the strength editor: "Reps 0", "BW kg", "Add set", and calories and heart rate only after a tap on the set.
 
 - **A session that is only cardio now opens on time, distance and calories,** followed by heart rate, speed or step rate, incline, effort and the note, all as labelled fields. Date, times and workout notes come below them.
-- **Time can be typed as `7:30` or `1:05:00`,** or in minutes as before. A time of 7:30 used to show as 8, and `0:90` is 90 seconds. Text that is no clear time, such as `1:60:00`, stays in its field with a message beside it; nothing is saved or ticked until it is corrected, emptied or its set deleted. This applies in a running workout too.
+- **Time can be typed as `7:30` or `1:05:00`,** or in minutes as before. A time of 7:30 used to show as 8, and `0:90` is 90 seconds. Text that is no clear time, such as `1:60:00`, stays in its field with a message beside it; Save, Finish and the set's tick wait until it is corrected, emptied or its set deleted, and Back asks before it throws the text away. This applies in a running workout too. If Relay saves an unfinished workout for you, the set keeps the time it had before, and a time that was only suggested is not logged.
 - **Correcting the time corrects the session's length,** as long as the two were the same and the session has no start and end time. A length typed by hand stays.
 - **Several sets or machines** keep one row per set, with all its measurements in it, and get their totals on top: time, distance, calories. These rows used to run under the effort and the tick.
 - **A save that fails brings its message into view.** It stands above the exercises, and Save at the bottom of the page could be a screen away.
@@ -19,7 +17,7 @@ Editing a run opened the strength editor: "Reps 0", "BW kg", "Add set", and calo
 
 The rule, the order of the fields and the time format are in one shared module, `cardioEditor.ts`. It is the same editor and the same save.
 
-## Before and after
+## Pictures
 
 "Before" has #733.
 
@@ -49,8 +47,8 @@ The rule, the order of the fields and the time format are in one shared module, 
 - **Watts, METs and climb,** which this editor doesn't show, stay as they were: after saving untouched, after changing the calories and after emptying them.
 - **Without signal (#727):** a session still waiting to be sent has no edit button, as before. One the server refused opens through "Review workout" in the live logger with all its values; corrected there, it was saved with watts, METs and climb.
 - **Times and failed saves,** in the running app at 320, 344 and 390 px, in this editor and in a running workout: `7:30`, `7.5`, `7,5`, `1:05:00`, `90:00`, `0:90` and `:30` are saved as typed, an empty field as no time; `1:60:00` and `abc` are refused beside the field and the old time stays. A running workout can be finished once the time is corrected, emptied or its set deleted. After a refused heart rate of 300 and a 422 from the server the message was on screen.
-- **Tests:** 514 related web tests in 29 files pass with #733 merged in, 38 of them new; after the review's fixes 381 in the 14 most closely related files again, 66 of them for this editor. Typecheck, lint and build. Before those fixes, merged with all other open branches, the typecheck and the editor's tests pass too.
-- **Texts:** the wrap check found no new wrapping, cut or overlapping labels and no new small tap area at 320, 344, 360, 390, 412 and 440 px; seven old problems are gone. It doesn't look inside fields, so I measured the time field of the set rows with "1:05:30": it fits at 320, 344, 360 and 390 px. With 200 % text it is cut there. In the cardio form every measurement is readable at 200 %; at 320 px labels such as "Upload screenshot" take two lines, and the title bar and exercise heading are as crowded as before. Light, dark and 1440 px looked at; no console errors.
+- **Tests:** 514 related web tests in 29 files pass with #733 merged in, 38 of them new; after the review's fixes 381 in the 14 most closely related files again, 66 of them for this editor. An independent recheck typed 40 different texts by touch, saved 30 sessions untouched in the app and 1,502 in the shared rules without a difference, and found one more fault, now fixed with three tests: text that can't be read turned a suggested time into a logged one. Typecheck, lint and build. Before those fixes, merged with all other open branches, the typecheck and the editor's tests pass too.
+- **Texts:** the wrap check found no new wrapping, cut or overlapping labels and no new small tap area at 320, 344, 360, 390, 412 and 440 px; seven old problems are gone. The time field of the set rows holds "1:05:30" at 320, 344, 360 and 390 px; with 200 % text it is cut there. In the cardio form every measurement is readable at 200 %; at 320 px labels such as "Upload screenshot" take two lines, and the title bar and exercise heading are as crowded as before. Light, dark and 1440 px looked at; no console errors.
 - **Load:** before Home, 0.2 kB more script and 3 kB more styles than #733 (0.4 kB compressed); the logger, loaded when opened, is 1.2 kB larger compressed.
 
 **To try it:** in Training, open a run, tap Edit, change the time to 7:30 and save.
@@ -70,7 +68,3 @@ The rule, the order of the fields and the time format are in one shared module, 
 The app still edits cardio in the strength editor's rows. It can take the rule, field order and time format from `cardioEditor.ts`; recorded in `mobile/PARITY.md`. Suggestion, not tested on Android/iOS: a time field with a number pad that offers ":", or separate minutes and seconds.
 
 Platforms: web (mobile gap recorded in mobile/PARITY.md)
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_01E9xbzckBUghFQX9mwxBQ5W

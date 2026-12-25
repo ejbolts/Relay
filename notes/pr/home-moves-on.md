@@ -8,7 +8,7 @@ Without a connection, Home kept saying "Up next" with a Start button for the wor
 - **After closing the app:** it stays that way without signal, and on a split that follows your workouts also after midnight ("Done yesterday"). Once the workout has synced, the next day of your split appears.
 - **A split by date moves on at midnight, also without signal:** Home and the Start menu then offer today's planned workout or rest day. Before, they stayed on the day the phone last heard from the server.
 - **The reason in the pop-up:** "You can share or resume it once it has synced." It shows only without a connection.
-- **Not by mistake:** a discarded or refused workout, a workout of another type, one from before your split started and one added to a day before your last workout don't mark the day as done.
+- **Not by mistake:** a discarded or refused workout, a workout of another type and one from before your split started don't mark the day as done. A workout added to an earlier day does so only where the server moves the split on too.
 
 **This also changes something with signal.** On a split by date, the day stays the same until midnight. Home used to offer it again after you had done it. Now it stays "Done today".
 
@@ -65,7 +65,7 @@ In the running app with the sample accounts, with the connection cut between the
 
 - **New tests:** six for Home and the pop-up. The four that show the change fail without it. The two rules have 18 more, with days that have several types, rest days, a skipped day and an answer from the server that got lost.
 - **The phone's day against the server's:** 18,017 random splits by date, with rest days, skips, removed types and up to 35 days offline. Today's day was the same every time.
-- **The phone's answer against the server's** on splits that follow workouts and splits by date: 30,000 random cases with mixed and rest days, skips, several workouts in any order, and midnight (from an outside review, which found that a second cardio day was marked done too soon). Before syncing, Home never called a day done that the server names again afterwards. 20 of these cases stay as one table that the web and the server tests both read; eight fail with the old rule.
+- **The phone's answer against the server's** on splits that follow workouts and splits by date: 30,000 random cases with mixed and rest days, skips, several workouts in any order, and midnight (from an outside review, which found that a second cardio day was marked done too soon). Before syncing, Home never called a day done that the server names again afterwards. 20 of these cases stay as one table that the web and the server tests both read; eight fail with the old rule. An independent recheck with its own 40,000 cases found one more: a saved workout resumed without signal counted twice. That is fixed too.
 - 725 related web tests in 47 files, the typecheck, eslint, Prettier and the build.
 - With all open pull requests merged together: no conflict, the typecheck passes, and so do 235 tests around Home, the pop-up and splits.
 - Pictures at 360, 390 and 440 pixels, and Home in dark at 390. The pop-up at 16 widths from 320 to 440: the new line fits on one line from 340. The workout's name in the title takes two lines up to 340; this change doesn't touch the title.

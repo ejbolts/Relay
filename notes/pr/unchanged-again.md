@@ -41,6 +41,7 @@ The refresh itself takes about as long as before: 3.1 instead of 3.0 seconds for
 - **In the real app**, after looking back 3½ years and a weigh-in on another device: 8 pieces, never more than two at once, the newest first.
 - **When a piece fails,** new tests check that the others are still asked for, so the browser has their answers for the next try, and that the saved list stays whole. A refresh also stops asking when a newer one has begun or the connection is lost.
 - Random saves, friendships, days and restarts: what a phone shows with the labels it kept is always what a server that remembers nothing would answer. This test now includes two pieces of workouts.
+- **An older answer that comes last** (from an outside review, and the same in the released app): the list of an earlier read could replace the newer one saved on the phone, so without signal a just finished workout was missing. The saved list now goes by when each read asked for its workouts. Six new tests, of which four fail without the change, and 5,200 random orders of late answers: the saved list never went back.
 - Twelve related server test files pass, and the web tests for reading, saving offline, opening, profiles and training together. The rest is left to the checks of this pull request.
 - Breaking the rules on purpose, two ways on the server and seven in the app, makes tests fail each time.
 

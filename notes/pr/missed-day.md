@@ -44,6 +44,7 @@ Now tapping a missed day shows that day's exercises, with **Log workout** and **
 - An older app still opens the empty workout and saves a minute, until it is updated.
 - If you go back to an older app while a workout still waits to be sent, that app sends it as one minute. It does not lose it.
 - Workouts already saved as one minute stay as they are.
+- Dawn Patrol and Night Shift go by the start time. From now on, a workout logged for another day counts for them once you give it a time; before, the time of typing counted. Nothing stored changes, so nobody loses one.
 - In Train together (read in the code, not run), your partner still sees "Live" and a running time while you log a missed day, as before.
 - Replacing an open workout can ask "Workout sync conflict" first. It did so before this change too.
 

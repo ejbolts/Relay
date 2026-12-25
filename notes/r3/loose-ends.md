@@ -1,23 +1,23 @@
 # D25 loose ends (branch feature/loose-ends-together, worktree /home/user/wt/loose-ends)
 
-- **Done:** points 3 to 13, each with a test that is red on the old code; pushed at 11d3bcc7. #741, #742, #731, #732, #702, #713, #714, #716 are merged at their current heads (checked 08:44 UTC). Release note (2 bullets), PARITY line, pictures at three sizes, PR text `/tmp/relay-review/pr/loose-ends.md`.
-- **Left:** no pull request opened (as asked). Bench not run: load 35 to 45, and 8521 is no clean base.
-- **Next:** open the pull request; watch **Mobile checks** (see below); have a reviewer attack the points below.
+- **Done:** points 3 to 13, and the review's points 1 to 5 (below). Pushed at ea69da6c. All contained branches merged at their heads of 10:06 UTC (#702 6c68124a, #726 ff4379ce, #727 2edf3011, #739 a48be051, #741 2f7ed48f). PR text `/tmp/relay-review/pr/loose-ends.md` and pictures are up to date.
+- **Left:** a last merge of #702 (coordinator). Bench not run (load; no clean base). No pull request opened.
+- **Next:** open the pull request; watch **Mobile checks**.
+
+## The review's points
+1. **600 kg slip:** `referenceSetWeight` only believes `suggested`, no longer `fromPrevious`. New test for Edit and for Resume in `AppPastWorkoutEditing.test.tsx`, both red on the old code. In the browser (sample-admin; 60 ticked, 600 not, 60 ticked): asked after Edit and after Resume, set stays unticked. The "older drafts" assertion is gone; Risks says a running workout may ask once more.
+2. **Reward line:** "48 / 50 incl. cardio", one line at 320, 344, 360, 390, 412 and 440 px on the profile and in Collection details; in the finish pop-up at 320 px. New pictures at three sizes.
+3. **Weekly review:** small, so done: `profile_collection.py` sends the same words ("+4 incl. cardio", "42 / 50 incl. cardio"; one line at 320 px). Older apps print the unit as it comes. Test red on the old words.
+4. **Text:** 2.5 s for a deleted set, 7 days, line break.
+5. **Optional:** both done. Undo over Home focuses the button that opens the workout (keyboard: with a ring, tap: without; test red before). The question says "compared with 60 kg", no "reference set"; this sentence is shared, so the native app shows it too.
 
 ## Results
-- Web: 651 tests in 21 files, 1 failed (WorkoutComments emoji sheet, 1 s limit; passes alone). After the last two wording edits: 5 files, 222 passed.
-- Server: 76 passed. The cardio wording test is red on the old profile_borders.py.
-- Native: typecheck ok; 263 of 266. exercises passes alone; swapMachine fails without my change too (the Toast mock has no toastShowing); savedWorkouts fails on plain develop too (2 of 7, twice, even with 20 s waits: "Workout ended on another device", the mock server answers a second read with no workout). Both passed earlier today. Not known whether the load alone causes it.
-- merge-order --pairs: no conflict with any open pull request.
-- Wrap check: 21 new against the old baseline, 1 mine (Collection details, "49 / 50 workouts / and cardio" up to 360 px; left, it breaks before "and"). The first run was cut off in the logger group; a second one (wrap2) covers it: 8 new, none mine. The finish pop-up was reached by neither; its reward row was seen by hand at 320 px in dark.
-- Browser: every point before and after at 390, pictures also at 360 and 440; 320 px in light and dark for the new texts.
+- `npm run build` (tsc -b, vite) exit 0 on the final merge: ea69da6c
+- Web: 330 of 331 in 6 files, then 232 of 232 in 8 files after the last three merges. The one is "asks every time, from every type to every other", its own 30 s limit, same without this change.
+- With #702 at 088f8fe9 the test "preserves later navigation when a split save finishes in the background" failed every time on this branch; with 6c68124a it passes.
+- Server: test_profile_unlocks, _collection, _borders, _conditional_awards, test_split_follow_cases pass. ruff, eslint, prettier clean.
+- Native: typecheck ok; 37 of 37 in the closest files (exercises, setDetails, collection). The wider run of this morning: 263 of 266, see below.
+- Conflicts: none with any branch in open-refs.txt (#737 and #738 included).
+- Known on this machine: `savedWorkouts.test.tsx` (native) fails under load on plain develop too.
 
-## For the reviewer
-- Point 9: a typed weight at or under the suggestion is never questioned.
-- Point 5: the rest is matched by the workout's exact start time; one that ran during the update has none and can be lost once.
-- Point 12: Undo tapped over Home leaves the focus on the page (nothing there to focus).
-- Point 3: the words come from the server, so older installed apps and the native app show them; the weekly review's own reads do not.
-
-Servers 8520, 8521 and the browser driver (8525) are stopped.
-
-Logs: /tmp/relay-review/loose-ends/ (final.log, last.log, py2.log, mjest2.log, longer.log, dev-1.log, dev-2.log, wrap/, wrap2/).
+Logs: /tmp/relay-review/loose-ends/ (vt5.log, vt6.log, py4.log, build5.log, mj5.log, mo4.log).

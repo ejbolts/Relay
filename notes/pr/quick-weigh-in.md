@@ -34,7 +34,7 @@ A mistake here would leave a wrong record on somebody's profile, so the short wa
 - **An independent reviewer** repeated the comparison with 5,674 random weigh-ins of their own, with #720 merged in: no record different, and on 34 accounts no border, badge or date either. A deliberately wrong version was caught in 36 of 81 cases.
 - **Another device merging an exercise at that moment:** tested for saving and deleting a weigh-in.
 - **Two devices on the same day at once:** first weigh-in, changed weight and deleted weigh-in are each tested. All three tests fail without the fix. With it the wait was measured again in 5 rounds, on a slower moment of the machine: 540 before and 113 after on the last training day, 540 and 7 on the morning after.
-- **Deleted on another device right after it was saved** (found by an outside review, and the same in the live app's code): tried in the app with that moment made two seconds long. Before, the app got a server error, sent the weigh-in again and it was back. Now it is answered as saved and stays deleted. A save that really fails is still reported, and nothing is stored then.
+- **Deleted on another device right after it was saved** (found by an outside review, and the same in the live app's code): tried in the app with that moment made two seconds long. Before, the app got a server error, sent the weigh-in again, and it could come back. Now it is answered as saved and stays deleted. A save that really fails is still reported, and nothing is stored then.
 - Breaking the rule on purpose in ten ways makes a test fail each time.
 
 **To try it:** weigh in on a day you trained, with a much lower weight. That day's lifts can become records and show as before; delete the weigh-in and they are gone again.

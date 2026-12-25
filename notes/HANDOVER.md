@@ -376,3 +376,17 @@ Loose items (owner / end), known: see the summary list in the lead's notes: firs
 09:15 UTC: E6 added (second machine, feature/split-counts-day-in-order, on E1+#739). E1 leaves split order alone.
 09:21 UTC: A15 fixed (77004a8c), recheck running (8570-74, due 10:05); then open it: merge heads of #733/#727 first.
 09:24 UTC: freed disk (stale serve copies, code copies of finished reviews, worktrees walk-combined and lb2-all).
+09:24 UTC: E7 added (second machine, on #707). #707 fix waits for one more commit. If #730 has nothing new from Astra by 10:15 the second machine finishes it.
+09:35 UTC: open-refs.txt lacked #737 + #738 (added). A15 conflicts with both (import line WorkoutLoggerScreen.tsx:117; release note line): settle before opening. E1 = #746, in preview (73d4f519). #724 text: Dawn Patrol/Night Shift sentence. End list: workout from 23:00 paused past midnight saves no clock times (notes/patches/paused-past-midnight.patch on second machine's branch).
+09:44 UTC: D25 review: merge after fixes; builder fixing, due 10:20. Then I check point 1 myself and open.
+09:54 UTC: round 4 DONE + rechecked: #711 3859843b, #725 79bf82b4, #727 2edf3011, #739 a48be051 (my dedupe fix), #722 af6dcb50 (their fix + mine); texts published. OPEN: #702/#735 (builder), #707 (second machine), #730 (Astra/second machine), #726-1, #741-1 (Astra). CI of #722/#739 pending.
+09:56 UTC: #702 6c68124a + #735 c5b9b1f4 built, green; recheck running (8555-59, due 10:35). A5's builder told to merge both and hand back by 10:30. Usage 58%, stop new work at 88%.
+09:59 UTC: OUTSIDE-REVIEW.md has a round 4 section (update 702/735/707/730 when done). #739's checks: git fetch hung on GitHub, one re-run used (run 51766153638).
+10:18 UTC: D25 = #749 opened (ea69da6c). #726 ff4379ce, #741 2f7ed48f (my fixes for Astra 726-1/741-1; check running, due 10:50). A15: my fixes + #702 merged, uncommitted merge in /home/user/wt/cardio-editor; then browser check (recheck-cardio-editor/live.mjs suggest, leave.mjs), text ready, open.
+10:19 UTC: #707 = bcb4531b pushed + text; #715 merge of it local in wt/reimport (tests running). #747 E5, #748 E4 registered. Texts of #726, #741 published.
+10:30 UTC: A15 = #750 (f93f3887). #715 has #707's fix merged (9217e237). A5 b6fd10dc: final recheck by its former reviewer, due 11:00 (open: summary missing once after Back with a slow save); then open (text ready pr/back-one-place.md).
+10:31 UTC: combined tests running (mix/tests-1035.out). #707, #749 green.
+10:50 UTC: #702 3ef1c4bc (message stays, large text), #741 bc6c32ad (lighter machine), #707 f6bcfb39 (test holds with #718): pushed, NOT yet in the preview; merge 702 741 707 747 when mix/tests-1035 is done, then rerun AppMissedDay + test_exercise_goes_during_save.
+10:51 UTC: rechecks done: #702, #735, #726, #741 all pass (fixes 3ef1c4bc, bc6c32ad pushed). Without A5 the combination leaves the split library open after "Edit split, Save" (preview 9/10); with A5 0/10, so A5 must be in the release. OUTSIDE-REVIEW.md round 4 complete except #730. #702 #715 #750 green; #741 #707 running. AppMissedDay fails in the preview only because #747's head 41d86b61 is not merged there yet.
+10:54 UTC: #730 = 35916bb3 (second machine's fix, checked by me: reviewer's test red before/green now), text updated, CI running. Preview has 702 707 730 741 747 (98ec08df), tsc 0. Wide test run 10:35: only the two known (merge test, AppMissedDay) failed.
+10:58 UTC: A5 = #752 (eb65ad8a).

@@ -1,4 +1,4 @@
-**Merge #683 first.** This branch contains its commits. No migration. Planned as [D15 in the review's change list](https://github.com/ejbolts/Relay/blob/64eaea590c065390069b7c4ccdb83fe3f63e4ff1/docs/reviews/2026-12-24-app-review/CHANGES.md#d15-a-weigh-in-on-a-training-day-holds-nobody-up).
+**Merge #683 first.** This branch contains its commits. No migration. Planned as [D15 in the review's change list](https://github.com/ejbolts/Relay/blob/61955aa2986daf024b76c37d77a2a4b7317a1776/docs/reviews/2026-12-24-app-review/CHANGES.md#d15-a-weigh-in-on-a-training-day-holds-nobody-up).
 
 ## What changed and why
 
@@ -6,7 +6,7 @@ A weigh-in changes the body weight your lifts are compared with, so saving one w
 
 A weigh-in only counts from its day until the next one. Now only the exercises trained in those days are worked out again. The same goes for changing and deleting a weigh-in. If you did not train in those days, nothing is worked out. A file with many weigh-ins still works out everything.
 
-**Also fixed:** when two devices saved the first weigh-in of a day at the same moment, or one changed a weigh-in the other had just deleted, the second got an error. And when one added a note while the other changed the weight, the weight sent with the note was dropped without a word. Now the second save waits for the first, and the later one counts as it was sent. Sending the same weigh-in again still changes nothing and does not wait.
+**Also fixed:** when two devices saved the first weigh-in of a day at the same moment, or one changed a weigh-in the other had just deleted, the second got an error. And when one added a note while the other changed the weight, the weight sent with the note was dropped without a word. Now the second save waits for the first, and the later one counts as it was sent. Sending the same weigh-in again still changes nothing and does not wait. And a weigh-in deleted on one device in the moment another saves it no longer comes back.
 
 Nothing on screen changes, so there are no pictures.
 
@@ -34,6 +34,7 @@ A mistake here would leave a wrong record on somebody's profile, so the short wa
 - **An independent reviewer** repeated the comparison with 5,674 random weigh-ins of their own, with #720 merged in: no record different, and on 34 accounts no border, badge or date either. A deliberately wrong version was caught in 36 of 81 cases.
 - **Another device merging an exercise at that moment:** tested for saving and deleting a weigh-in.
 - **Two devices on the same day at once:** first weigh-in, changed weight and deleted weigh-in are each tested. All three tests fail without the fix. With it the wait was measured again in 5 rounds, on a slower moment of the machine: 540 before and 113 after on the last training day, 540 and 7 on the morning after.
+- **Deleted on another device right after it was saved** (found by an outside review, and the same in the live app's code): tried in the app with that moment made two seconds long. Before, the app got a server error, sent the weigh-in again, and it could come back. Now it is answered as saved and stays deleted. A save that really fails is still reported, and nothing is stored then.
 - Breaking the rule on purpose in ten ways makes a test fail each time.
 
 **To try it:** weigh in on a day you trained, with a much lower weight. That day's lifts can become records and show as before; delete the weigh-in and they are gone again.
