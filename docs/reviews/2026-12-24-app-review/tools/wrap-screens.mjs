@@ -180,9 +180,9 @@ export const SCREENS = [
         await t.check('week calendar');
         await t.press('.week-card-switch');
       });
-      await t.popup('planned day', 'button[aria-label^="Plan for"][aria-label$="planned"]');
+      await t.popup('planned day', 'button[aria-label^="Plan for"][aria-label$="planned"], button[aria-label*=" planned"][aria-label$="View plan"]');
       await t.popup('day with a workout', 'button[aria-label*="View 2 workouts"], button[aria-label*="View 1 workout"]');
-      await t.popup('past day', 'button[aria-label*="Create workout for"]');
+      await t.popup('past day', 'button[aria-label*="Create workout for"], button[aria-label$="Create workout"]');
       await t.popup('muscle sheet', '.muscle-name-button');
       await t.step('all muscles', async () => {
         await t.press('.muscle-sets-expand');
