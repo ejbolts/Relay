@@ -62,6 +62,8 @@ beforeEach(() => {
     if (answer === 'lost') throw new TypeError('Failed to fetch');
     return { id: `saved-${id}`, client_session_id: id } as TrackedWorkout;
   });
+  // The server has the exercise, so a refusal is about something else.
+  vi.stubGlobal('fetch', async () => Response.json([{ id: 'bike', name: 'Stationary Bike' }]));
   root = createRoot(document.createElement('div'));
 });
 afterEach(async () => {
