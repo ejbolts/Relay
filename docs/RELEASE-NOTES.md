@@ -33,6 +33,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.
 - **Splits:** Edit split opens the split you use, and a new split can be saved and started together.
 - **Split editor and Settings:** A long workout type no longer pushes the set and move buttons off the screen, exercise names and their muscles show in full, and button labels in Settings stay on one line.
+- **Reordering exercises:** A long exercise name no longer pushes the handles off the screen, and takes two lines.
 - **Unsaved changes:** Leaving the split editor, an exercise's note or a workout's name asks before your changes are lost, and a new choice of who can see your profile says that it waits for you to confirm.
 - **Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.
 - **Weak signal:** Finishing on a poor connection no longer stops with a false "changed on another device" message, and a finished workout never comes back as a live one.
