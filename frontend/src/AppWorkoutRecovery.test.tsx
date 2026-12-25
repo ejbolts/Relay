@@ -5089,7 +5089,7 @@ describe('no working sets warnings', () => {
     await act(async () => finish().click());
     expect(document.querySelector('.workout-finish-dialog')).toBeNull();
     // The other exercise has working sets, so the title does not deny them.
-    expect(dialog()?.querySelector('h2')?.textContent).toBe('Only warm-ups in 1 exercise');
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Only warm-\u2060ups in 1 exercise');
     // Only the warm-up-only exercise is listed, with its icon, name and logged warm-ups.
     const sections = [...dialog()!.querySelectorAll('section:not(.toast-viewport)')];
     expect(sections.map((section) => section.querySelector('h3')?.textContent)).toEqual([

@@ -21,12 +21,13 @@ export function warmupOnlyMovements<
   );
 }
 
-/** That reminder's title. "No working sets" is only said of a workout that really has none. */
+/**
+ * That reminder's title. "No working sets" is only said of a workout that really has none. The
+ * word joiner keeps "warm-ups" from breaking at its hyphen on a narrow phone.
+ */
 export function warmupReminderTitle(exercises: number, workingSets: number): string {
   if (!workingSets) return 'No working sets';
-  return exercises === 1
-    ? 'Only warm-ups in 1 exercise'
-    : `Only warm-ups in ${exercises} exercises`;
+  return `Only warm-\u2060ups in ${exercises} ${exercises === 1 ? 'exercise' : 'exercises'}`;
 }
 
 /**
