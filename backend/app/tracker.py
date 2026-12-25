@@ -160,6 +160,7 @@ from .tracker_schemas import (
     ExerciseMerge,
     ExercisePartialSetsUpdate,
     ExerciseProgressRead,
+    ExerciseRead,
     ExerciseTrendPointRead,
     ExerciseUpdate,
     FreshStartBaselineRead,
@@ -1379,7 +1380,7 @@ def create_exercise(
 )
 def merge_custom_exercise(
     exercise_id: str, payload: ExerciseMerge, db: DbSession, user: CurrentUser
-) -> ListedExerciseRead:
+) -> ExerciseRead:
     target = merge_exercise(db, user.id, exercise_id, payload.target_exercise_id)
     bump_workout_cache_revision(db, user.id)
     db.commit()
