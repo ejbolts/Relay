@@ -339,7 +339,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** Remember finished cards and give them handlers that do not change. Built last, on top of the new set row, and
   only opened if old and new are clearly apart.
 - **Done when:** Ticking is measurably faster with old and new taking turns, and no card shows an old value.
-- **Status:** Being built.
+- **Status:** Work in progress: ticking is faster in 14 of 18 rounds; one count is still open before deciding.
 
 ### B11. The list of workouts always answers
 
