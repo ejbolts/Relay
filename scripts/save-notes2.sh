@@ -2,7 +2,7 @@
 # Saves the second machine's notes (only its own files) on feature/app-review-second-machine-notes, a branch without a pull request.
 set -euo pipefail
 W=/home/user/wt/notes2; S=/tmp/relay-review
-D="chk-e5 split-day-order 722-late-answer-fix undo-splits-fix same-day-order save-shows no-photo-left ranking-assisted calendar-keyboard"
+D="chk-e5 live-after-undo split-day-order 722-late-answer-fix undo-splits-fix same-day-order save-shows no-photo-left ranking-assisted calendar-keyboard"
 mkdir -p $W/notes/r3 $W/notes/pr $W/scripts
 cp $S/SECOND-BRIEF.md $S/SECOND-LOG.md $W/notes/ 2>/dev/null || true
 cp $S/save-notes2.sh $W/scripts/

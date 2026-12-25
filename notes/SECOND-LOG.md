@@ -67,3 +67,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
   3. "Workout recovery" gets ways on for the rest (old draft without a name, offline): choose another exercise for the missing one, or "Discard workout" with a question.
   Next step: builder after E2/E6/#730 are done, then a fresh reviewer; on top of #707 (with bcb4531b). Not before the reset if usage is over 80 %.
 - 10:48 #730 done: 35916bb3 sent to the lead with sentences. Servers 8461/8462 stopped. 77 % at 10:48. Open: E2 review (resumed agent), E6 fixes (e1-order), then E7
+- 10:53 Builders running: fix-save (E2, wt/save-shows, review findings F1-F6) and e7-live (E7, wt/live-after-undo, branch feature/live-workout-after-undo on #707 f6bcfb39). #751 open, checks running

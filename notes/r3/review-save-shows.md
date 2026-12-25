@@ -1,33 +1,38 @@
 # Review of E2 "After a save, never the old numbers" (feature/save-shows-at-once, 5f6d3db3)
-In progress, started 09:42 UTC. Own list from the diff, before reading the builder's report:
-1. After 20 s the copy from before the save is shown after all (weigh-in, machine settings, exercise): old numbers back?
-2. Every confirmed save (also a routine's "use") ages every copy not read since: 20 s instead of 4 s on all other screens.
-3. writeOffline's new "newer kept" rule also covers required writes (finished queue): can a write be dropped silently?
-4. Deletion noted while Undo shows: app killed then, opened offline: a workout never deleted is missing.
-5. Merge: window between setWorkouts and the new refresh, older refresh puts the old name back.
-6. An edited workout is now "uncounted": Home's recents, order, double counts; edit from elsewhere after it.
-7. Cardio: load() numbering, two quick saves, delete while a read is out.
-## Findings so far
-- F1 (should-fix, reproduced twice): **a cardio edit still turns back into the old number.** Slow line (8 s), open the app, Training > Exercises > Running, edit a session within 8 s, Save: 51 → 37 at 4.4 s, back to 51 at 9.3 s, right again only at 28.9 s. The read of `/api/cardio` that was under way is taken after the save: `CardioScreen.tsx:401-408` `showSessions` never raises `loadRequestRef`, and `load(true)` starts only after `onDataChange()` (`:411`). The late answer also overwrites the changed copy on the phone. Script: /tmp/relay-review/rev-save/cnat.mjs, cardio.mjs overlap. Fix: raise `loadRequestRef.current` in `showSessions`; test with a read held over the save.
-- F2 (should-fix, new here): forms and buttons that wait for the refresh are busy longer. All answers 10 s: Skip on Home disabled 21.1 s (parents 14.5), weight goal dialog on "Saving…" 21.2 s (14.6), "Hidden from exercise lists" + its Undo after 21.3 s (14.6). The builder freed only the cardio forms.
-- F3 (should-fix, reproduced): weight goal saved as 73.7 kg, at 21.2 s the header shows the OLD goal 81.3 kg again.
-- F4 (lead's b, by code): bodyMeasurementStore.ts:71 `publish` raises `revision`, so an older answer that comes first makes :190 drop the newer one. Same on develop.
-- F5 (lead's #722 commit af6dcb50): `askedAt` in api.ts listCachedWorkouts is taken before the revision, the number after it; the two disagree, `writeOffline` refuses the read that asked for the workouts last.
-- Lead (a): random run, 200 rounds, answers in any order: `readSaved` copies (exercises, dashboard, routines, records) wrong 69x on the parents, 0x on E2, 70x with E2's guard out. Cured.
-- Lead (b): check-ins wrong 112 of 200 on the parents and 116 of 200 on E2: NOT cured, also on screen (F4).
-- Lead's #722 commit (F5, must do when merging): E2 alone fails both new tests of af6dcb50. A plain merge (number after the revision, `askedAt` still before it) passes all tests and still keeps the older workouts in 6 of 500 random rounds. With `askedAt` moved to the same place: all tests pass, 0 of 500. Keep both guards: with `askedAt` alone 4 of #722's tests fail (same millisecond).
-- Fine: random browser runs (storm.mjs: edits, deletes, Undo, every answer 0.05 to 9 s in any order, screen read 8x a second, then the copy, the server and an offline reopening compared): E2 never went back, copy = server; the parents went back in every run (calendar up to 20 s, list 7 s).
-- Fine: merged in a throwaway copy with #733, #707, #716, #737, #739, #741, #742, #746, #747: no conflict, tsc 0, 15 closest test files 203 passed. Edits now sit in `awaitingDashboard` too, but `upNextDone`, cardio and muscle users all check `isNew`/`finished`.
-- With #733: Undo lowers the cardio session count, then E2's `dashboardWithoutDeleted` (confirmedSaves.ts:64) puts it up again until the server answers. Optional: use #733's rule after both are in.
-- F6 (MUST fix, reproduced): **a dead line after any save makes screens wait 20 s, even while the app says Offline.** Weigh-in saved and re-read on a good line, then the server takes questions and never answers: Training split 20.2 s of "Loading split…" under the Offline sign (parents 0.2 s), an exercise's page 21.0 s (4.9 s). Every copy not read again since the last save of ANYTHING counts as old (a weigh-in ages the split). Cause api.ts:500-506: once saved data is in use only `navigator.onLine === false` lets an old copy through, not the app's own Offline state; and the 4-20 s wait does not end when `verifyConnection()` fails. Scripts hang.mjs.
-- F6, tried fixes (in my own copy): letting old copies through only when the app says Offline does not help (it says so after about 20 s; split still 20.0 s). Not finished: treating a failed check (`phase !== 'online'`) the same.
-- F1, tried: one line `loadRequestRef.current += 1` in `showSessions` cures it (39 min stays, cnat.mjs).
-- Point 7, the unknown dialog: on reopening the app the **Weekly review** popup opens now and then although the account has it as seen this week (head: 1 of 5 reopenings, no save involved). App.tsx:2696-2704 does not wait for `appNotices.ready`. Not from E2's lines; base not yet compared.
-- Accounts: sign out and in as somebody else with an edit saved and all reads under way (9 s): 0 workouts of the first account on screen (26 s, 5x a second), 0 in the copies; only the time of the last save stays.
-- Fine: a save refused (422), failed (500, 503) or with its answer lost keeps the editor open with the typed value and an error, the list keeps the old number (that is the truth), after a lost answer the saved value follows. A delete refused (409, 500) shows the workout again with a notice.
-- Fine: two tabs, a change from another device (0.5-0.7 s) and a clock put 1 h back, 1 h on and right again: each newer change arrives on screen and in the copy (dev2.mjs).
-- Point 7 solved: Back during Undo, during a save and after a save on the PARENTS shows the same dialog after reopening: "Weekly review" (2 of 3 runs, account has seen it). Old fault, not E2's.
-- Fine: a live workout open while a weigh-in is saved elsewhere on a 6 s line, then a reload: the draft and its ticked sets unchanged.
-- F4 more: the new `readAnswered` lines and their test prove nothing: taken out, all 123 tests stay green, because the first answer to arrive already shuts out every other one.
-- F7 (to look at): sample-heavy, 4x slowed CPU, 3 alternating rounds (busy machine): tap Save to new value 1.95 s (parents 1.31), longest long task 1107 ms (303), page memory 40 MB (28).
-- Tests: taking parts out turns the tests red for noteSave, the copy guard, the 304 note, awaitDeletion, the edit note, showSession; NOT for `changeSavedExercise` in ProgressScreen (29 of 29 green), `verifyConnection`, `readAnswered`.
+**Verdict: merge after fixes.** F6 and F1 must be fixed first. "Parents" = the three parent branches merged (a77c64a4). Sample accounts only; scripts in /tmp/relay-review/rev-save/.
+
+## Must fix
+- **F6, new with E2: when the server stops answering after any save, screens wait 20 s, even while the app says Offline.** Weigh-in saved and re-read on a good line, then every request hangs: Training split 20.2 s of "Loading splits..." (parents 0.2 s), an exercise page opened before 21.0 s (4.9 s) (hang.mjs, picture s6-sheet.png). Home and Social fine.
+  - A live workout cannot be finished either after reopening the app: "Workout types are still loading" until 21.0 s; on the parents that message was gone at 4.8 s (types.mjs; here I set the last-save mark by hand instead of saving; 1 run each).
+  - Cause: frontend/src/api.ts:500-506 lets an older copy through only when `navigator.onLine` is false, and the 20 s wait (`OLDER_COPY_AFTER_MS`) does not end when the connection check fails. One save of anything makes every copy not read since "older" (a weigh-in ages the split).
+  - Tried: letting old copies through at `phase === 'offline'` is not enough (still 20.0 s). Not finished: `phase !== 'online'`, also ending the wait early. Other ways: age per area, or show `api.saved` first as other screens do.
+- **F1: a cardio edit still turns back into the old number.** 8 s line: open the app, Training > Exercises > Running, edit within 8 s, Save: 51 to 37 at 4.4 s, back to 51 at 9.3 s, right at 28.9 s (cnat.mjs). `showSessions` (CardioScreen.tsx:401) does not raise `loadRequestRef`, so the read already under way still wins. Raising it there cured it in the browser. Needs a test with a read held over the save.
+
+## Should fix
+- **F2, new with E2: forms that wait for the refresh stay busy longer.** Every answer 10 s: Home's Skip off for 21.1 s (parents 14.5), weight goal on "Saving..." 21.2 s (14.6), hiding an exercise 21.3 s (14.6). BodyCompositionScreen.tsx:340, App.tsx moveSplit, ProgressScreen.tsx:243, TrainingPreferencesPanel.tsx:67.
+- **F3: a saved weight goal goes back to the old goal.** 10 s line: 77.5 saved, 73.7 again at 20.6 s, right at 30.6 s; on a 3 s line for about 3 s, there also on the parents. BodyCompositionScreen.tsx:214-225, 338: the old copy is shown first. Remember the saved goal as the other saves do.
+- **F4 (lead's question b) not cured, also on develop:** bodyMeasurementStore.ts `publish` raises `revision`, so an older answer arriving first shuts out the newer one: 116 of 200 random rounds wrong (parents 112). E2's new `readAnswered` check changes nothing: taken out, all 123 tests stay green. Count local changes and published reads apart.
+- **F5, when merging #722 (af6dcb50):** keep both guards, but take `askedAt` in `listCachedWorkouts` after `askRevision()`, beside the number. A plain merge passes all 24 tests and still kept older workouts in 6 of 500 random rounds; moved: 0 of 500. `askedAt` alone fails 4 of #722's tests. Add a test for the mixed case.
+- **Tests that do not guard:** taking out `changeSavedExercise` in ProgressScreen (29 of 29 green) or `verifyConnection` in the api.ts wait (123 green) turns nothing red.
+- **Texts:** until F1, F3 and F6 are fixed the release note ("a slow connection no longer brings back the old numbers") and the PR text ("Every screen opens within half a second", "One limit... only on a screen that has nothing to show yet") are not true.
+
+## Optional
+- With #733: Undo lowers the cardio count, `dashboardWithoutDeleted` (confirmedSaves.ts:64) raises it again until the server answers. Use #733's rule once both are in.
+
+## Checked and fine
+- Lead's question a: `readSaved` copies (exercises, dashboard, routines, records): wrong 69 of 200 rounds on the parents, 0 of 200 on E2, 70 with the guard out.
+- Browser, answers 0.05 to 9 s in any order, 7 seeds of edits, deletes and Undo: never went back, copy = server, offline reopening right; the parents went wrong for up to 20 s.
+- Save refused (422), failed (500, 503) or answer lost: editor stays open with the typed value and an error, list keeps the server's number, after a lost answer the saved value follows. Delete refused (409, 500): the workout comes back with a notice.
+- Two tabs, a change from another device, page clock 1 h back and 1 h on: the newer value arrived each time (at most 0.7 s) and was in the copy.
+- Sign out and in as another account with an edit saved and reads under way (9 s): nothing of the first account on screen or in the copies.
+- Live workout open while a weigh-in is saved on a 6 s line, then a reload: ticked sets unchanged.
+- Speed, sample-heavy, 4x slowed CPU, 4 alternating rounds on fresh samples: Save to new value 548 ms (parents 532), longest long task 128 (130), memory 40 MB (40). A first run looked worse; its samples were unequal, so I dropped it. Own gzip count of the three start files: +2.4 KB.
+- Taking parts out turns tests red for: noteSave, copy guard, 304 note, awaitDeletion, deleting, cancelDeletion, the edit note, showSession.
+- No backend file changed. Merged in a throwaway copy with #707 #716 #733 #737 #739 #741 #742 #746 #747: no conflict, tsc clean, 203 tests in 15 files pass.
+- The unknown dialog: probably the "Weekly review" popup. It opened after a reload on E2 and on the parents, although this week was already marked as seen (checked on E2). E2 does not touch its code. Cause not proven; the builder's own dialog cannot be confirmed.
+
+## Not checked
+- Several workouts finished offline, their order on reconnecting, no doubles: my script never got a workout finished.
+- Browser Back during Undo or a save on E2 (ran on the parents only); signing out during Undo or a late save.
+- Merge of exercises and machine settings in the browser; calendar-keyboard merge; the PR's pictures. A real device clock change (only the page's clock was moved).
+- Left behind: two sample-data folders, /tmp/relay-serve-8421-dEom and /tmp/relay-serve-8422-fEIr, from servers the restart cut off (their times fit mine). My servers and worktrees are gone.

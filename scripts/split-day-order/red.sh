@@ -4,7 +4,7 @@ t() { cp backend/app/training_split.py /tmp/ts.keep; cp frontend/src/trainingSpl
 import sys
 k=sys.argv[1]; p='backend/app/training_split.py'; s=open(p).read(); q='frontend/src/trainingSplit.ts'; t=open(q).read()
 def sub(x,a,b): assert x.count(a)==1,(a,x.count(a)); return x.replace(a,b)
-if k=='condition': s=sub(s,"        or not _names_done_day(steps, given)\n",""); t=sub(t,"    workouts.length > MOST_WORKOUTS_IN_ANY_ORDER ||\n    !namesDoneDay(steps, given)\n","    workouts.length > MOST_WORKOUTS_IN_ANY_ORDER\n")
+if k=='condition': s=sub(s,"        or not _names_done_day(steps, given)\n",""); t=sub(t," || !namesDoneDay(steps, given)","")
 if k=='first-undone': s=sub(s,"key=lambda day: (_names_done_day(steps, day), day.moved)","key=lambda day: day.moved"); t=sub(t,"const better = Number(namesDoneDay(steps, best)) - Number(namesDoneDay(steps, day));","const better = 0;")
 if k=='limit': s=sub(s,"MOST_WORKOUTS_IN_ANY_ORDER = 4","MOST_WORKOUTS_IN_ANY_ORDER = 9"); t=sub(t,"MOST_WORKOUTS_IN_ANY_ORDER = 4","MOST_WORKOUTS_IN_ANY_ORDER = 9")
 if k=='shorter': s=sub(s,"if day.moved < given.moved)","if day.moved != given.moved)"); t=sub(t,"if (day.moved >= given.moved) continue;","if (day.moved === given.moved) continue;")
