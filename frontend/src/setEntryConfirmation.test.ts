@@ -16,8 +16,7 @@ describe('the weight a set is compared with', () => {
     warmup: false,
     ...more,
   });
-  const suggested = (weight_kg: number) =>
-    row(weight_kg, { fromPrevious: true, suggested: { weight_kg, reps: 8 } });
+  const suggested = (weight_kg: number) => row(weight_kg, { suggested: { weight_kg, reps: 8 } });
   const asks = (sets: ReturnType<typeof row>[], index: number) =>
     unusualSetEntryWarning({
       reps: 8,
