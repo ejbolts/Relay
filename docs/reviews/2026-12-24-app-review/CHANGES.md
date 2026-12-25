@@ -701,8 +701,8 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 ### D24. The handles for reordering stay on screen
 
 - **Change:** A long exercise name no longer pushes the handles out of **Reorder exercises**.
-- **Why:** One long name makes the whole list wider than the phone, so no exercise can be moved. The released app has it too.
-- **Plan:** The list keeps to the sheet's width; long names take two lines.
+- **Why:** One long name makes the whole list wider than the phone, so no exercise can be moved. Dragging a handle two places down also closes the sheet. The sheet is new in 1.5.0, so nobody has met this yet.
+- **Plan:** The list keeps to the sheet's width; long names take two lines. A drag that starts on a handle never closes the sheet.
 - **Done when:** With the longest names, every handle is on screen and works at 320 to 440 px and in large text.
 - **Status:** Being built.
 
@@ -716,7 +716,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 
 ## E. Found while finishing
 
-These start on a second machine, after the lists above. Each one is a fault that is also in the released app.
+These start on a second machine, after the lists above. Each one is a fault that is also in `develop`.
 
 ### E1. Two sessions of a lift on one day stay in order
 
