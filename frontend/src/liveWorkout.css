@@ -263,6 +263,15 @@ html[data-reduce-motion] .live-workout-sheet-backdrop {
   vertical-align: 0.1em;
 }
 
+/* A workout logged after its day has no clock running. */
+.live-workout-meta .workout-header-meta.is-untimed::before {
+  content: none;
+}
+
+.live-workout-header .live-workout-meta .workout-header-meta.is-untimed {
+  color: var(--p-muted);
+}
+
 .live-workout-header .live-workout-meta .workout-header-meta.is-paused {
   color: var(--p-gold);
 }

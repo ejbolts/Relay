@@ -135,7 +135,9 @@ import { exerciseLastDoneDates } from './exerciseLastDone';
 import { typeSessionTemplate } from './routines';
 import { progressionHint, progressionTarget } from './repProgression';
 import { exerciseIconFor } from './exerciseIcons';
+import { usesLiveClock } from './workoutResume';
 import {
+  formatMinutesDuration,
   formatSeconds,
   formatWorkoutTimeRange,
   localDate,
@@ -647,7 +649,13 @@ export function WorkoutLogger({
   const startedAt = useState(() => restoredDraft?.startedAt ?? activeStartedAt ?? Date.now())[0];
   // Paused time is left out of the live time and the saved duration; the real start is kept.
   const [pause, setPause] = useState<WorkoutPause>(() => draftPause(restoredDraft));
-  const workoutPaused = !initialWorkout && pause.pausedAt !== null;
+  // Logged after its day: the time spent typing it in is not how long it took.
+  const loggedLater =
+    !initialWorkout &&
+    !usesLiveClock({ startedAt, workoutDate, durationOverrideMinutes: null, pause });
+  // Until a time is set nothing runs there: no rest counts down and there is nothing to pause.
+  const timersRun = !loggedLater || durationOverrideMinutes !== null;
+  const workoutPaused = !initialWorkout && timersRun && pause.pausedAt !== null;
   const [timeEditorOpen, setTimeEditorOpen] = useState(false);
   const clientSessionId = useState(() => restoredDraft?.clientSessionId ?? crypto.randomUUID())[0];
   const draftPersistedRef = useRef(Boolean(restoredDraft));
@@ -1280,7 +1288,7 @@ export function WorkoutLogger({
   }
 
   function startRestTimer(seconds: number) {
-    if (!restTimerEnabled) return;
+    if (!restTimerEnabled || !timersRun) return;
     const timer = {
       id: crypto.randomUUID(),
       endsAt: Date.now() + seconds * 1000,
@@ -1384,9 +1392,9 @@ export function WorkoutLogger({
   }
 
   useEffect(() => {
-    if (restTimerEnabled) return;
+    if (restTimerEnabled && timersRun) return;
     cancelRestTimer();
-  }, [restTimerEnabled, cancelRestTimer]);
+  }, [restTimerEnabled, timersRun, cancelRestTimer]);
 
   // A closed workout leaves no rest countdown on the tab bar.
   useEffect(() => () => onRestTimerChange?.(null), [onRestTimerChange]);
@@ -1757,9 +1765,10 @@ export function WorkoutLogger({
     movement.sets.filter((item) => item.completed),
   );
   const completedReps = completedSets.reduce((total, item) => total + (item.reps ?? 0), 0);
+  const loggedLaterMinutes = durationOverrideMinutes ?? (previousDurationMinutes || null);
   const liveClock = useMemo<LiveWorkoutClock | undefined>(
     () =>
-      initialWorkout
+      initialWorkout || loggedLater
         ? undefined
         : {
             startedAt,
@@ -1767,7 +1776,14 @@ export function WorkoutLogger({
             previousDurationMinutes,
             durationOverrideMinutes,
           },
-    [initialWorkout, startedAt, pause, previousDurationMinutes, durationOverrideMinutes],
+    [
+      initialWorkout,
+      loggedLater,
+      startedAt,
+      pause,
+      previousDurationMinutes,
+      durationOverrideMinutes,
+    ],
   );
   const priorHistoricalWorkouts = useMemo(
     () => historicalWorkouts.filter((workout) => workout.workout_date <= workoutDate),
@@ -1955,6 +1971,11 @@ export function WorkoutLogger({
         <LiveWorkoutHeader
           name={liveIdentity.name}
           dateLabel={workoutDate < localDate() ? shortDate(workoutDate) : null}
+          durationLabel={
+            loggedLater && loggedLaterMinutes !== null
+              ? formatMinutesDuration(loggedLaterMinutes)
+              : undefined
+          }
           liveClock={liveClock}
           loggedSets={completedSets.length}
           paused={workoutPaused}
@@ -1973,7 +1994,7 @@ export function WorkoutLogger({
           onChooseType={readOnly ? undefined : chooseWorkoutType}
           onEditSplit={onEditSplit}
           splitLabel={recommendation?.split_name ? 'Edit split' : 'Set up split'}
-          onTogglePause={toggleWorkoutPause}
+          onTogglePause={timersRun ? toggleWorkoutPause : undefined}
           onDiscard={() => setDeleteConfirmationOpen(true)}
           discardLabel={resumedWorkoutId ? 'Discard session' : 'Discard workout'}
           saving={saving}
@@ -2248,6 +2269,8 @@ export function WorkoutLogger({
                 <strong>
                   {liveClock ? (
                     <LiveWorkoutDuration clock={liveClock} />
+                  ) : loggedLater ? (
+                    formatMinutesDuration(loggedLaterMinutes)
                   ) : (
                     formatSeconds(editedDurationMinutes * 60)
                   )}
@@ -2491,6 +2514,7 @@ export function WorkoutLogger({
       {inForeground && inactivePromptOpen && !initialWorkout && !deleteConfirmationOpen && (
         <InactiveWorkoutDialog
           name={liveIdentity.name}
+          dateLabel={loggedLater ? shortDate(workoutDate) : undefined}
           startedAt={startedAt}
           endedAt={inactiveEndAt()}
           loggedSets={loggedSetCount}
@@ -2589,13 +2613,23 @@ export function WorkoutLogger({
 
       {inForeground && timeEditorOpen && (
         <WorkoutTimeEditor
-          elapsedSeconds={workoutTimeSoFarSeconds(
-            activeElapsedSeconds(startedAt, pause),
-            previousDurationMinutes,
-          )}
+          title={loggedLater ? 'Workout time' : undefined}
+          elapsedSeconds={
+            loggedLater
+              ? (loggedLaterMinutes ?? 0) * 60
+              : workoutTimeSoFarSeconds(
+                  activeElapsedSeconds(startedAt, pause),
+                  previousDurationMinutes,
+                )
+          }
           savedMinutes={previousDurationMinutes}
           onClose={() => setTimeEditorOpen(false)}
           onSave={(seconds) => {
+            if (loggedLater) {
+              setDurationOverrideMinutes(Math.round(seconds / 60) || null);
+              setTimeEditorOpen(false);
+              return;
+            }
             // A corrected clock replaces a fixed total kept from an earlier finish attempt. It is
             // the whole workout's time: a resumed workout's saved minutes are already in it.
             setDurationOverrideMinutes(null);
