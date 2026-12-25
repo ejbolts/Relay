@@ -1,7 +1,7 @@
 // node cases.mjs <server port> <case> <list|all> [seconds]: what the screen says after a save on a slow line.
 import { randomUUID } from 'node:crypto';
 import { start, watch, btn, signs, say } from './flows.mjs';
-import { appWorkout } from './state.mjs';
+import { appNames, appWorkout } from './state.mjs';
 const [target, kind, slow = 'all', secs = '32'] = process.argv.slice(2);
 const MS = +(process.env.MS ?? 10000);
 export const main = async (page) => (await page.locator('main').innerText({ timeout: 2000 })).replace(/\s+/g, ' ');
@@ -57,14 +57,14 @@ if (kind === 'merge') {
   await page.reload(); await page.waitForTimeout(3500);
   await page.getByRole('tab', { name: 'Exercises' }).click(); await page.waitForTimeout(800);
   await btn(page, `^Old Leg Extension ${stamp}`).click(); await page.waitForTimeout(1000);
-  await btn(page, 'Merge|More|options').click({ timeout: 3000 }).catch(() => say('no menu')); await page.waitForTimeout(500);
+  await btn(page, '^Options for Old').click({ timeout: 3000 }).catch(() => say('no menu')); await page.waitForTimeout(500);
   if (process.env.SHOW) { say((await page.locator('body').ariaSnapshot()).slice(0, 3000)); await page.screenshot({ path: 'merge.png' }); await s.end(); process.exit(); }
   const item = page.getByRole('menuitem', { name: /Merge/ }).or(page.getByRole('button', { name: /^Merge/ })).first(); if (await item.count()) await item.click();
   await page.waitForTimeout(500); await page.getByLabel('Search merge destination').fill('Leg Extension'); await page.waitForTimeout(500);
   await page.getByRole('dialog').getByRole('radio', { name: /^Leg Extension/ }).or(page.getByRole('dialog').getByRole('button', { name: /^Leg Extension/ })).first().click();
   await go(); await page.getByRole('button', { name: /^Merge exercises/ }).last().click(); await page.waitForTimeout(600);
-  await btn(page, 'Back|Go back').click({ timeout: 2000 }).catch(() => say('no back'));
-  look = async () => { const t = await page.locator('main').innerText({ timeout: 2000 }); return { old: t.includes(`Old Leg Extension ${stamp}`), inList: (await appWorkout(page, '2026-12-21')).length, signs: await signs(page) }; };
+  if (process.env.SHOW2) say((await page.locator('body').ariaSnapshot()).slice(0, 1500)); await page.getByRole('button', { name: 'Back to exercises' }).click({ timeout: 6000 }).catch((e) => say('no back', e.message.replace(/\s+/g, ' ').slice(0, 900)));
+  look = async () => { const t = await page.locator('main').innerText({ timeout: 2000 }); return { old: t.includes(`Old Leg Extension ${stamp}`), app: await appNames(page, `Old Leg Extension ${stamp}`), signs: await signs(page) }; };
 }
 await watch(page, +secs, look);
 if (process.env.LOG) say(L.log.filter((r) => !/sharing|photo/.test(r.u)).map((r) => `${r.s}→${r.e} ${r.m} ${r.u.slice(0, 60)} ${r.c} ${r.b}`).join('\n'));

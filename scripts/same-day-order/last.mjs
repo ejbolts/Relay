@@ -3,6 +3,9 @@ const out = '/tmp/relay-review/media/same-day-order';
 for (const device of (process.argv[2] ?? '390x844').split(',')) for (const [port, tag] of [[8412, 'before'], [8411, 'after']]) {
   const { page, close, problems } = await open({ port, device });
   page.setDefaultTimeout(8000);
+  const api = `http://127.0.0.1:${port}/api/active-workout`;
+  const now = await (await page.request.get(api)).json();
+  if (now.draft) { const r = await page.request.put(api, { data: { revision: now.revision, base: now.draft, draft: null }, headers: { Origin: `http://127.0.0.1:${port}` } }); console.log('cleared', r.status(), (await r.text()).slice(0, 120)); await page.evaluate(() => localStorage.clear()); await page.reload(); await page.locator('.app-tab').first().waitFor(); await dismissPrompts(page); }
   try {
     // The calendar day with both, on Home.
     await page.locator('.app-tab', { hasText: 'Training' }).first().click(); await page.waitForTimeout(1000);

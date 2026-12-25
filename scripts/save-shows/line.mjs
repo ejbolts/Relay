@@ -9,7 +9,8 @@ export function line(target, port) {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
-      if (L.hang) return;
+      if (L.hang || L.hangOn?.(req)) return;
+      if (L.refuse?.(req)) { const c = L.refuse(req); return setTimeout(() => { res.writeHead(c, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { code: 'refused', message: 'The server said no.' } })); }, L.delay(req)); }
       const up = http.request({ host: '127.0.0.1', port: target, path: req.url, method: req.method, headers: req.headers }, (r) => {
         const body = [];
         r.on('data', (c) => body.push(c));
@@ -20,7 +21,10 @@ export function line(target, port) {
           if (L.cut || L.hang) return req.socket.destroy();
           if (L.lose(req)) { L.log.push({ s: (at - L.t0) / 1000, m: req.method, u: req.url, lost: true }); return req.socket.destroy(); }
           if (req.url.startsWith('/api')) L.log.push({ s: (at - L.t0) / 1000, e: (Date.now() - L.t0) / 1000, m: req.method, u: req.url, c: r.statusCode, b: b.length });
-          const headers = { ...r.headers }; delete headers['transfer-encoding']; headers['content-length'] = r.statusCode === 304 || r.statusCode === 204 ? undefined : b.length;
+          const refused = L.refuse?.(req);
+          if (refused) { res.writeHead(refused, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { code: 'refused', message: 'The server said no.' } })); }
+          if (L.old && /workouts\/revision/.test(req.url)) { res.writeHead(404, { 'content-type': 'application/json' }); return res.end('{"detail":"Not Found"}'); }
+          const headers = { ...r.headers }; if (L.old) for (const k of Object.keys(headers)) if (/^etag$|revision/i.test(k)) delete headers[k]; delete headers['transfer-encoding']; headers['content-length'] = r.statusCode === 304 || r.statusCode === 204 ? undefined : b.length;
           for (const k in headers) if (headers[k] === undefined) delete headers[k];
           res.writeHead(r.statusCode, headers); res.end(b);
         });

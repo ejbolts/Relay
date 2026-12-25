@@ -11,7 +11,7 @@ The server now makes that list when it is its turn and nobody else can save. Thi
 - **Deleting an account:** profile, machine and workout photos, and photos from a backup being restored at that moment.
 - **Deleting a workout or the sample data:** a workout photo added at that moment.
 - **Replacing or removing a profile photo on two devices at once:** the photo in between is deleted too.
-- **The smaller copies:** the server makes one the first time someone opens an older photo. If the photo is deleted meanwhile, the copy goes too, and the answer is "not found".
+- **The smaller copies:** the server makes one the first time someone opens an older photo. If the photo is deleted meanwhile, the copy goes too, and the answer is "not found". Until now it could be a server error.
 
 When an account is linked to YouTube, its files are now deleted before the server waits for Google (up to 15 seconds), not after.
 
@@ -21,8 +21,8 @@ A normal upload gives the same answer as before and waits no longer.
 
 ## How it was checked
 
-- **18 new tests** force each order of the two requests, without relying on luck. 11 of them fail on `develop` and in the same way with #714 alone. The other 7 are the opposite order.
-- Each test also checks that a friend's photos are all still there.
+- **21 new tests** force each order of the two requests, without relying on luck. 14 of them fail without this change. The other 7 are the opposite order.
+- The tests for uploads, restores and deletes also check that a friend's photos are all still there.
 - **A real server with sample accounts,** 60 rounds of uploading on one device while deleting the account on another, with other saves going on: before, 21 files were left without an owner; now none.
 - 406 related tests in 17 files (photos, backups, sign-in, imports, training together, YouTube), ruff and the release checks.
 - Merged with #677, #683, #696, #697, #706, #707, #708, #709, #715, #716 and #725: no conflict, and the photo tests pass.
@@ -32,7 +32,7 @@ A normal upload gives the same answer as before and waits no longer.
 ## Risks
 
 - **Files left behind earlier stay.** There is no clean-up job, and this change doesn't add one. The admin page shows the size of the whole photo folder and the size per account, but not files without an owner. Finding them means comparing the folder with the database by hand.
-- If the server is switched off in the middle of an upload, that upload's files can still stay. This was so before.
+- If the server is switched off in the middle of an upload or a delete, files can still stay. This was so before.
 - Deleting a machine while another device merges a second machine into it had the same fault. #683 fixes that one, so it isn't repeated here.
 
 ## Android and iOS

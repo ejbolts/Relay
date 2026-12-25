@@ -15,3 +15,12 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 07:56 The owner brings in another AI (GPT Astra) for planned pull requests: E4 goes to it, I don't start E4. Asked the lead what else is free. The prompt is in the chat with the owner
 - 07:54 A15 final verdict sent (merge after fixes, 4 should-fix). Set-up for the other AI being tried in scratchpad/astra
 - 08:01 Set-up for the other AI tried from start to finish (44 Python and 5 web tests pass, sign-in works), trial copy removed. Its work: outside review round 4 on feature/outside-review-round-4, then E4 on feature/ranking-assisted-lifts. Waiting for e1-order, e2-save, e5-calendar, rev-photos
+- 08:03 Lead: limits were reset at 07:58 (5-hour window until 12:50 UTC). E2 and E5 told to test the browser's real Back too. A15 points and A5 round 2 are fixed on the lead's side
+- 08:10 Owner: GPT Astra only reviews pull requests. E4 is mine again: builder e4-ranking, base #728, line after 'Records:'
+- 08:16 Outside review round 4: the lead gave me two cases, before the E list. Both reproduced with the report's tests, which are uncommitted in the folders:
+  - CASE 2, #707 (8c64bf03): split saved while an import is undone loses its exercise. Folder wt/undo-splits, branch feature/undo-keeps-splits-fix. Fix idea: take the write lock before validating (BEGIN IMMEDIATE that waits, see begin_write_now in database.py), in the undo too before it reads what is in use. Recheck #715.
+  - CASE 3, #730 (6bee0bef): tick between pointer-down and click records the new weight. Folder wt/first-start, branch feature/first-start-filled-fix.
+  - I push only to these branches of mine; the lead brings them in with --ff-only. Then fresh recheck, then send: cause, change, commit, before/after, what is left, PR sentences no longer true.
+  - Builders start as places come free (waiting: e1-order, rev-photos). E2: wait for #727's new head before its pull request.
+- 08:19 Owner: Astra may also fix a couple of open PRs. #730 (case 3) goes to it; asked the lead for one or two more. E3 should-fix built by me (404 instead of 500 when a photo goes before its copy is begun), 3 new tests red before
+- 08:20 Lead agreed: Astra fixes #730 only (its six are taken), then reviews #722 #738 #741 #705 #706 #709 #726 #724 #729 #712 #713 #716 #720 #728 #742. I check its fix on feature/first-start-filled-fix and send the lead the checked commit. Free fixes for Astra are listed in notes/ASTRA.md on my notes branch (edit in wt/notes2). wt/first-start removed
