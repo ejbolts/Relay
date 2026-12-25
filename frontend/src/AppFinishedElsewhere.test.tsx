@@ -15,6 +15,7 @@ import {
   readActiveWorkoutDraft,
   writeActiveWorkoutDraft,
 } from './workoutDraft';
+import { readStoredRestTimer, writeStoredRestTimer } from './liveRestTimer';
 import type { ActiveWorkoutDraft } from './workoutDraft';
 import { createWorkoutSet } from './workoutSets';
 
@@ -241,6 +242,32 @@ it('asks about sets logged offline when another device finished the workout, and
   expect(repsOf(server.read().draft)).toEqual([8, 9, 10]);
   expect(readActiveWorkoutDraft()?.clientSessionId).not.toBe(SESSION);
   expect(saved.map(repsOf)).toEqual([[8]]);
+});
+
+it('keeps the running rest when the person keeps this device', async () => {
+  finishedElsewhere([8]);
+  const draft = workout([8, 9, 10]);
+  writeActiveWorkoutDraft(draft);
+  writeStoredRestTimer({
+    sessionId: draft.clientSessionId!,
+    startedAt: draft.startedAt,
+    movementKey: 'bench',
+    totalSeconds: 180,
+    timer: { id: 'rest-1', endsAt: Date.now() + 180_000, pausedLeft: null },
+    doneAt: null,
+  });
+  await open();
+  await tap('Keep this device');
+  await act(async () => {
+    window.location.hash = '#log';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+  await settle();
+  expect(document.querySelector('.rest-pill [role="timer"]')?.textContent).toMatch(/^2:[345]\d$/);
+  expect(readStoredRestTimer()).toMatchObject({
+    sessionId: readActiveWorkoutDraft()!.clientSessionId,
+    timer: { id: 'rest-1' },
+  });
 });
 
 it('drops them when the person chooses the other device', async () => {

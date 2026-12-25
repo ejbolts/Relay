@@ -4253,6 +4253,33 @@ describe('inactive workout suggestions', () => {
     expectPreserved(draft);
   });
 
+  it('says how many sets saving counts that were filled in but not ticked', async () => {
+    window.history.replaceState(null, '', '#dashboard');
+    const draft = expiredSuggestions(true);
+    // Two typed in by hand; a third stays the untouched suggestion that is never saved.
+    draft.movements[0].sets[1].fromPrevious = false;
+    draft.movements[0].sets[2].fromPrevious = false;
+    draft.movements[0].sets.push({
+      ...draft.movements[0].sets[2],
+      key: 'set-3',
+      fromPrevious: true,
+    });
+    writeActiveWorkoutDraft(draft);
+    vi.mocked(api.createWorkout).mockResolvedValueOnce(remoteWorkout());
+    await mount();
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    const text = inactivePrompt()!.textContent!.replace(/\u00a0/g, ' ');
+    expect(text).toContain('1 set logged');
+    expect(text).toContain("Save also counts 2 sets you filled in but didn't tick.");
+    await act(async () =>
+      [...inactivePrompt()!.querySelectorAll('button')]
+        .find((button) => button.textContent === 'Save workout')!
+        .click(),
+    );
+    const saved = vi.mocked(api.createWorkout).mock.calls[0][0].movements[0].sets;
+    expect(saved.map((item) => item.completed)).toEqual([true, true, true, false]);
+  });
+
   it('saves a workout left running as ending at its last activity, not the cutoff', async () => {
     // Mid-afternoon, so the start and the last activity fall on the same day and the prompt shows
     // the end as a time alone. Across midnight it adds the date, which this test doesn't expect.
@@ -5061,7 +5088,8 @@ describe('no working sets warnings', () => {
       [...dialog()!.querySelectorAll('button')].find((button) => button.textContent === label)!;
     await act(async () => finish().click());
     expect(document.querySelector('.workout-finish-dialog')).toBeNull();
-    expect(dialog()?.querySelector('h2')?.textContent).toBe('No working sets');
+    // The other exercise has working sets, so the title does not deny them.
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Only warm-ups in 1 exercise');
     // Only the warm-up-only exercise is listed, with its icon, name and logged warm-ups.
     const sections = [...dialog()!.querySelectorAll('section:not(.toast-viewport)')];
     expect(sections.map((section) => section.querySelector('h3')?.textContent)).toEqual([

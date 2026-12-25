@@ -615,7 +615,7 @@ describe('PR details', () => {
     expect(shown?.rows).toContainEqual({
       label: 'Previous best',
       value: '1.27× BW',
-      detail: '0 kg × 8',
+      detail: '8 reps',
       when: 'Today',
     });
   });

@@ -4,6 +4,7 @@ import {
   loggedOnlyWarmups,
   untickedSetsNote,
   warmupOnlyMovements,
+  warmupReminderTitle,
   warmupSetLabel,
 } from './workingSetCheck';
 
@@ -31,6 +32,12 @@ describe('working set check', () => {
 });
 
 describe('the warm-ups-only reminder', () => {
+  it('says "No working sets" only of a workout without any', () => {
+    expect(warmupReminderTitle(1, 0)).toBe('No working sets');
+    expect(warmupReminderTitle(1, 4)).toBe('Only warm-ups in 1 exercise');
+    expect(warmupReminderTitle(2, 4)).toBe('Only warm-ups in 2 exercises');
+  });
+
   it('names strength exercises whose logged sets are all warm-ups, never cardio', () => {
     const movements = [
       {

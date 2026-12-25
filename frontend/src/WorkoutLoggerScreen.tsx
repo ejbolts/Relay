@@ -1991,8 +1991,9 @@ export function WorkoutLogger({
   // The workout's toasts belong to its screen; leaving it ends them, as their countdown would.
   useEffect(() => {
     if (screenVisible) return;
-    // What was just taken out can still be put back: its Undo stays for its time, over Home.
+    // An exercise or set just taken out can still be put back: its Undo stays, over Home.
     setChangeToast((current) => (current?.change ? current : null));
+    setUndoDeletion((current) => (current?.kind === 'set' ? current : null));
     setLoggerNotice(null);
     setPrToastEntries([]);
   }, [screenVisible]);

@@ -302,8 +302,11 @@ it('reads requests, accepted requests and reactions on open without removing the
   // The date has a line of its own, so no dot in front of it.
   expect(document.querySelector('.follow-notification-date')?.textContent).toMatch(/^[^·]+$/);
   snapshot = { ...snapshot, requests: [] };
+  document.querySelector<HTMLElement>('[aria-label="Accept Sam Preview"]')!.focus();
   await click('Accept Sam Preview');
   expect(accept).toHaveBeenCalledWith('sample');
+  await act(async () => new Promise((resolve) => requestAnimationFrame(resolve)));
+  expect(document.activeElement).toBe(document.querySelector('.follow-notification-list'));
   await click('Close Notifications');
   await click('Notifications');
   expect(document.querySelector('dialog')?.textContent).toContain('Leg day');

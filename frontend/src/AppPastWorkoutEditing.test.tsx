@@ -212,6 +212,7 @@ describe('editing a past workout', () => {
     await act(async () => editorBack().click());
     await settle();
     expect(discardDialog()?.textContent).toContain('Discard changes?');
+    expect(discardDialog()?.textContent).toContain('Your changes to this workout will be lost.');
     expect(window.location.hash).toBe('#log');
 
     await act(async () => button('Keep editing', discardDialog()!).click());

@@ -220,7 +220,7 @@ describe('an assisted lift in the live workout', () => {
   });
 });
 
-it('shows a record with the weight left empty as 0 on a bodyweight lift', () => {
+it('says the reps alone of a record with the weight left empty on a bodyweight lift', () => {
   const pullUp = exerciseOf({ name: 'Pull-up', equipment: 'Bodyweight' });
   const movements = [draft(pullUp, [setOf([null, 12], 80)])];
   const before = [workout(pullUp, setOf([null, 8], 80), 0)];
@@ -232,6 +232,22 @@ it('shows a record with the weight left empty as 0 on a bodyweight lift', () => 
     (recorded) => recorded ?? null,
   );
   expect(prToastLines(entries, 'kg').map((line) => line.detail)).toEqual([
-    'Pull-up · 12 reps at 0 kg · Est. 1RM 1.40× BW · at 80 kg BW',
+    'Pull-up · 12 reps · Est. 1RM 1.40× BW · at 80 kg BW',
   ]);
+  const detail = draftPrDetail(
+    movements,
+    before,
+    null,
+    day(1),
+    null,
+    [],
+    [],
+    [],
+    'movement',
+    'set-0',
+    'kg',
+  );
+  expect(detail?.subtitle).toBe('Pull-up · 12 reps');
+  expect(detail?.rows).toContainEqual({ label: 'Load', value: '80 kg body' });
+  expect(detail?.rows.at(-1)).toMatchObject({ label: 'Previous best', detail: '8 reps' });
 });

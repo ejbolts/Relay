@@ -851,6 +851,23 @@ it('tells an account that never trained what to do before its empty lists arrive
   expect(host.textContent).toContain('No previous session of this type yet.');
 });
 
+it('holds the place of "No previous session" on Home while the workouts are on their way', async () => {
+  vi.mocked(api.dashboard).mockResolvedValue({
+    ...trained,
+    recommendation: { ...trained.recommendation, split_name: null },
+  } as unknown as DashboardData);
+  const workouts = held<TrackedWorkout[]>();
+  vi.mocked(api.listWorkouts).mockReturnValue(workouts.promise);
+  await open(await signedIn('rev-1'));
+  const line = () => host.querySelector('.next-session-meta');
+  expect(line()?.textContent).toContain('No previous session of this type yet.');
+  expect(line()?.classList.contains('is-pending')).toBe(true);
+  expect(line()?.getAttribute('aria-hidden')).toBe('true');
+  await act(async () => workouts.resolve([]));
+  expect(line()?.classList.contains('is-pending')).toBe(false);
+  expect(line()?.hasAttribute('aria-hidden')).toBe(false);
+});
+
 it.each([
   ['history', 'Training'],
   ['progress', 'Training'],

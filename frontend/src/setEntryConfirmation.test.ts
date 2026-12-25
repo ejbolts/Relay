@@ -1,9 +1,58 @@
 import { describe, expect, it } from 'vitest';
 import {
   isUnusuallyHighWeight,
+  referenceSetWeight,
   unusualSetEntryWarning,
   usualExerciseReps,
 } from './setEntryConfirmation';
+
+describe('the weight a set is compared with', () => {
+  const row = (
+    weight_kg: number | null,
+    more: Partial<Parameters<typeof referenceSetWeight>[0][number]> = {},
+  ) => ({
+    weight_kg,
+    set_type: 'normal' as const,
+    warmup: false,
+    ...more,
+  });
+  const suggested = (weight_kg: number) =>
+    row(weight_kg, { fromPrevious: true, suggested: { weight_kg, reps: 8 } });
+  const asks = (sets: ReturnType<typeof row>[], index: number) =>
+    unusualSetEntryWarning({
+      reps: 8,
+      weightKg: sets[index].weight_kg,
+      referenceWeightKg: referenceSetWeight(sets, index),
+    })?.title ?? null;
+
+  it('takes the nearest set of the same kind, those before it first', () => {
+    const warmup = row(40, { set_type: 'warmup', warmup: true });
+    expect(referenceSetWeight([warmup, row(60), row(65), row(70)], 2)).toBe(60);
+    expect(referenceSetWeight([warmup, row(60), row(65)], 1)).toBe(65);
+    expect(referenceSetWeight([warmup, row(60)], 1)).toBe(40);
+    expect(referenceSetWeight([row(null), row(60)], 1)).toBeNull();
+  });
+
+  it("does not question Relay's own suggestion before a much lighter set", () => {
+    expect(asks([suggested(60), suggested(25)], 0)).toBeNull();
+    // A small step up from it either, or with only the reps changed.
+    const own = { suggested: { weight_kg: 60, reps: 8 } };
+    expect(asks([row(62.5, own), suggested(25)], 0)).toBeNull();
+    expect(asks([row(60, own), suggested(25)], 0)).toBeNull();
+    // Older drafts only know that nobody has changed it.
+    expect(asks([row(60, { fromPrevious: true }), row(25)], 0)).toBeNull();
+    // On its own, with nothing beside it to compare with.
+    expect(asks([suggested(320)], 0)).toBeNull();
+  });
+
+  it('still questions a slip in typing', () => {
+    const typed = row(600, { suggested: { weight_kg: 60, reps: 8 } });
+    expect(asks([typed, suggested(25)], 0)).toBe('Is 600 kg intended?');
+    expect(asks([typed, suggested(60)], 0)).toBe('Is 600 kg intended?');
+    // Typed with no suggestion to go by, as in a new exercise.
+    expect(asks([row(60), row(25)], 0)).toBe('Is 60 kg intended?');
+  });
+});
 
 describe('set entry confirmation', () => {
   it('suppresses rep warnings only, retaining an independent high-weight warning', () => {

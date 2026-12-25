@@ -118,6 +118,8 @@ it('shows inline replies, opens mention profiles, posts replies, and toggles rea
   await type('What was your warm-up?');
   await click('Send');
   expect(add).toHaveBeenCalledWith('w1', 'What was your warm-up?', 'c1', null);
+  await act(async () => new Promise((resolve) => requestAnimationFrame(resolve)));
+  expect(document.activeElement).toBe(host.querySelector('textarea'));
   await reactWith('person running');
   expect(react).toHaveBeenCalledWith('c1', 'run');
   expect(document.querySelector('.emoji-reaction-sheet')).toBeNull();

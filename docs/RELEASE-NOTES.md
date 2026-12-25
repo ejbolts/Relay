@@ -43,6 +43,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.
 - **Two devices:** Sets you log on one device while it's offline are kept when you finish the workout on another. Relay lists what only one of them has and asks which version to keep.
 - **Removing an exercise:** Undo brings back an exercise you removed by mistake, sets included, even when the connection drops while you log on two devices, and a workout saves after you take an exercise out of a superset.
+- **Undo and rest timer:** Undo for an exercise or set you removed stays when you minimise the workout, and a running rest goes on after you choose which device to keep.
 - **Signing out:** Relay asks first when your latest sets or a comment may not have been saved yet, and keeps them for when you sign back in.
 - **Weak signal:** Finishing on a poor connection no longer stops with a false "changed on another device" message, and a finished workout never comes back as a live one.
 - **Missed days:** Tap a missed day to log it with that day's own exercises. It is saved on that day, and no time is made up for it.
@@ -68,6 +69,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Partial and assisted reps:** One switch in Settings > Training turns them on for every exercise.
 - **Set rows:** Every control in a set is bigger and easier to hit, and an accidental second tap no longer unticks a set or ticks another one.
 - **Sets that count:** On a new exercise, the sets you add after the warm-up are working sets, and the first cardio set of a workout can earn records. Finishing with only warm-ups offers to count them, and high reps you usually do are no longer questioned.
+- **Clearer words:** A reward says when cardio counts towards its workouts, an unfinished workout says which sets saving counts, and Relay no longer questions a weight it suggested itself.
 - **Same numbers everywhere:** Workouts, cardio, sets and Zone 2 minutes now match between Home, Training, Social, training blocks and the logger. A finished block shows the dates its totals cover, and the exercise list says when it only shows one block.
 - **Exports:** Export one day, one week or longer with a single tap from Settings > Data > Export.
 - **Check-ins:** A body weight far from your last one asks "Is this right?" before it is saved, and the check-in that reaches your weight goal says so. A number you are entering on Home is no longer replaced when Relay updates.

@@ -53,6 +53,17 @@ describe('live rest timer storage', () => {
     });
   });
 
+  it('carries on for the same workout under a new session id, known by when it started', () => {
+    const kept = stored({ startedAt: now - 900_000 });
+    const restore = (startedAt?: number) =>
+      restoreRestTimer(kept, 'session-b', now, startedAt).timer?.id;
+    expect(restore(now - 900_000)).toBe('rest-1');
+    expect(restore(now - 600_000)).toBeUndefined();
+    expect(restore()).toBeUndefined();
+    // Stored by an older release, without the start: only its own session.
+    expect(restoreRestTimer(stored(), 'session-b', now, now).timer).toBeNull();
+  });
+
   it("ignores another workout's rest", () => {
     expect(restoreRestTimer(stored(), 'session-b', now).timer).toBeNull();
     expect(restoreRestTimer(null, 'session-a', now).timer).toBeNull();

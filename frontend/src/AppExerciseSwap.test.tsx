@@ -14,6 +14,7 @@ import {
 import { createWorkoutSet } from './workoutSets';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 import type { DashboardData, Exercise, Routine, RoutineMovement, TrackedWorkout } from './types';
+import { POPUP_MS } from './popupTiming';
 import { createToastRoot, toastButton, toastText } from './toastTestUtils';
 
 vi.mock('./api', async (importOriginal) => {
@@ -443,6 +444,45 @@ describe('removing an exercise mid-workout', () => {
       [true, false],
     ]);
     expect(toastText()).toBeNull();
+  });
+
+  it('keeps Undo for its full time after the workout is minimised', async () => {
+    addSecondExercise();
+    await act(async () => root.render(<App />));
+    keepToasts();
+    await click(removeButton(1));
+    await act(async () => vi.advanceTimersByTime(3000));
+    await click(button('Minimise workout'));
+    expect(toastText()).toBe(`${legPress.name} removed`);
+    await click(toastButton('Undo')!);
+    expect(readActiveWorkoutDraft()!.movements.map((item) => item.exerciseId)).toEqual([
+      chestPress.id,
+      legPress.id,
+    ]);
+
+    // It ends when it would have, not later because the screen changed.
+    await click(button('Resume'));
+    await click(removeButton(1));
+    await act(async () => vi.advanceTimersByTime(3000));
+    await click(button('Minimise workout'));
+    await act(async () => vi.advanceTimersByTime(POPUP_MS.important - 3001));
+    expect(toastText()).toBe(`${legPress.name} removed`);
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(toastText()).toBeNull();
+  });
+
+  it('gives focus to the exercise that Undo brought back', async () => {
+    addSecondExercise();
+    await act(async () => root.render(<App />));
+    keepToasts();
+    await click(removeButton(1));
+    toastButton('Undo')!.focus();
+    await click(toastButton('Undo')!);
+    await act(async () => new Promise((resolve) => requestAnimationFrame(resolve)));
+    expect(document.activeElement?.closest('.movement-card')).toBe(
+      container.querySelectorAll('.movement-card')[1],
+    );
+    expect(document.activeElement?.tagName).toBe('SUMMARY');
   });
 
   it('gives focus back to the exercise’s menu button when it stays', async () => {
