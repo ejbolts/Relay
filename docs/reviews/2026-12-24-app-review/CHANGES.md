@@ -599,7 +599,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Found by using the whole app as four different members.
 - **Plan:** Each is a line or two.
 - **Done when:** Each is checked in the running app, light and dark.
-- **Status:** Building.
+- **Status:** In review.
 
 ### D12. Closest swaps first
 
