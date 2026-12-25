@@ -115,8 +115,8 @@ BUSY = "An archive is already being prepared or restored for this account. Try a
 # Safety snapshots a restore takes before it gives up because the account keeps changing.
 SAFETY_TRIES = 5
 ACCOUNT_CHANGED = (
-    "Another device kept saving to your account, so nothing was restored. Everything it saved is "
-    "still there. Try again when it has finished."
+    "Your account kept changing, for example because another device was saving to it. Nothing was "
+    "restored and nothing was lost. Try again in a moment."
 )
 
 
