@@ -109,6 +109,7 @@ import {
   cachedWorkoutsForRevision,
   cachedWorkoutsSince,
   DASHBOARD_CACHE_KEY,
+  WORKOUT_CACHE_KEY,
   readWorkoutCache,
   writeWorkoutCache,
 } from './workoutCache';
@@ -120,9 +121,11 @@ import {
   reportServerReached,
 } from './connectionStatus';
 import { readOffline, writeOffline } from './offlineStore';
+import { keepSave, withSavesSince } from './savedCopyChange';
 import { savedFriendConnections, savedFriendFeed } from './socialSavedCopy';
 import { rememberedFriendsCardHeight } from './friendsCardSize';
 import { withExplicitDayTypes } from './trainingSplit';
+import { requestFailureText, UNREACHABLE_TEXT } from './requestErrors';
 import { dateRangeQuery, type DateRange } from './dateRanges';
 import { importFormFields } from './workoutImportRequest';
 import { emitAuthExpired, NOT_AUTHENTICATED_CODE } from './authEvents';
@@ -139,6 +142,7 @@ import { workoutTypeExercisesPayload } from './workoutTypeExerciseSettings';
 import type { HomeLayout } from './homeLayout';
 import { tipSyncPath } from './tipSync';
 import { takeOpeningRead, waitForFirstHome } from './firstHome';
+import { appendOlderWorkouts, loadedHistoryWindows } from './historyWindow';
 import { localDate } from './utils';
 import { peekOffline } from './offlineStore';
 import {
@@ -282,6 +286,27 @@ function isUnreachable(reason: unknown): boolean {
 }
 
 /**
+ * The same failure in plain words. A browser only says "Failed to fetch", "Load failed" or where a
+ * page that was not JSON stopped making sense. The kind of error stays, for the checks above.
+ */
+function plainFailure(reason: unknown): unknown {
+  if (reason instanceof DOMException)
+    return reason.name === 'TimeoutError'
+      ? new DOMException(UNREACHABLE_TEXT, reason.name)
+      : reason;
+  if (reason instanceof TypeError) return new TypeError(UNREACHABLE_TEXT, { cause: reason });
+  if (reason instanceof SyntaxError) return new SyntaxError(UNREACHABLE_TEXT, { cause: reason });
+  return reason;
+}
+
+/** `answer`, failing in plain words. */
+function plainly<T>(answer: Promise<T>): Promise<T> {
+  return answer.catch((reason: unknown) => {
+    throw plainFailure(reason);
+  });
+}
+
+/**
  * Waits while the app is open on a remembered account the server has not confirmed yet, so no
  * change is sent on behalf of a session that might be gone or belong to another account. Refuses
  * the change when the session turns out to have ended. Signing in and out are never held.
@@ -293,7 +318,11 @@ async function changeAllowed(path: string): Promise<void> {
     throw new ApiError('Sign in again to continue.', NOT_AUTHENTICATED_CODE, 401);
 }
 
-async function request<T>(
+function request<T>(path: string, init?: RequestInit, options?: RequestOptions): Promise<T> {
+  return plainly(requestJson<T>(path, init, options));
+}
+
+async function requestJson<T>(
   path: string,
   init?: RequestInit,
   { signalExpiredSession = true, onHeaders, ifNoneMatch, send }: RequestOptions = {},
@@ -327,6 +356,7 @@ async function request<T>(
       // browser's cache neither answers in its place nor keeps a second copy.
       ...(ifNoneMatch ? { cache: 'no-store' as const } : {}),
     });
+  const sentAt = performance.now();
   const sent = send ? send(ask) : ask();
   let response: Response;
   try {
@@ -369,7 +399,7 @@ async function request<T>(
           }
         : undefined;
     throw new ApiError(
-      body?.error?.message ?? `Request failed (${response.status})`,
+      body?.error?.message ?? requestFailureText(response.status),
       body?.error?.code,
       response.status,
       member,
@@ -378,6 +408,7 @@ async function request<T>(
   const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
   checkAccount();
   onHeaders?.(response.headers);
+  if (changes) keepSave(method, path, value, sentAt);
   return value;
 }
 
@@ -400,6 +431,7 @@ async function readSaved<T>(
   const tag = held?.tag ?? saved?.tag ?? null;
   const ifNoneMatch = ifNoneMatchFor(tag, path);
   let etag: string | null = null;
+  const askedAt = Date.now();
   const answer = await request<T | typeof NOT_MODIFIED>(path, undefined, {
     ifNoneMatch,
     onHeaders: (headers) => {
@@ -419,12 +451,14 @@ async function readSaved<T>(
     // The copy it named can no longer be read (the store was cleared meanwhile): read in full.
     if (value === undefined) return readSaved<T>(path, savedKey, owner, scope, false);
     rememberAnswer(savedKey, owner, sent, value);
-    return value;
+    return withSavesSince(savedKey, owner, askedAt, value);
   }
-  const label = readTagFrom(etag, path);
-  rememberAnswer(savedKey, owner, label, answer);
-  void writeOffline(savedKey, answer, owner, scope.isCurrent, false, label);
-  return answer;
+  const value = withSavesSince(savedKey, owner, askedAt, answer);
+  // With a save put into it, it isn't exactly the server's answer: the next read asks in full.
+  const label = value === answer ? readTagFrom(etag, path) : null;
+  rememberAnswer(savedKey, owner, label, value);
+  void writeOffline(savedKey, value, owner, scope.isCurrent, false, label, askedAt);
+  return value;
 }
 
 /**
@@ -488,6 +522,12 @@ async function preferServer<T>(
   }
 }
 
+/** The copy saved as `savedKey`, with what was saved here since. */
+async function readCopy<T>(savedKey: string, owner: string): Promise<{ value: T } | null> {
+  const saved = await readOffline<T>(savedKey, owner);
+  return saved && { value: withSavesSince(savedKey, owner, saved.savedAt, saved.value) };
+}
+
 /**
  * An account read that keeps working offline from an encrypted copy saved on this device.
  * `fromSaved` shapes a saved copy before it is shown, for parts a copy cannot vouch for.
@@ -508,9 +548,9 @@ function accountRead<T>(
         return value;
       }),
     async () => {
-      const saved = await readOffline<T>(savedKey, owner);
+      const saved = await readCopy<T>(savedKey, owner);
       if (!saved || !scope.isCurrent()) return null;
-      return fromSaved ? { ...saved, value: fromSaved(saved.value) } : saved;
+      return fromSaved ? { value: fromSaved(saved.value) } : saved;
     },
   );
 }
@@ -528,9 +568,21 @@ async function savedAccountRead<T>(
   const scope = captureAccountCacheScope();
   const owner = scope.owner;
   if (!owner) return null;
-  const saved = await readOffline<T>(savedKey, owner);
+  const saved = await readCopy<T>(savedKey, owner);
   if (!saved || !scope.isCurrent()) return null;
   return fromSaved ? fromSaved(saved.value) : saved.value;
+}
+
+/**
+ * Part of a member's profile. Your own is kept on this device and asked about with its label, since
+ * the app reads it in the background each time it opens and it is rarely new. A friend's is never
+ * kept, so it is gone from here when they stop sharing it.
+ */
+function readProfile<T>(userId: string, path: string): Promise<T> {
+  const scope = captureAccountCacheScope();
+  return scope.owner === userId
+    ? readSaved<T>(path, `response:${path}`, userId, scope)
+    : request<T>(path);
 }
 
 async function requestBlob(path: string): Promise<Blob> {
@@ -538,10 +590,9 @@ async function requestBlob(path: string): Promise<Blob> {
   const checkAccount = () => {
     if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
   };
-  const response = await fetch(path, {
-    headers: withClientVersion(),
-    credentials: 'same-origin',
-  });
+  const response = await plainly(
+    fetch(path, { headers: withClientVersion(), credentials: 'same-origin' }),
+  );
   checkAccount();
   if (!response.ok) {
     if (response.status === 401) emitAuthExpired();
@@ -549,15 +600,61 @@ async function requestBlob(path: string): Promise<Blob> {
       error?: { code?: string; message?: string };
     } | null;
     throw new ApiError(
-      body?.error?.message ?? `Export failed (${response.status})`,
+      body?.error?.message ?? requestFailureText(response.status),
       body?.error?.code ?? 'export_failed',
       response.status,
     );
   }
-  const blob = await response.blob();
+  const blob = await plainly(response.blob());
   checkAccount();
   return blob;
 }
+
+/**
+ * One window of workouts. Without the account's revision, which moves with a weigh-in too, the
+ * answer stays the same until one of its workouts changes, and the browser's copy is still good.
+ */
+function readWorkoutWindow(window: { start: string; end?: string }): Promise<WorkoutSnapshot> {
+  const query = new URLSearchParams({ ...window, include_revision: 'false' });
+  return request<WorkoutSnapshot>(`/api/workouts/snapshot?${query}`);
+}
+
+/** Pieces of a long history asked for at once; see `readWorkoutWindows`. */
+const HISTORY_PIECES_AT_ONCE = 2;
+
+/**
+ * The windows' workouts, newest first and two at a time. The server takes as long over an unchanged
+ * piece as over a new one, so asking for ten years at once kept every other member waiting for
+ * seconds. A piece that fails leaves the others asked for: the browser keeps their answers, so the
+ * next try downloads only what is missing. Null when `goOn` ended the read early.
+ */
+async function readWorkoutWindows(
+  windows: { start: string; end?: string }[],
+  goOn: () => boolean,
+): Promise<TrackedWorkout[] | null> {
+  const answers: TrackedWorkout[][] = [];
+  const failures: unknown[] = [];
+  let next = 0;
+  const readInTurn = async () => {
+    while (next < windows.length && goOn()) {
+      const piece = next++;
+      try {
+        answers[piece] = (await readWorkoutWindow(windows[piece])).workouts;
+      } catch (reason) {
+        failures.push(reason);
+        // Without a connection the rest would fail too.
+        if (isConnectionFailure(reason)) return;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: HISTORY_PIECES_AT_ONCE }, readInTurn));
+  if (failures.length) throw failures[0];
+  return next < windows.length ? null : answers.reduce(appendOlderWorkouts);
+}
+
+/** How many reads of the workouts have begun, and which of them the device's copy is from. */
+let workoutReadsBegun = 0;
+let savedWorkoutRead = 0;
 
 /**
  * Workouts dated `since` or later, from the device cache while the server revision matches. Offline,
@@ -567,6 +664,10 @@ async function listCachedWorkouts(
   since: string,
   /** A revision already confirmed for this read, such as the one a save just reported. */
   knownRevision?: string,
+  /** Where the recent months began, when older ones were loaded after them (`historyWindow.ts`). */
+  recentSince = since,
+  /** False once a newer read has begun, so that this one stops asking for older months. */
+  wanted: () => boolean = () => true,
 ): Promise<TrackedWorkout[]> {
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
@@ -578,17 +679,38 @@ async function listCachedWorkouts(
       const current = knownRevision
         ? { revision: knownRevision }
         : await request<WorkoutCacheRevision>('/api/workouts/revision');
+      const read = ++workoutReadsBegun;
+      const askedAt = Date.now();
       const reusable = cachedWorkoutsForRevision(await cached, current.revision, since);
       checkAccount();
       if (reusable) return reusable;
 
-      const snapshot = await request<WorkoutSnapshot>(
-        `/api/workouts/snapshot?${new URLSearchParams({ start: since })}`,
+      const answer = await readWorkoutWindows(
+        loadedHistoryWindows(since, recentSince),
+        () => scope.isCurrent() && wanted(),
       );
       checkAccount();
-      await writeWorkoutCache({ ...snapshot, since }, scope);
+      // Not a connection failure, so nothing takes the saved copy for it.
+      if (!answer) throw new Error('A newer read replaced this one.');
+      const workouts = scope.owner
+        ? withSavesSince(WORKOUT_CACHE_KEY, scope.owner, askedAt, {
+            revision: current.revision,
+            workouts: answer,
+            since,
+          }).workouts
+        : answer;
+      // Every window was read after this revision, so the copy is at least that new.
+      // One that began later is newer still, so an answer that comes late never replaces it.
+      if (read > savedWorkoutRead) {
+        savedWorkoutRead = read;
+        await writeWorkoutCache(
+          { revision: current.revision, workouts, since },
+          { ...scope, isCurrent: () => scope.isCurrent() && savedWorkoutRead === read },
+          askedAt,
+        );
+      }
       checkAccount();
-      return snapshot.workouts;
+      return workouts;
     },
     async () => {
       const workouts = cachedWorkoutsSince(await cached, since);
@@ -829,10 +951,9 @@ async function listOlderHistory(
   start: string,
   end: string,
 ): Promise<{ workouts: TrackedWorkout[]; heatmap: HeatmapDay[] }> {
-  const query = new URLSearchParams({ start, end });
   const [snapshot, heatmap] = await Promise.all([
-    request<WorkoutSnapshot>(`/api/workouts/snapshot?${query}`),
-    request<HeatmapDay[]>(`/api/calendar?${query}`),
+    readWorkoutWindow({ start, end }),
+    request<HeatmapDay[]>(`/api/calendar?${new URLSearchParams({ start, end })}`),
   ]);
   return { workouts: snapshot.workouts, heatmap };
 }
@@ -1065,7 +1186,7 @@ export const api = {
     suggestions: (page = 1) =>
       request<SuggestedProfilePage>(`/api/sharing/suggestions?page=${page}`),
     profile: (userId: string) =>
-      request<SharedProfile>(`/api/sharing/profiles/${encodeURIComponent(userId)}`),
+      readProfile<SharedProfile>(userId, `/api/sharing/profiles/${encodeURIComponent(userId)}`),
     /** A member's borders and badges, earned or not. */
     collection: (userId: string) =>
       request<SharedCollection>(`/api/sharing/profiles/${encodeURIComponent(userId)}/collection`),
@@ -1080,7 +1201,8 @@ export const api = {
         `/api/sharing/lifts/${encodeURIComponent(exerciseId)}`,
       ),
     workoutFilters: (userId: string) =>
-      request<SharedWorkoutFilterOptions>(
+      readProfile<SharedWorkoutFilterOptions>(
+        userId,
         `/api/sharing/profiles/${encodeURIComponent(userId)}/workout-filters`,
       ),
     workouts: (
@@ -1088,14 +1210,16 @@ export const api = {
       offset: number,
       limit: number,
       filters: Partial<SharedWorkoutFilters> & { kind?: SharedWorkoutKind } = {},
-    ) =>
-      request<SharedWorkoutPage>(
-        `/api/sharing/profiles/${encodeURIComponent(userId)}/workouts?${new URLSearchParams({
-          offset: String(offset),
-          limit: String(limit),
-          ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '')),
-        })}`,
-      ),
+    ) => {
+      const chosen = Object.entries(filters).filter(([, value]) => value !== '');
+      const path = `/api/sharing/profiles/${encodeURIComponent(userId)}/workouts?${new URLSearchParams(
+        { offset: String(offset), limit: String(limit), ...Object.fromEntries(chosen) },
+      )}`;
+      // Only the newest page is read each time the app opens; the others are not worth keeping.
+      return offset === 0 && !chosen.length
+        ? readProfile<SharedWorkoutPage>(userId, path)
+        : request<SharedWorkoutPage>(path);
+    },
     /** Send a friend request, or accept theirs when they already asked you. */
     addFriend: (userId: string) =>
       request<{ status: FriendStatus }>(`/api/sharing/friends/${encodeURIComponent(userId)}`, {
@@ -1629,12 +1753,6 @@ export const api = {
       body: form,
     });
   },
-  createCardio: (payload: CardioSessionInput) =>
-    request<CardioSession>('/api/cardio', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
   updateCardio: (id: string, payload: CardioSessionInput) =>
     request<CardioSession>(`/api/cardio/${id}`, {
       method: 'PUT',
@@ -1832,7 +1950,7 @@ export const api = {
           xhr.upload.onprogress = (event) => {
             if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
           };
-          xhr.onerror = () => reject(new ApiError('Network error while uploading this clip.'));
+          xhr.onerror = () => reject(new ApiError(UNREACHABLE_TEXT));
           xhr.onload = () => {
             const body = xhr.responseText
               ? (JSON.parse(xhr.responseText) as { error?: { code?: string; message?: string } })
@@ -1846,7 +1964,7 @@ export const api = {
             if (isClientOutdated(xhr.status, body?.error?.code)) reportClientOutdated();
             reject(
               new ApiError(
-                body?.error?.message ?? `Upload failed (${xhr.status})`,
+                body?.error?.message ?? requestFailureText(xhr.status),
                 body?.error?.code,
                 xhr.status,
               ),

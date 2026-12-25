@@ -36,7 +36,8 @@ export interface BodyMeasurementTransport {
 }
 
 let serial: Promise<unknown> = Promise.resolve();
-let revision = 0;
+/** How often the check-ins changed on this device. A read of the server's does not count. */
+let localChanges = 0;
 /**
  * Attempts in a row that ended without a usable answer: a timeout, a dropped connection or a
  * server error. The server may still have saved such an attempt, so the next one asks what it
@@ -68,7 +69,6 @@ function queue(owner: string, storage = browserAccountStorage()): Queue {
   return parseBodyMeasurementQueue(storage?.getItem(BODY_MEASUREMENT_QUEUE_KEY) ?? null, owner);
 }
 function publish(rows?: BodyMeasurement[]) {
-  ++revision;
   window.dispatchEvent(new CustomEvent(BODY_MEASUREMENTS_CHANGED, { detail: rows }));
 }
 function store(next: Queue, scope: AccountCacheScope) {
@@ -84,6 +84,7 @@ function store(next: Queue, scope: AccountCacheScope) {
 }
 function persist(next: Queue, scope: AccountCacheScope) {
   store(next, scope);
+  ++localChanges;
   publish();
 }
 
@@ -173,15 +174,22 @@ export async function deleteLocalBodyMeasurement(id: string) {
   });
 }
 
+/** How many reads of the check-ins have begun, and the latest of them that was answered. */
+let readsBegun = 0;
+let readAnswered = 0;
+
 export async function refreshBodyMeasurements(transport: BodyMeasurementTransport) {
   const scope = captureAccountCacheScope();
   const owner = check(scope);
-  const started = revision;
+  const started = localChanges;
+  const read = ++readsBegun;
   const rows = await transport.list();
   return locked(async () => {
     check(scope);
-    // A response started before a local save or sync must not replace its acknowledged result.
-    if (started === revision) {
+    // A response started before a local save or sync must not replace its acknowledged result,
+    // nor one asked for earlier the answer to a later question.
+    if (started === localChanges && read > readAnswered) {
+      readAnswered = read;
       await writeOffline(CACHE_KEY, rows, owner, scope.isCurrent);
       check(scope);
       // A save can reach the server without its answer reaching this device. What the server
@@ -219,7 +227,7 @@ export async function listLocalBodyMeasurements(transport: BodyMeasurementTransp
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
-    if (event.key === BODY_MEASUREMENT_QUEUE_KEY || event.key === null) ++revision;
+    if (event.key === BODY_MEASUREMENT_QUEUE_KEY || event.key === null) ++localChanges;
   });
 }
 

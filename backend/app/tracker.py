@@ -182,6 +182,7 @@ from .tracker_schemas import (
     WeeklySetsRead,
     WeightRepsRead,
     WorkoutCacheRevisionRead,
+    WorkoutCardioMetrics,
     WorkoutHistorySummaryRead,
     WorkoutPhotoRead,
     WorkoutRecommendationRead,
@@ -228,6 +229,7 @@ from .training_split import (
     validate_split_types,
 )
 from .training_time import is_cardio_only_workout, training_time_totals
+from .week_streak import week_streak
 from .weight_factors import normalising_factors
 from .workout_photos import (
     MAX_PHOTOS_PER_WORKOUT,
@@ -810,6 +812,15 @@ def exercise_ids_in(workout: TrainingWorkout) -> set[str]:
     return {movement.exercise_id for movement in workout.movements}
 
 
+def logged_cardio(payload: TrainingWorkoutCreate) -> dict[int, WorkoutCardioMetrics]:
+    """The metrics of sessions sent by the cardio form, by the exercise's place in the workout."""
+    return {
+        index: movement.cardio_metrics
+        for index, movement in enumerate(payload.movements)
+        if movement.cardio_metrics is not None
+    }
+
+
 def replace_workout_contents(
     db: Session,
     user_id: str,
@@ -819,8 +830,11 @@ def replace_workout_contents(
     is_new: bool = False,
 ) -> None:
     # New saves already have a reserved ID for retry recovery; that does not
-    # make them historical workouts eligible to keep an archived type.
-    assign_workout_type(db, user_id, workout, payload, allow_archived=not is_new)
+    # make them historical workouts eligible to keep an archived type. The cardio form has no
+    # type to choose, so its sessions stay cardio even when that type was removed.
+    assign_workout_type(
+        db, user_id, workout, payload, allow_archived=not is_new or bool(logged_cardio(payload))
+    )
     workout.name = payload.name
     workout.workout_date = payload.workout_date
     workout.category = payload.category
@@ -916,8 +930,13 @@ def sync_workout_cardio_sessions(
     *,
     existing_by_movement: dict[int | None, CardioSession] | None = None,
     personal_cardio: CardioPreferences | None = None,
+    logged: dict[int, WorkoutCardioMetrics] | None = None,
 ) -> None:
-    """Mirror completed cardio movements into the cardio-session ledger."""
+    """Mirror completed cardio movements into the cardio-session ledger.
+
+    ``logged`` holds the watts, METs and climb a new session starts from (see ``logged_cardio``);
+    a session saved before keeps its own.
+    """
     has_cardio_movement = any(
         movement.exercise.kind == ExerciseKind.CARDIO for movement in workout.movements
     )
@@ -970,7 +989,12 @@ def sync_workout_cardio_sessions(
         session.duration_minutes = duration_minutes
         session.source_exercise_id = movement.exercise_id
         completed_sets = [item for item in movement.sets if item.completed]
-        manual_metrics = manual_metrics_by_exercise.get(movement.exercise_id, {})
+        manual_metrics = manual_metrics_by_exercise.get(movement.exercise_id)
+        if manual_metrics is None:
+            logged_metrics = (logged or {}).get(movement.order_index)
+            manual_metrics = logged_metrics.model_dump() if logged_metrics else {}
+            if logged_metrics:
+                session.notes = movement.notes
         calorie_sets = [item for item in completed_sets if item.calories_kcal is not None]
         heart_rate_sets = [
             item for item in completed_sets if item.average_heart_rate_bpm is not None
@@ -2959,17 +2983,27 @@ def read_workout_snapshot(
     start: date | None = None,
     end: date | None = None,
     compact: bool = False,
+    include_revision: bool = True,
 ) -> Response:
     """Workouts with the cache revision, optionally windowed by start and end.
 
     With compact=1 each movement has exercise_id in place of exercise. Look up that ID
     in this response's exercises map to reconstruct the full movement.
+
+    The revision moves with saves that change no workout, such as a weigh-in. An app that asked
+    for it beforehand leaves it out with include_revision=false, so that the same workouts are
+    the same answer and are not sent again.
     """
+
+    def compute() -> WorkoutSnapshotRead | CompactWorkoutSnapshotRead:
+        snapshot = get_workout_snapshot(db, user, start, end, compact)
+        if not include_revision:
+            snapshot.revision = None
+        return snapshot
+
     # Train together partners' names and photos come from other accounts: the social
     # generation in the key covers them.
-    return conditional_read(
-        request, response, db, user, lambda: get_workout_snapshot(db, user, start, end, compact)
-    )
+    return conditional_read(request, response, db, user, compute)
 
 
 def get_workout_snapshot(
@@ -3331,6 +3365,16 @@ def insert_workout(
         "workouts_per_account",
         WORKOUT_NOT_SAVED,
     )
+    logged = logged_cardio(payload)
+    if logged:
+        check_account_total(
+            db,
+            user,
+            CardioSession,
+            limits.cardio_sessions_per_account,
+            "cardio_sessions_per_account",
+            CARDIO_NOT_SAVED,
+        )
     workout = TrainingWorkout(
         user_id=user.id,
         client_session_id=client_session_id,
@@ -3349,7 +3393,7 @@ def insert_workout(
     replace_workout_contents(db, user.id, workout, payload, is_new=True)
     finish_shared_draft(db, user.id, client_session_id, payload.active_workout_revision)
     db.flush()
-    sync_workout_cardio_sessions(db, workout)
+    sync_workout_cardio_sessions(db, workout, logged=logged)
     rebuild_personal_records(db, user.id, exercise_ids_in(workout))
     bump_workout_cache_revision(db, user.id)
     # Train together: remember who it was trained with and leave as finished, in this commit.
@@ -3739,7 +3783,7 @@ def replace_workout(
         payload.active_workout_revision,
     )
     db.flush()
-    sync_workout_cardio_sessions(db, workout)
+    sync_workout_cardio_sessions(db, workout, logged=logged_cardio(payload))
     rebuild_personal_records(db, user.id, replaced | exercise_ids_in(workout))
     bump_workout_cache_revision(db, user.id)
     # Train together: a resumed draft saved from a session links the workout too.
@@ -4072,7 +4116,7 @@ def dashboard(
             )
         )
 
-    # A streak can run back past the loaded window, so it reads every training date.
+    # Streaks can run back past the loaded window, so they read every training date.
     workout_dates = list(
         db.scalars(
             select(TrainingWorkout.workout_date)
@@ -4140,6 +4184,11 @@ def dashboard(
         sets_this_week=sum(len(completed_working_sets(workout)) for workout in this_week),
         volume_this_week_kg=round(volume_this_week, 1),
         current_streak=streak,
+        week_streak=week_streak(
+            {*workout_dates, *(session.session_date for session in cardio_sessions)},
+            today,
+            preferences.week_start,
+        ),
         total_cardio_sessions=len(cardio_sessions),
         cardio_minutes_this_week=cardio_minutes_this_week,
         cardio_energy_periods=cardio_energy_periods(cardio_sessions, today, preferences.week_start),

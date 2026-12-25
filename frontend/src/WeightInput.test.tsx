@@ -69,7 +69,7 @@ async function save() {
 }
 
 describe('weight entry saves canonical values', () => {
-  it('shows an external weight update while focused and does not undo it on blur', async () => {
+  it('shows an external weight update while focused but not typed in, and does not undo it on blur', async () => {
     const changed = vi.fn();
     await act(async () => root.render(<WeightInput weightKg={80} onWeightChange={changed} />));
     const input = container.querySelector('input')!;

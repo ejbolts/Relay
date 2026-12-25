@@ -4,8 +4,10 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CardioScreen } from './App';
 import { api } from './api';
+import { finishedCardioSession } from './cardioWorkout';
+import { pendingWorkoutPreview } from './pendingWorkoutPreview';
 import { createToastRoot, toastButton, toastElement, toastText } from './toastTestUtils';
-import type { CardioOverview, CardioSession, Exercise } from './types';
+import type { CardioOverview, CardioSession, CardioSessionInput, Exercise } from './types';
 
 const session = (overrides: Partial<CardioSession> = {}): CardioSession => ({
   id: 'ride',
@@ -101,8 +103,17 @@ const field = (label: string) =>
     .find((item) => item.textContent?.trim() === label)!
     .querySelector('input')!;
 
+const enter = (input: HTMLInputElement, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
 const cycling = { id: 'bike', name: 'Cycling', kind: 'cardio', equipment: 'Bike' } as Exercise;
 const walking = { id: 'walking', name: 'Walking', kind: 'cardio' } as Exercise;
+const onSaveSession = vi.fn((input: CardioSessionInput, sessionId: string) =>
+  finishedCardioSession(input, { userId: 'account', sessionId, now: Date.now() }),
+);
 type ScreenProps = Parameters<typeof CardioScreen>[0];
 const show = (props: Partial<ScreenProps> & Pick<ScreenProps, 'view'>) =>
   act(async () =>
@@ -112,13 +123,23 @@ const show = (props: Partial<ScreenProps> & Pick<ScreenProps, 'view'>) =>
         exercises={[cycling, walking]}
         onDataChange={vi.fn().mockResolvedValue(undefined)}
         onOpenWorkout={vi.fn()}
+        onSaveSession={onSaveSession}
         {...props}
       />,
     ),
   );
 
+/** The message is above the form and Add at its end, so it has to come into view. */
+const messageScrolledTo = () =>
+  expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(
+    container.querySelector('.inline-error'),
+  );
+
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  onSaveSession.mockClear();
+  // Editing scrolls to the form in a frame that can run after its test; jsdom cannot scroll.
+  Element.prototype.scrollIntoView = vi.fn();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-24T12:00:00'));
   vi.spyOn(api, 'cardioOverview').mockResolvedValue(structuredClone(overview));
@@ -142,6 +163,37 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+describe('cardio waiting to be sent', () => {
+  const waiting = () => {
+    const { pendingSave } = finishedCardioSession(
+      {
+        ...session({ id: undefined, duration_minutes: 45, average_power_watts: 182 }),
+        exercise_id: 'bike',
+      },
+      { userId: 'account', sessionId: crypto.randomUUID(), now: Date.now() },
+    );
+    return pendingWorkoutPreview(pendingSave, [cycling, walking], [])!;
+  };
+  const strip = () => container.querySelector('.cardio-week-strip-value')?.textContent;
+
+  it("counts in this week's cardio at once", async () => {
+    await show({ view: 'week' });
+    expect(strip()).toBe('50 min · 2 sessions');
+    await show({ view: 'week', workouts: [waiting()] });
+    expect(strip()).toBe('95 min · 3 sessions');
+  });
+  it("is on its exercise's page with its numbers, and changes once it is sent", async () => {
+    await show({ view: 'machine', machine: cycling, workouts: [waiting()] });
+    const row = [...container.querySelectorAll('details')].find((item) =>
+      item.textContent?.includes('45 min'),
+    )!;
+    expect(row.textContent).toContain('182 W avg');
+    expect([...row.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
+      'Share card',
+    ]);
+  });
+});
+
 describe('cardio log form', () => {
   it('automatically classifies saved cardio without showing a zone popup, then closes', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({
@@ -162,20 +214,18 @@ describe('cardio log form', () => {
     });
     const onClose = vi.fn();
     await show({ view: 'log', dataRevision: 'zones', onClose });
-    const create = vi
-      .spyOn(api, 'createCardio')
-      .mockResolvedValue(session({ zone: 'Zone 2', average_heart_rate_bpm: 120 }));
     expect(
       [...container.querySelectorAll('label')].some(
         (label) => label.textContent?.trim() === 'Zone',
       ),
     ).toBe(false);
     await click(named('Add cardio session'));
-    expect(create).toHaveBeenCalledWith(
+    expect(onSaveSession).toHaveBeenCalledWith(
       expect.objectContaining({ zone: null, qualifies_zone2: false }),
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
     );
     expect(onClose).toHaveBeenCalledOnce();
-    expect(toastText()).toBe('Workout saved');
+    expect(toastText()).toBe('Cardio saved');
     expect(document.querySelector('dialog, [aria-modal="true"]')).toBeNull();
     expect(toastButton('Share card')).toBeDefined();
     await show({ view: 'trend', dataRevision: 'zones' });
@@ -183,7 +233,6 @@ describe('cardio log form', () => {
     expect(document.querySelector('dialog')!.textContent).toContain('Personal ranges (bpm)');
   });
   it('offers the share card from the saved toast, or just confirms when the reminder is off', async () => {
-    vi.spyOn(api, 'createCardio').mockResolvedValue(session({ id: 'new-ride' }));
     await show({ view: 'log' });
     await click(named('Add cardio session'));
     await click(toastButton('Share card')!);
@@ -198,57 +247,88 @@ describe('cardio log form', () => {
     expect(toastElement()!.querySelector('.toast-action')).toBeNull();
   });
   it('hands the share card to its host, which outlives the closed form', async () => {
-    const saved = session({ id: 'new-ride' });
-    vi.spyOn(api, 'createCardio').mockResolvedValue(saved);
     const onShare = vi.fn();
     await show({ view: 'log', onShare });
     await click(named('Add cardio session'));
     await click(toastButton('Share card')!);
-    expect(onShare).toHaveBeenCalledWith(saved);
+    expect(onShare).toHaveBeenCalledWith(
+      expect.objectContaining({ activity_type: 'Cycling', duration_minutes: 30 }),
+    );
     expect(document.querySelector('dialog')).toBeNull();
   });
-  it('celebrates the cardio PRs a logged session sets, one per line', async () => {
-    vi.spyOn(api, 'createCardio').mockResolvedValue(
-      session({ id: 'new-ride', source_workout_id: 'ride-workout' }),
-    );
-    const records = vi.spyOn(api, 'listPersonalRecords').mockResolvedValue([
-      {
-        id: 'ride-distance',
-        exercise_id: 'bike',
-        workout_id: 'ride-workout',
-        set_id: 'set',
-        achieved_date: '2026-10-24',
-        record_type: 'distance',
-        value: 42,
-        unit: 'km',
-        normalized_weight: null,
-        formula: null,
-        exercise_name: 'Cycling',
-      },
-      {
-        id: 'ride-40',
-        exercise_id: 'bike',
-        workout_id: 'ride-workout',
-        set_id: 'set',
-        achieved_date: '2026-10-24',
-        record_type: 'pace',
-        value: 4800,
-        unit: 'seconds',
-        normalized_weight: 40,
-        formula: null,
-        exercise_name: 'Cycling',
-      },
-    ]);
+  it('saves one filled-in form once, however fast Add is tapped again', async () => {
     await show({ view: 'log' });
+    const add = named('Add cardio session');
+    await act(async () => {
+      add.click();
+      add.click();
+    });
+    expect(onSaveSession).toHaveBeenCalledOnce();
+    // The cleared form is another session, with an id of its own.
     await click(named('Add cardio session'));
-    expect(records).toHaveBeenCalledWith({ workoutId: 'ride-workout' });
-    const toast = toastElement()!;
-    expect(toast.dataset.variant).toBe('celebrate');
-    expect([...toast.querySelectorAll('.toast-line')].map((line) => line.textContent)).toEqual([
-      'All time distance PRCycling · 42 km',
-      'All time fastest 40 kmCycling · 1:20:00',
-    ]);
-    expect(toastButton('Share card')).toBeDefined();
+    const [first, second] = onSaveSession.mock.calls.map(([, sessionId]) => sessionId);
+    expect(second).not.toBe(first);
+  });
+  it('says the session is on this device when there is no signal, and needs no sessions to open', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    vi.mocked(api.cardioOverview).mockRejectedValue(new TypeError('Failed to fetch'));
+    await act(async () => root.render(null));
+    await show({ view: 'log', dataRevision: 'offline' });
+    expect(container.querySelector('.inline-error')).toBeNull();
+    await click(named('Add cardio session'));
+    expect(onSaveSession).toHaveBeenCalledOnce();
+    expect(toastText()).toBe('Cardio saved on this device');
+  });
+  it('keeps the form when the week behind it could not be loaded', async () => {
+    vi.mocked(api.cardioOverview).mockRejectedValue(new TypeError('Failed to fetch'));
+    await act(async () => root.render(null));
+    await show({ view: 'week', dataRevision: 'offline' });
+    await show({ view: 'log', dataRevision: 'offline' });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await click(named('Add cardio session'));
+    expect(onSaveSession).toHaveBeenCalledOnce();
+  });
+  it('keeps the form and its id when the session could not be stored', async () => {
+    const onClose = vi.fn();
+    onSaveSession.mockImplementationOnce(() => {
+      throw new Error('Free some storage and try again.');
+    });
+    await show({ view: 'log', onClose });
+    await enter(field('Minutes'), '52');
+    await click(named('Add cardio session'));
+    expect(container.querySelector('.inline-error')?.textContent).toContain('Free some storage');
+    await vi.waitFor(messageScrolledTo);
+    expect(field('Minutes').value).toBe('52');
+    expect(onClose).not.toHaveBeenCalled();
+    await click(named('Add cardio session'));
+    expect(onSaveSession.mock.calls[1]).toEqual(onSaveSession.mock.calls[0]);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+  it('goes to its message when the minutes are missing', async () => {
+    await show({ view: 'log' });
+    await enter(field('Minutes'), '');
+    await click(named('Add cardio session'));
+    expect(onSaveSession).not.toHaveBeenCalled();
+    expect(container.querySelector('.inline-error')?.textContent).toBe(
+      'Enter whole minutes from 1 to 1,440.',
+    );
+    await vi.waitFor(messageScrolledTo);
+  });
+  it('marks a number the server would refuse instead of storing it', async () => {
+    await show({ view: 'log' });
+    await enter(field('Average HR (bpm)'), '12');
+    await click(named('Add cardio session'));
+    expect(onSaveSession).not.toHaveBeenCalled();
+    const input = container.querySelector<HTMLInputElement>('[aria-invalid="true"]')!;
+    expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Enter a whole number from 20 to 250.',
+    );
+    await vi.waitFor(() => expect(document.activeElement).toBe(input));
+    await enter(input, '120');
+    expect(container.querySelector('[aria-invalid="true"]')).toBeNull();
+    await click(named('Add cardio session'));
+    expect(onSaveSession).toHaveBeenCalledOnce();
+    expect(container.querySelector('.inline-error')).toBeNull();
   });
   it('scans a screenshot picked from the + menu once, previewing values without saving', async () => {
     const scan = vi.spyOn(api, 'scanCardioScreenshot').mockResolvedValue({
@@ -263,7 +343,6 @@ describe('cardio log form', () => {
       fields_found: ['duration', 'calories'],
       warning: null,
     });
-    const save = vi.spyOn(api, 'createCardio');
     const onClose = vi.fn();
     const file = new File(['sample image'], 'sample.png', { type: 'image/png' });
     await show({ view: 'log', screenshot: file, onClose });
@@ -274,7 +353,7 @@ describe('cardio log form', () => {
     expect(field('Calories burned (kcal)').value).toBe('410');
     expect(field('Elevation gain (m)').value).toBe('180');
     expect(field('Average MET').placeholder).toBe('Auto');
-    expect(save).not.toHaveBeenCalled();
+    expect(onSaveSession).not.toHaveBeenCalled();
     // The page's title names the form, so the form leaves out its own heading.
     expect(container.querySelector('.cardio-form h2')).toBeNull();
     expect(named('Cancel').className).toContain('pulse-button secondary');
@@ -346,6 +425,22 @@ describe('cardio this week, in Sessions', () => {
     expect(goal.textContent).toContain('– / 150 min');
     expect(goal.querySelector('[role="meter"]')).toBeNull();
   });
+  it('keeps its place for an account with cardio while the figures load, or could not be', async () => {
+    let fail!: (reason: Error) => void;
+    vi.mocked(api.cardioOverview).mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    const onLog = vi.fn();
+    await act(async () => root.unmount());
+    root = createToastRoot(container);
+    await show({ view: 'week', dataRevision: 'slow', hasCardio: true, onLog });
+    const value = () => container.querySelector('.cardio-week-strip-value')!;
+    expect(value().querySelector('.pending-value')).not.toBeNull();
+    expect(value().textContent).not.toContain('0 min');
+    await click(named('Log cardio'));
+    expect(onLog).toHaveBeenCalledOnce();
+
+    await act(async () => fail(new Error('Failed')));
+    expect(value().textContent).toBe('– min');
+  });
   it('stays hidden for an account with no cardio and no zones', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({ ...overview, sessions: [] });
     await show({ view: 'week', dataRevision: 'none' });
@@ -362,6 +457,47 @@ describe('cardio this week, in Sessions', () => {
     expect(container.querySelector('.cardio-week-strip-value')!.textContent).toBe(
       '0 min · 0 sessions',
     );
+  });
+});
+
+describe('cardio that cannot be loaded', () => {
+  it('says so instead of loading for ever, and Retry reads it again', async () => {
+    await act(async () => root.unmount());
+    root = createToastRoot(container);
+    const read = vi.mocked(api.cardioOverview);
+    read.mockReset();
+    read.mockRejectedValueOnce(new Error('Could not load cardio.'));
+    await show({ view: 'trend' });
+    const problem = () => container.querySelector('[role="alert"]');
+    expect(problem()!.textContent).toContain('Could not load cardio.');
+    // It fails once more: the button waits in place, asks only once and keeps the keyboard focus.
+    let fail!: (reason: Error) => void;
+    read.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    const retry = named('Retry');
+    retry.focus();
+    await click(retry);
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    await click(retry);
+    expect(read).toHaveBeenCalledTimes(2);
+    await act(async () => fail(new Error('Still not.')));
+    expect(problem()!.textContent).toContain('Still not.');
+    expect(document.activeElement).toBe(retry);
+    read.mockResolvedValueOnce(structuredClone(overview));
+    await click(retry);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(problem()).toBeNull();
+    expect(container.querySelector('.cardio-week-value')!.textContent).toContain('50 min');
+  });
+
+  it('offers no Retry beside a session that could not be saved: its form is still there', async () => {
+    await show({ view: 'log' });
+    onSaveSession.mockImplementationOnce(() => {
+      throw new Error('Could not save.');
+    });
+    await click(named('Add cardio session'));
+    const problem = container.querySelector('[role="alert"]')!;
+    expect(problem.textContent).toBe('Could not save.');
+    expect(problem.querySelector('button')).toBeNull();
   });
 });
 
@@ -535,6 +671,54 @@ describe('a cardio exercise’s page', () => {
     await click(named('Save changes'));
     expect(update).toHaveBeenCalledOnce();
     expect(toastText()).toBe('Cardio saved');
+  });
+  it('shows an edited and a deleted session at once, while the sessions are still being read', async () => {
+    const deleteCardio = vi.spyOn(api, 'deleteCardio').mockResolvedValue(undefined);
+    vi.spyOn(api, 'updateCardio').mockResolvedValue(session({ duration_minutes: 47 }));
+    await show({ view: 'machine', machine: cycling, dataRevision: 'edit-slow' });
+    const rows = () => [...container.querySelectorAll('.cardio-history-row')];
+    const all = rows().length;
+    // From here on the line is slow: nothing that is asked for again is answered.
+    vi.mocked(api.cardioOverview).mockImplementation(() => new Promise(() => undefined));
+    await click(named('Edit'));
+    await click(named('Save changes'));
+    expect(container.querySelector('.cardio-form')).toBeNull();
+    expect(rows()[0].textContent).toContain('47 min');
+    await click(
+      [...rows()[0].querySelectorAll('button')].find((item) => item.textContent === 'Delete')!,
+    );
+    await click(
+      [...rows()[0].querySelectorAll('button')].find(
+        (item) => item.textContent === 'Delete session',
+      )!,
+    );
+    expect(deleteCardio).toHaveBeenCalledOnce();
+    expect(rows()).toHaveLength(all - 1);
+    expect(container.textContent).not.toContain('47 min');
+  });
+  it('keeps an edited session when a read asked for before the save answers after it', async () => {
+    vi.spyOn(api, 'updateCardio').mockResolvedValue(session({ duration_minutes: 47 }));
+    await show({ view: 'machine', machine: cycling, dataRevision: 'edit-held' });
+    const minutes = () => container.querySelector('.cardio-history-row')!.textContent;
+    // A new revision asks again, as when the app has just been opened on a slow line.
+    let answer!: (value: CardioOverview) => void;
+    vi.mocked(api.cardioOverview).mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    // Everything that is read again after the save is slow too.
+    const onDataChange = () => new Promise<void>(() => undefined);
+    await show({
+      view: 'machine',
+      machine: cycling,
+      dataRevision: 'edit-held-2',
+      onDataChange,
+    });
+    const early = answer;
+    await click(named('Edit'));
+    await click(named('Save changes'));
+    expect(minutes()).toContain('47 min');
+    await act(async () => early(overview));
+    expect(minutes()).toContain('47 min');
   });
   it('separates history days while keeping sessions on the same day together', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({

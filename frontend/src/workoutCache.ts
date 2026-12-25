@@ -3,7 +3,7 @@ import { offerSavedAnswer } from './confirmedAnswers';
 import { clearOffline, deleteOffline, readOffline, writeOffline } from './offlineStore';
 import type { DashboardData, TrackedWorkout } from './types';
 
-const WORKOUT_CACHE_KEY = 'workouts-v2';
+export const WORKOUT_CACHE_KEY = 'workouts-v2';
 export const DASHBOARD_CACHE_KEY = 'dashboard-v2';
 /** Unencrypted snapshots written by earlier releases. */
 const LEGACY_CACHE_KEYS = ['workouts-v1', 'dashboard-v1'];
@@ -32,6 +32,7 @@ async function writeAccountValue(
   key: string,
   value: unknown,
   scope: AccountCacheScope,
+  savedAt?: number,
 ): Promise<void> {
   const owner = scope.owner;
   if (!owner || !scope.isCurrent()) return;
@@ -39,7 +40,7 @@ async function writeAccountValue(
     legacyRemoved = true;
     await deleteOffline(LEGACY_CACHE_KEYS);
   }
-  await writeOffline(key, value, owner, scope.isCurrent);
+  await writeOffline(key, value, owner, scope.isCurrent, false, null, savedAt);
 }
 
 function isWorkoutSnapshot(value: unknown): value is CachedWorkoutSnapshot {
@@ -60,8 +61,10 @@ export async function readWorkoutCache(): Promise<CachedWorkoutSnapshot | null> 
 export async function writeWorkoutCache(
   snapshot: CachedWorkoutSnapshot,
   scope = captureAccountCacheScope(),
+  /** When the server was asked for it. */
+  savedAt?: number,
 ): Promise<void> {
-  return writeAccountValue(WORKOUT_CACHE_KEY, snapshot, scope);
+  return writeAccountValue(WORKOUT_CACHE_KEY, snapshot, scope, savedAt);
 }
 
 export async function readDashboardCache(): Promise<DashboardData | null> {

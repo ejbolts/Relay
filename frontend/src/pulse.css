@@ -33,6 +33,8 @@
   --p-ink: #f3f5f6;
   --p-ink-2: #b4bcc2;
   --p-muted: #828b92;
+  /* About 5:1 on every dark field. The OLED and Stained muted greys are nearly as bright as ink. */
+  --p-placeholder: color-mix(in srgb, var(--p-ink) 52%, transparent);
   --p-accent: #2c74d0;
   --p-accent-hover: #357bd6;
   --p-accent-text: #7fb4f1;
@@ -123,6 +125,14 @@ html,
 body,
 .tracker-app {
   color: var(--p-ink);
+}
+
+/* The browser's own grey is too faint on dark and tinted fields. Some fields show last time's
+   number here, so it never takes the weight or strength of a typed value. */
+::placeholder {
+  color: var(--p-placeholder);
+  font-weight: 400;
+  opacity: 1;
 }
 
 /* Only the root paints the page colour, so the sun ray and grain below can sit between it and
@@ -573,6 +583,16 @@ button.pulse-card:hover {
   font-size: 0.75rem;
 }
 
+/* What could not be loaded, or is still loading, with Try again. */
+.load-problem {
+  margin-bottom: 0.75rem;
+}
+
+.load-problem > p {
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
+}
+
 /* ───────── Today ───────── */
 
 .next-session-tag {
@@ -939,20 +959,40 @@ button.pulse-card:hover {
 }
 .consistency-stats {
   display: flex;
-  gap: 1.25rem;
+  /* One row even on a 320px phone with "1040 weeks"; only much larger text takes two. */
+  flex-wrap: wrap;
+  gap: 0.5rem min(1.25rem, 4vw);
   margin-bottom: 0.875rem;
 }
 
-.consistency-stats span {
+.consistency-stats > div > :is(span, small) {
   display: block;
   color: var(--p-muted);
   font-size: 0.75rem;
+}
+
+/* In the label's own line, with a 44px target. */
+.consistency-stats .help-popup {
+  margin: -0.25rem 0 -0.25rem 0.375rem;
+  vertical-align: middle;
+}
+
+.consistency-stats .auth-help-button::after {
+  inset: calc(-0.75rem - 1px);
 }
 
 .consistency-stats b {
   font-size: 1.25rem;
   font-weight: 650;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.consistency-stats b small {
+  color: var(--p-ink-2);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .muscle-bars {
@@ -1072,7 +1112,7 @@ button.pulse-card:hover {
   font-size: 0.75rem;
 }
 
-.pulse-mini > p.trend-down {
+.pulse-mini > p > .trend-towards-goal {
   color: var(--p-good);
   font-weight: 600;
 }
@@ -1399,6 +1439,21 @@ button.pulse-card:hover {
   width: 40%;
   height: 1.375rem;
   margin-top: 0.5rem;
+}
+
+/* Training's sections, and Body's figures and two actions, at the size they will have. */
+.skeleton-sections,
+.skeleton-actions {
+  height: 2.75rem;
+}
+
+.skeleton-sections {
+  margin-bottom: 1rem;
+}
+
+.skeleton-figures {
+  height: 5.625rem;
+  margin-bottom: 0.75rem;
 }
 
 .skeleton-card {
@@ -1846,10 +1901,8 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
     linear-gradient(#000 0 0);
 }
 
-/* A day the split plans with nothing logged: a faint outline in that workout's colour. Future
-   days on the calendar are already faded as a whole; its today and missed past days, and every
-   day of the week strip, fade the outline to match. */
-.calendar-panel .calendar-day.scheduled:not(.future)::before,
+/* A day the split plans with nothing logged: a faint outline in that workout's colour. */
+.calendar-panel .calendar-day.scheduled::before,
 .week-strip-day.scheduled::before {
   opacity: 0.32;
 }
@@ -1861,7 +1914,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 }
 
 .calendar-panel .calendar-day.future {
-  color: #4a5157;
+  color: var(--p-muted);
 }
 
 .calendar-panel .calendar-day.in-progress {
@@ -1996,7 +2049,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   gap: 2px;
 }
 
-/* Planned dates reuse the calendar without completed-workout borders or faded future days. */
+/* Planned dates reuse the calendar without completed-workout borders or quieter future days. */
 .calendar-panel .calendar-preview .calendar-day.planned {
   color: var(--p-ink-2);
 }
@@ -2611,6 +2664,10 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 .exercise-library-panel,
 .exercise-progress-preview {
   min-width: 0;
+}
+
+.exercise-progress-error {
+  margin: 0.75rem 0;
 }
 
 .exercise-library-panel[hidden] {
@@ -3453,6 +3510,10 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   border-radius: 13px;
   padding: 0.1875rem;
   background: var(--p-surface);
+}
+
+.body-screen .body-log-tabs[hidden] {
+  display: none;
 }
 
 .body-screen .body-log-tabs button {
@@ -4510,10 +4571,6 @@ html.edge-swipe-ready .edge-swipe-indicator {
   color: var(--p-ink);
   font: inherit;
   font-size: 0.8125rem;
-}
-
-.logger-screen .set-editor-note::placeholder {
-  color: var(--p-muted);
 }
 
 .logger-screen .set-editor-note {

@@ -1231,6 +1231,21 @@ describe('filtering History by machine', () => {
     for (let step = 0; step < 3; step += 1)
       await click(button('Previous workout history page', pages()));
     expect(historyCardTitles()).toEqual(['Legs 2025-10-12']);
+
+    // A refresh reads the older months again, in the pieces they came in, for an edit made there.
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'edited elsewhere' });
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(api.listWorkouts).toHaveBeenLastCalledWith(
+      '2025-07-01',
+      'edited elsewhere',
+      '2026-07-01',
+      expect.any(Function),
+    );
+    // Only the newest read goes on asking for older months.
+    const wanted = vi.mocked(api.listWorkouts).mock.calls.map((call) => call[3]?.());
+    expect(wanted.pop()).toBe(true);
+    expect(wanted.some(Boolean)).toBe(false);
   });
 
   it('filters from a pinned photo in a workout and explains an unused machine', async () => {

@@ -45,6 +45,7 @@ import { PageHeader } from './TodayScreen';
 import { dayMonth, groupByYear, shortDate, weeklyBestPoints } from './trainingSummary';
 import { localDate } from './utils';
 import { LiftLeaderboardCard } from './lazyScreens';
+import { savedExerciseChange, type SavedExerciseChange } from './savedExercise';
 import { useToast } from './Toast';
 import { useLatestFreshStart, useTrainingBlocks } from './trainingBlocksContext';
 import { isAllTimeRecord, recordBadgeLabel } from './recordScope';
@@ -89,6 +90,7 @@ export function ProgressScreen({
   exerciseLibrary,
   dataRevision = null,
   exercises,
+  exercisesProblem,
   personalRecords,
   onOpenWorkout,
   embedded = false,
@@ -101,6 +103,7 @@ export function ProgressScreen({
   onDetailChange,
   onCreateExercise,
   onExercisesMerged,
+  onExerciseSaved,
   onRecordsChange,
   onShowMachineHistory,
   onOpenMember,
@@ -111,6 +114,8 @@ export function ProgressScreen({
   exerciseLibrary: ExerciseLibraryState;
   dataRevision?: string | null;
   exercises: Exercise[];
+  /** Says that the exercises are missing, while they are. */
+  exercisesProblem?: ReactNode;
   measurements: BodyMeasurement[];
   personalRecords: PersonalRecord[];
   onOpenWorkout: (workoutId: string, exerciseId: string) => void;
@@ -127,6 +132,8 @@ export function ProgressScreen({
   onDetailChange?: (header: ExerciseDetailHeader | null) => void;
   onCreateExercise?: () => void;
   onExercisesMerged?: () => Promise<void>;
+  /** Puts an exercise the server saved into the lists on screen, before they are read again. */
+  onExerciseSaved?: (change: SavedExerciseChange) => void;
   /** Saving machine weights rebuilds personal records, so they are loaded again. */
   onRecordsChange?: () => Promise<void>;
   /** Cardio rows for the library; each opens the page `renderCardio` draws. */
@@ -219,6 +226,11 @@ export function ProgressScreen({
     (targetId: string) => setMergeRequest({ sourceId: exerciseId, targetId }),
     [exerciseId],
   );
+  /** Shows a changed or merged exercise at once, before the lists are read again. */
+  function showSavedExercise(exercise: Exercise, mergedId?: string) {
+    onExerciseSaved?.(savedExerciseChange(exercise, mergedId));
+    void onExercisesMerged?.();
+  }
   const [editOpen, setEditOpen] = useState(false);
   const openSelectedEdit = useCallback(() => setEditOpen(true), []);
   const setSelectedHidden = useCallback(
@@ -595,6 +607,7 @@ export function ProgressScreen({
         <div ref={libraryRoot} hidden={!libraryMode || cardioId !== null}>
           <ExerciseLibraryList
             exercises={libraryExercises}
+            exercisesProblem={exercisesProblem}
             library={{ ...exerciseLibrary, summaries: librarySummaries }}
             onIntent={
               // Cardio's page is drawn from sessions already loaded.
@@ -629,12 +642,12 @@ export function ProgressScreen({
           initialSourceId={mergeRequest.sourceId}
           initialTargetId={mergeRequest.targetId}
           onClose={() => setMergeRequest(null)}
-          onChanged={() => void onExercisesMerged?.()}
-          onMerged={(_sourceId, target) => {
+          onChanged={(exercise) => showSavedExercise(exercise)}
+          onMerged={(sourceId, target) => {
             setMergeRequest(null);
             showToast('Exercises merged');
             setExerciseId(target.id);
-            void onExercisesMerged?.();
+            showSavedExercise(target, sourceId);
           }}
         />
       )}
@@ -643,10 +656,10 @@ export function ProgressScreen({
           exercise={selectedExercise}
           exercises={exercises}
           onClose={() => setEditOpen(false)}
-          onSaved={() => {
+          onSaved={(exercise) => {
             setEditOpen(false);
             showToast('Exercise updated');
-            void onExercisesMerged?.();
+            showSavedExercise(exercise);
           }}
         />
       )}
@@ -735,7 +748,8 @@ export function ProgressScreen({
             />
           </section>
         )}
-        {!strengthExercises.length && (
+        {exercisesProblem}
+        {!strengthExercises.length && !exercisesProblem && (
           <EmptyState
             title="No exercises yet"
             body="Add a strength exercise to a workout to start tracking its progress."

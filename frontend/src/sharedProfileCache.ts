@@ -29,7 +29,7 @@ export { PREFETCH_LIMIT } from './profilePrefetch';
 const SHOW_MAX_AGE_MS = 10 * 60_000;
 const MAX_ENTRIES = 12;
 
-// Held in memory only, for the signed-in account: nothing is written to the device.
+// Held in memory only, for the signed-in account: no friend's profile is written to the device.
 let viewer: string | null = null;
 const entries = new Map<string, Entry>();
 const inFlight = new Map<string, Promise<SharedProfileData | null>>();

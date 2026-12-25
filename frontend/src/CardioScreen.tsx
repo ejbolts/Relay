@@ -12,17 +12,28 @@ import type {
   CardioSession,
   CardioSessionInput,
   Exercise,
-  PersonalRecord,
+  TrackedWorkout,
 } from './types';
 import {
+  CARDIO_DURATION,
   cardioExerciseFor,
   cardioMetricFields,
   cardioSessionPayload,
   emptyCardioSession,
   hasCardioMetrics,
+  type CardioMetricKey,
 } from './cardioForm';
 import { cardioSessionUpdateFromScan } from './cardioScreenshot';
-import { savedCardioRecordsToast } from './cardioRecords';
+import {
+  CARDIO_NOTES_MAX,
+  cardioFormMetricErrors,
+  cardioFormProblem,
+  cardioSessionsOf,
+  isDeviceCardio,
+  withWaitingCardio,
+} from './cardioWorkout';
+import type { FinishedWorkout } from './finishedWorkoutQueue';
+import { pendingWorkoutPreview } from './pendingWorkoutPreview';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { CardioTrendCard } from './CardioTrendCard';
 import { groupCardioHistory } from './cardioTrend';
@@ -48,6 +59,7 @@ import { weekStartDayFrom } from './trainingSummary';
 import { localDate } from './utils';
 import { numberOrNull, prettyDate } from './appShared';
 import { LoadingState } from './LoadingState';
+import { CardioWeekStripCard } from './CardioWeekStripCard';
 import { ExerciseIcon } from './ExerciseIcon';
 import { RANGE_LABELS } from './appShared';
 import { TIME_RANGE_OPTIONS, type TimeRange } from './dateRanges';
@@ -75,6 +87,29 @@ function ScanningLabel() {
  */
 export type CardioView = 'week' | 'log' | 'trend' | 'machine';
 
+const NO_WORKOUTS: TrackedWorkout[] = [];
+/** The log form shows none of the account's sessions, so it opens without them, offline too. */
+const NO_CARDIO: CardioOverview = {
+  preferences: {
+    preferred_weight_unit: 'kg',
+    week_start: 'monday',
+    zone2_goal_minutes: 0,
+    weekly_muscle_set_goal: 0,
+  },
+  current_week: {
+    week_start: '',
+    week_end: '',
+    goal_minutes: 0,
+    completed_minutes: 0,
+    remaining_minutes: 0,
+    percentage: 0,
+    complete: false,
+  },
+  previous_weeks: [],
+  sessions: [],
+  energy_periods: [],
+};
+
 const shortDay = (value: string) =>
   new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
@@ -84,9 +119,13 @@ export function CardioScreen({
   screenshot,
   dataRevision,
   exercises,
+  workouts = NO_WORKOUTS,
+  onSaveSession,
+  onWorkoutDeleted,
   onDataChange,
   onOpenWorkout,
   onEditWorkout = onOpenWorkout,
+  hasCardio = false,
   onLog,
   onTrend,
   onClose,
@@ -99,10 +138,20 @@ export function CardioScreen({
   screenshot?: File | null;
   dataRevision: string | null;
   exercises: Exercise[];
+  /** Loaded workouts, with the ones this device has not sent yet: their cardio counts at once. */
+  workouts?: TrackedWorkout[];
+  /**
+   * Stores a new session on this device and sends it from there, however long that takes. The id
+   * tells the server a repeat from another session. Throws when it could not be stored.
+   */
+  onSaveSession?: (session: CardioSessionInput, sessionId: string) => FinishedWorkout;
+  onWorkoutDeleted?: (workoutId: string) => void;
   onDataChange: () => Promise<void>;
   onOpenWorkout: (workoutId: string) => void;
   /** Opens the workout a session was logged in, in the workout editor. */
   onEditWorkout?: (workoutId: string) => void;
+  /** The account is known to have cardio, so the week strip is there while its figures load. */
+  hasCardio?: boolean;
   /** The week strip's Log cardio and Cardio trend. */
   onLog?: () => void;
   onTrend?: () => void;
@@ -120,8 +169,12 @@ export function CardioScreen({
   const today = localDate();
   const cardioCacheKey = `cardio-overview:${today}`;
   const empty = emptyCardioSession(cardioExercises, today);
-  const [overview, setOverview] = useState<CardioOverview | null>(
+  const [loaded, setOverview] = useState<CardioOverview | null>(
     () => peekRevisionCached<CardioOverview>(cardioCacheKey, dataRevision) ?? null,
+  );
+  const overview = useMemo(
+    () => (view === 'log' ? NO_CARDIO : loaded && withWaitingCardio(loaded, workouts, today)),
+    [loaded, today, view, workouts],
   );
   const [zoneSettingsOpen, setZoneSettingsOpen] = useState(false);
   const [draft, setDraft] = useState<CardioSessionInput>(empty);
@@ -136,8 +189,17 @@ export function CardioScreen({
   const [scanStatus, setScanStatus] = useState<{ message: string; warning: boolean } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [historyPage, setHistoryPage] = useState(1);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
+  const [metricErrors, setMetricErrors] = useState<Partial<Record<CardioMetricKey, string>>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const formOpen = view === 'log';
+  // A session can be logged without the overview, so its failure says nothing about the form.
+  const error = actionError ?? (formOpen ? null : loadError);
+  // One filled-in form is one session, however often Add is tapped or the save is sent.
+  const sessionId = useRef<string>(undefined);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const savedDraft = useRef<CardioSessionInput>(undefined);
   const [range, setRange] = useState<TimeRange>('3m');
   const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
   const cardioFormRef = useRef<HTMLElement>(null);
@@ -146,7 +208,7 @@ export function CardioScreen({
   useEffect(() => {
     if (!editingId) return;
     const frame = window.requestAnimationFrame(() =>
-      cardioFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      cardioFormRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }),
     );
     return () => window.cancelAnimationFrame(frame);
   }, [editingId]);
@@ -157,17 +219,20 @@ export function CardioScreen({
         force,
       })
         .then((next) => {
-          if (requestId === loadRequestRef.current) setOverview(next);
+          if (requestId !== loadRequestRef.current) return;
+          setOverview(next);
+          setLoadError(null);
         })
         .catch((reason) => {
           if (requestId === loadRequestRef.current) {
-            setError(reason instanceof Error ? reason.message : 'Could not load cardio.');
+            setLoadError(reason instanceof Error ? reason.message : 'Could not load cardio.');
           }
         });
     },
     [cardioCacheKey, dataRevision],
   );
   useEffect(() => {
+    if (formOpen) return;
     let cancelled = false;
     let networkAnswered = false;
     if (peekRevisionCached<CardioOverview>(cardioCacheKey, dataRevision) === undefined) {
@@ -190,7 +255,7 @@ export function CardioScreen({
       cancelled = true;
       window.removeEventListener('training-preferences-updated', reloadPreferences);
     };
-  }, [cardioCacheKey, dataRevision, load]);
+  }, [cardioCacheKey, dataRevision, formOpen, load]);
   const allSessions = overview?.sessions;
   const weekStartDay = weekStartDayFrom(overview?.current_week.week_start);
   const machineId = view === 'machine' ? machine?.id : undefined;
@@ -228,6 +293,30 @@ export function CardioScreen({
     void importScreenshot(screenshot);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- each picked file is scanned once
   }, [screenshot]);
+  /** The error stays until the answer is there, so its button keeps the keyboard focus. */
+  async function retryLoad() {
+    setRetrying(true);
+    await load(true);
+    setRetrying(false);
+  }
+  const problem = error && (
+    <p ref={errorRef} className="inline-error" role="alert">
+      {error}
+      {!actionError && (
+        <button
+          type="button"
+          className="pulse-button secondary small"
+          aria-disabled={retrying}
+          aria-busy={retrying}
+          onClick={retrying ? undefined : () => void retryLoad()}
+        >
+          Retry
+        </button>
+      )}
+    </p>
+  );
+  if (!overview && loadError && !formOpen && view !== 'week')
+    return <div className="cardio-screen">{problem}</div>;
   async function importScreenshot(file: File) {
     if (scanning) return;
     setError(null);
@@ -249,56 +338,94 @@ export function CardioScreen({
       setScanning(false);
     }
   }
+  /** Add is at the end of the form and the message above it, so go to the message. */
+  function showProblem(message: string) {
+    setError(message);
+    window.requestAnimationFrame(() => errorRef.current?.scrollIntoView({ block: 'center' }));
+  }
+  /** Keeps a new session on this device, to be sent now or once Relay can be reached. */
+  function saveNew() {
+    // The form can still take a second tap before it has closed or cleared.
+    if (!onSaveSession || savedDraft.current === draft) return;
+    const problem = cardioFormProblem(draft);
+    const outOfRange = cardioFormMetricErrors(draft);
+    setMetricErrors(outOfRange);
+    if (problem) {
+      showProblem(problem);
+      return;
+    }
+    if (Object.keys(outOfRange).length) {
+      setError('Check the marked fields.');
+      // The marked one can be off the screen.
+      window.requestAnimationFrame(() =>
+        cardioFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+      );
+      return;
+    }
+    sessionId.current ??= crypto.randomUUID();
+    let finished: FinishedWorkout;
+    try {
+      finished = onSaveSession(cardioSessionPayload(draft), sessionId.current);
+    } catch (reason) {
+      showProblem(reason instanceof Error ? reason.message : 'Could not save cardio.');
+      return;
+    }
+    savedDraft.current = draft;
+    sessionId.current = undefined;
+    if (!scanStatus) tips.event('manual-cardio', 'cardio', 2);
+    const preview = pendingWorkoutPreview(finished.pendingSave, exercises, []);
+    const [session] = preview ? cardioSessionsOf(preview) : [];
+    // Personal records follow in their own toast once the server has worked them out.
+    toast.show({
+      message: navigator.onLine ? 'Cardio saved' : 'Cardio saved on this device',
+      ...(shareReminder &&
+        session && {
+          action: {
+            label: 'Share card',
+            run: () => {
+              toast.dismiss();
+              shareSession(session);
+            },
+          },
+        }),
+    });
+    setDraft(empty);
+    setScanStatus(null);
+    onClose?.();
+  }
+  /**
+   * Shows a change the server confirmed at once. The goals follow with the server's answer. A read
+   * already under way was asked for before the change, so its answer is not shown any more.
+   */
+  function showSessions(change: (sessions: CardioSession[]) => CardioSession[]) {
+    ++loadRequestRef.current;
+    setOverview((current) => current && { ...current, sessions: change(current.sessions) });
+  }
+  const showSession = (saved: CardioSession) =>
+    showSessions((sessions) => sessions.map((item) => (item.id === saved.id ? saved : item)));
+  /** The figures that follow from a change. It is on screen already, so no form waits for them. */
+  const readAgain = () =>
+    onDataChange()
+      .catch(() => undefined)
+      .then(() => load(true));
   async function save() {
     if (saving) return;
     setError(null);
+    if (!editingId) {
+      saveNew();
+      return;
+    }
     try {
-      if (!editingId && !draft.exercise_id) {
-        setError('Choose a cardio exercise.');
-        return;
-      }
-      const payload = cardioSessionPayload(draft);
       setSaving(true);
-      if (editingId) {
-        await api.updateCardio(editingId, payload);
-        toast.show('Cardio saved');
-      } else {
-        const saved = await api.createCardio(payload);
-        if (!scanStatus) tips.event('manual-cardio', 'cardio', 2);
-        const share = {
-          label: 'Share card',
-          run: () => {
-            toast.dismiss();
-            shareSession(saved);
-          },
-        };
-        // A session logged with an exercise is saved as a workout, which can set cardio PRs.
-        const records = saved.source_workout_id
-          ? await api
-              .listPersonalRecords({ workoutId: saved.source_workout_id })
-              .catch(() => [] as PersonalRecord[])
-          : [];
-        const celebration = savedCardioRecordsToast(records);
-        toast.show(
-          celebration
-            ? {
-                ...celebration,
-                variant: 'celebrate',
-                dismissLabel: 'Dismiss personal record popup',
-                action: shareReminder ? share : undefined,
-              }
-            : shareReminder
-              ? { message: 'Workout saved', action: share }
-              : 'Cardio saved',
-        );
-      }
+      const saved = await api.updateCardio(editingId, cardioSessionPayload(draft));
+      toast.show('Cardio saved');
       setDraft(empty);
       setScanStatus(null);
       setEditingId(null);
       if (formOpen) onClose?.();
       invalidateRevisionCache('cardio-overview');
-      await onDataChange();
-      await load(true);
+      showSession(saved);
+      void readAgain();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save cardio.');
     } finally {
@@ -308,71 +435,31 @@ export function CardioScreen({
   async function remove(deletion: CardioDeletion) {
     try {
       // A session logged on its own is saved as a cardio-only workout; deleting it deletes that.
-      if (deletion.kind === 'workout') await api.deleteWorkout(deletion.id);
-      else await api.deleteCardio(deletion.id);
+      if (deletion.kind === 'workout') {
+        await api.deleteWorkout(deletion.id);
+        onWorkoutDeleted?.(deletion.id);
+      } else await api.deleteCardio(deletion.id);
       invalidateRevisionCache('cardio-overview');
-      await onDataChange();
-      await load(true);
+      const removed = (session: CardioSession) =>
+        deletion.kind === 'workout'
+          ? session.source_workout_id === deletion.id
+          : session.id === deletion.id;
+      showSessions((sessions) => sessions.filter((session) => !removed(session)));
+      void readAgain();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not delete cardio.');
     }
   }
-  if (!overview) return view === 'week' ? null : <LoadingState />;
-  const week = overview.current_week;
-  const zonesSet = Boolean(overview.cardio_preferences?.heart_rate_zones.length);
-
   if (view === 'week') {
-    const strip = cardioWeekStrip(overview, today);
-    if (!strip) return null;
-    const goal = strip.zone2;
+    const strip = overview && cardioWeekStrip(overview, today);
+    if (!strip && (overview || !hasCardio)) return null;
     return (
-      <section className="pulse-card cardio-week-strip" aria-labelledby="cardio-week-strip-title">
-        <div className="cardio-week-strip-head">
-          <div>
-            <h2 id="cardio-week-strip-title">Cardio this week</h2>
-            <p className="cardio-week-strip-value">
-              <strong className="num">{strip.minutes}</strong>{' '}
-              <small>
-                min · {strip.sessions} {strip.sessions === 1 ? 'session' : 'sessions'}
-              </small>
-            </p>
-          </div>
-          <button type="button" className="pulse-button primary small" onClick={onLog}>
-            <Icon name="plus" />
-            Log cardio
-          </button>
-        </div>
-        {goal && (
-          <div className="cardio-week-strip-goal">
-            <span>Zone 2</span>
-            <b className="num">
-              {zonesSet ? goal.completed_minutes : '–'} / {goal.goal_minutes} min
-            </b>
-            {zonesSet && (
-              <span
-                className={`cardio-week-strip-meter${goal.complete ? ' complete' : ''}`}
-                role="meter"
-                aria-label="Zone 2 minutes this week"
-                aria-valuemin={0}
-                aria-valuemax={goal.goal_minutes}
-                aria-valuenow={Math.min(goal.completed_minutes, goal.goal_minutes)}
-              >
-                <i
-                  style={{
-                    width: `${Math.min(100, (goal.completed_minutes / Math.max(goal.goal_minutes, 1)) * 100)}%`,
-                  }}
-                />
-              </span>
-            )}
-          </div>
-        )}
-        <button type="button" className="cardio-week-strip-trend" onClick={onTrend}>
-          Cardio trend
-          <Icon name="chevron-right" />
-        </button>
-      </section>
+      <CardioWeekStripCard strip={strip} failed={error !== null} onLog={onLog} onTrend={onTrend} />
     );
   }
+  if (!overview) return <LoadingState />;
+  const week = overview.current_week;
+  const zonesSet = Boolean(overview.cardio_preferences?.heart_rate_zones.length);
 
   const sharing = cardioSharing && (
     <WorkoutShareCard
@@ -397,9 +484,8 @@ export function CardioScreen({
       session={metricSession}
       onClose={() => setMetricSession(null)}
       onSave={async (metrics) => {
-        await api.updateCardioMetrics(metricSession.id, metrics);
-        await onDataChange();
-        await load();
+        showSession(await api.updateCardioMetrics(metricSession.id, metrics));
+        void readAgain();
       }}
     />
   );
@@ -470,7 +556,8 @@ export function CardioScreen({
           Minutes
           <input
             type="number"
-            min="1"
+            min={CARDIO_DURATION.min}
+            max={CARDIO_DURATION.max}
             inputMode="numeric"
             value={draft.duration_minutes}
             onChange={(event) =>
@@ -489,9 +576,12 @@ export function CardioScreen({
                 step={step}
                 inputMode={step === 1 ? 'numeric' : 'decimal'}
                 value={draft[key] ?? ''}
-                onChange={(event) =>
-                  setDraft({ ...draft, [key]: numberOrNull(event.target.value) })
-                }
+                aria-invalid={Boolean(metricErrors[key]) || undefined}
+                aria-describedby={metricErrors[key] ? `cardio-${key}-error` : undefined}
+                onChange={(event) => {
+                  setDraft({ ...draft, [key]: numberOrNull(event.target.value) });
+                  if (metricErrors[key]) setMetricErrors({ ...metricErrors, [key]: undefined });
+                }}
                 placeholder={
                   key === 'calories_kcal'
                     ? 'e.g. 350'
@@ -500,6 +590,11 @@ export function CardioScreen({
                       : (placeholder ?? 'Optional')
                 }
               />
+              {metricErrors[key] && (
+                <span id={`cardio-${key}-error`} className="cardio-field-error" role="alert">
+                  {metricErrors[key]}
+                </span>
+              )}
             </label>
           ),
         )}
@@ -512,6 +607,7 @@ export function CardioScreen({
         value={draft.notes ?? ''}
         onChange={(event) => setDraft({ ...draft, notes: event.target.value || null })}
         placeholder="Notes"
+        maxLength={CARDIO_NOTES_MAX}
       />
       <button className="primary-action" disabled={saving} onClick={() => void save()}>
         {saving ? 'Saving…' : editingId ? 'Save changes' : 'Add cardio session'}
@@ -525,6 +621,7 @@ export function CardioScreen({
           setEditingId(null);
           setDraft(empty);
           setError(null);
+          setMetricErrors({});
           setScanStatus(null);
           if (leaving) onClose?.();
         }}
@@ -538,7 +635,7 @@ export function CardioScreen({
     return (
       <div className="cardio-screen">
         {sharing}
-        {error && <p className="inline-error">{error}</p>}
+        {problem}
         {form}
       </div>
     );
@@ -548,7 +645,7 @@ export function CardioScreen({
     return (
       <div className="cardio-screen">
         {zoneSettings}
-        {error && <p className="inline-error">{error}</p>}
+        {problem}
         <CardioTrendCard overview={overview} today={today} />
         <section className="pulse-card cardio-goals-summary" aria-labelledby="cardio-goals-title">
           <header>
@@ -626,7 +723,7 @@ export function CardioScreen({
     <div className="cardio-screen cardio-machine-page">
       {sharing}
       {metricsEditor}
-      {error && <p className="inline-error">{error}</p>}
+      {problem}
       {form}
       <section
         className="pulse-card exercise-progress-chart cardio-minutes-card"
@@ -735,6 +832,8 @@ export function CardioScreen({
             </h3>
             {group.sessions.map((session, index) => {
               const linked = session.source_workout_id;
+              // Like a workout still syncing, it can change once the server has it.
+              const onDevice = isDeviceCardio(session);
               // A session inside a strength workout, or sharing one, is removed in that workout.
               const deletion = cardioDeletion(session, sessionsPerWorkout);
               return (
@@ -771,43 +870,50 @@ export function CardioScreen({
                     >
                       Share card
                     </button>
-                    <button
-                      type="button"
-                      className="pulse-button secondary small"
-                      onClick={() => setMetricSession(session)}
-                      aria-label={`Edit performance metrics for ${session.activity_type} on ${session.session_date}`}
-                    >
-                      {hasCardioMetrics(session) ? 'Edit metrics' : 'Log metrics'}
-                    </button>
-                    <button
-                      type="button"
-                      className="pulse-button secondary small"
-                      aria-label={
-                        linked
-                          ? `Edit ${session.activity_type} on ${session.session_date} in its workout`
-                          : undefined
-                      }
-                      onClick={() => {
-                        if (linked) {
-                          onEditWorkout(linked);
-                          return;
-                        }
-                        setEditingId(session.id);
-                        setDraft({
-                          ...session,
-                          exercise_id: cardioExerciseFor(session.activity_type, cardioExercises),
-                        });
-                      }}
-                    >
-                      Edit
-                    </button>
-                    {deletion && (
-                      <InlineConfirmButton
-                        className="pulse-button danger-soft small"
-                        label="Delete"
-                        confirmLabel="Delete session"
-                        onConfirm={() => remove(deletion)}
-                      />
+                    {!onDevice && (
+                      <>
+                        <button
+                          type="button"
+                          className="pulse-button secondary small"
+                          onClick={() => setMetricSession(session)}
+                          aria-label={`Edit performance metrics for ${session.activity_type} on ${session.session_date}`}
+                        >
+                          {hasCardioMetrics(session) ? 'Edit metrics' : 'Log metrics'}
+                        </button>
+                        <button
+                          type="button"
+                          className="pulse-button secondary small"
+                          aria-label={
+                            linked
+                              ? `Edit ${session.activity_type} on ${session.session_date} in its workout`
+                              : undefined
+                          }
+                          onClick={() => {
+                            if (linked) {
+                              onEditWorkout(linked);
+                              return;
+                            }
+                            setEditingId(session.id);
+                            setDraft({
+                              ...session,
+                              exercise_id: cardioExerciseFor(
+                                session.activity_type,
+                                cardioExercises,
+                              ),
+                            });
+                          }}
+                        >
+                          Edit
+                        </button>
+                        {deletion && (
+                          <InlineConfirmButton
+                            className="pulse-button danger-soft small"
+                            label="Delete"
+                            confirmLabel="Delete session"
+                            onConfirm={() => remove(deletion)}
+                          />
+                        )}
+                      </>
                     )}
                   </div>
                 </details>
