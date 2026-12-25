@@ -513,3 +513,83 @@ describe('member profiles', () => {
     await expect(api.sharing.profile('sample-account')).rejects.toBeInstanceOf(TypeError);
   });
 });
+
+describe('the saved workouts when an older read answers last', () => {
+  const recent = { id: 'recent', workout_date: '2026-10-04' };
+  const older = { id: 'older', workout_date: '2025-02-01' };
+  /** The next read's answer, sent once `release` is called. */
+  const heldAnswer = (revision: string, workouts: unknown[]) => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fetchMock.mockImplementationOnce(async () => {
+      await held;
+      return json({ revision, workouts });
+    });
+    return release;
+  };
+  const newerRead = async () => {
+    fetchMock.mockResolvedValueOnce(json({ revision: 'two', workouts: [recent] }));
+    await api.listWorkouts('2026-09-01', 'two');
+  };
+  const savedNow = async () => {
+    const saved = await readWorkoutCache();
+    return [saved?.revision, saved?.workouts];
+  };
+
+  it('keeps those of the newer read', async () => {
+    const release = heldAnswer('one', []);
+    let wanted = true;
+    const first = api.listWorkouts('2026-09-01', 'one', '2026-09-01', () => wanted);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    wanted = false;
+    await newerRead();
+    expect(await savedNow()).toEqual(['two', [recent]]);
+    release();
+    await first.catch(() => undefined);
+    expect(await savedNow()).toEqual(['two', [recent]]);
+  });
+
+  it('keeps them from the whole history too, which still reaches the screen that asked', async () => {
+    const release = heldAnswer('one', [older]);
+    const whole = api.listWorkouts('2025-01-01', 'one', '2025-01-01');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await newerRead();
+    release();
+    expect(await whole).toEqual([older]);
+    expect(await savedNow()).toEqual(['two', [recent]]);
+  });
+
+  it('keeps them when the older ones are already on their way to the device', async () => {
+    let writes = 0;
+    let store!: () => void;
+    const slowDisk = new Promise<void>((resolve) => {
+      store = resolve;
+    });
+    const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+    const slowly = vi.spyOn(crypto.subtle, 'encrypt').mockImplementation(async (...args) => {
+      if (++writes === 1) await slowDisk;
+      return encrypt(...args);
+    });
+    try {
+      fetchMock.mockResolvedValueOnce(json({ revision: 'one', workouts: [] }));
+      const first = api.listWorkouts('2026-09-01', 'one');
+      await vi.waitFor(() => expect(writes).toBe(1));
+      await newerRead();
+      store();
+      await first;
+      expect(await savedNow()).toEqual(['two', [recent]]);
+    } finally {
+      slowly.mockRestore();
+    }
+  });
+
+  it('still saves an older read that nothing newer has answered', async () => {
+    fetchMock.mockResolvedValueOnce(json({ revision: 'one', workouts: [older] }));
+    await api.listWorkouts('2025-01-01', 'one', '2025-01-01');
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await api.listWorkouts('2025-01-01', 'two', '2025-01-01');
+    expect(await savedNow()).toEqual(['one', [older]]);
+  });
+});

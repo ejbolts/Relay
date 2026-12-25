@@ -614,6 +614,10 @@ async function readWorkoutWindows(
   return next < windows.length ? null : answers.reduce(appendOlderWorkouts);
 }
 
+/** How many reads of the workouts have begun, and which of them the device's copy is from. */
+let workoutReadsBegun = 0;
+let savedWorkoutRead = 0;
+
 /**
  * Workouts dated `since` or later, from the device cache while the server revision matches. Offline,
  * the saved snapshot answers whatever its revision, provided it reaches back that far.
@@ -634,6 +638,7 @@ async function listCachedWorkouts(
   const cached = readWorkoutCache();
   return preferServer(
     async () => {
+      const read = ++workoutReadsBegun;
       const current = knownRevision
         ? { revision: knownRevision }
         : await request<WorkoutCacheRevision>('/api/workouts/revision');
@@ -649,7 +654,14 @@ async function listCachedWorkouts(
       // Not a connection failure, so nothing takes the saved copy for it.
       if (!workouts) throw new Error('A newer read replaced this one.');
       // Every window was read after this revision, so the copy is at least that new.
-      await writeWorkoutCache({ revision: current.revision, workouts, since }, scope);
+      // One that began later is newer still, so an answer that comes late never replaces it.
+      if (read > savedWorkoutRead) {
+        savedWorkoutRead = read;
+        await writeWorkoutCache(
+          { revision: current.revision, workouts, since },
+          { ...scope, isCurrent: () => scope.isCurrent() && savedWorkoutRead === read },
+        );
+      }
       checkAccount();
       return workouts;
     },
