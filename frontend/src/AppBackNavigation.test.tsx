@@ -8,6 +8,7 @@ import { api } from './api';
 import { createAppHistoryState } from './appNavigation';
 import { browserBack, browserForward } from './historyTestUtils';
 import { writeActiveWorkoutDraft } from './workoutDraft';
+import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
 import { createWorkoutSet } from './workoutSets';
 import type { DashboardData, Exercise, TrackedWorkout } from './types';
@@ -323,13 +324,15 @@ describe('a popup that stays open while the screen behind it changes', () => {
 describe('the split editor opened from Home', () => {
   const editor = () => document.querySelector('dialog.routine-editor-screen');
 
-  it('shows Home on Back, which closing the editor asks for too', async () => {
+  const openEditor = async () => {
     vi.mocked(api.dashboard).mockResolvedValue({
       recommendation: { category: 'push', title: 'Push', split_name: 'My split', reasons: [] },
     } as unknown as DashboardData);
-    const plan = { id: 'plan', name: 'My split', shared: false, days: [] };
+    const type = DEFAULT_WORKOUT_TYPES[0];
+    const day = { workout_type_id: type.id, workout_type: type, movements: [] };
+    const plan = { id: 'plan', name: 'My split', shared: false, days: [day] };
     vi.spyOn(api.routines, 'list').mockResolvedValue([plan]);
-    vi.spyOn(api, 'getWorkoutTypes').mockResolvedValue([]);
+    vi.spyOn(api, 'getWorkoutTypes').mockResolvedValue([type]);
     vi.spyOn(api, 'getTrainingSplit').mockResolvedValue({
       name: 'My split',
       enabled: true,
@@ -340,6 +343,11 @@ describe('the split editor opened from Home', () => {
     await mount();
     await press('button', 'Edit split');
     await vi.waitFor(() => expect(editor()).not.toBeNull());
+    return plan;
+  };
+
+  it('shows Home on Back, which closing the editor asks for too', async () => {
+    await openEditor();
     await browserBack();
     const home = createAppHistoryState('dashboard', 0);
     await vi.waitFor(() => expect(window.history.state).toEqual(home));
@@ -348,6 +356,29 @@ describe('the split editor opened from Home', () => {
     expect(window.history.state).toEqual(home);
     expect(tabButton('Home').getAttribute('aria-current')).toBe('page');
     expect(editor()).toBeNull();
+  });
+
+  it('shows Home after Save, although the step back lands before the editor is drawn away', async () => {
+    const plan = await openEditor();
+    vi.spyOn(api.routines, 'save').mockResolvedValue(plan);
+    const home = createAppHistoryState('dashboard', 0);
+    let editorOpen: boolean | null = null;
+    // As on a slow phone: the browser is back at Home's entry before React has drawn anything.
+    const go = vi.spyOn(window.history, 'go').mockImplementationOnce(() => {
+      editorOpen = editor() !== null;
+      window.history.replaceState(home, '', '#dashboard');
+      window.dispatchEvent(new PopStateEvent('popstate', { state: home }));
+    });
+    await act(async () =>
+      document
+        .querySelector('.routine-editor')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    );
+    await vi.waitFor(() => expect(go).toHaveBeenCalledOnce());
+    expect(editorOpen).toBe(true);
+    await vi.waitFor(() => expect(editor()).toBeNull());
+    expect(window.history.state).toEqual(home);
+    expect(tabButton('Home').getAttribute('aria-current')).toBe('page');
   });
 });
 
