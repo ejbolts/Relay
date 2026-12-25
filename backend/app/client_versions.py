@@ -60,6 +60,9 @@ FIELDS_ADDED_IN: dict[str, dict[str, str]] = {
     "split_day": {"extra_workout_type_ids": "1.4.0"},
     # update_cardio_session keeps every optional metric the saving app leaves out.
     "cardio_session": {"elevation_gain_m": "1.3.0"},
+    # sync_workout_cardio_sessions keeps a saved session's own watts, METs and climb whatever a
+    # workout save sends or leaves out.
+    "workout_cardio": {"cardio_metrics": "1.5.0"},
 }
 
 # Sign-in and sign-out keep working so an old app can always reach the update.

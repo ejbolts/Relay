@@ -50,6 +50,7 @@ import type {
   WorkoutImportOptions,
   WorkoutInput,
   WorkoutType,
+  WorkoutRecommendation,
 } from './types';
 import {
   loadBodyTrendPreference,
@@ -128,6 +129,8 @@ import { importSavedMessage, importUndoneMessage } from './workoutImportMessages
 import { WorkoutShareCard } from './lazyScreens';
 import { sessionTemplateFor, weekStartDayFrom, type SessionTemplate } from './trainingSummary';
 import { useUpNextSession } from './upNext';
+import { upNextDone } from './upNextDone';
+import { upNextToday } from './upNextToday';
 import { typeSessionTemplate } from './routines';
 import { localDate, mergeUniqueById } from './utils';
 import { VideoUpload } from './lazyScreens';
@@ -151,16 +154,15 @@ import {
   takeAdminAccountFromUrl,
 } from './adminAccountFocus';
 import { canUploadVideos, useUserSession } from './userContext';
+import { useSavedCardioPreferences } from './useSavedCardioPreferences';
+import { useWorkoutShareReminder } from './useWorkoutShareReminder';
+import { cardioSessionCelebration } from './cardioRecords';
 import {
   OUTDATED_CLIENT_MESSAGE,
   useFinishedWorkoutQueue,
   type SavedFromQueue,
 } from './useFinishedWorkoutQueue';
-import {
-  finishedWorkoutKey,
-  readFinishedWorkouts,
-  type FinishedWorkout,
-} from './finishedWorkoutQueue';
+import { finishedWorkoutKey, readFinishedWorkouts } from './finishedWorkoutQueue';
 import { useDeferredDelete } from './useDeferredDelete';
 import { usePendingCommentSender } from './pendingComments';
 import {
@@ -210,7 +212,8 @@ import {
 import { setOpeningSettled } from './openingSettled';
 import { completionRecordDetail } from './recordLabels';
 import { restoreWorkoutDraftMovements } from './workoutMovements';
-import { upsertWorkoutByRecency } from './workoutHistory';
+import { keepSentCardioMetrics, withSentCardioMetrics } from './cardioWorkout';
+import { keepConfirmedSaves, upsertWorkoutByRecency } from './workoutHistory';
 import { savedWorkoutBodyweight } from './relativeStrength';
 import { TrainingBlocksProvider } from './TrainingBlocksProvider';
 import { readDashboardCache } from './workoutCache';
@@ -226,6 +229,8 @@ import {
 } from './homePendingReads';
 import { checkConnectionNow, isSavedCopy, isUsingSavedData } from './connectionStatus';
 import { PullRefresh } from './PullRefresh';
+import { useConfirmedSaves } from './useConfirmedSaves';
+import { primeBodyGoalsFromDevice } from './bodyScreenData';
 import { useBodyScreenPrefetch } from './useBodyScreenPrefetch';
 import { reloadPullRefreshParts } from './pullToRefresh';
 import { trainingDataActivityLabel } from './trainingDataRefresh';
@@ -513,6 +518,11 @@ function AppContent() {
   const bodyMeasurementSync = useBodyMeasurementSync(user?.id ?? null, setMeasurements);
   const [personalRecords, setPersonalRecords] = useState<PersonalRecord[]>([]);
   const [completionRecords, setCompletionRecords] = useState<PersonalRecord[]>([]);
+  const [shareReminder] = useWorkoutShareReminder();
+  const [cardioShare, setCardioShare] = useState<{
+    workout: TrackedWorkout;
+    records: number;
+  } | null>(null);
   const [restTimerEnabled, setRestTimerEnabled] = useState(restTimerPreferenceEnabled);
   /** When the workout was started that wants to ask about rest alerts, until that is closed. */
   const [restAlertsAskedAt, setRestAlertsAskedAt] = useState<number | null>(null);
@@ -544,10 +554,21 @@ function AppContent() {
   const [bodyTrendPreference, setBodyTrendPreference] = useState(loadBodyTrendPreference);
   const workoutTypes = useWorkoutTypes();
   const weightUnit = useWeightUnit();
-  const upNext = useUpNextSession(dashboard?.recommendation, workouts);
+  const upNextDate = localDate();
+  const recommendation = useMemo(
+    () =>
+      upNextToday(
+        dashboard?.recommendation,
+        dashboard?.training_split,
+        workoutTypes.types,
+        upNextDate,
+      ),
+    [dashboard?.recommendation, dashboard?.training_split, upNextDate, workoutTypes.types],
+  );
+  const upNext = useUpNextSession(recommendation, workouts);
   // On a rest day, the Start menu's Up next starts the split's next training day instead.
   const nextTrainingDay = useUpNextSession(
-    upNext.isRestDay ? dashboard?.recommendation?.next_training_day : null,
+    upNext.isRestDay ? recommendation?.next_training_day : null,
     workouts,
   );
   const startMenuUpNext = upNext.isRestDay ? nextTrainingDay : upNext;
@@ -746,18 +767,14 @@ function AppContent() {
     showToast({ message: WORKOUT_SYNCING_MESSAGE, variant: 'warning' });
     return true;
   };
-  // After each save, its on-device figures stay until the refreshed dashboard replaces them.
-  const [savedPreviews, setSavedPreviews] = useState<
-    Array<{
-      finished: FinishedWorkout;
-      workout: TrackedWorkout;
-      dashboard: DashboardData | null;
-      isNew: boolean;
-    }>
-  >([]);
-  const awaitingDashboard = useMemo(
-    () => savedPreviews.filter((preview) => preview.dashboard === dashboard),
-    [dashboard, savedPreviews],
+  // After each save, its on-device figures stay until the server's own dashboard replaces them.
+  // This device's saved copy does not: it can be older than the save.
+  const confirmedSaves = useConfirmedSaves(user?.id ?? null);
+  const awaitingDashboard = confirmedSaves.uncounted;
+  // Records from one cardio session are named as they are in the logger, with its share card.
+  const cardioCelebration = useMemo(
+    () => cardioSessionCelebration(completionRecords, workouts),
+    [completionRecords, workouts],
   );
   // A deleted workout disappears at once and is removed once its Undo has passed.
   const workoutDeletion = useDeferredDelete(commitWorkoutDelete);
@@ -769,6 +786,12 @@ function AppContent() {
       ),
     [deletingWorkoutId, finishedPreviews, workouts],
   );
+  const cardioPreferences = useSavedCardioPreferences(
+    [...awaitingDashboard, ...finishedPreviews].some(
+      ({ isNew, workout }) =>
+        isNew && workout.movements.some((movement) => movement.exercise.kind === 'cardio'),
+    ),
+  );
   const shownDashboard = useMemo(() => {
     if (!dashboard) return dashboard;
     return dashboardWithPreviews(
@@ -776,15 +799,27 @@ function AppContent() {
       [...awaitingDashboard, ...finishedPreviews],
       workoutTypes.types,
       localDate(),
+      cardioPreferences,
     );
-  }, [awaitingDashboard, dashboard, finishedPreviews, workoutTypes.types]);
+  }, [awaitingDashboard, cardioPreferences, dashboard, finishedPreviews, workoutTypes.types]);
+  // Up next is as the server last sent it, so a workout done since is not offered again.
+  const upNextDoneFor = (recommendation: WorkoutRecommendation | null) =>
+    dashboard &&
+    upNextDone({
+      recommendation,
+      dashboard,
+      uncounted: [...awaitingDashboard, ...finishedPreviews],
+      workouts: shownWorkouts,
+      today: localDate(),
+    });
+  const homeUpNextDone = upNextDoneFor(upNext.recommendation);
+  const startMenuUpNextDone = upNextDoneFor(startMenuUpNext.recommendation);
   const finishedMuscleSources = useMemo(
     () =>
       finishedMuscleSourcesFor(
-        awaitingDashboard.map((preview) => ({
-          id: preview.workout.id,
-          finished: preview.finished,
-        })),
+        awaitingDashboard.flatMap(({ finished, workout }) =>
+          finished ? [{ id: workout.id, finished }] : [],
+        ),
         finishedQueue.items,
         finishedQueue.refusals,
       ),
@@ -1372,6 +1407,8 @@ function AppContent() {
             fromServer('dashboard', nextDashboard);
             dashboardDateRef.current = dashboardRequestDate;
             const show = () => {
+              if (!isSavedCopy(nextDashboard))
+                confirmedSaves.serverAnswered('dashboard', generation);
               setDashboard((current) => {
                 const olderDays = keepLoadedBefore(
                   current?.heatmap ?? [],
@@ -1438,10 +1475,20 @@ function AppContent() {
             answeredRef.current.workouts = true;
             loadedWorkouts = nextWorkouts;
             startTransition(() => {
-              setWorkouts((current) => [
-                ...nextWorkouts,
-                ...keepLoadedBefore(current, windowStart, historyStartRef.current),
-              ]);
+              if (!isSavedCopy(nextWorkouts)) confirmedSaves.serverAnswered('workouts', generation);
+              const unlisted = confirmedSaves.unlisted();
+              setWorkouts((current) =>
+                keepSentCardioMetrics(
+                  keepConfirmedSaves(
+                    [
+                      ...nextWorkouts,
+                      ...keepLoadedBefore(current, windowStart, historyStartRef.current),
+                    ],
+                    unlisted,
+                  ),
+                  current,
+                ),
+              );
               markHomeReads('shown', 'workouts');
             });
           }, readFailed('workouts')),
@@ -1714,6 +1761,9 @@ function AppContent() {
       readDashboardCache().catch(() => null),
       // Unreadable copies only mean waiting for the server, as before.
       api.savedStartupData(historyStartRef.current).catch(() => null),
+      // Saves confirmed after those copies were made.
+      confirmedSaves.restore().catch(() => undefined),
+      primeBodyGoalsFromDevice(),
     ]).then(([cachedDashboard, saved]) => {
       if (cancelled) return;
       // The server's dashboard can arrive first; this device's older copy never replaces it.
@@ -1721,13 +1771,15 @@ function AppContent() {
         setDashboard((current) => current ?? cachedDashboard);
         markHomeReads('shown', 'dashboard');
       }
+      const answered = answeredRef.current;
+      const unlisted = confirmedSaves.unlisted();
+      if (answered.workouts) setWorkouts((current) => keepConfirmedSaves(current, unlisted));
       if (!saved) return;
       // Read by read, so a copy that comes after the server's answers still fills in for one
       // that failed.
-      const answered = answeredRef.current;
       if (!answered.exercises)
         setExerciseCatalogue({ exercises: saved.exercises, loaded: true, error: null });
-      if (!answered.workouts) setWorkouts(saved.workouts);
+      if (!answered.workouts) setWorkouts(keepConfirmedSaves(saved.workouts, unlisted));
       if (!answered.records) setPersonalRecords(saved.personalRecords);
       if (!answered.checkIns) setMeasurements(saved.measurements);
       markHomeReads('shown', 'exercises', 'workouts', 'records', 'checkIns');
@@ -1887,11 +1939,23 @@ function AppContent() {
   }
 
   function completeWorkoutSave(
-    saved: TrackedWorkout,
+    answer: TrackedWorkout,
     wasEditing: boolean,
     resumedId: string | null,
     queued?: SavedFromQueue,
   ) {
+    const saved = queued
+      ? withSentCardioMetrics(answer, queued.finished.pendingSave.payload)
+      : answer;
+    const counts = !wasEditing && queued !== undefined;
+    confirmedSaves.add({
+      workout: saved,
+      finished: counts ? queued.finished : null,
+      isNew: counts && resumedId === null,
+      unlisted: true,
+      uncounted: counts,
+      refresh: refreshGenerationRef.current,
+    });
     setWorkouts((current) => upsertWorkoutByRecency(current, saved));
     // A queued save may finish after the user has opened another workout for editing.
     if (wasEditing) {
@@ -1903,11 +1967,6 @@ function AppContent() {
     }
 
     if (!wasEditing) {
-      if (queued)
-        setSavedPreviews((current) => [
-          ...current.filter((preview) => preview.dashboard === dashboard),
-          { finished: queued.finished, workout: saved, dashboard, isNew: resumedId === null },
-        ]);
       const signature = (record: PersonalRecord) =>
         `${record.scope ?? 'all_time'}:${record.block_id ?? ''}:${record.exercise_id}:${record.record_type}:${record.weight_kg ?? record.normalized_weight}:${record.record_type === 'weight' ? (record.weight_kg ?? record.value) : record.value}`;
       const existing = new Set(
@@ -1958,6 +2017,7 @@ function AppContent() {
     try {
       await withBackgroundActivity('Deleting workout…', async () => {
         await api.deleteWorkout(workout.id);
+        confirmedSaves.remove(workout.id);
         if (workout.id === resumingWorkoutId) {
           clearActiveWorkoutDraft();
           setActiveWorkoutStartedAt(null);
@@ -2747,6 +2807,7 @@ function AppContent() {
                 else openHistorySection('history');
               }}
               onShare={finishedSaved ? () => setFinishShareOpen(true) : undefined}
+              waiting={Boolean(finishedWaiting)}
               onResume={
                 finishedSaved && !workoutSaveBlocked && activeWorkoutStartedAt === null
                   ? () => resumeWorkout(finishedSaved)
@@ -2788,15 +2849,36 @@ function AppContent() {
           <Toast
             id={completionRecords.map((record) => record.id).join()}
             variant="celebrate"
-            message={`${completionRecords.length} new PR${completionRecords.length === 1 ? '' : 's'}`}
-            lines={completionRecords.map((record) => ({
-              title: record.exercise_name ?? 'Personal record',
-              detail: completionRecordDetail(record, weightUnit),
-            }))}
+            message={
+              cardioCelebration?.message ??
+              `${completionRecords.length} new PR${completionRecords.length === 1 ? '' : 's'}`
+            }
+            lines={
+              cardioCelebration?.lines ??
+              completionRecords.map((record) => ({
+                title: record.exercise_name ?? 'Personal record',
+                detail: completionRecordDetail(record, weightUnit),
+              }))
+            }
+            action={
+              cardioCelebration && shareReminder
+                ? {
+                    label: 'Share card',
+                    run: () => {
+                      setCardioShare({
+                        workout: cardioCelebration.workout,
+                        records: completionRecords.length,
+                      });
+                      setCompletionRecords([]);
+                    },
+                  }
+                : undefined
+            }
             dismissLabel="Close personal record summary"
             onDismiss={() => setCompletionRecords([])}
           />
         )}
+        {cardioShare && <WorkoutShareCard {...cardioShare} onClose={() => setCardioShare(null)} />}
         {restAlertReminderOpen && <RestAlertReminder onClose={closeRestAlertReminder} />}
         {tipBlocksOpen && (
           <TrainingBlockDialog
@@ -2992,7 +3074,11 @@ function AppContent() {
                   onStartEmpty={() => startWorkout()}
                   onStartRecommended={() => startUpNext('home')}
                   onEditSplit={editActiveSplit}
-                  onSkipSplitDay={splitSkip ? () => void skipSplitDay() : undefined}
+                  upNext={recommendation}
+                  upNextDone={homeUpNextDone}
+                  onSkipSplitDay={
+                    splitSkip && !homeUpNextDone ? () => void skipSplitDay() : undefined
+                  }
                   skippingSplitDay={splitMoving}
                   onOpenHistory={() => openHistorySection('history')}
                   onOpenWorkout={openMuscleWorkout}
@@ -3138,7 +3224,7 @@ function AppContent() {
                                 key={viewedWorkout?.id ?? 'original'}
                                 exercises={exercises}
                                 restoredDraftMovements={restoredDraftMovements}
-                                recommendation={dashboard?.recommendation ?? null}
+                                recommendation={recommendation ?? null}
                                 trainingSplit={dashboard?.training_split ?? null}
                                 template={workoutTemplate}
                                 startCategory={workoutStartCategory}
@@ -3299,6 +3385,8 @@ function AppContent() {
                 onDelete={deleteWorkout}
                 personalRecords={personalRecords}
                 onDataChange={refreshAfterMutation}
+                onSaveCardio={finishedQueue.queueCardio}
+                onWorkoutDeleted={confirmedSaves.remove}
                 initialOpenId={historyOpenId}
                 onCreateExercise={createExercise}
                 section={historySection}
@@ -3491,9 +3579,10 @@ function AppContent() {
                   ? `${startMenuUpNext.label} day`
                   : null,
               onCardio: () => startWhenHomeConfirmed(() => startCardioRef.current()),
-              // A rest day's own type is never started; without a next training day, no Up next.
+              // A rest day's own type is never started; without a next training day, or with its
+              // workout already done, no Up next.
               onUpNext:
-                upNext.isRestDay && !startMenuUpNext.recommendation
+                startMenuUpNextDone || (upNext.isRestDay && !startMenuUpNext.recommendation)
                   ? null
                   : () => startUpNext('menu'),
               onEmpty: () => startWorkout(),

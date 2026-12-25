@@ -226,6 +226,8 @@ export interface TrackedMovement {
   machine_settings?: MachineSetting[];
   superset_group_id: string | null;
   superset_name: string | null;
+  /** Only on this device's copy of a cardio session still waiting to be sent. */
+  cardio_metrics?: WorkoutCardioMetrics | null;
 }
 
 export interface TrackedWorkout {
@@ -290,6 +292,13 @@ export interface WorkoutSetInput {
   completed: boolean;
 }
 
+/** What the cardio form logs that no set has a place for. */
+export interface WorkoutCardioMetrics {
+  average_power_watts: number | null;
+  average_mets: number | null;
+  elevation_gain_m: number | null;
+}
+
 export interface WorkoutInput {
   client_session_id?: string;
   active_workout_revision?: number;
@@ -310,6 +319,8 @@ export interface WorkoutInput {
     machine_photo_ids: string[];
     machine_settings?: MachineSetting[];
     superset_key?: string | null;
+    /** Sent for a session from the cardio form. Leaving it out keeps a saved session's own. */
+    cardio_metrics?: WorkoutCardioMetrics | null;
     sets: WorkoutSetInput[];
   }>;
   /** Edits: the revision the editor loaded. Omitted, the save replaces the workout regardless. */
