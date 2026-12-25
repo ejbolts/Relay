@@ -768,3 +768,14 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Done when:** That example ends on Lower, before and after syncing; in random cases app and server agree, and no split under
   way goes back.
 - **Status:** Being built, on E1 and #739.
+
+### E7. A workout can always be opened again
+
+- **Change:** A live workout stays usable when one of its exercises was removed on another device.
+- **Why:** Import, start a workout offline with an imported exercise, undo the import on another device, come back online: the app
+  shows "Workout recovery" without a way to finish, swap or discard. The only way on throws the logged sets away. The released
+  app has this too. Found while checking #707's fix.
+- **Plan:** The exercise comes back under the workout, from what the phone or the server still knows, without a migration. The
+  recovery screen always offers a way to keep the sets, and to discard the workout after a question.
+- **Done when:** Those steps end in a workout that can be finished with every set, on both devices, online and offline.
+- **Status:** Planned, on #707.
