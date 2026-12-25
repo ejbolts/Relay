@@ -227,8 +227,11 @@ export function RoutinePanel({
   initialOpenId?: string;
   /** Opens on the active split's editor, which goes back through `onEditedActive` when it closes. */
   editActive?: boolean;
-  /** Called with a message to show after a save, or null when nothing was saved. */
-  onEditedActive?: (message: string | null) => void;
+  /**
+   * Called with a message to show after a save, or null when nothing was saved. `next` opens the
+   * screen that waited for the editor, in place of the one it was opened from.
+   */
+  onEditedActive?: (message: string | null, next?: () => void) => void;
   /** Set while the editor is open, for a page that closes it by opening another screen. */
   leaveGuard?: RefObject<LeaveGuard | null>;
   onOpenSplits?: (routineId?: string) => void;
@@ -308,6 +311,18 @@ export function RoutinePanel({
       locked.current = false;
       setBusy(false);
     }
+  }
+  /** Another screen that wanted to open during a save, which may fail. It waits for the editor. */
+  const afterEditor = useRef<(() => void) | null>(null);
+  /** The editor has closed, after a save (with its message) or without one. */
+  function editorClosed(message: string | null) {
+    const next = afterEditor.current;
+    afterEditor.current = null;
+    if (next) {
+      // The editor is still in the page until the next render, but has nothing left to ask.
+      if (leaveGuard) leaveGuard.current = null;
+      onEditedActive?.(message, next);
+    } else if (direct === 'open') onEditedActive?.(message);
   }
   async function copy(routine: Routine) {
     await run(async () => {
@@ -586,6 +601,7 @@ export function RoutinePanel({
             direct === 'open'
               ? () => {
                   if (busy) return;
+                  afterEditor.current = null;
                   setDirect(null);
                   setEditing(null);
                   setError(null);
@@ -596,7 +612,10 @@ export function RoutinePanel({
             if (busy) return;
             setEditing(null);
             setError(null);
-            if (direct === 'open') onEditedActive?.(null);
+            editorClosed(null);
+          }}
+          onLeaveWhileSaving={(leave) => {
+            afterEditor.current = leave;
           }}
           onSave={(next, schedule) =>
             void run(async () => {
@@ -632,7 +651,7 @@ export function RoutinePanel({
                 else updateGuide('split', { useRoutineId: outcome.useRoutineId });
               }
               onChanged?.(saved.id);
-              if (direct === 'open') onEditedActive?.(message);
+              editorClosed(message);
             })
           }
         />
@@ -824,6 +843,7 @@ function RoutineEditor({
   onShowAll,
   onSave,
   onClose,
+  onLeaveWhileSaving,
 }: {
   routine: Routine;
   schedule?: TrainingSplit;
@@ -841,6 +861,8 @@ function RoutineEditor({
   onShowAll?: () => void;
   onSave: (value: Routine, schedule?: SplitSchedule) => void;
   onClose: () => void;
+  /** Keeps another screen that wanted to open until the save has worked. */
+  onLeaveWhileSaving: (leave: () => void) => void;
 }) {
   const formId = useId();
   const [startDate, setStartDate] = useState(() => splitEditorStart(schedule, localDate()));
@@ -860,14 +882,15 @@ function RoutineEditor({
   const guard = leaveGuard ?? ownGuard;
   const discardQuestion = useDiscardChangesGuard({
     guard,
-    // A save under way keeps the changes, so nothing is asked while it runs.
+    // Nothing is asked while a save runs: another screen waits until it has worked.
     unsaved: (changed || typeName.trim() !== '') && !busy,
     message: 'Your changes to this split will be lost.',
     onDiscard: onClose,
+    onLeaveWhileSaving: busy ? onLeaveWhileSaving : undefined,
   });
   /** Every way out goes through here: it asks first while there are unsaved changes. */
   function leave(go: () => void) {
-    if (!guard.current?.(go)) go();
+    if (!busy && !guard.current?.(go)) go();
   }
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);

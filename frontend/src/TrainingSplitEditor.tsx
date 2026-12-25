@@ -36,7 +36,7 @@ export function TrainingSplitEditor({
   initialRoutineId?: string;
   /** Opens straight on the active split's editor; see `RoutinePanel`. */
   editActive?: boolean;
-  onEditedActive?: (message: string | null) => void;
+  onEditedActive?: (message: string | null, next?: () => void) => void;
   leaveGuard?: RefObject<LeaveGuard | null>;
 }) {
   const [split, setSplit] = useState<TrainingSplit | null>(null);

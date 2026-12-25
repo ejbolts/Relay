@@ -17,22 +17,35 @@ export function useDiscardChangesGuard({
   unsaved,
   message,
   onDiscard,
+  onLeaveWhileSaving,
 }: {
   guard: RefObject<LeaveGuard | null> | undefined;
   unsaved: boolean;
   /** What would be lost, where the title alone does not say it. */
   message?: string;
   onDiscard: () => void;
+  /**
+   * Given while the changes are being saved. Nothing is asked then, but the save may still fail, so
+   * `leave` is handed over here, to run once the editor has closed.
+   */
+  onLeaveWhileSaving?: (leave: () => void) => void;
 }): ReactNode {
   const [asking, setAsking] = useState<{ leave?: () => void } | null>(null);
   const unsavedRef = useRef(unsaved);
   unsavedRef.current = unsaved;
+  const whileSavingRef = useRef(onLeaveWhileSaving);
+  whileSavingRef.current = onLeaveWhileSaving;
   const discardedRef = useRef(false);
 
   useEffect(() => {
     if (!guard) return;
     const ask: LeaveGuard = (leave) => {
-      if (discardedRef.current || !unsavedRef.current) return false;
+      if (discardedRef.current) return false;
+      if (leave && whileSavingRef.current) {
+        whileSavingRef.current(leave);
+        return true;
+      }
+      if (!unsavedRef.current) return false;
       setAsking({ leave });
       return true;
     };
