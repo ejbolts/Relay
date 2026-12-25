@@ -607,6 +607,36 @@ describe('TrainTogetherPartnerView', () => {
     expect(container.textContent).toContain('+ Add exercise for Sam');
   });
 
+  it('counts a partner’s working sets on the exercise as in the header, without warm-ups', async () => {
+    const draft = makePartnerDraft(true);
+    const [first] = draft.movements[0].sets;
+    draft.movements[0].sets.unshift({ ...first, key: 'warm', set_type: 'warmup', warmup: true });
+    await act(async () =>
+      root.render(
+        <TrainTogetherPartnerView
+          partner={makePartner('u-sam', 'Sam', true)}
+          palette={partnerPalettes('blue', 1, false)[0]}
+          syncState={{
+            revision: 4,
+            draft,
+            status: 'idle',
+            notApplied: false,
+            error: null,
+            exercises: null,
+          }}
+          acknowledgedDraft={draft}
+          weightUnit="kg"
+          onEdit={vi.fn().mockResolvedValue(undefined)}
+          onRetry={vi.fn().mockResolvedValue(undefined)}
+          onRegisterExercises={vi.fn()}
+          onBackToMine={vi.fn()}
+        />,
+      ),
+    );
+    expect(container.querySelector('.tt-partner-meta')?.textContent).toContain('1 set');
+    expect(container.textContent).toContain('Sam’s sets · 1 done');
+  });
+
   it('uses acknowledged draft for saved counts and marks numeric edits on done rows as pending (finding 11)', async () => {
     const sam = makePartner('u-sam', 'Sam', true);
     // Case A: local ticked set 1, server has NOT acknowledged it yet.

@@ -30,6 +30,7 @@ import {
   type WeightUnit,
 } from './weightUnits';
 import type { ActiveWorkoutDraft, StoredDraftMovement, StoredDraftSet } from './workoutDraft';
+import { isCompletedWorkingSet } from './workoutSets';
 import { activeElapsedSeconds, draftPause } from './workoutPause';
 
 function weightRangeMessage(unit: WeightUnit): string {
@@ -584,7 +585,7 @@ export function TrainTogetherPartnerView({
                 const ackMovement = ackMovementByKey.get(movement.key);
                 const savedSets =
                   acknowledgedDraft === undefined ? movement.sets : (ackMovement?.sets ?? []);
-                const doneCount = savedSets.filter((s) => s.completed === true).length;
+                const doneCount = savedSets.filter(isCompletedWorkingSet).length;
 
                 return (
                   <article
