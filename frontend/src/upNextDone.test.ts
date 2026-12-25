@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FinishedPreview } from './homePendingWorkouts';
+import { cases } from './splitFollowCases.json';
+import { addDays } from './trainingSummary';
+import { nextTrainingStep } from './trainingSplit';
 import type {
   DashboardData,
   TrackedWorkout,
@@ -33,6 +36,7 @@ function workout(category: string, overrides: Partial<TrackedWorkout> = {}): Tra
     category,
     workout_date: TODAY,
     client_session_id: `session-${category}`,
+    created_at: `${TODAY}T12:00:00Z`,
     movements: [],
     ...overrides,
   } as unknown as TrackedWorkout;
@@ -53,6 +57,7 @@ function done(
   return upNextDone({
     recommendation,
     dashboard: {
+      recommendation: recommendation!,
       training_split: plan,
       history: { last_workout_date: last } as DashboardData['history'],
       recent_workouts: recent,
@@ -81,19 +86,24 @@ describe('a workout this device has not sent yet', () => {
   });
 
   it('does a cardio day with a cardio session, and a custom type’s day with that type', () => {
+    const planOf = (id: string) => ({
+      plan: { ...split, steps: [{ workout_type_id: id }, ...split.steps] },
+    });
     const cardio = { ...upper, category: 'cardio', workout_type: type('cardio') } as const;
-    expect(done(cardio, [waiting(workout('cardio'))])).not.toBeNull();
+    expect(done(cardio, [waiting(workout('cardio'))], planOf('cardio'))).not.toBeNull();
     const arms = { ...upper, category: 'other', workout_type: type('arms', true) } as const;
-    expect(done(arms, [waiting(workout('other', { workout_type_id: 'arms' }))])).not.toBeNull();
-    expect(done(arms, [waiting(workout('other'))])).toBeNull();
+    const custom = waiting(workout('other', { workout_type_id: 'arms' }));
+    expect(done(arms, [custom], planOf('arms'))).not.toBeNull();
+    expect(done(arms, [waiting(workout('other'))], planOf('arms'))).toBeNull();
   });
 
   it('counts the newest of two workouts on one day', () => {
     // The first was counted, so Up next is the second already.
     const lower = { ...upper, category: 'lower', workout_type: type('lower') } as const;
     const saved = [workout('upper')];
-    expect(done(lower, [], { last: TODAY, saved })).toBeNull();
-    expect(done(lower, [waiting(workout('lower'))], { last: TODAY, saved })).not.toBeNull();
+    const plan = { ...split, next_step: 1 };
+    expect(done(lower, [], { plan, last: TODAY, saved })).toBeNull();
+    expect(done(lower, [waiting(workout('lower'))], { plan, last: TODAY, saved })).not.toBeNull();
   });
 
   it('never does a rest day, a day to update, or a split that has not started', () => {
@@ -110,7 +120,13 @@ describe('a workout this device has not sent yet', () => {
     const late = waiting(workout('upper', { workout_date: YESTERDAY }));
     const after = done({ ...upper, scheduled_date: YESTERDAY }, [late]);
     expect(after).toEqual({ date: YESTERDAY, nextAfterSync: true });
-    expect(done(upper, [late], { last: TODAY })).toBeNull();
+    // Upper / Lower without a rest day: today's Lower brought it back to Upper either way.
+    const plan = { ...split, steps: split.steps.slice(0, 2) };
+    expect(done(upper, [late], { plan, last: TODAY, saved: [workout('lower')] })).toBeNull();
+    // Without a split, the newest workout decides what comes next.
+    const suggested = { category: 'upper' } as WorkoutRecommendation;
+    expect(done(suggested, [late], { plan: null })).not.toBeNull();
+    expect(done(suggested, [late], { plan: null, last: TODAY })).toBeNull();
   });
 
   it('is not done by a workout from before the split started', () => {
@@ -125,10 +141,117 @@ describe('a workout this device has not sent yet', () => {
     // An Upper / Upper split: the figures count the first one and Up next names the second.
     expect(done(upper, [waiting(lost)], { last: TODAY, recent: [lost] })).toBeNull();
   });
+});
 
-  it('does a mixed day of a split that follows workouts with one of its types', () => {
-    const mixed = { ...upper, extra_workout_types: [type('cardio')] };
-    expect(done(mixed, [waiting(workout('cardio'))])).not.toBeNull();
+describe('a split that follows workouts', () => {
+  // backend/tests/test_split_follow_cases.py checks that the server names `next` and `then`.
+  const stepsOf = (days: string[][]) =>
+    days.map(([main, ...extra]) => ({
+      workout_type_id: main ?? null,
+      extra_workout_type_ids: extra,
+    }));
+  type Logged = (typeof cases)[number]['counted'];
+  const logged = (rows: Logged, key: string) =>
+    rows.map(([date, category, start], index) =>
+      workout(category!, {
+        id: `${key}-${index}`,
+        client_session_id: `${key}-${index}`,
+        workout_date: date!,
+        start_time: start,
+        created_at: `2026-11-01T12:0${index}:00Z`,
+      }),
+    );
+
+  it.each(cases.map((item) => [item.name, item] as const))('%s', (_name, item) => {
+    const plan: TrainingSplit = {
+      ...split,
+      start_date: '2026-10-26',
+      steps: stepsOf(item.split),
+      next_step: item.next,
+      shift: item.skipTo === undefined ? null : { from_date: '2026-10-27', step: item.skipTo },
+    };
+    // On a rest day the Start menu names the training day after it.
+    const rest = !item.split[item.next].length;
+    const [main, ...extra] = item.split[rest ? nextTrainingStep(plan, item.next) : item.next];
+    const named = {
+      category: main,
+      workout_type: type(main),
+      extra_workout_types: extra.map((id) => type(id)),
+      split_name: plan.name,
+      scheduled_date: rest ? addDays(item.seen, 1) : item.seen,
+    } as WorkoutRecommendation;
+    const saved = logged(item.counted, 'saved');
+    const sent = logged(item.waiting, 'waiting');
+    const answer = upNextDone({
+      recommendation: named,
+      dashboard: {
+        recommendation: { ...named, is_rest_day: rest, scheduled_date: item.seen },
+        training_split: plan,
+        history: { last_workout_date: item.counted.at(-1)?.[0] ?? null },
+        recent_workouts: saved,
+      } as DashboardData,
+      uncounted: sent.map((waitingWorkout) => waiting(waitingWorkout)),
+      workouts: [...sent, ...saved].reverse(),
+      today: item.today,
+    });
+    expect(answer?.date ?? null).toBe(item.done);
+    // A day the server names again once it has the workouts is never shown as done.
+    if (item.next === item.then) expect(answer).toBeNull();
+  });
+
+  it('leaves the next cardio day available after completing today’s mixed day offline', () => {
+    const plan = {
+      ...split,
+      steps: stepsOf([['upper', 'cardio'], ['cardio'], ['lower']]),
+      start_date: TODAY,
+      next_step: 1,
+    };
+    const saved = [workout('upper')];
+    const next = { ...upper, category: 'cardio' as const, workout_type: type('cardio') };
+    const options = { plan, last: TODAY, saved, recent: saved };
+    expect(done(next, [waiting(workout('cardio'))], options)).toBeNull();
+    // Also when the signal went before the list with today's Upper was read.
+    expect(done(next, [waiting(workout('cardio'))], { ...options, saved: [] })).toBeNull();
+  });
+
+  it('counts a workout whose answer was lost once', () => {
+    // The figures have today's Upper, and this device still holds it: one cardio belongs to its
+    // mixed day, the second does the next day.
+    const plan = {
+      ...split,
+      start_date: TODAY,
+      steps: stepsOf([['upper', 'cardio'], ['cardio'], ['lower']]),
+      next_step: 1,
+    };
+    const next = { ...upper, category: 'cardio' as const, workout_type: type('cardio') };
+    const lost = waiting(workout('upper', { id: 'pending' }));
+    const second = workout('cardio', { id: 'second', client_session_id: 'second' });
+    const options = { plan, last: TODAY, recent: [workout('upper')] };
+    expect(done(next, [lost, waiting(workout('cardio'))], options)).toBeNull();
+    const both = [lost, waiting(workout('cardio')), waiting(second)];
+    expect(done(next, both, options)).not.toBeNull();
+  });
+
+  it('counts on from the day it stands on when its older workouts are not on this device', () => {
+    // Three months are loaded; this split is older, and stands on its second Upper.
+    const plan = {
+      ...split,
+      start_date: '2025-01-01',
+      steps: stepsOf([['upper'], ['lower'], ['upper'], ['cardio']]),
+      next_step: 2,
+    };
+    const saved = [workout('lower', { workout_date: YESTERDAY })];
+    expect(done(upper, [waiting(workout('upper'))], { plan, saved })).not.toBeNull();
+    // The loaded workouts can also be older or newer than Up next.
+    const other = [workout('cardio', { workout_date: YESTERDAY })];
+    expect(done(upper, [waiting(workout('upper'))], { plan, saved: other })).not.toBeNull();
+  });
+
+  it('is done by the newest workout when the figures do not say where it stands', () => {
+    const plan = { ...split, next_step: undefined };
+    expect(done(upper, [waiting(workout('upper'))], { plan })).not.toBeNull();
+    const late = waiting(workout('upper', { workout_date: YESTERDAY }));
+    expect(done(upper, [late], { plan, last: TODAY })).toBeNull();
   });
 });
 

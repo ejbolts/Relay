@@ -1,8 +1,8 @@
 import type { FinishedPreview } from './homePendingWorkouts';
 import { alreadySaved } from './pendingWorkoutPreview';
-import { followsWorkouts } from './trainingSplit';
+import { followSplit, followsWorkouts, nextTrainingStep } from './trainingSplit';
 import { addDays, shortDate } from './trainingSummary';
-import type { DashboardData, TrackedWorkout, WorkoutRecommendation } from './types';
+import type { DashboardData, TrackedWorkout, TrainingSplit, WorkoutRecommendation } from './types';
 
 // Up next is the server's, so it can still name a workout that is already done: one this device
 // has not sent yet, or on a By date split the rest of that day. Plain TypeScript with no browser
@@ -31,13 +31,61 @@ function loggedTypeId(workout: TrackedWorkout): string {
 }
 
 /**
+ * Whether a split that follows workouts moves on from the day Up next names, once the server has
+ * the waiting workouts: `done`, of that day's types, are enough for it, and with all of `fresh`
+ * the server doesn't name that day again. Neither is so for the other half of a mixed day done
+ * the same day. The server's own, those of `saved` up to the day `seen` it answered for, brought
+ * the split to `next_step`.
+ */
+function movesOn(
+  split: TrainingSplit,
+  seen: string,
+  { done, fresh, saved }: Record<'done' | 'fresh' | 'saved', readonly TrackedWorkout[]>,
+  today: string,
+): boolean {
+  const waiting = new Set(fresh.map((workout) => workout.id));
+  // One whose answer was lost is in both lists, under this device's id and the server's.
+  const once = new Map(saved.map((workout) => [workout.client_session_id ?? workout.id, workout]));
+  const counted = [...once.values()]
+    .filter((workout) => !workout.is_sample && !waiting.has(workout.id))
+    .sort((left, right) => left.created_at.localeCompare(right.created_at));
+  // The server's order: by start time, those without one first, then as they reached it.
+  const startTime = (workout: TrackedWorkout) => (workout.start_time ?? '').slice(0, 5);
+  const inOrder = (items: readonly TrackedWorkout[]) =>
+    [...items]
+      .sort((left, right) => startTime(left).localeCompare(startTime(right)))
+      .map((workout) => ({ date: workout.workout_date, typeId: loggedTypeId(workout) }));
+  // Nothing before its latest skip matters. Without one it began on its first day or, with older
+  // workouts not loaded here, on any day that leads to where the server says it stands.
+  const { shift, start_date, steps } = split;
+  const next = split.next_step!;
+  const starts = shift
+    ? [{ from: shift.from_date, step: shift.step }]
+    : steps.map((_, step) => ({ from: start_date, step }));
+  const start = starts.find(
+    (item) => followSplit(split, { ...item, until: seen }, inOrder(counted)) === next,
+  );
+  // On a rest day, the Start menu names the training day after it.
+  const isRest = (step: number) => steps[step].workout_type_id === null;
+  const named = (step: number) =>
+    isRest(next) && isRest(step) ? nextTrainingStep(split, step) : step;
+  return [done, fresh].every((items) => {
+    // Loaded workouts that don't lead there are older or newer than Up next: count on from it.
+    const step = start
+      ? followSplit(split, { ...start, until: today }, inOrder([...counted, ...items]))
+      : followSplit(split, { from: start_date, step: next, until: today }, inOrder(items));
+    return named(step) !== named(next);
+  });
+}
+
+/**
  * Whether the workout `recommendation` names is done, or null while it still has to be.
  *
- * A split that follows workouts, or no split, moves on with every workout, so only one the
- * server has not counted (`uncounted`) can have done it. It has to be the newest: a workout
- * added to an earlier day changes nothing about what comes next. As on the server, one type of a
- * mixed day is enough. A By date split plans the same day until midnight, whatever was logged:
- * it is done once `workouts`, saved or waiting, has every type of that day.
+ * A split that follows workouts moves on with them, so only one the server has not counted
+ * (`uncounted`) can have done it, and only if the server will name another day once it has. With
+ * no split it has to be the newest: a workout added to an earlier day changes nothing about what
+ * comes next. A By date split plans the same day until midnight, whatever was logged: it is done
+ * once `workouts`, saved or waiting, has every type of that day.
  */
 export function upNextDone({
   recommendation,
@@ -48,7 +96,10 @@ export function upNextDone({
 }: {
   recommendation: WorkoutRecommendation | null | undefined;
   /** The server's own figures, which came with the recommendation. */
-  dashboard: Pick<DashboardData, 'training_split' | 'history' | 'recent_workouts'>;
+  dashboard: Pick<
+    DashboardData,
+    'recommendation' | 'training_split' | 'history' | 'recent_workouts'
+  >;
   uncounted: readonly FinishedPreview[];
   workouts: readonly TrackedWorkout[];
   today: string;
@@ -75,23 +126,23 @@ export function upNextDone({
     };
   }
 
-  if (recommendation.split_name && split && split.start_date > today) return null;
-  // The server replays a split from its start date, so an earlier workout does nothing for it.
-  const since =
-    recommendation.split_name && split && split.start_date > lastCountedDate
-      ? split.start_date
-      : lastCountedDate;
-  const dates = fresh
-    .filter(
-      (workout) =>
-        planned.includes(loggedTypeId(workout)) &&
-        workout.workout_date <= today &&
-        workout.workout_date >= since,
-    )
+  const done = fresh.filter(
+    (workout) => planned.includes(loggedTypeId(workout)) && workout.workout_date <= today,
+  );
+  const date = done
     .map((workout) => workout.workout_date)
-    .sort();
-  const date = dates.at(-1);
-  return date ? { date, nextAfterSync: true } : null;
+    .sort()
+    .at(-1);
+  if (!date) return null;
+  if (recommendation.split_name && split && split.start_date > today) return null;
+  // Dashboards stored by an earlier release can lack where the split stands.
+  if (recommendation.split_name && split?.next_step != null) {
+    const seen = dashboard.recommendation?.scheduled_date ?? today;
+    // The figures can be newer than the loaded list, as when the signal goes while Home opens.
+    const saved = [...workouts, ...(dashboard.recent_workouts ?? [])];
+    if (!movesOn(split, seen, { done, fresh, saved }, today)) return null;
+  } else if (date < lastCountedDate) return null;
+  return { date, nextAfterSync: true };
 }
 
 /** What Home's card says under a done workout while the next one is not known yet. */
