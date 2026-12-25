@@ -76,12 +76,17 @@ export function upNextDone({
   }
 
   if (recommendation.split_name && split && split.start_date > today) return null;
+  // The server replays a split from its start date, so an earlier workout does nothing for it.
+  const since =
+    recommendation.split_name && split && split.start_date > lastCountedDate
+      ? split.start_date
+      : lastCountedDate;
   const dates = fresh
     .filter(
       (workout) =>
         planned.includes(loggedTypeId(workout)) &&
         workout.workout_date <= today &&
-        workout.workout_date >= lastCountedDate,
+        workout.workout_date >= since,
     )
     .map((workout) => workout.workout_date)
     .sort();

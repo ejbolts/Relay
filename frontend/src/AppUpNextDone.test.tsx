@@ -15,6 +15,7 @@ import { defaultHomeLayout } from './homeLayout';
 import { clearOffline, replaceOfflineBackend, type OfflineBackend } from './offlineStore';
 import { pendingWorkoutPreview } from './pendingWorkoutPreview';
 import { ToastProvider } from './Toast';
+import { addDays } from './trainingSummary';
 import type { DashboardData, Exercise, TrackedWorkout, TrainingSplit, User } from './types';
 import { UserContext } from './userContext';
 import { localDate } from './utils';
@@ -73,10 +74,10 @@ const dashboardNaming = (day: 'upper' | 'lower') =>
   }) as unknown as DashboardData;
 
 /** An upper body workout finished on this device and waiting to be sent. */
-function finishedUpper(): FinishedWorkout {
+function finishedUpper(date = localDate()): FinishedWorkout {
   const session = finishedCardioSession(
     {
-      session_date: localDate(),
+      session_date: date,
       exercise_id: bench.id,
       activity_type: 'Upper',
       duration_minutes: 50,
@@ -248,4 +249,22 @@ it('offers the day again when the server refused its workout', async () => {
   await open();
   await vi.waitFor(() => expect(card().textContent).toContain('Up next'), 5_000);
   expect(readFinishedWorkouts()).toHaveLength(1);
+});
+
+it('moves a By date split on by itself after a night without signal', async () => {
+  const yesterday = addDays(localDate(), -1);
+  const kept = dashboardNaming('upper');
+  vi.mocked(readDashboardCache).mockResolvedValue({
+    ...kept,
+    recommendation: { ...kept.recommendation!, scheduled_date: yesterday },
+    training_split: { ...split, progression: 'calendar', start_date: yesterday, next_step: null },
+  });
+  setOnline(false);
+  addFinishedWorkout(finishedUpper(yesterday));
+  await open();
+  expect(readFinishedWorkouts()).toHaveLength(1);
+  expect(card().textContent).toContain('Up next');
+  expect(card().textContent).toContain('Lower body day');
+  expect(card().textContent).not.toContain('Done');
+  expect(upNextInMenu()?.getAttribute('aria-label')).toContain('Lower body day');
 });

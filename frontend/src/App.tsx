@@ -130,6 +130,7 @@ import { WorkoutShareCard } from './lazyScreens';
 import { sessionTemplateFor, weekStartDayFrom, type SessionTemplate } from './trainingSummary';
 import { useUpNextSession } from './upNext';
 import { upNextDone } from './upNextDone';
+import { upNextToday } from './upNextToday';
 import { typeSessionTemplate } from './routines';
 import { localDate, mergeUniqueById } from './utils';
 import { VideoUpload } from './lazyScreens';
@@ -542,10 +543,21 @@ function AppContent() {
   const [bodyTrendPreference, setBodyTrendPreference] = useState(loadBodyTrendPreference);
   const workoutTypes = useWorkoutTypes();
   const weightUnit = useWeightUnit();
-  const upNext = useUpNextSession(dashboard?.recommendation, workouts);
+  const upNextDate = localDate();
+  const recommendation = useMemo(
+    () =>
+      upNextToday(
+        dashboard?.recommendation,
+        dashboard?.training_split,
+        workoutTypes.types,
+        upNextDate,
+      ),
+    [dashboard?.recommendation, dashboard?.training_split, upNextDate, workoutTypes.types],
+  );
+  const upNext = useUpNextSession(recommendation, workouts);
   // On a rest day, the Start menu's Up next starts the split's next training day instead.
   const nextTrainingDay = useUpNextSession(
-    upNext.isRestDay ? dashboard?.recommendation?.next_training_day : null,
+    upNext.isRestDay ? recommendation?.next_training_day : null,
     workouts,
   );
   const startMenuUpNext = upNext.isRestDay ? nextTrainingDay : upNext;
@@ -3008,6 +3020,7 @@ function AppContent() {
                   onStartEmpty={() => startWorkout()}
                   onStartRecommended={() => startUpNext('home')}
                   onEditSplit={editActiveSplit}
+                  upNext={recommendation}
                   upNextDone={homeUpNextDone}
                   onSkipSplitDay={
                     splitSkip && !homeUpNextDone ? () => void skipSplitDay() : undefined
@@ -3157,7 +3170,7 @@ function AppContent() {
                                 key={viewedWorkout?.id ?? 'original'}
                                 exercises={exercises}
                                 restoredDraftMovements={restoredDraftMovements}
-                                recommendation={dashboard?.recommendation ?? null}
+                                recommendation={recommendation ?? null}
                                 trainingSplit={dashboard?.training_split ?? null}
                                 template={workoutTemplate}
                                 startCategory={workoutStartCategory}

@@ -64,6 +64,7 @@ import type {
   TrackedWorkout,
   User,
   WeeklyMuscleContribution,
+  WorkoutRecommendation,
   WorkoutTypeColors,
 } from './types';
 import { localDate } from './utils';
@@ -251,6 +252,8 @@ export interface TodayScreenProps {
   onEditSplit?: () => void;
   /** Moves the split past Up next's day; only given when that day can be skipped. */
   onSkipSplitDay?: () => void;
+  /** Up next moved on to today, when the kept figures are from an earlier day. */
+  upNext?: WorkoutRecommendation | null;
   /** Up next's workout is done, though the server's plan does not say so yet. */
   upNextDone?: UpNextDone | null;
   skippingSplitDay?: boolean;
@@ -318,6 +321,7 @@ export function TodayScreen({
   onStartRecommended,
   onEditSplit,
   onSkipSplitDay,
+  upNext,
   upNextDone = null,
   skippingSplitDay = false,
   onOpenHistory,
@@ -405,7 +409,7 @@ export function TodayScreen({
     type: recommendedType,
     isRestDay,
     needsSplitUpdate,
-  } = useUpNextSession(data?.recommendation, workouts, today);
+  } = useUpNextSession(upNext ?? data?.recommendation, workouts, today);
   const latestSets = useMemo(() => latestTopSets(workouts, today), [workouts, today]);
   const {
     workoutsThisWeek,

@@ -113,6 +113,13 @@ describe('a workout this device has not sent yet', () => {
     expect(done(upper, [late], { last: TODAY })).toBeNull();
   });
 
+  it('is not done by a workout from before the split started', () => {
+    const plan = { ...split, start_date: TODAY };
+    const earlier = waiting(workout('upper', { workout_date: YESTERDAY }));
+    expect(done(upper, [earlier], { plan })).toBeNull();
+    expect(done(upper, [earlier, waiting(workout('upper'))], { plan })).not.toBeNull();
+  });
+
   it('is not done twice when the server has it but its answer was lost', () => {
     const lost = workout('upper');
     // An Upper / Upper split: the figures count the first one and Up next names the second.
