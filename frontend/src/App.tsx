@@ -201,7 +201,7 @@ import {
 } from './finishSummary';
 import type { LiveWorkoutSummary } from './liveWorkoutSummary';
 import { type LeaveGuard } from './WorkoutEditGuard';
-import { type ShowExerciseRef } from './ProgressScreen';
+import type { ShowExerciseRef } from './ProgressScreen';
 import {
   ACTIVE_WORKOUT_DRAFT_KEY,
   clearActiveWorkoutDraft,
@@ -1843,6 +1843,7 @@ function AppContent() {
     () =>
       watchOverlays(() => {
         const { entry } = appHistory;
+        if (entry.tab !== 'dashboard') return;
         const open = overlayOpen();
         if (open && isHomePlace(entry)) {
           scrollPositionsRef.current.set(entry.home ?? entry.index, window.scrollY);

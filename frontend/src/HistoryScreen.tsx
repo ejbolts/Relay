@@ -70,7 +70,7 @@ import { CardioScreen, CardioWeekStrip, WorkoutShareCard } from './lazyScreens';
 import { type ExerciseDetailHeader } from './ProgressScreen';
 import { HistoryWorkoutCard } from './HistoryWorkoutCard';
 import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
-import { type ShowExerciseRef } from './ProgressScreen';
+import type { ShowExerciseRef } from './ProgressScreen';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 import { EmptyState } from './EmptyState';
 import { ProgressScreen } from './lazyScreens';
