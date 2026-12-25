@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { usePanelShown } from './panelShown';
 import { whenIdle } from './webPrefetch';
 import { Icon } from './Icon';
@@ -80,6 +80,7 @@ function Sparkline({ summary }: { summary: ExerciseLibrarySummary | undefined })
 
 export function ExerciseLibraryList({
   exercises,
+  exercisesProblem,
   library,
   onOpen,
   onIntent,
@@ -88,6 +89,8 @@ export function ExerciseLibraryList({
   onMerge,
 }: {
   exercises: Exercise[];
+  /** Says that the exercises are missing, while they are; cardio is still listed. */
+  exercisesProblem?: ReactNode;
   library: ExerciseLibraryState;
   onOpen: (id: string) => void;
   onIntent?: (id: string) => void;
@@ -456,12 +459,13 @@ export function ExerciseLibraryList({
           onNotice={toast.show}
         />
       )}
-      {loading && summaries === null && (
+      {exercisesProblem}
+      {loading && summaries === null && !exercisesProblem && (
         <p className="exercise-list-status" role="status">
           Loading trends…
         </p>
       )}
-      {error && (
+      {error && !exercisesProblem && (
         <div className="exercise-progress-error" role="alert">
           Could not load exercise trends.{' '}
           <button type="button" className="pulse-button link small" onClick={retry}>
@@ -469,7 +473,7 @@ export function ExerciseLibraryList({
           </button>
         </div>
       )}
-      {!list.length && (
+      {!list.length && !exercisesProblem && (
         <p className="exercise-list-status" role="status">
           {exercises.length ? 'No exercises match your search and filters.' : 'No exercises yet.'}
         </p>

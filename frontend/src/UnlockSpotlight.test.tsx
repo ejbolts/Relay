@@ -1,12 +1,23 @@
 // @vitest-environment jsdom
-import { act, useState, type ReactNode } from 'react';
+import { act, useState, type ComponentProps, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { holdUnits } from './profileBorderLabels';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from './api';
-import { alsoUnlockedLabel, celebrationQueue, type CelebrationGrade } from './profileUnlocks';
+import { ApiError, api } from './api';
+import {
+  alsoUnlockedLabel,
+  celebrationQueue,
+  moreRewardsLabel,
+  withoutUnlocks,
+  type CelebrationGrade,
+} from './profileUnlocks';
+import { readShownUnlocks, writeShownUnlocks } from './shownUnlocks';
+import { ToastProvider, useToast, type ToastApi } from './Toast';
 import type { ProfileUnlock, User } from './types';
+import { IN_USE_MS } from './useAppInUse';
+import { useLaunchPrompt } from './useLaunchPrompt';
 import { UserContext, type UserSession } from './userContext';
-import { UnlockCelebrations, UnlockSpotlight } from './UnlockSpotlight';
+import { UnlockCelebrations, UnlockSpotlight, type MoreRewards } from './UnlockSpotlight';
 
 const border = (fields: Partial<ProfileUnlock> & Pick<ProfileUnlock, 'key' | 'name'>) =>
   ({
@@ -117,6 +128,19 @@ describe('the celebration queue', () => {
     expect(alsoUnlockedLabel(queue.items[0])).toBe('Also unlocked: There and Back I');
     expect(queue.seen.badges).toEqual(['there-and-back', 'there-and-back-2']);
   });
+
+  it('knows an unlock earned again from the one already shown', () => {
+    const first = border({ key: 'first-steps', name: 'First Steps' });
+    const again = { ...first, unlocked_on: '2026-12-20' };
+    const asBadge = badge({ key: 'first-steps', name: 'First Steps' });
+    expect(withoutUnlocks([first], [first])).toEqual([]);
+    expect(withoutUnlocks([again, asBadge], [first])).toEqual([again, asBadge]);
+  });
+
+  it('says how many rewards went by', () => {
+    expect(moreRewardsLabel(4)).toBe('4 more rewards in\u00a0your\u00a0Collection');
+    expect(moreRewardsLabel(1)).toBe('1 more reward in\u00a0your\u00a0Collection');
+  });
 });
 
 const user: User = {
@@ -157,6 +181,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  window.localStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -174,7 +199,6 @@ describe('UnlockSpotlight', () => {
       root.render(
         <UnlockSpotlight
           items={queue.items}
-          more={2}
           user={user}
           onWear={onWear}
           onPin={vi.fn()}
@@ -189,7 +213,9 @@ describe('UnlockSpotlight', () => {
     expect(dialog()?.querySelector('h2')?.textContent).toBe('New border unlocked');
     expect(dialog()?.querySelector('.unlock-name')?.textContent).toBe('Bench Club IV');
     expect(dialog()?.querySelector('.border-rarity')?.textContent).toBe('Legendary');
-    expect(dialog()?.querySelector('.unlock-requirement')?.textContent).toBe('Bench press 160 kg');
+    expect(dialog()?.querySelector('.unlock-requirement')?.textContent).toBe(
+      holdUnits('Bench press 160 kg'),
+    );
     expect(dialog()?.querySelector('.unlock-also')?.textContent).toBe(
       'Also unlocked: Bench Club III',
     );
@@ -202,12 +228,11 @@ describe('UnlockSpotlight', () => {
     await press(button('Wear border')!);
     expect(onWear).toHaveBeenCalledWith('bench-club-4');
 
-    // Then the badge, at its own grade, with the rest summed up on the last one.
+    // Then the badge, at its own grade.
     expect(dialog()?.classList.contains('unlock-grade-1')).toBe(true);
     expect(dialog()?.querySelector('h2')?.textContent).toBe('New badge earned');
     expect(dialog()?.querySelector('.badge-kind')?.textContent).toBe('Badge');
     expect(dialog()?.querySelector('.unlock-dust')).not.toBeNull();
-    expect(dialog()?.textContent).toContain('2 more unlocks in your Collection');
     await press(button('Done')!);
     expect(onClose).toHaveBeenCalled();
   });
@@ -236,7 +261,6 @@ describe('UnlockSpotlight', () => {
           <UnlockSpotlight
             key={rarity}
             items={queue.items}
-            more={0}
             user={user}
             onWear={vi.fn()}
             onPin={vi.fn()}
@@ -255,7 +279,6 @@ describe('UnlockSpotlight', () => {
     const queue = celebrationQueue([bench(1, 'common')], badgeGrade);
     const props = {
       items: queue.items,
-      more: 0,
       onPin: vi.fn(),
       onClose: vi.fn(),
     };
@@ -288,33 +311,107 @@ describe('UnlockSpotlight', () => {
 });
 
 describe('UnlockCelebrations', () => {
+  let toast: ToastApi;
+  function ToastHandle() {
+    toast = useToast();
+    return null;
+  }
+
+  /** The celebrations with the turn the app gives them; `ready` is Home rather than a workout. */
+  function InTurn({
+    account,
+    ready,
+    ...props
+  }: { account: string } & ComponentProps<typeof UnlockCelebrations>) {
+    const [waiting, setWaiting] = useState<'earned-reward' | 'reward' | null>(null);
+    const turn = useLaunchPrompt({
+      userId: account,
+      waiting: waiting ? { [waiting]: true } : {},
+      place: ready ? 'home' : 'workout',
+      covered: useToast().active,
+      workoutRunning: false,
+      workoutStartedAt: null,
+      notices: { ready: true, answered: true, askAgain: () => undefined },
+    });
+    return <UnlockCelebrations {...props} ready={turn !== null} onWaiting={setWaiting} />;
+  }
+
   function Harness({
     revision,
     ready,
+    mayAsk = ready,
+    account = user,
+    onMoreRewards,
     children,
   }: {
     revision: string | null;
     ready: boolean;
+    mayAsk?: boolean;
+    account?: User;
+    onMoreRewards?: (more: MoreRewards) => void;
     children?: ReactNode;
   }) {
-    const [current, setCurrent] = useState(user);
+    const [changed, setChanged] = useState<User | null>(null);
+    const current = changed?.id === account.id ? changed : account;
     const session: UserSession = {
       user: current,
-      updateUser: setCurrent,
+      updateUser: setChanged,
       signOut: async () => undefined,
       accountDeleted: async () => undefined,
     };
     return (
       <UserContext.Provider value={session}>
-        <output data-testid="worn">{current.profile_border ?? 'none'}</output>
-        <UnlockCelebrations revision={revision} ready={ready} />
-        {children}
+        <ToastProvider>
+          <ToastHandle />
+          <output data-testid="worn">{current.profile_border ?? 'none'}</output>
+          <InTurn
+            account={account.id}
+            revision={revision}
+            mayAsk={mayAsk}
+            ready={ready}
+            onMoreRewards={onMoreRewards}
+          />
+          {children}
+        </ToastProvider>
       </UserContext.Provider>
     );
   }
 
-  it('asks what is new after a save, once ready, and marks it seen as it shows', async () => {
-    vi.useFakeTimers();
+  /** A server holding `earned`: it lists what it has not been told about yet. */
+  function serverWith(earned: ProfileUnlock[]) {
+    const seen = new Set<string>();
+    const unlocks = vi.spyOn(api, 'profileUnlocks').mockImplementation(async () => ({
+      unlocks: earned.filter((unlock) => !seen.has(`${unlock.kind}:${unlock.key}`)),
+    }));
+    const markSeen = vi
+      .spyOn(api, 'markUnlocksSeen')
+      .mockImplementation(async ({ borders, badges }) => {
+        for (const key of borders) seen.add(`border:${key}`);
+        for (const key of badges) seen.add(`badge:${key}`);
+      });
+    return { unlocks, markSeen };
+  }
+
+  const single = (index: number) => border({ key: `single-${index}`, name: `Single ${index}` });
+  const singles = (count: number) => Array.from({ length: count }, (_, index) => single(index));
+  const name = () => dialog()?.querySelector('.unlock-name')?.textContent;
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  const show = (node: ReactNode) => act(async () => root.render(node));
+  const setVisibility = (state: 'visible' | 'hidden') =>
+    act(async () => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+      if (state === 'hidden') window.dispatchEvent(new Event('pagehide'));
+    });
+  /** Closes the page without telling anyone, and opens it again. */
+  async function reload() {
+    await act(async () => root.unmount());
+    root = createRoot(container);
+  }
+
+  beforeEach(() => vi.useFakeTimers());
+
+  it('asks what is new after a save, shows it, and tells the server once at the end', async () => {
     // The reply comes back a while after the request, as over a network.
     let reply: (value: { unlocks: ProfileUnlock[] }) => void = () => undefined;
     const unlocks = vi
@@ -327,120 +424,426 @@ describe('UnlockCelebrations', () => {
     });
 
     // Mid-workout: nothing is asked yet.
-    await act(async () => root.render(<Harness revision="r1" ready={false} />));
-    await act(async () => vi.advanceTimersByTime(2000));
+    await show(<Harness revision="r1" ready={false} />);
+    await wait(2000);
     expect(unlocks).not.toHaveBeenCalled();
 
     // Back on Home after finishing it.
-    await act(async () => root.render(<Harness revision="r1" ready />));
-    await act(async () => vi.advanceTimersByTime(1000));
+    await show(<Harness revision="r1" ready />);
+    await wait(1000);
     expect(unlocks).toHaveBeenCalledTimes(1);
-    await act(async () => vi.advanceTimersByTime(500));
+    await wait(500);
     await act(async () => reply({ unlocks: [bench(2, 'rare'), bench(1, 'common')] }));
-    expect(markSeen).toHaveBeenCalledWith({
-      borders: ['bench-club-2', 'bench-club-1'],
-      badges: [],
-    });
-    expect(dialog()?.querySelector('.unlock-name')?.textContent).toBe('Bench Club II');
+    expect(name()).toBe('Bench Club II');
+    // Noted on this device with the tier it stands for; the server hears of it at the end.
+    expect(readShownUnlocks('sample').map((unlock) => unlock.key)).toEqual([
+      'bench-club-2',
+      'bench-club-1',
+    ]);
+    expect(markSeen).not.toHaveBeenCalled();
 
-    vi.useRealTimers();
     await press(button('Wear border')!);
     expect(container.querySelector('[data-testid="worn"]')?.textContent).toBe('bench-club-2');
     expect(dialog()).toBeNull();
+    expect(markSeen).toHaveBeenCalledTimes(1);
+    expect(markSeen).toHaveBeenCalledWith({
+      borders: ['bench-club-2', 'bench-club-1'],
+      badges: [],
+      account: 'sample',
+    });
+    expect(readShownUnlocks('sample')).toEqual([]);
+  });
+
+  it('asks behind the finish pop-up and shows once it has closed', async () => {
+    const earned: ProfileUnlock[] = [];
+    const { unlocks, markSeen } = serverWith(earned);
+    const popup = <dialog open />;
+    // Opening the app asked once; then a tap on Finish saves the workout that earns one.
+    await show(
+      <Harness revision="r1" ready>
+        <button type="button" className="finish" />
+      </Harness>,
+    );
+    await wait(1000);
+    await press(container.querySelector('.finish')!);
+    earned.push(bench(2, 'rare'));
+    await show(
+      <Harness revision="r2" mayAsk ready={false}>
+        {popup}
+      </Harness>,
+    );
+    await wait(5000);
+    expect(unlocks).toHaveBeenCalledTimes(2);
+    expect(dialog()).toBeNull();
+    expect(readShownUnlocks('sample')).toEqual([]);
+    expect(markSeen).not.toHaveBeenCalled();
+
+    // The screen behind it shows for a beat first.
+    await show(<Harness revision="r2" ready />);
+    expect(dialog()).toBeNull();
+    await wait(250);
+    expect(name()).toBe('Bench Club II');
+    expect(unlocks).toHaveBeenCalledTimes(2);
   });
 
   it('waits for an open dialog to close before it plays', async () => {
-    vi.useFakeTimers();
-    const unlocks = vi
-      .spyOn(api, 'profileUnlocks')
-      .mockResolvedValue({ unlocks: [bench(2, 'rare')] });
-    vi.spyOn(api, 'markUnlocksSeen').mockResolvedValue(undefined);
-    await act(async () =>
-      root.render(
-        <Harness revision="r1" ready>
-          <dialog open />
-        </Harness>,
-      ),
+    serverWith([bench(2, 'rare')]);
+    await show(
+      <Harness revision="r1" ready>
+        <dialog open />
+      </Harness>,
     );
-    await act(async () => vi.advanceTimersByTimeAsync(5000));
-    expect(unlocks).not.toHaveBeenCalled();
+    await wait(5000);
+    expect(dialog()).toBeNull();
 
-    await act(async () => root.render(<Harness revision="r1" ready />));
-    await act(async () => vi.advanceTimersByTimeAsync(1000));
-    expect(unlocks).toHaveBeenCalledTimes(1);
-    expect(dialog()?.querySelector('.unlock-name')?.textContent).toBe('Bench Club II');
+    await show(<Harness revision="r1" ready />);
+    await wait(1000);
+    expect(name()).toBe('Bench Club II');
   });
 
-  it('marks unlocks seen once they show, and comes back to the same one after hiding', async () => {
-    vi.useFakeTimers();
+  it('never opens under a toast, which would cover its title and close button', async () => {
+    serverWith([bench(2, 'rare')]);
+    await show(<Harness revision="r1" ready />);
+    await act(async () => toast.show({ message: '2 new PRs', variant: 'celebrate' }));
+    await wait(4000);
+    expect(dialog()).toBeNull();
+    // It clears itself after five seconds, and the celebration follows a beat later.
+    await wait(1000);
+    await wait(700);
+    expect(name()).toBe('Bench Club II');
+  });
+
+  it('marks unlocks once they show, and comes back to the same one after hiding', async () => {
     let reply: (value: { unlocks: ProfileUnlock[] }) => void = () => undefined;
     vi.spyOn(api, 'profileUnlocks').mockImplementation(
       () => new Promise((resolve) => (reply = resolve)),
     );
     const markSeen = vi.spyOn(api, 'markUnlocksSeen').mockResolvedValue(undefined);
-    await act(async () => root.render(<Harness revision="r1" ready />));
-    await act(async () => vi.advanceTimersByTime(1000));
-
-    // The next workout starts before the reply comes back: nothing shows or is marked yet.
-    await act(async () => root.render(<Harness revision="r1" ready={false} />));
+    await show(<Harness revision="r1" ready />);
+    await wait(1000);
+    // The next workout starts before the reply comes back: nothing shows or is noted yet.
+    await show(<Harness revision="r1" ready={false} />);
     await act(async () =>
       reply({ unlocks: [bench(2, 'rare'), border({ key: 'first-steps', name: 'First Steps' })] }),
     );
     expect(dialog()).toBeNull();
-    expect(markSeen).not.toHaveBeenCalled();
+    expect(readShownUnlocks('sample')).toEqual([]);
 
-    // Back on Home it plays, and is marked seen then.
-    await act(async () => root.render(<Harness revision="r1" ready />));
-    expect(dialog()?.querySelector('.unlock-name')?.textContent).toBe('Bench Club II');
-    expect(markSeen).toHaveBeenCalledTimes(1);
+    await show(<Harness revision="r1" ready />);
+    await wait(1000);
+    expect(name()).toBe('Bench Club II');
 
     // Hidden part way through, it comes back at the same celebration.
     await press(button('Next')!);
-    expect(dialog()?.querySelector('.unlock-name')?.textContent).toBe('First Steps');
-    await act(async () => root.render(<Harness revision="r1" ready={false} />));
+    expect(name()).toBe('First Steps');
+    await show(<Harness revision="r1" ready={false} />);
     expect(dialog()).toBeNull();
-    await act(async () => root.render(<Harness revision="r1" ready />));
-    expect(dialog()?.querySelector('.unlock-name')?.textContent).toBe('First Steps');
+    await show(<Harness revision="r1" ready />);
+    expect(name()).toBe('First Steps');
+    expect(markSeen).not.toHaveBeenCalled();
+    await press(button('Done')!);
     expect(markSeen).toHaveBeenCalledTimes(1);
   });
 
   it('runs one check at a time, and checks again for saves that came in meanwhile', async () => {
-    vi.useFakeTimers();
     let reply: (value: { unlocks: ProfileUnlock[] }) => void = () => undefined;
     const unlocks = vi
       .spyOn(api, 'profileUnlocks')
       .mockImplementation(() => new Promise((resolve) => (reply = resolve)));
     vi.spyOn(api, 'markUnlocksSeen').mockResolvedValue(undefined);
-    await act(async () => root.render(<Harness revision="r1" ready />));
-    await act(async () => vi.advanceTimersByTime(1000));
+    await show(<Harness revision="r1" ready />);
+    await wait(1000);
     expect(unlocks).toHaveBeenCalledTimes(1);
 
     // Another save while the first check is out: no second request until it answers.
-    await act(async () => root.render(<Harness revision="r2" ready />));
-    await act(async () => vi.advanceTimersByTime(1000));
+    await show(<Harness revision="r2" ready />);
+    await wait(1000);
     expect(unlocks).toHaveBeenCalledTimes(1);
+
+    // The answer may be from before that save, so the next one is what shows.
     await act(async () => reply({ unlocks: [bench(1, 'common')] }));
-    expect(dialog()?.querySelector('.unlock-name')?.textContent).toBe('Bench Club I');
+    await wait(1000);
+    expect(unlocks).toHaveBeenCalledTimes(2);
+    expect(dialog()).toBeNull();
+    await act(async () => reply({ unlocks: [bench(2, 'rare'), bench(1, 'common')] }));
+    expect(name()).toBe('Bench Club II');
 
     // A save while a celebration is on screen waits until it closes.
-    await act(async () => vi.advanceTimersByTime(1000));
-    expect(unlocks).toHaveBeenCalledTimes(1);
-    await press(button('Done')!);
-    await act(async () => vi.advanceTimersByTime(1000));
+    await show(<Harness revision="r3" ready />);
+    await wait(1000);
     expect(unlocks).toHaveBeenCalledTimes(2);
+    await press(button('Done')!);
+    await wait(1000);
+    expect(unlocks).toHaveBeenCalledTimes(3);
   });
 
   it('shows nothing when there is nothing new, and asks again after the next save', async () => {
-    vi.useFakeTimers();
-    const unlocks = vi.spyOn(api, 'profileUnlocks').mockResolvedValue({ unlocks: [] });
-    const markSeen = vi.spyOn(api, 'markUnlocksSeen').mockResolvedValue(undefined);
-    await act(async () => root.render(<Harness revision="r1" ready />));
-    await act(async () => vi.advanceTimersByTime(1000));
+    const { unlocks, markSeen } = serverWith([]);
+    await show(<Harness revision="r1" ready />);
+    await wait(1000);
     expect(dialog()).toBeNull();
     expect(markSeen).not.toHaveBeenCalled();
 
-    await act(async () => root.render(<Harness revision="r2" ready />));
-    await act(async () => vi.advanceTimersByTime(1000));
+    await show(<Harness revision="r2" ready />);
+    await wait(1000);
     expect(unlocks).toHaveBeenCalledTimes(2);
+  });
+
+  describe('ending it early', () => {
+    const close = () => press(dialog()!.querySelector('.popup-dialog-close')!);
+    /** The phone's Back and Escape both reach the dialog as a cancel. */
+    const back = () =>
+      act(async () => dialog()!.dispatchEvent(new Event('cancel', { cancelable: true })));
+
+    it.each([
+      ['the close button', close],
+      ['Back or Escape', back],
+    ])('says what went by after %s on the second of five', async (_, leave) => {
+      const { markSeen } = serverWith([...singles(4), badge({ key: 'first-pr', name: 'PR' })]);
+      const onMoreRewards = vi.fn();
+      const app = <Harness revision="r1" ready onMoreRewards={onMoreRewards} />;
+      await show(app);
+      await wait(1000);
+      await press(button('Next')!);
+      expect(name()).toBe('Single 1');
+      await leave();
+
+      expect(dialog()).toBeNull();
+      expect(onMoreRewards).toHaveBeenCalledExactlyOnceWith({
+        count: 3,
+        tab: 'borders',
+        key: 'single-2',
+      });
+      // All five count as seen, told in one request.
+      expect(markSeen).toHaveBeenCalledTimes(1);
+      expect(markSeen.mock.calls[0][0].borders).toHaveLength(4);
+      expect(markSeen.mock.calls[0][0].badges).toEqual(['first-pr']);
+
+      await reload();
+      await show(app);
+      await wait(2000);
+      expect(dialog()).toBeNull();
+      expect(markSeen).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts one left, on the tab it is on', async () => {
+      serverWith([single(0), badge({ key: 'first-pr', name: 'First PR' })]);
+      const onMoreRewards = vi.fn();
+      await show(<Harness revision="r1" ready onMoreRewards={onMoreRewards} />);
+      await wait(1000);
+      await close();
+      expect(onMoreRewards).toHaveBeenCalledExactlyOnceWith({
+        count: 1,
+        tab: 'badges',
+        key: 'first-pr',
+      });
+    });
+
+    it('says nothing after the last one', async () => {
+      serverWith(singles(2));
+      const onMoreRewards = vi.fn();
+      await show(<Harness revision="r1" ready onMoreRewards={onMoreRewards} />);
+      await wait(1000);
+      await press(button('Next')!);
+      await close();
+      expect(dialog()).toBeNull();
+      expect(onMoreRewards).not.toHaveBeenCalled();
+    });
+
+    it('shows five in a row and says the same about the ones beyond them', async () => {
+      const { markSeen } = serverWith(singles(7));
+      const onMoreRewards = vi.fn();
+      await show(<Harness revision="r1" ready onMoreRewards={onMoreRewards} />);
+      await wait(1000);
+      for (let index = 0; index < 4; index += 1) await press(button('Next')!);
+      expect(dialog()?.querySelector('.unlock-count')?.textContent).toBe('5 of 5');
+      await press(button('Done')!);
+      expect(onMoreRewards).toHaveBeenCalledExactlyOnceWith({
+        count: 2,
+        tab: 'borders',
+        key: 'single-5',
+      });
+      expect(markSeen).toHaveBeenCalledTimes(1);
+      expect(markSeen.mock.calls[0][0].borders).toHaveLength(7);
+    });
+  });
+
+  describe('leaving the app part way', () => {
+    it('tells the server what was shown, once, and shows the rest next time', async () => {
+      const { markSeen } = serverWith(singles(4));
+      const app = <Harness revision="r1" ready />;
+      await show(app);
+      await wait(1000);
+      await press(button('Next')!);
+      await setVisibility('hidden');
+      expect(markSeen).toHaveBeenCalledExactlyOnceWith({
+        borders: ['single-0', 'single-1'],
+        badges: [],
+        account: 'sample',
+      });
+
+      await reload();
+      await setVisibility('visible');
+      await show(app);
+      await wait(1000);
+      expect(name()).toBe('Single 2');
+      expect(dialog()?.querySelector('.unlock-count')?.textContent).toBe('1 of 2');
+      await press(button('Next')!);
+      await press(button('Done')!);
+      expect(markSeen).toHaveBeenCalledTimes(2);
+      expect(markSeen).toHaveBeenLastCalledWith({
+        borders: ['single-2', 'single-3'],
+        badges: [],
+        account: 'sample',
+      });
+    });
+
+    it('leaves out what the server never heard about, and tells it with the rest', async () => {
+      const { markSeen } = serverWith(singles(3));
+      const app = <Harness revision="r1" ready />;
+      await show(app);
+      await wait(1000);
+      await press(button('Next')!);
+      // Closed so suddenly that nothing was sent.
+      await reload();
+      expect(markSeen).not.toHaveBeenCalled();
+
+      await show(app);
+      await wait(1000);
+      expect(name()).toBe('Single 2');
+      await press(button('Done')!);
+      expect(markSeen).toHaveBeenCalledTimes(1);
+      expect(new Set(markSeen.mock.calls[0][0].borders)).toEqual(
+        new Set(['single-0', 'single-1', 'single-2']),
+      );
+    });
+
+    it('tells the server at the next check when it ended offline, and shows none again', async () => {
+      const { markSeen } = serverWith([single(0)]);
+      markSeen.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      await show(<Harness revision="r1" ready />);
+      await wait(1000);
+      await press(button('Done')!);
+      expect(readShownUnlocks('sample')).toHaveLength(1);
+
+      await show(<Harness revision="r2" ready />);
+      await wait(1000);
+      expect(dialog()).toBeNull();
+      expect(markSeen).toHaveBeenCalledTimes(2);
+      expect(markSeen).toHaveBeenLastCalledWith({
+        borders: ['single-0'],
+        badges: [],
+        account: 'sample',
+      });
+      expect(readShownUnlocks('sample')).toEqual([]);
+    });
+  });
+
+  it('keeps one account’s list from hiding, or marking, another account’s rewards', async () => {
+    const { markSeen } = serverWith(singles(2));
+    // The first account's list never reached the server.
+    writeShownUnlocks('sample', singles(2));
+    const other: User = { ...user, id: 'other', username: 'other' };
+    const app = <Harness revision="r1" ready account={other} />;
+    await show(app);
+    await wait(1000);
+    expect(name()).toBe('Single 0');
+
+    // The first account has signed in again by the time these are sent, so the server refuses
+    // them: they stay listed for the account they were shown to.
+    markSeen.mockRejectedValueOnce(new ApiError('Not signed in', 'unlocks_account_mismatch', 409));
+    await press(button('Next')!);
+    await press(button('Done')!);
+    expect(markSeen).toHaveBeenCalledExactlyOnceWith({
+      borders: ['single-0', 'single-1'],
+      badges: [],
+      account: 'other',
+    });
+    expect(readShownUnlocks('other')).toHaveLength(2);
+    expect(readShownUnlocks('sample')).toHaveLength(2);
+  });
+
+  it('drops a celebration when the account changes under it', async () => {
+    const { markSeen } = serverWith([single(0)]);
+    await show(<Harness revision="r1" ready />);
+    await wait(1000);
+    expect(name()).toBe('Single 0');
+    vi.spyOn(api, 'profileUnlocks').mockResolvedValue({ unlocks: [] });
+    await show(<Harness revision="r1" ready account={{ ...user, id: 'other' }} />);
+    expect(dialog()).toBeNull();
+    await wait(1000);
+    expect(markSeen).not.toHaveBeenCalled();
+    expect(readShownUnlocks('other')).toEqual([]);
+    expect(readShownUnlocks('sample')).toHaveLength(1);
+  });
+
+  it.each([
+    ['touches it', 'pointerdown'],
+    ['presses a button with an assistive tool', 'click'],
+  ])('stays quiet on a screen nobody is using, until someone %s', async (_, event) => {
+    const { unlocks, markSeen } = serverWith([single(0)]);
+    await show(<Harness revision={null} ready />);
+    await wait(IN_USE_MS + 1000);
+    // A workout finished on the phone reaches this open desktop window.
+    await show(<Harness revision="r1" ready />);
+    await wait(5000);
+    expect(unlocks).not.toHaveBeenCalled();
+    // The phone celebrated it.
+    await markSeen({ borders: ['single-0'], badges: [], account: 'sample' });
+    await act(async () => document.dispatchEvent(new Event(event)));
+    await wait(1000);
+    expect(unlocks).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBeNull();
+  });
+
+  it('shows the answer it has, however long the finish pop-up stayed open', async () => {
+    const { unlocks } = serverWith([single(0)]);
+    await show(<Harness revision="r1" mayAsk ready={false} />);
+    await wait(IN_USE_MS + 15_000);
+    await act(async () => document.dispatchEvent(new Event('pointerdown')));
+    await act(async () => document.dispatchEvent(new Event('pointerup')));
+    await show(<Harness revision="r1" ready />);
+    await wait(600);
+    expect(name()).toBe('Single 0');
+    expect(unlocks).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not repeat a reward from an answer worked out before the server heard of it', async () => {
+    const { unlocks, markSeen } = serverWith([single(0)]);
+    await show(<Harness revision="r1" ready />);
+    await wait(1000);
+    // Something is saved meanwhile, so another check follows this celebration.
+    await show(<Harness revision="r2" ready />);
+    let heard: () => void = () => undefined;
+    markSeen.mockImplementationOnce(() => new Promise<void>((resolve) => (heard = resolve)));
+    let reply: (value: { unlocks: ProfileUnlock[] }) => void = () => undefined;
+    unlocks.mockImplementationOnce(() => new Promise((resolve) => (reply = resolve)));
+    await press(button('Done')!);
+    await wait(1000);
+    expect(unlocks).toHaveBeenCalledTimes(2);
+    await act(async () => heard());
+    expect(readShownUnlocks('sample')).toEqual([]);
+    await act(async () => reply({ unlocks: [single(0)] }));
+    await wait(1000);
+    expect(dialog()).toBeNull();
+  });
+
+  it('names the account, in a request that outlives the page', async () => {
+    vi.spyOn(api, 'profileUnlocks').mockResolvedValue({ unlocks: [single(0)] });
+    const fetched = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetched);
+    await show(<Harness revision="r1" ready />);
+    await wait(1000);
+    await setVisibility('hidden');
+    // Hiding and leaving come together, and tell the server once.
+    expect(fetched).toHaveBeenCalledTimes(1);
+    const [url, init] = fetched.mock.calls[0];
+    expect(url).toBe('/api/profile/unlocks/seen');
+    expect(init?.keepalive).toBe(true);
+    expect(JSON.parse(String(init?.body))).toEqual({
+      borders: ['single-0'],
+      badges: [],
+      account: 'sample',
+    });
   });
 });

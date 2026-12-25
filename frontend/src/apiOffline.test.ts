@@ -73,6 +73,17 @@ afterEach(() => {
 });
 
 describe('account reads without a connection', () => {
+  it('says when what the account has seen comes from a saved copy', async () => {
+    const seen = { release_seen: '1.4.0', weekly_review_seen: '2026-11-09' };
+    fetchMock.mockResolvedValueOnce(json(seen));
+    expect(await api.getAppNotices()).toEqual(seen);
+    // Offline, or slower than the wait: the copy, which another device may have overtaken.
+    await vi.waitFor(async () => {
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      expect(await api.getAppNotices()).toEqual({ ...seen, saved: true });
+    });
+  });
+
   it('answers from the saved copy when the server cannot be reached, then recovers', async () => {
     await saveExercisesOnline([bench]);
 

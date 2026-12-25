@@ -36,6 +36,7 @@ import {
   zoomAbout,
 } from './blockTimelineGeometry';
 import type { BlockStats, TrainingBlock, TrainingBlocks } from './types';
+import { WholeParts } from './WholeParts';
 import './trainingBlockYear.css';
 
 const workouts = workoutCountLabel;
@@ -543,10 +544,12 @@ export function TrainingBlockYearView({
               <small>{blockRange(item.start_date, item.end_date)}</small>
               {item.id === current?.id && item.planned_end_date && (
                 <small className="training-block-plan">
-                  {joined(
-                    daysLeftLabel(blockProgress(item, today).daysLeft!),
-                    `Planned end ${blockDay(item.planned_end_date, item.planned_end_date.slice(0, 4) !== today.slice(0, 4))}`,
-                  )}
+                  <WholeParts
+                    text={joined(
+                      daysLeftLabel(blockProgress(item, today).daysLeft!),
+                      `Planned end ${blockDay(item.planned_end_date, item.planned_end_date.slice(0, 4) !== today.slice(0, 4))}`,
+                    )}
+                  />
                 </small>
               )}
               {item.workout_count !== undefined && <small>{workouts(item.workout_count)}</small>}

@@ -13,7 +13,7 @@ import {
   badgeSets,
   shownBadgeTier,
 } from './profileBadges';
-import { RARITY_LABELS, borderUnlockedLabel } from './profileBorderLabels';
+import { RARITY_LABELS, borderUnlockedLabel, holdUnits } from './profileBorderLabels';
 import { borderSets, shownTier } from './profileBorderProgress';
 import type { CollectionTab } from './ProfileBorderPicker';
 import type { ProfileBorder, SharedCollection } from './types';
@@ -161,7 +161,7 @@ export function SharedCollectionDialog({
                   onSelect={setBorderKey}
                 />
                 {border.requirement && (
-                  <p className="border-preview-requirement">{border.requirement}</p>
+                  <p className="border-preview-requirement">{holdUnits(border.requirement)}</p>
                 )}
                 <p className="border-preview-unlocked">
                   {border.unlocked
@@ -233,7 +233,7 @@ export function SharedCollectionDialog({
                   selected={badge.key}
                   onSelect={setBadgeKey}
                 />
-                <p className="border-preview-requirement">{badge.requirement}</p>
+                <p className="border-preview-requirement">{holdUnits(badge.requirement)}</p>
                 <p className="border-preview-unlocked">
                   {badgeEarnedLabel(badge.earned_on) ?? 'Not earned yet'}
                 </p>

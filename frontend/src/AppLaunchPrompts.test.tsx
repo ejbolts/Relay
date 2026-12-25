@@ -7,8 +7,10 @@ import { App } from './App';
 import { api } from './api';
 import { announcedVersion } from './releaseMetadata';
 import { UserContext, type UserSession } from './userContext';
+import { localDateOf } from './utils';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
 import type { DashboardData, User } from './types';
+import { reviewCardioWeek, reviewSet, reviewWorkout } from './weeklyReviewFixtures';
 
 // A silent patch keeps announcing the release whose notes it ships.
 const announced = announcedVersion(metadata);
@@ -65,9 +67,15 @@ async function mount(user: User = lifter) {
     ),
   );
   // Let the account's notices and the first data load settle.
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 30));
+  await settle(30);
+}
+const settle = (ms: number) =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
   });
+/** Waits for a prompt's turn, which comes once Home has been left alone for a moment. */
+async function until(check: () => boolean) {
+  for (let tries = 0; tries < 200 && !check(); tries += 1) await settle(40);
 }
 const whatsNew = () => document.querySelector<HTMLDialogElement>('dialog.release-announcement');
 const homeGuide = () => document.querySelector('.home-guide');
@@ -111,16 +119,18 @@ afterEach(async () => {
 
 it('puts the update arrow beside Close and leaves Got it as the only footer action', async () => {
   await mount();
+  await until(() => whatsNew() !== null);
   const dialog = whatsNew()!;
   const check = dialog.querySelector('header button[aria-label="Check for updates"]')!;
   expect(check.querySelector('svg')).not.toBeNull();
   expect(check.textContent).toBe('');
   expect(check.nextElementSibling).toBe(dialog.querySelector('.popup-dialog-close'));
   expect(dialog.querySelector('footer')?.textContent).toBe('Got it');
-});
+}, 30_000);
 
 it('opens one prompt per visit: What’s new first, the Home Screen guide on a later visit', async () => {
   await mount();
+  await until(() => whatsNew() !== null);
   expect(whatsNew()?.open).toBe(true);
   expect(homeGuide()).toBeNull();
 
@@ -129,6 +139,7 @@ it('opens one prompt per visit: What’s new first, the Home Screen guide on a l
   );
   expect(whatsNew()).toBeNull();
   // Nothing follows it this visit, and the dismissal is recorded for the account.
+  await settle(1000);
   expect(homeGuide()).toBeNull();
   expect(api.saveAppNotices).toHaveBeenCalledWith({ release_seen: announced });
 
@@ -136,9 +147,10 @@ it('opens one prompt per visit: What’s new first, the Home Screen guide on a l
   await act(async () => root.unmount());
   root = createRoot(container);
   await mount();
+  await until(() => homeGuide() !== null);
   expect(whatsNew()).toBeNull();
   expect(homeGuide()).not.toBeNull();
-});
+}, 30_000);
 
 it('skips What’s new when the account dismissed it on another device', async () => {
   vi.mocked(api.getAppNotices).mockResolvedValue({
@@ -146,11 +158,48 @@ it('skips What’s new when the account dismissed it on another device', async (
     weekly_review_seen: null,
   });
   await mount();
+  await until(() => homeGuide() !== null);
   expect(whatsNew()).toBeNull();
   expect(homeGuide()).not.toBeNull();
-});
+}, 30_000);
 
 it('skips What’s new for an account created after the release', async () => {
   await mount({ ...lifter, created_at: `${metadata.date}T12:00:00Z` });
+  await until(() => homeGuide() !== null);
   expect(whatsNew()).toBeNull();
-});
+}, 30_000);
+
+it.each([
+  ['opens the weekly review once Home has all its figures', true],
+  ['keeps the weekly review back while a part of Home could not be loaded', false],
+])(
+  '%s',
+  async (_name, loaded) => {
+    const day = (daysAgo: number) => {
+      const date = new Date();
+      date.setDate(date.getDate() - ((date.getDay() + 6) % 7) - daysAgo);
+      return localDateOf(date.toISOString());
+    };
+    vi.mocked(api.getAppNotices).mockResolvedValue({
+      release_seen: announced,
+      weekly_review_seen: null,
+    });
+    vi.mocked(api.dashboard).mockResolvedValue({
+      recommendation: null,
+      weekly_sets: { week_start: day(0), week_end: day(-6), muscle_groups: [] },
+      cardio_weeks: [reviewCardioWeek(day(0), 0, {}), reviewCardioWeek(day(7), 0, {})],
+    } as unknown as DashboardData);
+    vi.mocked(api.listWorkouts).mockResolvedValue([
+      reviewWorkout('last', day(6), [reviewSet(100, 5)]),
+    ]);
+    if (!loaded) vi.mocked(api.listPersonalRecords).mockRejectedValue(new Error('No answer'));
+    // Only the review is waiting.
+    window.localStorage.removeItem('gym-logger-home-screen-guide:user-1');
+    await mount();
+    const review = () => document.querySelector('dialog.weekly-review-popup');
+    if (loaded) await until(() => review() !== null);
+    else await settle(2500);
+    expect(review() !== null).toBe(loaded);
+  },
+  30_000,
+);

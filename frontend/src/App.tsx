@@ -80,7 +80,6 @@ import { AppUpdateBanner } from './AppUpdateBanner';
 import { OfflineNotice } from './OfflineNotice';
 import { AppUpdateCheck } from './AppUpdateCheck';
 import { CLIENT_VERSION } from './clientVersion';
-import { canShowReleaseAnnouncement } from './releaseAnnouncements';
 import { HomeScreenGuide } from './lazyScreens';
 import { WeeklyReviewPrompt } from './lazyScreens';
 import { useHomeScreenGuide } from './useHomeScreenGuide';
@@ -122,6 +121,7 @@ import {
 import { AppTabBar } from './AppTabBar';
 import { useHomeLayout } from './useHomeLayout';
 import { SettingsButton, TodayScreen, TodaySkeleton } from './TodayScreen';
+import { ScreenSkeleton } from './lazyFallbacks';
 // B5 (data): the import's confirmations, shared with the app.
 import { importSavedMessage, importUndoneMessage } from './workoutImportMessages';
 import { WorkoutShareCard } from './lazyScreens';
@@ -175,7 +175,7 @@ import {
 } from './homePendingWorkouts';
 import { PendingWorkoutSaveCard } from './PendingWorkoutSaveCard';
 import { AppNoticesContext, useAppNotices, useAppNoticesContext } from './appNotices';
-import { launchPromptAllowed, type LaunchPrompt } from './launchPrompts';
+import { useLaunchPrompt } from './useLaunchPrompt';
 import { useWorkoutConflictPrompt, WorkoutEditDiscarded } from './useWorkoutConflictPrompt';
 import { loggerSessionKey, nextLoggerSession, type LoggerSession } from './loggerSession';
 import { LiveWorkoutSheet, FinishedWorkoutPopup } from './lazyScreens';
@@ -183,6 +183,9 @@ import { multiMachineExerciseId } from './machineUsage';
 import { onTipTarget, type TipAction } from './tipActions';
 import { Toast, useToast } from './Toast';
 import { UnlockCelebrations } from './lazyScreens';
+import type { MoreRewards } from './UnlockSpotlight';
+import type { CollectionPlace } from './ProfileBorderPicker';
+import { moreRewardsLabel } from './profileUnlocks';
 import { CollectionPrefetch } from './CollectionPrefetch';
 import { TrainingBlockDialog } from './lazyScreens';
 import {
@@ -211,11 +214,14 @@ import { savedWorkoutBodyweight } from './relativeStrength';
 import { TrainingBlocksProvider } from './TrainingBlocksProvider';
 import { readDashboardCache } from './workoutCache';
 import {
-  HOME_READS,
-  NO_HOME_READS_SHOWN,
-  pendingHomeReads,
-  withHomeReadsShown,
-  type HomeRead,
+  HOME_READS_WAITING,
+  missingRead,
+  readsOnScreen,
+  SCREEN_READS,
+  STILL_LOADING_AFTER_MS,
+  withHomeReads,
+  type HomeReadState,
+  type HomeWait,
 } from './homePendingReads';
 import { checkConnectionNow, isSavedCopy, isUsingSavedData } from './connectionStatus';
 import { PullRefresh } from './PullRefresh';
@@ -425,8 +431,6 @@ function AppContent() {
     onCheck: appUpdates.check,
   };
   const appNotices = useAppNoticesContext();
-  /** The prompt that opened by itself this visit. Others then wait for the next app open. */
-  const [launchPrompt, setLaunchPrompt] = useState<LaunchPrompt | null>(null);
   const homeScreenGuide = useHomeScreenGuide(user?.id ?? null, announcement.checked);
   const [guideWaiting, setGuideWaiting] = useState(() => user !== null && appGuideWaiting(user.id));
   const [guideRequested, setGuideRequested] = useState(false);
@@ -434,8 +438,6 @@ function AppContent() {
     () => user !== null && importStepWaiting(user.id),
   );
   const [csvGuideOpen, setCsvGuideOpen] = useState(false);
-  // Choosing to import keeps What's new until the person leaves Settings.
-  const [releaseAfterImport, setReleaseAfterImport] = useState(false);
   const guideReturnTab = useRef<AppTab | null>(null);
   const videosAllowed = canUploadVideos(user);
   const isAdmin = user?.is_admin === true;
@@ -511,8 +513,9 @@ function AppContent() {
   const [personalRecords, setPersonalRecords] = useState<PersonalRecord[]>([]);
   const [completionRecords, setCompletionRecords] = useState<PersonalRecord[]>([]);
   const [restTimerEnabled, setRestTimerEnabled] = useState(restTimerPreferenceEnabled);
-  const [restAlertReminderOpen, setRestAlertReminderOpen] = useState(false);
-  const closeRestAlertReminder = useCallback(() => setRestAlertReminderOpen(false), []);
+  /** When the workout was started that wants to ask about rest alerts, until that is closed. */
+  const [restAlertsAskedAt, setRestAlertsAskedAt] = useState<number | null>(null);
+  const closeRestAlertReminder = useCallback(() => setRestAlertsAskedAt(null), []);
   const [showRestTimes, setShowRestTimes] = useState(restTimesPreferenceEnabled);
   // The live workout's rest end, so the tab bar can count it down away from the workout.
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
@@ -523,7 +526,18 @@ function AppContent() {
   const [liveWorkoutSummary, setLiveWorkoutSummary] = useState<LiveWorkoutSummary | null>(null);
   // A new border or badge's celebration is open; other prompts and tips wait for it.
   const [unlockSpotlightOpen, setUnlockSpotlightOpen] = useState(false);
+  /** Rewards a celebration ended without showing, until a toast has said so. */
+  const [moreRewards, setMoreRewards] = useState<MoreRewards | null>(null);
+  /** Where the profile opens the Collection as it shows. */
+  const [collectionToOpen, setCollectionToOpen] = useState<CollectionPlace | null>(null);
+  // Asked for once: opening another screen first, say before the profile has loaded, drops it.
+  useEffect(() => {
+    if (tab !== 'profile') setCollectionToOpen(null);
+  }, [tab]);
   const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
+  /** What wants to open by itself: last week's review, and rewards. */
+  const [weeklyReviewWaiting, setWeeklyReviewWaiting] = useState(false);
+  const [rewardsWaiting, setRewardsWaiting] = useState<'earned-reward' | 'reward' | null>(null);
   const [workoutResumeRequest, setWorkoutResumeRequest] = useState(0);
   const [navDirection, setNavDirection] = useState<'forward' | 'back'>('forward');
   const [bodyTrendPreference, setBodyTrendPreference] = useState(loadBodyTrendPreference);
@@ -610,10 +624,34 @@ function AppContent() {
   // The revision the opening reads start from: that one, or the one the app asked for itself
   // (an account opened before its session check answered, or an older server).
   const [openingRevision, setOpeningRevision] = useState(startRevision);
-  // Which of Home's own reads are on screen, so figures still waiting on one are not shown as 0.
-  const [homeReadsShown, setHomeReadsShown] = useState(NO_HOME_READS_SHOWN);
-  const showHomeReads = (...reads: HomeRead[]) =>
-    setHomeReadsShown((current) => withHomeReadsShown(current, ...reads));
+  // Where each of Home's reads stands, so nothing unknown is shown as a zero or as empty.
+  const [homeReads, setHomeReads] = useState(HOME_READS_WAITING);
+  /** The same, from the moment it is decided; a transition shows it a little later. */
+  const homeReadsRef = useRef(homeReads);
+  const markHomeReads = (state: HomeReadState, ...names: TrainingRead[]) => {
+    const next = withHomeReads(homeReadsRef.current, state, ...names);
+    if (next === homeReadsRef.current) return;
+    homeReadsRef.current = next;
+    setHomeReads((current) => withHomeReads(current, state, ...names));
+  };
+  const [homeWait, setHomeWait] = useState<HomeWait>('opening');
+  const awaitingReads = loading || TRAINING_READS.some((read) => homeReads[read] === 'waiting');
+  useEffect(() => {
+    if (!awaitingReads || homeWait === 'slow') return;
+    const timer = window.setTimeout(() => setHomeWait('slow'), STILL_LOADING_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [awaitingReads, homeWait]);
+  /** The first load is under way, so the screens behind it wait. A slow one holds nothing up. */
+  const stillOpening = loading && homeWait === 'opening';
+  /** Home has no figures at all yet, and still expects them shortly. */
+  const homeUnknown =
+    dashboard === null && homeReads.dashboard === 'waiting' && homeWait === 'opening';
+  /** All of Home's reads are on screen; until then its zeros are not to be believed. */
+  const homeKnown = SCREEN_READS.dashboard.every((read) => homeReads[read] === 'shown');
+  /** Settles once this device's saved copies are on screen, or there turn out to be none. */
+  const savedCopiesRef = useRef<Promise<unknown>>(Promise.resolve());
+  /** Ends the opening, once a refresh has run its course. */
+  const openingOverRef = useRef<(() => void) | null>(null);
   /** What the server has answered this visit; this device's saved copies never replace it. */
   const answeredRef = useRef({
     exercises: false,
@@ -631,8 +669,16 @@ function AppContent() {
    * an older copy, so nothing is started or recorded from it.
    */
   const [homeConfirmed, setHomeConfirmed] = useState(false);
-  const homeConfirmedRef = useRef(homeConfirmed);
-  homeConfirmedRef.current = homeConfirmed;
+  /** The server's answers for the dashboard and the workouts are in, or could not be had. */
+  const [planRead, setPlanRead] = useState(false);
+  // A planned workout keeps the sets it opens with, so it waits for the two reads they come from,
+  // however slow, and again when one is tried again. Once an opening is slow it waits for no other.
+  const startsReady =
+    homeReads.dashboard !== 'waiting' &&
+    homeReads.workouts !== 'waiting' &&
+    (homeConfirmed || (planRead && homeWait !== 'opening'));
+  const startsReadyRef = useRef(startsReady);
+  startsReadyRef.current = startsReady;
   /** A start chosen before Home's figures were confirmed. It runs once they are. */
   const waitingStartRef = useRef<{ run: () => void; finish: () => void } | null>(null);
   // Reads nothing on Home needs (an administrator's counts) follow the opening refresh.
@@ -1237,6 +1283,14 @@ function AppContent() {
     const generation = ++refreshGenerationRef.current;
     const cacheScope = captureAccountCacheScope();
     const current = () => generation === refreshGenerationRef.current && cacheScope.isCurrent();
+    // A read that failed has nothing more to wait for. This device's copies come first, so a
+    // server that fails at once does not flash a problem they are about to answer.
+    const readFailed = (read: TrainingRead) => (reason: unknown) => {
+      void savedCopiesRef.current.then(() => {
+        if (current()) markHomeReads('failed', read);
+      });
+      throw reason;
+    };
     const refresh = async () => {
       const early =
         opening && !knownRevision ? api.startOpeningReads(historyStartRef.current) : null;
@@ -1256,7 +1310,11 @@ function AppContent() {
       const windowStart = historyStartRef.current;
       if (onRevision) {
         await showFirstDashboard(windowStart, (preview) => {
-          if (current()) startTransition(() => setDashboard((previous) => previous ?? preview));
+          if (!current()) return;
+          startTransition(() => {
+            setDashboard((previous) => previous ?? preview);
+            markHomeReads('shown', 'dashboard');
+          });
         });
         if (!current()) return;
       }
@@ -1289,15 +1347,13 @@ function AppContent() {
           : load();
       const exerciseEditsBefore = exerciseEditsRef.current;
       let loadedWorkouts: TrackedWorkout[] = [];
-      // Home's reads whose answers this refresh put on screen (each with its own figures).
-      const delivered = new Set<HomeRead>();
-      const results = await Promise.allSettled([
+      const reading = [
         when('dashboard', () =>
           takeEarly('dashboard', () => api.dashboard(windowStart)).then((nextDashboard) => {
             if (!current()) return;
             fromServer('dashboard', nextDashboard);
             dashboardDateRef.current = dashboardRequestDate;
-            startTransition(() =>
+            const show = () => {
               setDashboard((current) => {
                 const olderDays = keepLoadedBefore(
                   current?.heatmap ?? [],
@@ -1307,8 +1363,12 @@ function AppContent() {
                 return olderDays.length
                   ? { ...nextDashboard, heatmap: [...olderDays, ...nextDashboard.heatmap] }
                   : nextDashboard;
-              }),
-            );
+              });
+              markHomeReads('shown', 'dashboard');
+            };
+            // Home's first figures show at once; later ones never interrupt someone using it.
+            if (homeReadsRef.current.dashboard === 'shown') startTransition(show);
+            else show();
             if (hasOlderHistory(windowStart, nextDashboard.history)) {
               // Logging compares sets with older history; its summary loads off the startup path.
               void api
@@ -1324,7 +1384,7 @@ function AppContent() {
                 })
                 .catch(() => undefined);
             } else setHistoryBaselines(null);
-          }),
+          }, readFailed('dashboard')),
         ),
         when('exercises', () =>
           takeEarly('exercises', () => api.listExercises())
@@ -1338,6 +1398,7 @@ function AppContent() {
               // Publish readiness with the actual catalogue, so an urgent loading update cannot
               // mount the logger against an empty or partial list and overwrite its stored draft.
               setExerciseCatalogue({ exercises: nextExercises, loaded: true, error: null });
+              markHomeReads('shown', 'exercises');
             })
             .catch((reason: unknown) => {
               if (!current()) return;
@@ -1345,7 +1406,7 @@ function AppContent() {
                 ...current,
                 error: reason instanceof Error ? reason.message : 'Could not load your exercises.',
               }));
-              throw reason;
+              return readFailed('exercises')(reason);
             }),
         ),
         // The revision read above already precedes this read, so it is not asked for again.
@@ -1363,10 +1424,9 @@ function AppContent() {
                 ...nextWorkouts,
                 ...keepLoadedBefore(current, windowStart, historyStartRef.current),
               ]);
-              showHomeReads('workouts');
+              markHomeReads('shown', 'workouts');
             });
-            delivered.add('workouts');
-          }),
+          }, readFailed('workouts')),
         ),
         when('checkIns', () =>
           api.listBodyMeasurements().then((nextMeasurements) => {
@@ -1375,10 +1435,9 @@ function AppContent() {
             answeredRef.current.checkIns = true;
             startTransition(() => {
               setMeasurements(nextMeasurements);
-              showHomeReads('checkIns');
+              markHomeReads('shown', 'checkIns');
             });
-            delivered.add('checkIns');
-          }),
+          }, readFailed('checkIns')),
         ),
         when('records', () =>
           takeEarly('records', () => api.listPersonalRecords()).then((nextRecords) => {
@@ -1387,17 +1446,20 @@ function AppContent() {
             answeredRef.current.records = true;
             startTransition(() => {
               setPersonalRecords(nextRecords);
-              showHomeReads('records');
+              markHomeReads('shown', 'records');
             });
-            delivered.add('records');
-          }),
+          }, readFailed('records')),
         ),
-      ]);
+      ];
+      const [dashboardRead, , workoutsRead] = reading;
+      void Promise.allSettled([dashboardRead, workoutsRead]).then(() => {
+        if (current()) startTransition(() => setPlanRead(true));
+      });
+      const results = await Promise.allSettled(reading);
       if (!current()) return;
-      // A read that failed has nothing more to wait for, so Home shows what it has, as before.
-      // Answered reads are marked with their own answers above, never ahead of them.
-      const undelivered = HOME_READS.filter((read) => !delivered.has(read));
-      if (undelivered.length) showHomeReads(...undelivered);
+      // Whether a failure leaves anything unknown depends on this device's copies.
+      if (results.some((result) => result.status === 'rejected')) await savedCopiesRef.current;
+      if (!current()) return;
       // Failed reads, and slow reads answered from this device's saved copy, do not acknowledge
       // the revision, so quiet sync retries them instead of keeping older data until a reload.
       const owed = TRAINING_READS.filter((read) => wanted.has(read) && !answered.has(read));
@@ -1427,10 +1489,14 @@ function AppContent() {
           // Recovery already explains catalogue failures and provides the retry action.
           (index !== 1 || (activeWorkoutStartedAt === null && tab !== 'log')),
       );
+      // So does the card of a screen with nothing to show for one of its reads.
+      const onCard = readsOnScreen(currentTabRef.current).some(
+        (read) => homeReadsRef.current[read] !== 'shown',
+      );
 
       if (manual && owed.length && !firstFailure)
         showToast({ message: 'Showing saved data. Try refreshing again.', variant: 'warning' });
-      if (!silent && firstFailure)
+      if (!silent && firstFailure && !onCard)
         showToast({
           message:
             firstFailure.reason instanceof Error
@@ -1447,8 +1513,20 @@ function AppContent() {
       else await refresh();
     } finally {
       refreshingDataRef.current -= 1;
+      // A refresh that was replaced leaves this to the one replacing it.
+      if (current()) openingOverRef.current?.();
     }
   }
+
+  /** Try again on a screen that is missing some of its reads. */
+  function retryHomeReads() {
+    checkConnectionNow();
+    if (home.loadError) home.retry();
+    markHomeReads('waiting', ...TRAINING_READS);
+    setHomeWait('again');
+    void refreshData({ manual: true, activityLabel: null });
+  }
+  const homeReadsView = { reads: homeReads, wait: homeWait, onRetry: retryHomeReads };
 
   async function refreshScreen() {
     checkConnectionNow();
@@ -1599,6 +1677,7 @@ function AppContent() {
     };
     const refreshedRef = { current: false };
     const refreshed = () => {
+      openingOverRef.current = null;
       refreshedRef.current = true;
       updated?.();
       if (cancelled) return;
@@ -1612,22 +1691,28 @@ function AppContent() {
     // opening reads replace them with the server's answers either way.
     // The saved dashboard and the other copies are shown together: the dashboard alone would
     // open Home with counts worked out from lists that have not been read yet.
-    void Promise.all([
+    openingOverRef.current = refreshed;
+    savedCopiesRef.current = Promise.all([
       readDashboardCache().catch(() => null),
       // Unreadable copies only mean waiting for the server, as before.
       api.savedStartupData(historyStartRef.current).catch(() => null),
     ]).then(([cachedDashboard, saved]) => {
       if (cancelled) return;
       // The server's dashboard can arrive first; this device's older copy never replaces it.
-      if (cachedDashboard) setDashboard((current) => current ?? cachedDashboard);
-      if (!saved || refreshedRef.current) return;
+      if (cachedDashboard) {
+        setDashboard((current) => current ?? cachedDashboard);
+        markHomeReads('shown', 'dashboard');
+      }
+      if (!saved) return;
+      // Read by read, so a copy that comes after the server's answers still fills in for one
+      // that failed.
       const answered = answeredRef.current;
       if (!answered.exercises)
         setExerciseCatalogue({ exercises: saved.exercises, loaded: true, error: null });
       if (!answered.workouts) setWorkouts(saved.workouts);
       if (!answered.records) setPersonalRecords(saved.personalRecords);
       if (!answered.checkIns) setMeasurements(saved.measurements);
-      showHomeReads('workouts', 'records', 'checkIns');
+      markHomeReads('shown', 'exercises', 'workouts', 'records', 'checkIns');
       setLoading(false);
       shown = saved;
       compare();
@@ -1642,10 +1727,7 @@ function AppContent() {
     // they start at once; otherwise they ask for it first.
     void Promise.resolve().then(() => {
       if (!cancelled)
-        void refreshData({ knownRevision: startRevision, onRevision: opening, opening: true }).then(
-          refreshed,
-          refreshed,
-        );
+        void refreshData({ knownRevision: startRevision, onRevision: opening, opening: true });
     });
 
     return () => {
@@ -1976,7 +2058,7 @@ function AppContent() {
    * then uses the confirmed figures rather than what was on screen when it was chosen.
    */
   function startWhenHomeConfirmed(run: () => void) {
-    if (homeConfirmedRef.current) {
+    if (startsReadyRef.current) {
       run();
       return;
     }
@@ -1987,12 +2069,12 @@ function AppContent() {
     };
   }
   useEffect(() => {
-    if (!homeConfirmed) return;
+    if (!startsReady) return;
     const waiting = waitingStartRef.current;
     waitingStartRef.current = null;
     waiting?.finish();
     waiting?.run();
-  }, [homeConfirmed]);
+  }, [startsReady]);
 
   /** Starts a workout on a calendar day. A day started with the split's plan follows Home. */
   function startOnDay(workoutDate = localDate(), start?: PlannedStart) {
@@ -2023,8 +2105,10 @@ function AppContent() {
   }
 
   function remindAboutRestAlerts() {
+    const startedAt = Date.now();
+    setRestAlertsAskedAt(null);
     void shouldShowRestAlertReminder().then((show) => {
-      if (show) setRestAlertReminderOpen(true);
+      if (show) setRestAlertsAskedAt(startedAt);
     });
   }
 
@@ -2259,7 +2343,7 @@ function AppContent() {
   const finishPopupOpen =
     finishSummary !== null &&
     tab === 'dashboard' &&
-    !(loading && dashboard === null) &&
+    !homeUnknown &&
     !signingIn &&
     !guideRequested &&
     !(
@@ -2268,67 +2352,113 @@ function AppContent() {
         finishedQueue.refusals[finishedWorkoutKey(finishedWaiting)] !== undefined)
     ) &&
     !(workoutDeletion.pending && finishSummaryIsFor(finishSummary, workoutDeletion.pending));
-  // The home screen guide follows the release announcement, behind the same interruptions.
-  const canShowPrompts = canShowReleaseAnnouncement({
-    loading,
-    tab,
-    // Onboarding waits until a new member has seen the profile their invite opened.
-    hasOtherDialog:
-      // Let the result of a manual update check appear over the open notes.
-      (toastActive && !(announcement.open && launchPrompt === 'release')) ||
-      unlockSpotlightOpen ||
+  // Everything that opens by itself waits for its turn; what was asked for opens at once.
+  const turn = useLaunchPrompt({
+    userId: user?.id ?? null,
+    waiting: {
+      onboarding: guideWaiting || importStepPending,
+      release: announcement.open && !announcement.requested,
+      'home-guide': homeScreenGuide.open && !homeScreenGuide.requested,
+      // Drawn from Home's figures, and records that it was shown.
+      'weekly-review': weeklyReviewWaiting && homeKnown,
+      'rest-alerts': restAlertsAskedAt !== null,
+      ...(rewardsWaiting && { [rewardsWaiting]: true }),
+    },
+    place:
+      tab === 'dashboard' &&
+      !home.editing &&
+      !loading &&
+      !signingIn &&
+      sessionConfirmed &&
+      homeConfirmed
+        ? 'home'
+        : tab === 'log' && !editingWorkout
+          ? 'workout'
+          : null,
+    covered:
+      toastActive ||
+      guideRequested ||
+      homeScreenGuide.requested ||
+      moreRewards !== null ||
       finishPopupOpen ||
       completionRecords.length > 0 ||
-      (tab === 'shared-profile' && sharedProfile?.invite === true),
-    signingIn,
+      workoutDeletion.pending !== null,
+    workoutRunning: activeWorkoutStartedAt !== null,
+    workoutStartedAt: restAlertsAskedAt,
+    notices: appNotices,
   });
-  const prompt = canShowPrompts
-    ? nextOnboardingPrompt({
-        tour: guideRequested || (guideWaiting && announcement.checked),
-        importStep: importStepPending,
-        release: announcement.open && launchPromptAllowed(launchPrompt, 'release'),
-        releaseHeld: csvGuideOpen || (releaseAfterImport && tab === 'settings'),
-      })
-    : null;
+  const prompt = nextOnboardingPrompt({
+    tour: guideRequested || (turn === 'onboarding' && guideWaiting),
+    importStep: turn === 'onboarding' && importStepPending,
+    release: announcement.requested || (turn === 'release' && announcement.open),
+    releaseHeld: false,
+  });
+  const restAlertReminderOpen = turn === 'rest-alerts';
   const homeGuideShown =
-    homeScreenGuide.open &&
-    (homeScreenGuide.requested || launchPromptAllowed(launchPrompt, 'home-guide')) &&
-    !guideRequested &&
-    !guideWaiting &&
-    !importStepPending &&
-    !announcement.open &&
-    canShowPrompts;
-  // The first prompt to open by itself is the only one this visit; the rest wait for the next.
-  const openedPrompt: LaunchPrompt | null =
-    prompt === 'release'
-      ? 'release'
-      : prompt
-        ? 'onboarding'
-        : homeGuideShown && !homeScreenGuide.requested
-          ? 'home-guide'
-          : null;
+    prompt === null &&
+    (homeScreenGuide.requested || (turn === 'home-guide' && homeScreenGuide.open));
+  // New borders and badges are asked for behind the finish pop-up, and shown once it has closed.
+  const rewardsMayAsk =
+    !loading &&
+    !signingIn &&
+    sessionConfirmed &&
+    homeConfirmed &&
+    tab !== 'log' &&
+    !prompt &&
+    !homeGuideShown &&
+    !weeklyReviewOpen;
   useEffect(() => {
-    if (openedPrompt) setLaunchPrompt((current) => current ?? openedPrompt);
-  }, [openedPrompt]);
-
+    // After the finish pop-up, new records or an error on screen, so it covers none of them.
+    if (
+      !moreRewards ||
+      unlockSpotlightOpen ||
+      finishPopupOpen ||
+      toastActive ||
+      completionRecords.length > 0
+    )
+      return;
+    setMoreRewards(null);
+    showToast({
+      message: moreRewardsLabel(moreRewards.count),
+      duration: 'important',
+      action: {
+        label: 'Open',
+        run: () => {
+          dismissToast();
+          setCollectionToOpen(moreRewards);
+          setTab('profile');
+        },
+      },
+    });
+  }, [
+    moreRewards,
+    unlockSpotlightOpen,
+    finishPopupOpen,
+    toastActive,
+    completionRecords.length,
+    showToast,
+    dismissToast,
+    setTab,
+  ]);
   useEffect(() => {
     configureTips({
       page: tab,
       ready:
         !loading &&
         homeConfirmed &&
+        homeKnown &&
         !signingIn &&
         announcement.checked &&
-        !announcement.open &&
         !prompt &&
+        !turn &&
         !guideWaiting &&
         !importStepPending &&
         !csvGuideOpen &&
-        !releaseAfterImport &&
-        !homeScreenGuide.open &&
+        !homeGuideShown &&
         !home.editing &&
         !toastActive &&
         !unlockSpotlightOpen &&
+        moreRewards === null &&
         !finishPopupOpen &&
         completionRecords.length === 0 &&
         !workoutSaveBlocked &&
@@ -2341,18 +2471,19 @@ function AppContent() {
     tab,
     loading,
     homeConfirmed,
+    homeKnown,
     signingIn,
     announcement.checked,
-    announcement.open,
     prompt,
+    turn,
     guideWaiting,
     importStepPending,
     csvGuideOpen,
-    releaseAfterImport,
-    homeScreenGuide.open,
+    homeGuideShown,
     home.editing,
     toastActive,
     unlockSpotlightOpen,
+    moreRewards,
     finishPopupOpen,
     completionRecords.length,
     workoutSaveBlocked,
@@ -2551,7 +2682,6 @@ function AppContent() {
             onContinue={() => {
               if (user) finishAppGuide(user.id);
               setImportStepPending(false);
-              setReleaseAfterImport(true);
               setCsvGuideOpen(true);
               setTab('settings');
             }}
@@ -2561,22 +2691,10 @@ function AppContent() {
         {user && (
           <WeeklyReviewPrompt
             userId={user.id}
-            enabled={
-              // The review is drawn from Home's figures and records that it was shown.
-              homeConfirmed &&
-              canShowPrompts &&
-              prompt === null &&
-              !announcement.open &&
-              !homeScreenGuide.open &&
-              !guideWaiting &&
-              !importStepPending &&
-              launchPromptAllowed(launchPrompt, 'weekly-review')
-            }
+            enabled={turn === 'weekly-review'}
             shownElsewhere={appNotices.notices?.weekly_review_seen ?? null}
-            onShown={(weekStart) => {
-              setLaunchPrompt((current) => current ?? 'weekly-review');
-              appNotices.record({ weekly_review_seen: weekStart });
-            }}
+            onWaiting={setWeeklyReviewWaiting}
+            onShown={(weekStart) => appNotices.record({ weekly_review_seen: weekStart })}
             onOpenChange={setWeeklyReviewOpen}
             dashboard={dashboard}
             muscleWeeks={reviewMuscleWeeks}
@@ -2636,18 +2754,11 @@ function AppContent() {
         {/* New borders and badges, after a save; a workout's wait until its pop-up closes. */}
         <UnlockCelebrations
           revision={dataRevision}
-          ready={
-            !loading &&
-            !signingIn &&
-            sessionConfirmed &&
-            homeConfirmed &&
-            tab !== 'log' &&
-            !prompt &&
-            !homeGuideShown &&
-            !weeklyReviewOpen &&
-            !finishPopupOpen
-          }
+          mayAsk={rewardsMayAsk}
+          ready={turn === 'earned-reward' || turn === 'reward'}
+          onWaiting={setRewardsWaiting}
           onOpenChange={setUnlockSpotlightOpen}
+          onMoreRewards={setMoreRewards}
         />
         {/* Reads the Collection ahead, so it opens on a copy without waiting. */}
         <CollectionPrefetch
@@ -2655,7 +2766,8 @@ function AppContent() {
           revision={dataRevision}
           ready={!loading && !signingIn && sessionConfirmed && homeConfirmed}
         />
-        {completionRecords.length > 0 && (
+        {/* Records first, then the rewards they earned: neither covers the other. */}
+        {completionRecords.length > 0 && !unlockSpotlightOpen && (
           <Toast
             id={completionRecords.map((record) => record.id).join()}
             variant="celebrate"
@@ -2707,7 +2819,7 @@ function AppContent() {
         >
           {isMainTabScreen(tab) &&
             !(tab === 'dashboard' && home.editing) &&
-            !loading &&
+            !stillOpening &&
             !workoutSaving && (
               <PullRefresh key={activeMainTab} content={contentRef} onRefresh={refreshScreen} />
             )}
@@ -2787,20 +2899,24 @@ function AppContent() {
               )}
             </section>
           )}
-          {loading &&
+          {stillOpening &&
             tab !== 'dashboard' &&
             tab !== 'videos' &&
             tab !== 'social' &&
             tab !== 'profile' &&
             tab !== 'shared-profile' &&
-            tab !== 'admin' && <TodaySkeleton />}
+            tab !== 'admin' && (
+              <ScreenSkeleton
+                screen={sectionFromTab !== null ? 'training' : tab === 'body' ? 'body' : undefined}
+              />
+            )}
           {(tab === 'dashboard' || liveSheetOpen || visitedTabs.has('dashboard')) && (
             <CachedTabPanel
               active={tab === 'dashboard' || liveSheetOpen}
               inert={liveSheetOpen}
               quietWhileHidden
             >
-              {loading && dashboard === null ? (
+              {homeUnknown ? (
                 <TodaySkeleton />
               ) : (
                 <TodayScreen
@@ -2810,7 +2926,7 @@ function AppContent() {
                   workouts={shownWorkouts}
                   measurements={measurements}
                   personalRecords={personalRecords}
-                  pending={pendingHomeReads(homeReadsShown)}
+                  homeReads={homeReadsView}
                   categoryColors={workoutTypeColors}
                   workoutStartedAt={activeWorkoutStartedAt}
                   liveWorkoutName={liveWorkoutSummary?.name || activeDraft?.name || null}
@@ -2934,7 +3050,7 @@ function AppContent() {
               )}
             </CachedTabPanel>
           )}
-          {!loading && (activeWorkoutStartedAt !== null || editingWorkout !== null) && (
+          {!stillOpening && (activeWorkoutStartedAt !== null || editingWorkout !== null) && (
             <CachedTabPanel active={tab === 'log'}>
               <LiveWorkoutSheet
                 active={tab === 'log'}
@@ -3022,6 +3138,7 @@ function AppContent() {
                                 }
                                 measurements={measurements}
                                 historicalWorkouts={workouts}
+                                historyMissing={missingRead(homeReads, 'workouts')}
                                 historyBaselines={historyBaselines}
                                 restTimerEnabled={restTimerEnabled}
                                 showRestTimes={showRestTimes}
@@ -3106,7 +3223,9 @@ function AppContent() {
                             <p>
                               {exerciseCatalogue.error
                                 ? 'Your exercises could not be loaded.'
-                                : 'Some exercises in your saved workout are not available yet.'}{' '}
+                                : activeDraft
+                                  ? 'Some exercises in your saved workout are not available yet.'
+                                  : 'Your exercises are still loading.'}{' '}
                               {activeDraft
                                 ? 'Your saved workout is safe on this device. Reload the exercises to resume it.'
                                 : 'Reload the exercises to start your workout.'}
@@ -3130,11 +3249,12 @@ function AppContent() {
               </LiveWorkoutSheet>
             </CachedTabPanel>
           )}
-          {!loading && (tab === 'body' || visitedTabs.has('body')) && (
+          {!stillOpening && (tab === 'body' || visitedTabs.has('body')) && (
             <CachedTabPanel active={tab === 'body'} quietWhileHidden>
               <BodyCompositionScreen
                 dataRevision={dataRevision}
                 measurements={measurements}
+                homeReads={homeReadsView}
                 onSave={saveMeasurement}
                 onDelete={deleteMeasurement}
                 onDataChange={refreshAfterMutation}
@@ -3145,13 +3265,14 @@ function AppContent() {
               />
             </CachedTabPanel>
           )}
-          {!loading && historyGroupVisited && (
+          {!stillOpening && historyGroupVisited && (
             <CachedTabPanel active={sectionFromTab !== null} quietWhileHidden>
               <HistoryScreen
                 exerciseLibrary={exerciseLibrary}
                 dataRevision={dataRevision}
                 key={`${historyOpenId ?? 'history'}-${historyExerciseId ?? 'all'}-${historyMovementId ?? 'any'}-${historyOpenCount}`}
                 workouts={shownWorkouts}
+                homeReads={homeReadsView}
                 syncingWorkoutIds={syncingWorkoutIds}
                 categoryColors={workoutTypeColors}
                 measurements={measurements}
@@ -3181,6 +3302,7 @@ function AppContent() {
                 heatmap={shownDashboard?.heatmap ?? []}
                 trainingSplit={shownDashboard?.training_split ?? null}
                 historySummary={shownDashboard?.history ?? null}
+                hasCardio={(shownDashboard?.total_cardio_sessions ?? 0) > 0}
                 olderHistory={olderHistoryProps}
                 activeWorkout={activeWorkoutStartedAt !== null}
                 activeWorkoutDate={activeWorkoutDate}
@@ -3192,7 +3314,7 @@ function AppContent() {
               />
             </CachedTabPanel>
           )}
-          {!loading && tab === 'split' && (
+          {!stillOpening && tab === 'split' && (
             <TrainingSplitEditor
               initialRoutineId={splitDestination.routineId}
               editActive={splitDestination.edit}
@@ -3206,7 +3328,7 @@ function AppContent() {
               }}
             />
           )}
-          {!loading && (tab === 'settings' || visitedTabs.has('settings')) && (
+          {!stillOpening && (tab === 'settings' || visitedTabs.has('settings')) && (
             <CachedTabPanel active={tab === 'settings'} quietWhileHidden>
               <SettingsScreen
                 exercises={exercises}
@@ -3214,7 +3336,11 @@ function AppContent() {
                 selectedGroup={settingsGroup}
                 onSelectGroup={setSettingsGroup}
                 onOpenSplit={openSplitSchedule}
-                splitName={dashboard?.recommendation?.split_name ?? null}
+                splitName={
+                  homeReads.dashboard === 'shown'
+                    ? (dashboard?.recommendation?.split_name ?? null)
+                    : '–'
+                }
                 guideActive={prompt === 'tour'}
                 workouts={workouts}
                 historySummary={historySummary}
@@ -3269,6 +3395,8 @@ function AppContent() {
                 onOpenSplits={openSplits}
                 dataRevision={dataRevision}
                 active={tab === 'profile'}
+                openCollection={collectionToOpen}
+                onCollectionClosed={() => setCollectionToOpen(null)}
                 preloadReady={startupRefreshed}
                 onChooseSharing={openSharingSettings}
                 renderWorkouts={(props) => (
