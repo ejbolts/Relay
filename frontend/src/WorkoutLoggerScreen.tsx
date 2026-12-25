@@ -145,6 +145,7 @@ import {
 import { exerciseLastDoneDates } from './exerciseLastDone';
 import { typeSessionTemplate } from './routines';
 import { progressionHint, progressionTarget } from './repProgression';
+import { remembered } from './rememberedCard';
 import { exerciseIconFor } from './exerciseIcons';
 import {
   formatSeconds,
@@ -2321,7 +2322,7 @@ export function WorkoutLogger({
       ) : (
         <div className="movement-stack" ref={movementStackRef} onClickCapture={dropSecondHalf}>
           {movements.map((movement, movementIndex) => (
-            <MovementCard
+            <RememberedMovementCard
               skipHighRepWarning={skipHighRepWarning}
               onSkipHighRepWarning={() => setSkipHighRepWarning(true)}
               key={movement.key}
@@ -2881,6 +2882,8 @@ function WorkoutCloseDialog({
     </PopupDialog>
   );
 }
+
+const RememberedMovementCard = remembered(MovementCard);
 
 function MovementCard({
   skipHighRepWarning,
