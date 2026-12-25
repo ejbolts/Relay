@@ -3,6 +3,12 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **25 Dec, 12:10 UTC:** every planned change has its pull request: 79 are open, #676 to #754. New: E7 (#753) and E2
+  (#754). GitHub's checks pass on all of them. Merged by number, with #678 last, there is no conflict in any file, as long
+  as each is merged with a merge commit and not squashed. The preview, with everything up to #752, was compared with the
+  real server for its four accounts and used in a browser on every screen, without an error of the app. It is a private page
+  of the owner. Left: the preview with #753 and #754, the final speed measurements, a memory report from the second machine,
+  and the summary. The 5-hour usage limit renews at 12:50 UTC.
 - **25 Dec, 11:00 UTC:** 77 pull requests are open, #676 to #752. New: D23 (#744), E1 (#746), E3 (#743), D24 (#745),
   E5 (#747), E4 (#748), D25 (#749), A15 (#750), E6 (#751) and A5 (#752). The fourth round of the outside review is finished:
   its eight cases and three found along the way are fixed and checked, see [`OUTSIDE-REVIEW.md`](OUTSIDE-REVIEW.md). A5 has
