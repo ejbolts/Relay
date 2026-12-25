@@ -4154,6 +4154,8 @@ describe('inactive workout suggestions', () => {
     draft.movements = [
       {
         ...draft.movements[0],
+        // On its own here: its superset partner is not part of this draft.
+        supersetKey: null,
         sets: [0, 1, 2].map((index) => ({
           ...draft.movements[0].sets[0],
           key: `set-${index}`,

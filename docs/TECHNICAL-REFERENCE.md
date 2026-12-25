@@ -55,7 +55,7 @@ Long training logs load in windows. At startup the app requests `/api/dashboard?
 
 Training stays current across signed-in devices with a lightweight account revision check every five seconds while visible, plus checks on focus, returning to the app and reconnecting. Unchanged revisions reuse the current screen; changed revisions refresh the loaded history window, dashboard, body measurements and records, along with open progress, cardio, body-goal and own-profile views. Failed reads, and slow reads answered from the device's saved offline copy, are retried without acknowledging the revision. The retry asks only for the reads still owed at that revision, day and history window, since the server's other answers are still current (`trainingRefreshRetry.ts`). The first retry comes with the next check; after further refreshes in a row that were not fully answered, timed checks wait 15, 30 and then 60 seconds (`syncBackoff.ts`), because asking a slow server for everything again every five seconds keeps it slow. Returning to the app or reconnecting still checks at once. Workout creates and updates return the revision they reached in an `X-Workout-Revision` response header, so the refresh after finishing or editing a workout starts all of its reads at once instead of first asking for the revision; without the header (an older server) the app checks the revision as before. `GET /api/auth/me` and `POST /api/auth/login` report the account's current revision in the same header, so opening the app reads the dashboard, workouts, exercises, check-ins and records straight after the session check, with Social's friends and feed and the exercise trends loading beside them rather than after them. Your own profile, which loads while hidden, waits until those reads have finished. Unsaved logger entries remain separate from refreshed saved history. This synchronizes saved training; it does not transfer an in-progress workout between devices or merge simultaneous edits to the same workout.
 
-Finishing a workout returns to Home immediately; saving an old workout returns to Sessions while the request continues. The saving/updating indicator, routine notifications and workout-completion PR summary leave navigation and scrolling available. Routine notices dismiss themselves after three seconds, completion records after five, and both can be closed earlier. Pop-ups that close by themselves use four times from `POPUP_MS` in `frontend/src/popupTiming.ts`: **quick** (2.5 s) for frequent, easily redone actions such as deleting a set, removing a rest, swapping an exercise, clearing compared lifts and **Back online**; **standard** (3 s) for everyday confirmations, the connection notice's label and the weekly sets shelf; **important** (5 s) for warnings, personal records and undoing what is hard to redo, such as deleting a workout, removing a goal, a friend or a workout type, and **Workout saved**; and **critical** (7 s) for errors. A toast takes its variant's time unless its owner picks one, and a message over 90 characters gets at least the important time. An Undo window lasts as long as its toast. Hovering, pressing or focusing a toast pauses its countdown. Save failures retain the logger entries for retry and preserve a screen the person has moved to.
+Finishing a workout returns to Home immediately; saving an old workout returns to Sessions while the request continues. The saving/updating indicator, routine notifications and workout-completion PR summary leave navigation and scrolling available. Routine notices dismiss themselves after three seconds, completion records after five, and both can be closed earlier. Pop-ups that close by themselves use four times from `POPUP_MS` in `frontend/src/popupTiming.ts`: **quick** (2.5 s) for frequent, easily redone actions such as deleting a set, removing a rest, swapping an exercise, clearing compared lifts and **Back online**; **standard** (3 s) for everyday confirmations, the connection notice's label and the weekly sets shelf; **important** (5 s) for warnings, personal records and undoing what is hard to redo, such as deleting a workout, removing an exercise from one, removing a goal, a friend or a workout type, and **Workout saved**; and **critical** (7 s) for errors. A toast takes its variant's time unless its owner picks one, and a message over 90 characters gets at least the important time. An Undo window lasts as long as its toast. Hovering, pressing or focusing a toast pauses its countdown, and it stays at least a second after that, so a tap on **Undo** in its last moments still counts. Save failures retain the logger entries for retry and preserve a screen the person has moved to.
 
 The first working path is YouTube mock mode. It accepts a batch, processes it with local ffmpeg, and returns a deterministic mock YouTube URL without any Google credentials.
 
@@ -268,12 +268,34 @@ invalidation only to that account's authenticated windows; reconnect, focus and 
 30-second fallback also refresh it. Drafts remain in local storage for offline recovery.
 Each device retains its acknowledged base and the server merges independent fields and stable
 movement/set keys. Concurrent edits to the same value, or deleting a set another device edited,
-require choosing a version in **Workout sync conflict**; both copies remain until that choice. The dialog lists only what differs (per set, exercise and note, in the account's weight unit; see `frontend/src/activeWorkoutSyncDiff.ts`).
+require choosing a version in **Workout sync conflict**; both copies remain until that choice. A
+save whose answer is lost may still have arrived, so each device notes its saves until one is
+answered (`frontend/src/unansweredDraftSaves.ts`) and reads the server before sending the next: a
+copy there that is exactly its own save becomes the new base, not another device's edit, and a
+change made meanwhile, such as an Undo, goes on top of it. When another device saved after it, the
+device cannot tell whether its own save arrived. Each save therefore carries `save` (a `device` id
+that is new each time the app starts, and a `number` counting up), the server keeps the last one
+applied per device (`recent_saves`), and a device with unanswered saves sends them as `unanswered`:
+the server merges from the last of them that arrived, or from the agreed base. The device then sends
+`base: null`, so a server from before these fields reports a conflict, and the workout is asked
+about instead of losing work; so does the current server when it cannot tell. To keep saves small,
+the drafts themselves go along only when the server's revision has moved on since the agreed one,
+and the device keeps the last four. Both fields are optional: without them the merge and the answer
+are as before. The dialog lists only what differs (per set, exercise and note, in the account's weight unit; see `frontend/src/activeWorkoutSyncDiff.ts`).
 Finishing consumes the shared revision in the workout-save transaction. Stale completions remain
 in the device's existing recovery queue, and ended drafts cannot be revived by reconnecting.
 The additive save fields `active_workout_revision` and `active_workout_session_id` are transient
 concurrency guards; older clients retain their existing save contract. Open the updated app on
 each device to participate in live draft sync.
+
+A superset needs two exercises. Removing one of a pair, or two devices each removing a different
+exercise of a group of three, can leave one: the logger ends that superset
+(`dissolveLoneSupersets` in `frontend/src/workoutSupersets.ts`), and a workout save that still
+sends one, as older apps do, stores the exercise on its own instead of refusing the workout.
+**Undo** after removing or swapping an exercise reverts only that change and keeps sets ticked and
+exercises added since (`undoMovementChange` in `frontend/src/movementChanges.ts`). If the removed
+exercise was added again meanwhile, the old one takes its place back; once something is logged on
+the new one, that one stays and takes over the sets logged on the old one.
 
 With Phone alerts enabled on a device, the server sends **Still working out?** after 45 minutes
 without workout interactions on either device. An open socket, visible window or reconnect does
