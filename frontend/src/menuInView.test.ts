@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUTTON_TAP_MS, showWholeMenu } from './menuInView';
+import { SECOND_TAP_MS } from './setTickGuard';
 
 afterEach(() => document.documentElement.removeAttribute('data-reduce-motion'));
 
@@ -40,17 +41,30 @@ describe('a double tap on the button of a menu that slides up under the finger',
 
   beforeEach(() => {
     chosen.mockClear();
+    vi.spyOn(performance, 'now').mockReturnValue(0);
     document.body.innerHTML = '<button>Menu</button><div><button>Remove exercise</button></div>';
     [button, item] = document.querySelectorAll('button');
     button.addEventListener('click', () => showWholeMenu(item.parentElement));
     item.addEventListener('click', chosen);
   });
-  afterEach(() => document.body.replaceChildren());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
 
   it('presses nothing in the menu', () => {
     tap(button, 5000);
     for (const later of [120, 450, BUTTON_TAP_MS - 1]) tap(item, 5000 + later, { x: 346, y: 792 });
     expect(chosen).not.toHaveBeenCalled();
+  });
+
+  it('presses nothing either when a busy phone shows the menu late', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(6400);
+    tap(button, 5000);
+    tap(item, 6400 + SECOND_TAP_MS - 1);
+    expect(chosen).not.toHaveBeenCalled();
+    tap(item, 6400 + SECOND_TAP_MS);
+    expect(chosen).toHaveBeenCalledTimes(1);
   });
 
   it('is not a later tap, a tap on another item, or a key', () => {
