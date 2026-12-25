@@ -431,7 +431,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** One shared rule picks the nearest reward for turning up, never a heavier lift, and only if it is within reach.
   It reads the copy the app already keeps. The strength standard is explained inside the collection.
 - **Done when:** New, Regular and Heavy each see something true and useful.
-- **Status:** Being built.
+- **Status:** In review.
 
 ### C6. An Autumn season and seven levels for long-time members
 
@@ -462,7 +462,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** Use the existing working-set rule everywhere, name cardio and warm-ups separately, and add a chip that shows
   the list is limited to a block and clears it with one tap.
 - **Done when:** One test per pair: same data, same number.
-- **Status:** Corrected, in a second review.
+- **Status:** Pull request open: [#733](https://github.com/ejbolts/Relay/pull/733).
 
 ### C9. Repeat a past workout
 
