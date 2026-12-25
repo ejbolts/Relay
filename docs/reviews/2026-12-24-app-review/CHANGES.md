@@ -690,6 +690,30 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Done when:** With everything together, no more arrives before Home than today, give or take 5 KB, and the first visit on a poor connection is no slower.
 - **Status:** Pull request open: [#740](https://github.com/ejbolts/Relay/pull/740).
 
+### D23. The comment box on a shared workout is not covered
+
+- **Change:** In the feed, the comment box under a workout trained together stands below the exercises, like on every other card.
+- **Why:** The two lie on top of each other, so a tap on Send opens an exercise and the comment cannot be sent. The released app has the same layout rule.
+- **Plan:** Give the comments a row of their own on cards with a training partner.
+- **Done when:** On a real shared workout a comment can be typed and sent at every phone size, with and without photos.
+- **Status:** Planned
+
+### D24. The handles for reordering stay on screen
+
+- **Change:** A long exercise name no longer pushes the handles out of **Reorder exercises**.
+- **Why:** One long name makes the whole list wider than the phone, so no exercise can be moved. The released app has it too.
+- **Plan:** The list keeps to the sheet's width; long names take two lines.
+- **Done when:** With the longest names, every handle is on screen and works at 320 to 440 px and in large text.
+- **Status:** Planned
+
+### D25. Loose ends with everything together
+
+- **Change:** Small things that a walk through all changes together brought up: Undo stays after minimising the workout, the rest timer stays after choosing a device, no "0 kg" for an empty weight, and texts that say what is really the case.
+- **Why:** Each change was right by itself. Together, Profile can say "48 / 50 workouts" above "Workouts 47", because the reward also counts cardio.
+- **Plan:** One small fix per point, with a test each; on top of the changes they belong to.
+- **Done when:** Every point is walked again in the app with all changes together and is gone.
+- **Status:** Planned
+
 ## E. Found while finishing
 
 These start on a second machine, after the lists above. Each one is a fault that is also in the released app.
