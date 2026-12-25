@@ -182,7 +182,7 @@ another one to merge first.
 - **Why:** The strength editor opened for cardio, with calories and heart rate hidden behind a tap.
 - **Plan:** The same editor and the same save, with the cardio fields first for a session that is only cardio.
 - **Done when:** Every number that could be edited still can, and nothing is lost on saving.
-- **Status:** Building.
+- **Status:** Built and checked in the app; its independent review comes next.
 
 ### A16. Profiles and the Collection stay in one piece
 
