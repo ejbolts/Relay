@@ -13,7 +13,7 @@ import { ProfileAvatar } from './ProfileAvatar';
 import { ProfileBadge } from './ProfileBadge';
 import { badgeLevel } from './profileBadgeShapes';
 import { MAX_PINNED_BADGES, badgeKindLabel } from './profileBadges';
-import { RARITY_LABELS } from './profileBorderLabels';
+import { RARITY_LABELS, holdUnits } from './profileBorderLabels';
 import type { CollectionPlace } from './ProfileBorderPicker';
 import {
   alsoUnlockedLabel,
@@ -224,7 +224,7 @@ export function UnlockSpotlight({
           ) : (
             <span className="badge-kind">{badgeKindLabel({ kind: unlock.badge_kind ?? '' })}</span>
           )}
-          <p className="unlock-requirement">{unlock.requirement}</p>
+          <p className="unlock-requirement">{holdUnits(unlock.requirement)}</p>
           {also && <p className="unlock-also">{also}</p>}
           {items.length > 1 && (
             <p className="unlock-count">
