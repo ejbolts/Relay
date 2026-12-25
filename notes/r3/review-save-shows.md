@@ -13,3 +13,6 @@ In progress, started 09:42 UTC. Own list from the diff, before reading the build
 - F3 (should-fix, reproduced): weight goal saved as 73.7 kg, at 21.2 s the header shows the OLD goal 81.3 kg again.
 - F4 (lead's b, by code): bodyMeasurementStore.ts:71 `publish` raises `revision`, so an older answer that comes first makes :190 drop the newer one. Same on develop.
 - F5 (lead's #722 commit af6dcb50): `askedAt` in api.ts listCachedWorkouts is taken before the revision, the number after it; the two disagree, `writeOffline` refuses the read that asked for the workouts last.
+- Lead (a): random run, 200 rounds, answers in any order: `readSaved` copies (exercises, dashboard, routines, records) wrong 69x on the parents, 0x on E2, 70x with E2's guard out. Cured.
+- Lead (b): check-ins wrong 112 of 200 on the parents and 116 of 200 on E2: NOT cured, also on screen (F4).
+- Lead's #722 commit (F5, must do when merging): E2 alone fails both new tests of af6dcb50. A plain merge (number after the revision, `askedAt` still before it) passes all tests and still keeps the older workouts in 6 of 500 random rounds. With `askedAt` moved to the same place: all tests pass, 0 of 500. Keep both guards: with `askedAt` alone 4 of #722's tests fail (same millisecond).

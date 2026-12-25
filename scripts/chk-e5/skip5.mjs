@@ -1,0 +1,13 @@
+import { open, at, J, top, clear, goTab } from './lib.mjs';
+const { page, close, problems } = await open({ port:8451, account:'sample-regular', device:'390x844' });
+const k=async(x,w=0)=>{await page.keyboard.press(x); if(w) await page.waitForTimeout(w);};
+const s=async()=>page.evaluate(()=>{const a=document.activeElement; const r=a.getBoundingClientRect(); return `${a.tagName}.${String(a.className).slice(0,45)} "${(a.getAttribute('aria-label')||a.innerText||'').replace(/\s+/g,' ').slice(0,40)}" top=${Math.round(r.top)} ${location.hash}`});
+const skipHere=async(label)=>{ await top(page); await k('Tab'); const f=await s(); await k('Enter',150); const t=await s(); await k('Tab'); J(label, '\n   first '+f+'\n   target '+t+'\n   next '+await s()); };
+await clear(page); await goTab(page,'Training');
+await page.locator('main button',{hasText:'Cardio trend'}).locator('visible=true').first().click(); await page.waitForTimeout(1000); await skipHere('Cardio trend');
+await page.locator('main button[aria-label="Back to training"]').locator('visible=true').first().click(); await page.waitForTimeout(700);
+await page.locator('main button',{hasText:'Log cardio'}).locator('visible=true').first().click(); await page.waitForTimeout(1000); await skipHere('Log cardio');
+await page.locator('main button[aria-label="Back to training"]').locator('visible=true').first().click(); await page.waitForTimeout(700);
+await page.locator('main .segmented-control button',{hasText:'Exercises'}).locator('visible=true').first().click(); await page.waitForTimeout(1200); await clear(page); await skipHere('Exercises');
+const rows=page.locator('main button',{hasText:/session|kg/i}).locator('visible=true'); J('n',String(await rows.count())); J('txt',(await rows.first().innerText()).replace(/\n/g,'/')); await page.locator('main button',{hasText:/Bench Press|Squat/}).locator('visible=true').first().click(); await page.waitForTimeout(1300); await clear(page); await skipHere('Exercise page'); await page.screenshot({path:'px/exercise.png'});
+J('problems', JSON.stringify(problems)); await close();

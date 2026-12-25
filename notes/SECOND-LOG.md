@@ -53,3 +53,5 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 09:57 #722 now af6dcb50 (my 09cd686b in it plus one commit of the lead: read numbered after the revision answered). #739 now a48be051. E1's builder pushed d46f9617 to #746 (a .slice() line, against the conflict with E4). E4 now stacked on #746, e81a40f5 + merges; rev-ranking checks the part since its review
 - 10:00 #707: bcb4531b checked by me (61 server, 52 web, red without) and sent to the lead with the sentences to replace. 10:00 limits 61 % / 8 %. Running: rev-save (E2), rev-ranking (E4 part 2), e5-calendar, e1-order (E6); one place free: #730 at 10:15
 - 10:00 Lead takes 726-1 and 741-1 itself, ASTRA.md updated. #730 mine from 10:15
+- 10:06 E6 built (split-counts-day-in-order 34594a5c on #746 + #739), rule starts on a fixed date (4 Jan 2027, in 2 files): main question for the fresh reviewer rev-split-day (8411/8412). E5 a68e636a: my recheck runs (b7x0rjiqq)
+- 10:11 E5 open as #747 (a68e636a, on #733), rechecked by me; the one odd run was Relay's own late pop-up taking the focus. Limits 10:09: 65 % / 9 %. Next: #730 from 10:15

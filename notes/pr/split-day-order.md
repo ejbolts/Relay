@@ -42,7 +42,7 @@ A run from the cardio form has no start time, and the split counted such a sessi
 - **App and server agree:** in 93,759 random histories, and for Home without signal in 40,000 cases.
 - **Sample accounts:** none changes.
 - **In the running app at 390 pixels:** the example with and without signal, and once more on 3 January, where nothing changes. No console errors.
-- **Tests:** @@TESTS@@
+- **Tests:** 11 new shared cases, checked on both sides; without the change five fail on the server and four in the app. Related tests pass: 94 for the server, 2,087 for the web and 153 for the native app, both typechecks and the build.
 
 **To try it:** set the date of your phone and the server to 4 January or later. Save a split Upper, Cardio, Lower that follows your workouts. Log Upper, then add a run in Training > Exercises > Cardio > + > Log cardio session.
 

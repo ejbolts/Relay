@@ -4,11 +4,11 @@
 
 With a keyboard, every day of the training calendar was a stop of its own. With five years of training, it took 93 presses of the Tab key to get past the calendar on Home, and 276 on Training.
 
-- **One stop for the whole calendar.** Tab lands on the selected day, or on today. The next Tab leaves the calendar again. The week on Home works the same way.
+- **One stop for the whole calendar.** Tab lands on today at first, later on the day you were on last. The next Tab leaves the calendar again. The week on Home works the same way, except that the up and down arrows and Page Up and Page Down scroll the page there.
 - **Keys inside it:** the arrow keys move by day and week, Home and End go to the ends of the week, Page Up and Page Down change the month. Enter or Space opens the day, as a tap does. Closing the day brings you back to it.
 - **Older months load by themselves** when you reach the oldest day on screen. You stay on your day while they load.
-- **Skip to content** is the first stop on every screen. It leads past the buttons at the top and shows only while the keyboard is on it.
-- **A screen reader says the whole day:** "Monday, Dec 21, 2026: Push. View 1 workout". It also says today, selected and planned.
+- **Skip to content** is the first stop of the Tab key. It leads past the buttons at the top of a screen, also past the Back button, and shows only while the keyboard is on it. Pop-ups keep the keyboard inside, so it isn't there, also not in the full-screen split editor.
+- **A screen reader says the whole day:** "Monday, Dec 21, 2026: Push. View 1 workout". It also says today, selected, planned and missed. A planned or missed day ends with "View plan", because that is what it opens; until now it said "Create workout" for today and for missed days.
 - **Days that can't be opened** (a friend's empty days, the preview of a split) can be reached and read, but open nothing. Before, the keyboard jumped over them.
 
 **Nothing changes for touch**, and at phone sizes the calendar looks the same as before.
@@ -44,10 +44,11 @@ In the running app, with the sample accounts and real key presses:
 | Page Up from December 2026 to the first month, October 2021 | The older months load on the way, 62 in 13 seconds. Tab still leaves the calendar while they load |
 | A day opened with Enter, then the browser's Back button | The day closes and the focus is on it again, the same as before this change |
 | Skip to content, then the browser's Back button | Goes to the screen before. The button adds no step of its own |
-| Skip to content on Home, Training, Exercises, Social, a friend's profile, Body, your profile, Videos, Settings and a running workout | The next Tab is the first control of the content |
+| Skip to content on Home (also while editing it), Sessions, Exercises, an exercise's page, Cardio trend, Log cardio, editing a saved workout, a running workout, your splits, Social, a friend's profile, Body, your profile, Settings and one of its groups, Videos and the admin console | The next Tab is the first control of the content |
+| On Home's week: Page Down, then left, right, Home or End | The page comes back to the day the keyboard is on |
 | Tab inside a running workout or an open day | Never reaches Skip to content or the screen behind the workout |
 
-- **Tests:** 25 new ones for the keys, the spoken names and the button. Without the change, 17 of the new and changed calendar tests fail. 124 related tests, the typecheck, eslint and the build pass.
+- **Tests:** 28 new ones for the keys, the spoken names and the button. Without the change, 17 of the new and changed calendar tests fail. 397 related tests, the typecheck, eslint and the build pass; one test ran into its time limit on a busy machine and passed when repeated.
 - **Same look:** 63 pairs of pictures before and after, at 360, 390 and 440 pixels, light and dark. 56 are identical. In the others, a few pixels in the header and the profile photos differ by a shade too small to see, or the month's name sits one pixel lower. That also happens now and then without this change.
 - **Not slower:** with a processor slowed down four times, opening Training takes 4.9 seconds of work, before and now. A key press draws only the month it leaves and the one it enters.
 - **Text wrapping** from 320 to 440 pixels: nothing new.

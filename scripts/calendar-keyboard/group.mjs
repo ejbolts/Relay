@@ -1,0 +1,10 @@
+import { open, dismissPrompts } from './tools/relay.mjs';
+const { page, close } = await open({ port:'8451', account:'sample-regular', device:'390x844' }); page.setDefaultTimeout(6000); await dismissPrompts(page);
+const dead = async (l) => console.log(l, 'days', await page.locator('.calendar-day[data-date]').count(), 'disabled ones', await page.locator('.calendar-day:disabled').count());
+await page.locator('.app-tab',{hasText:'Training'}).click(); await page.waitForTimeout(1200); await dead('Training');
+await page.locator('.app-tab',{hasText:'Social'}).click(); await page.waitForTimeout(2500); await dismissPrompts(page); await page.locator('button:visible',{hasText:/^Friends/}).first().click(); await page.waitForTimeout(700); await page.locator('.friend-open:visible').first().click(); await page.waitForTimeout(1800); await dead('Friend');
+await page.goto('http://127.0.0.1:8451/#split'); await page.waitForTimeout(1500); await page.getByRole('button',{name:'Two-month calendar'}).click(); await page.waitForTimeout(700); await dead('Split preview');
+await page.locator('.overlay-header-back').locator('visible=true').first().click(); await page.waitForTimeout(700); await page.locator('.app-tab',{hasText:'Home'}).click(); await page.waitForTimeout(700); await page.getByRole('button',{name:'Settings'}).locator('visible=true').first().click(); await page.waitForTimeout(900); await page.locator('.settings-category-card').locator('visible=true').nth(1).click(); await page.waitForTimeout(900);
+await page.evaluate(() => { const m=document.createElement('button'); document.body.prepend(m); m.focus(); m.remove(); }); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.waitForTimeout(150); await page.keyboard.press('Tab');
+console.log('Settings group:', await page.evaluate(()=>[...document.querySelectorAll('.overlay-header-back')].filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-label'))+' | shown group '+[...document.querySelectorAll('[data-settings-group]')].filter(e=>!e.hidden).map(e=>e.dataset.settingsGroup)+' | next '+document.activeElement.outerHTML.slice(0,110)));
+await close();

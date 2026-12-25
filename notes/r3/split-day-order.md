@@ -34,7 +34,10 @@ A split is replayed from its whole history on each read. Without a date, a membe
 - In the app at 390 with the phone's clock on 4 January (walk.mjs): after the run Up next is Lower; without signal "Done today, Cardio day", then Lower once sent; on 3 January still Cardio; on develop Cardio. 360 and 440 too. No console errors.
 
 ## Checks
-@@CHECKS@@
+Head 34594a5c. No `-q`, exit code after each:
+- Server: 94 passed in the split, routines, dashboard and order tests, exit 0 (run before #739's last commit, which changes no server file).
+- Web: 2,087 of 2,087 related, exit 0. Jest: 153 in 12 suites, exit 0. Mobile typecheck, tsc, eslint, Prettier, ruff, build: 0.
+- Merge check: clean against every open branch. Two old ones (lock-body-sex, trash-icon) conflict with #739 as well. Merged with #724: 81 server and 97 web tests pass.
 
 ## For a reviewer
 - Over several days the two rules can stand apart until the member's next sessions bring them together (0.8% of the days after the date in the random histories, where nearly half the sessions have no start time). That only happens after the date, when the member follows the new Up next.
