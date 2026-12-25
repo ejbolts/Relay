@@ -353,7 +353,7 @@ describe(
       expect(notes().value).toBe('Corrected');
 
       await act(async () => window.history.back());
-      await settle();
+      await vi.waitFor(() => expect(discardDialog()).not.toBeNull());
       await act(async () => button('Discard', discardDialog()!)!.click());
       await settle();
       expect(saveButton()).toBeNull();

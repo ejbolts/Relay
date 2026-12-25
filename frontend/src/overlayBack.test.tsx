@@ -117,7 +117,8 @@ describe('Back with a menu open', () => {
     act(async () => {
       target.dispatchEvent(new MouseEvent('pointerdown', { clientX, bubbles: true }));
     });
-  const touch = (type: string) => find('main').dispatchEvent(new Event(type, { bubbles: true }));
+  const touch = (type: string) =>
+    find('main').dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { touches: [] }));
   const menuOpen = () => find('#menu').getAttribute('aria-expanded') === 'true';
   const foldOpen = () => find('#fold button').getAttribute('aria-expanded') === 'true';
   const details = () => find<HTMLDetailsElement>('details');
