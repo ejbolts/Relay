@@ -619,7 +619,7 @@ describe('TrainTogetherPartnerView', () => {
           syncState={{
             revision: 4,
             draft,
-            status: 'idle',
+            status: 'synced',
             notApplied: false,
             error: null,
             exercises: null,
