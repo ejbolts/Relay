@@ -81,13 +81,9 @@ function start(items: SessionTemplateExercise[], known: TrackedWorkout[] = []) {
   rememberStart(started, items, movements);
   return {
     movements,
-    arrive(
-      current: WorkoutDraftMovement[],
-      history: TrackedWorkout[],
-      inHand: string | null = null,
-    ) {
+    arrive(current: WorkoutDraftMovement[], history: TrackedWorkout[], inHand: string[] = []) {
       workouts = history;
-      return refillStart(current, started, fill, inHand);
+      return refillStart(current, started, fill, new Set(inHand));
     },
   };
 }
@@ -167,7 +163,7 @@ describe('a workout started before the newest history had arrived', () => {
 
   it('leaves the exercise somebody is typing in until it is let go', () => {
     const { movements, arrive } = start([planned(bench), planned(press)]);
-    const waiting = arrive(movements, [newest], movements[0].key);
+    const waiting = arrive(movements, [newest], [movements[0].key]);
     expect(rows(waiting)).toEqual(['-x- -x-', '50x10 50x9']);
     expect(waiting[0]).toBe(movements[0]);
     expect(rows(arrive(waiting, [newest]))).toEqual(['80x10 80x9', '50x10 50x9']);

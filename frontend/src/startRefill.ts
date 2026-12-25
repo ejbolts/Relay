@@ -26,21 +26,21 @@ export function rememberStart(
 
 /**
  * The exercises with the rows the newest history gives them, where nobody has changed a row since
- * the start. The exercise with the key `inHand`, which somebody is typing in, waits. Rows keep
- * their keys. Answers `movements` itself when every row stays as it is.
+ * the start. The exercises with the keys `inHand`, which somebody is using right now, wait. Rows
+ * keep their keys. Answers `movements` itself when every row stays as it is.
  */
 export function refillStart(
   movements: WorkoutDraftMovement[],
   started: StartedRows,
   fill: (items: SessionTemplateExercise[]) => WorkoutDraftMovement[],
-  inHand: string | null = null,
+  inHand: ReadonlySet<string> = new Set(),
 ): WorkoutDraftMovement[] {
   let changed = false;
   const next = movements.map((movement) => {
     const item = started.get(movement.sets);
     if (
       !item ||
-      movement.key === inHand ||
+      inHand.has(movement.key) ||
       movement.isComplete ||
       item.exercise.id !== movement.exercise.id
     )

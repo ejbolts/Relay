@@ -2949,9 +2949,14 @@ function MovementCard({
   const duplicateMachines = hasLikelyDuplicateMachines(
     savedMachinePhotos.map((photo) => photo.caption),
   );
+  const [pendingSetCompletion, setPendingSetCompletion] = useState<{
+    item: DraftSet;
+    warning: SetEntryWarning;
+  } | null>(null);
   const { value: heldHistory, focus: holdWhileTyping } = useHeldWhileTyping(
     exerciseHistory,
     onHold,
+    pendingSetCompletion !== null,
   );
   // With a machine pinned, its own sessions supply the last date, history and rests.
   const history = useMemo(
@@ -2985,10 +2990,6 @@ function MovementCard({
   const [typeMenuSetKey, setTypeMenuSetKey] = useState<string | null>(null);
   const [draggingSetKey, setDraggingSetKey] = useState<string | null>(null);
   const [dragTargetSetKey, setDragTargetSetKey] = useState<string | null>(null);
-  const [pendingSetCompletion, setPendingSetCompletion] = useState<{
-    item: DraftSet;
-    warning: SetEntryWarning;
-  } | null>(null);
   // A set whose tick was pressed before anything was entered; cleared once it has a value.
   const [emptySetKey, setEmptySetKey] = useState<string | null>(null);
   const barType = cardio ? null : barTypeForExercise(movement.exercise);

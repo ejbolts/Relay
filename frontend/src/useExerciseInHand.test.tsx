@@ -34,7 +34,8 @@ function Card(props: {
   history: number;
   onHold: (held: boolean) => void;
 }) {
-  const { value, focus } = useHeldWhileTyping(props.history, props.onHold);
+  const [asking, setAsking] = useState(false);
+  const { value, focus } = useHeldWhileTyping(props.history, props.onHold, asking);
   const weight = props.movement.sets[0].weight_kg;
   return (
     <article {...focus} id={props.movement.key}>
@@ -44,6 +45,17 @@ function Card(props: {
       <button type="button" onClick={() => ticked.push(`${weight}`)}>
         <span>Tick</span>
       </button>
+      {asking ? (
+        <dialog open>
+          <button type="button" onClick={() => (ticked.push(`${weight}`), setAsking(false))}>
+            Yes
+          </button>
+        </dialog>
+      ) : (
+        <button type="button" className="ask" onClick={() => setAsking(true)}>
+          Tick many reps
+        </button>
+      )}
       <button type="button">Add set</button>
     </article>
   );
@@ -259,6 +271,49 @@ it('holds through whatever else happens during a press', async () => {
   await wait(50);
   await act(async () => button.click());
   expect(ticked).toEqual(['60']);
+});
+
+it('holds an exercise in use while a press starts and ends on another one', async () => {
+  await act(async () => field('bench').focus());
+  await act(async () => void pointer('pointerdown', tick('press')));
+  await show(85);
+  expect(shown()).toEqual(['line 60, row 60', 'line 60, row 60']);
+  // The page scrolls with it: the other exercise follows, the one with the focus still waits.
+  await act(async () => void pointer('pointercancel', tick('press')));
+  await settle();
+  expect(shown()).toEqual(['line 60, row 60', 'line 85, row 85']);
+  await show(90);
+  expect(shown()).toEqual(['line 60, row 60', 'line 90, row 90']);
+
+  await act(async () => {
+    pointer('pointerdown', tick('bench'));
+    field('bench').blur();
+  });
+  await wait(100);
+  await act(async () => {
+    pointer('pointerup', tick('bench'));
+    tick('bench').click();
+  });
+  expect(ticked).toEqual(['60']);
+  await settle();
+  expect(shown()).toEqual(['line 90, row 90', 'line 90, row 90']);
+});
+
+it('holds the exercise until the question a press opened is answered', async () => {
+  const ask = host.querySelector<HTMLButtonElement>('#bench .ask')!;
+  await act(async () => void pointer('pointerdown', ask));
+  await act(async () => {
+    pointer('pointerup', ask);
+    ask.click();
+  });
+  await wait(900);
+  await show(85);
+  await settle();
+  expect(shown()).toEqual(['line 60, row 60', 'line 85, row 85']);
+  await act(async () => host.querySelector<HTMLButtonElement>('#bench dialog button')!.click());
+  expect(ticked).toEqual(['60']);
+  await settle();
+  expect(shown()[0]).toBe('line 85, row 85');
 });
 
 it('keeps waiting for the last of two quick taps', async () => {
