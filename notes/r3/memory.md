@@ -1,5 +1,7 @@
 # Memory in a long session (second machine, 25 Dec 2026, 12:55 to 13:50 UTC)
 
+> **Correction, 25 Dec 14:45 UTC. The answer below is incomplete, and its fix is wrong.** I measured each action by itself. Mixed, much more stays behind, already on develop: about 2.3 MB for each finished workout followed by an exercise page, about 3 MB for each Hide and Undo (`sample-heavy`). It has the same cause, in the same file: kept functions renewed at different times hold each other's old renders. The 7-line fix below closes one pair and opens a larger one (12 finished workouts: 37 to 67 MB instead of 35 to 39), so don't use `exercise-page-memory.patch`. Found by the independent reviewer (`review-e8.md`). The right fix is 36ac81aa on `feature/exercise-page-memory`.
+
 **Question:** what grows during an hour of logging, changing tabs and scrolling the history as `sample-heavy`, and is never freed?
 
 **Answer:** one thing. Every visit to an exercise's page leaves about 90 kB behind until the app is closed or reloaded. It is on develop already; no pull request makes it better or worse. Everything else levels off.

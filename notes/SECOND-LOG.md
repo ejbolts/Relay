@@ -86,3 +86,6 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 15:05 E9 = #755 (d461f85e) open, subscribed. E8 waits for rev-e8
 - 14:06 UTC E9 = #755 d461f85e, checks running (times above are about 50 min ahead). Removed my e9-parent and mem-fix worktrees. Waiting for rev-e8.
 - 14:14 UTC E9 #755 green (d461f85e, clean, 0 comments), lead told. Left: E8 review -> PR -> green -> tell lead -> finish (#15). Check-in scheduled 14:56.
+- 14:21 UTC the lead follows #755 now; the 14:56 check-in is only for E8
+- 14:38 UTC E8: rev-e8 found my first fix opened a bigger chain. Rewritten 36ac81aa (GC test ExercisePageMemory.test.tsx), 0 conflicts, pushed. Measuring develop (8491) and new (8492): scratchpad/mem2/all.sh -> *-dev.json/*-new.json (show.py). Then: rev-e8 checks again, PR text needs new table (day/hide/alt walks), correct my memory report + tell lead
+- 14:47 UTC memory.md corrected at the top. Walks alt/hide/day/mix running again (all.sh had a bug), rev-e8 second look running. Limits 7 % / 12 %.
