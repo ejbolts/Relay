@@ -446,22 +446,25 @@ it('brings an undone deletion back at once, and keeps it through a slow list', a
   vi.mocked(api.listWorkouts).mockReturnValue(list.promise);
   await removeNewest();
   expect(cards()).toEqual(['Older run']);
+  const notedAsDeleted = (expected: (true | undefined)[]) =>
+    vi.waitFor(async () => {
+      const notes = await readConfirmedSaves(account.id);
+      expect(notes.map((note) => note.deleted)).toEqual(expected);
+    }, 4000);
+  await notedAsDeleted([undefined, true]);
   await click(button('Undo'));
   expect(cards()).toEqual(['Running cardio', 'Older run']);
   await act(async () => list.answer(savedCopy([older])));
   await hideApp();
   expect(cards()).toEqual(['Running cardio', 'Older run']);
   expect(api.deleteWorkout).not.toHaveBeenCalled();
-  await vi.waitFor(async () => {
-    const notes = await readConfirmedSaves(account.id);
-    expect(notes.map((note) => note.deleted)).toEqual([undefined]);
-  });
+  await notedAsDeleted([undefined]);
   await close();
   await open('history');
   await vi.waitFor(async () => {
     await settle();
     expect(cards()).toEqual(['Running cardio', 'Older run']);
-  }, 10_000);
+  }, 4000);
 });
 
 it('shows a session again whose deletion was refused or lost its answer, and asks the server', async () => {

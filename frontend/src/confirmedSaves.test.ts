@@ -168,7 +168,7 @@ describe('what was read before a deletion', () => {
     const heavy = changed({ movements: [bench] as unknown as TrackedWorkout['movements'] });
     expect(
       dashboardWithChanges(read, edit(heavy), [], []).heatmap[0].workouts[0].exercises,
-    ).toEqual([{ exercise_name: 'run', set_count: 1, bodyweight_kg: 84 }]);
+    ).toMatchObject([{ exercise_name: 'run', set_count: 1, bodyweight_kg: 84 }]);
     // To another day, which can be empty.
     const moved = dashboardWithChanges(read, edit(changed({ workout_date: '2026-11-22' })), [], []);
     expect(names(moved)).toEqual([

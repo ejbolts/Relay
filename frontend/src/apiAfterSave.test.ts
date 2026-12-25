@@ -63,7 +63,13 @@ const pass = async (ms: number) => {
   await vi.advanceTimersByTimeAsync(ms);
   await realPause();
 };
-const realPause = () => new Promise<void>((resolve) => realSetTimeout(resolve, 20));
+/** Each round takes as long as opening one copy does here, however busy the machine is. */
+async function realPause() {
+  for (let round = 0; round < 5; round++) {
+    await readOffline(EXERCISES, ACCOUNT);
+    await new Promise<void>((resolve) => realSetTimeout(resolve, 4));
+  }
+}
 const realSetTimeout = globalThis.setTimeout;
 /** What a read has answered so far. */
 function watch<T>(read: Promise<T>) {
