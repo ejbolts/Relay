@@ -328,7 +328,7 @@ describe('training summary helpers', () => {
       { workout_date: '2026-10-03', value: 120 },
       { workout_date: '2026-10-05', value: 154 },
     ];
-    expect(weeklyBestPoints(points, (point) => point.value)).toEqual([
+    expect(weeklyBestPoints(points, (point, best) => point.value > best.value)).toEqual([
       { workout_date: '2026-09-30', value: 151 },
       { workout_date: '2026-10-05', value: 154 },
     ]);

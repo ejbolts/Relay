@@ -301,8 +301,8 @@ def test_equal_help_is_decided_by_reps_then_by_who_was_first(client, other_clien
         share(member)
     for friend in members[1:]:
         befriend(client, friend)
-    # 44 lb typed and 44 lb imported are the same help.
-    help_logged(client, (44 / KG_TO_LB, 9), day="2026-01-03")
+    # 44 lb typed and 44 lb imported are the same help, though the import rounds it to less.
+    help_logged(client, (44 / KG_TO_LB, 9), day="2026-01-01")
     help_logged(other_client, (19.958, 9), day="2026-01-02")
     help_logged(other_client, (19.958, 9), day="2026-02-01")
     help_logged(third_client, (19.958, 10), day="2026-01-04")
@@ -311,8 +311,8 @@ def test_equal_help_is_decided_by_reps_then_by_who_was_first(client, other_clien
         for entry in leaderboard(client, ASSISTED).json()["entries"]
     ] == [
         (third_client.user["id"], "2026-01-04"),
+        (client.user["id"], "2026-01-01"),
         (other_client.user["id"], "2026-01-02"),
-        (client.user["id"], "2026-01-03"),
     ]
 
 

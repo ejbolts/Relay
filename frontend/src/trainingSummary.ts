@@ -652,13 +652,13 @@ export function mostTrainedExerciseId(
 /** One point per Monday-start week holding that week's best value (light days stop reading as regressions). */
 export function weeklyBestPoints<T extends { workout_date: string }>(
   points: T[],
-  value: (point: T) => number,
+  beats: (point: T, best: T) => boolean,
 ): T[] {
   const byWeek = new Map<string, T>();
   for (const point of points) {
     const week = weekStartFor(point.workout_date, 1);
     const current = byWeek.get(week);
-    if (!current || value(point) > value(current)) byWeek.set(week, point);
+    if (!current || beats(point, current)) byWeek.set(week, point);
   }
   return [...byWeek.values()].sort((left, right) =>
     left.workout_date.localeCompare(right.workout_date),

@@ -1,3 +1,4 @@
+import { loadKind, type LoadKind } from './relativeStrength';
 import { strengthSets } from './trainingSummary';
 import { isCompletedWorkingSet } from './workoutSets';
 import type { Exercise, TrackedWorkout, WorkoutInput, WorkoutSetInput } from './types';
@@ -40,14 +41,19 @@ const working = (sets: SetLike[]) =>
 const volumeOf = (sets: SetLike[]) =>
   working(sets).reduce((total, item) => total + (item.weight_kg ?? 0) * (item.reps ?? 0), 0);
 
-/** The heaviest working set, most reps first among equals. */
-function topSet(sets: SetLike[]): { weightKg: number; reps: number } | null {
+/**
+ * The heaviest working set, or on a lift that logs help the one with the least, of which 0 is the
+ * best; most reps first among equals.
+ */
+function topSet(sets: SetLike[], kind: LoadKind): { weightKg: number; reps: number } | null {
+  const help = kind === 'help';
   let best: { weightKg: number; reps: number } | null = null;
   for (const item of working(sets)) {
-    if (item.weight_kg == null || item.reps == null || item.weight_kg <= 0) continue;
+    if (item.weight_kg == null || item.reps == null) continue;
+    if (item.weight_kg < 0 || (!item.weight_kg && !help)) continue;
     if (
       !best ||
-      item.weight_kg > best.weightKg ||
+      (help ? item.weight_kg < best.weightKg : item.weight_kg > best.weightKg) ||
       (item.weight_kg === best.weightKg && item.reps > best.reps)
     )
       best = { weightKg: item.weight_kg, reps: item.reps };
@@ -99,8 +105,9 @@ export function buildFinishSummary(
       ?.machine_photos.at(-1)?.id;
     if (machine && lastMachine && machine !== lastMachine)
       machineChanges.push({ exerciseId: exercise.id, exerciseName: exercise.name });
-    const top = topSet(movement.sets);
-    const before = sessions.slice(0, 2).map((session) => topSet(session.sets));
+    const kind = loadKind(exercise);
+    const top = topSet(movement.sets, kind);
+    const before = sessions.slice(0, 2).map((session) => topSet(session.sets, kind));
     if (
       top &&
       before.length === 2 &&

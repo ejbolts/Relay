@@ -103,7 +103,11 @@ is help, so the best is the set with the least help, then the most reps, and 0 k
 (`lift_rank` in `backend/app/lift_comparison.py`, `leaderOf` in
 `frontend/src/liftComparisonDisplay.ts`). Whether it is assisted follows each member's own exercise,
 by the rule records use, and a weight lifted ranks above help. Those bests carry `assisted: true`;
-the apps then show the help instead of `estimated_1rm`, which stays filled for older apps.
+the apps then show the help instead of `estimated_1rm`, which stays filled for older apps. The
+exercise's own page goes by the same order (`beatsPoint` in `frontend/src/progressChart.ts`). Its
+progress points send 0 for an empty weight as well, so `hasProgressValue` takes a 0 as no help only
+when the session has a `relative_strength`; without a known bodyweight a 0 stays out of the tile and
+the chart.
 Each account is compared in its own
 normalised machine weights when it normalises that exercise, as its progress chart's **All
 machines** view is, and as logged otherwise, so one side can be normalised while the other is not;

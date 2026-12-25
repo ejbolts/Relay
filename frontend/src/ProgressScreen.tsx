@@ -34,6 +34,9 @@ import { type ExerciseLibraryState } from './useExerciseLibrary';
 import { ExerciseSessionSheet } from './ExerciseSessionSheet';
 import { ProgressExerciseSearch } from './ProgressExerciseSearch';
 import {
+  beatsPoint,
+  bestSetLabel,
+  hasProgressValue,
   lowerIsBetter,
   PROGRESS_METRICS,
   progressPointsForChart,
@@ -510,7 +513,7 @@ export function ProgressScreen({
   const charted = useMemo(
     () =>
       weekly
-        ? weeklyBestPoints(allSessions, (point) => (lowest ? -point[metric] : point[metric]))
+        ? weeklyBestPoints(allSessions, (point, best) => beatsPoint(point, best, metric, lowest))
         : allSessions,
     [weekly, allSessions, metric, lowest],
   );
@@ -946,7 +949,7 @@ export function ProgressScreen({
                       <span>{leastHelp ? 'Least help' : 'Heaviest set'}</span>
                       <b className="num">
                         {heaviestSetPoint
-                          ? `${approx}${formatWeight(heaviestSetPoint.best_weight_kg, weightUnit)} × ${heaviestSetPoint.best_reps}`
+                          ? bestSetLabel(heaviestSetPoint, leastHelp, approx, weightUnit)
                           : '–'}
                       </b>
                       <small>
@@ -1060,7 +1063,7 @@ export function ProgressScreen({
                                   {point.best_rpe !== null && <small> @{point.best_rpe}</small>}
                                 </span>
                                 <b className="num">
-                                  {leastHelp && !point[metric]
+                                  {leastHelp && !hasProgressValue(point, metric)
                                     ? '–'
                                     : `${approx}${formatMetricKg(point[metric])}`}
                                 </b>

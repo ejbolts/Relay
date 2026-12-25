@@ -192,6 +192,36 @@ describe('machine weight normalisation', () => {
     ).toEqual(new Set(['a', 'c']));
   });
 
+  it('reads help the other way around, and an empty weight as unknown', () => {
+    const help = (id: string, day: string, machineId: string, kg: number, reps: number) => ({
+      ...point(id, `2026-10-${day}`, machineId, kg),
+      best_reps: reps,
+      relative_strength: 1 - kg / 80,
+    });
+    const empty = { ...help('w1', '01', 'hammer', 0, 12), relative_strength: null };
+    const sessions = [
+      empty,
+      help('w1', '01', 'life', 32, 8),
+      // 32 kg on the Life is 40 kg on the Hammer: the same help, so more reps win.
+      help('w2', '08', 'hammer', 40, 6),
+      help('w2', '08', 'life', 32, 10),
+      help('w3', '15', 'hammer', 0, 5),
+      help('w3', '15', 'life', 8, 8),
+    ];
+    const shown = progressViewPoints(progress(sessions), hammerToLife, 'all', true);
+    expect(shown.map((item) => [item.best_weight_kg, item.best_reps])).toEqual([
+      [40, 8],
+      [40, 10],
+      [0, 5],
+    ]);
+    // A session without a logged weight sets no best, and doesn't stand in the way of one.
+    const marked = [empty, help('w2', '08', 'hammer', 40, 6), help('w3', '15', 'hammer', 20, 6)];
+    expect(runningBestIds(marked, true)).toEqual(new Set(['w2', 'w3']));
+    expect(runningBestIds([...marked, help('w4', '22', 'hammer', 0, 3)], true)).toEqual(
+      new Set(['w2', 'w3', 'w4']),
+    );
+  });
+
   it("suggests a conversion that puts every session on the reference machine's trend", () => {
     const data = progress([
       point('h1', '2026-09-01', 'hammer', 80),

@@ -170,6 +170,20 @@ describe('exerciseProgressView', () => {
     expect(normalised.heaviest?.workout_id).toBe('10');
     expect([...normalised.recordIds]).toEqual(['10']);
     expect(exerciseProgressView(progress, off, 'all', records).leastHelp).toBe(false);
+    // Needing none any more is the least there is, in every view too.
+    const unaided = { ...session('24', 'cybex', 0), relative_strength: 1 };
+    const freed = {
+      ...helped,
+      points: [...sessions, unaided],
+      machine_points: [...sessions, unaided],
+    } as unknown as ExerciseProgress;
+    for (const [mapping, shown] of [
+      [off, 'all'],
+      [{ ...off, enabled: true }, 'all'],
+      [off, 'cybex'],
+    ] as const) {
+      expect(exerciseProgressView(freed, mapping, shown, records).heaviest?.workout_id).toBe('24');
+    }
   });
 
   it('shows one machine as logged, and falls back to all without its sessions', () => {
