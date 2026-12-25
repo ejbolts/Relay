@@ -3326,7 +3326,7 @@ function AppContent() {
                 key={user.id}
                 onOpenSplits={openSplits}
                 dataRevision={dataRevision}
-                workouts={homeReadsShown.workouts ? workouts : null}
+                workouts={loading ? null : workouts}
                 active={tab === 'profile'}
                 openCollection={collectionToOpen}
                 onCollectionClosed={() => setCollectionToOpen(null)}
