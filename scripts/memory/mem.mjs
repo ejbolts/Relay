@@ -1,0 +1,67 @@
+// node mem.mjs <port> <out> <rounds> <phase,phase...>   counts on Home, after forced garbage collection
+import fs from 'node:fs';
+import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const [port, out, R, list] = [process.argv[2], process.argv[3], +process.argv[4], process.argv[5].split(',')];
+const { page, context } = await open({ port, account: 'sample-heavy', device: '390x844' });
+page.setDefaultTimeout(6000); await page.waitForTimeout(4000);
+const cdp = await context.newCDPSession(page); await cdp.send('HeapProfiler.enable'); await cdp.send('Performance.enable');
+const rows = []; const failed = {}; let did = 0;
+const wait = (ms) => page.waitForTimeout(ms);
+const clear = async () => { for (let i = 0; i < 12; i++) { if (await page.locator('dialog[open]:visible').count()) { await page.keyboard.press('Escape'); await wait(350); } else return; } };
+const act = async (name, f) => { try { await f(); did++; } catch (e) { failed[name] = (failed[name] ?? 0) + 1; if (failed[name] === 1) { failed[name + ' why'] = e.message.split('\n')[0].slice(0, 120); await page.screenshot({ path: `fail-${out}-${name.replace(/\W/g, '_')}.png`, scale: 'css' }).catch(() => {}); } await clear(); } };
+const tab = (n) => act('tab ' + n, async () => { await clear(); await page.locator('.app-tab', { hasText: n }).first().tap(); await wait(450); });
+const button = (name) => page.getByRole('button', { name }).filter({ visible: true });
+const seg = (n) => page.locator('button:visible', { hasText: new RegExp(`^\\s*${n}\\s*$`) }).first();
+const scroll = async (n = 6) => { for (let i = 0; i < n; i++) { await page.mouse.wheel(0, 900); await wait(110); } await page.evaluate(() => scrollTo(0, 0)); await wait(150); };
+const measure = async (phase, round) => {
+  await clear(); if (await button('Minimise workout').isVisible()) await button('Minimise workout').tap(); await wait(400);
+  await tab('Home'); await page.evaluate(() => scrollTo(0, 0)); await wait(6500);
+  for (let i = 0; i < 4; i++) { await cdp.send('HeapProfiler.collectGarbage'); await wait(250); }
+  const heap = await cdp.send('Runtime.getHeapUsage'); const dom = await cdp.send('Memory.getDOMCounters');
+  const inPage = await page.evaluate(() => { let n = 1; const w = document.createTreeWalker(document, NodeFilter.SHOW_ALL); while (w.nextNode()) n++; return n; });
+  const row = { phase, round, mb: +(heap.usedSize / 1e6).toFixed(2), backing: +((heap.backingStorageSize ?? 0) / 1e6).toFixed(2), nodes: dom.nodes, inPage, listeners: dom.jsEventListeners };
+  rows.push(row); fs.writeFileSync(`${out}.json`, JSON.stringify({ rows, failed, did })); console.log(JSON.stringify(row));
+};
+const rnd = (n) => Math.floor(Math.random() * n);
+const phases = {
+  tabs: async () => { for (const n of ['Training', 'Social', 'Body', 'Home']) await tab(n); await scroll(3); },
+  history: async (i) => {
+    await tab('Training'); await act('sessions', async () => { if (page.url().endsWith('#progress')) { await seg('Sessions').tap(); await wait(400); } });
+    await scroll(10); const days = button(/View 1 workout/);
+    await act('day', async () => { await days.nth(rnd(await days.count())).tap(); await wait(450); await page.locator('dialog[open]').getByRole('button', { name: /^Close/ }).first().tap(); await wait(350); });
+    await act('open a workout', async () => { await days.nth(-1 - (i % 10)).tap().catch(() => days.last().tap()); await wait(400); await page.locator('dialog[open] button', { hasText: /\bmin\b.*BW|Upper|Lower|Push|Pull|Legs/ }).first().tap(); await wait(700); await page.evaluate(() => scrollTo(0, 0)); await wait(200); });
+  },
+  exercises: async (i) => {
+    await tab('Training'); await act('exercises', async () => { if (!page.url().endsWith('#progress')) { await seg('Exercises').tap(); await wait(400); } if (await seg('Top set').isVisible()) { await button(/back/i).first().tap(); await wait(400); } });
+    const name = ['Deadlift', 'Face Pull', 'Hammer Curl', 'Lat Pulldown', 'Seated Cable Row'][i % 5];
+    await act('exercise page', async () => { await button(new RegExp(`^${name}`)).first().tap(); await wait(900); await seg('Top set').tap(); await wait(250); await seg('All').tap(); await wait(350); await button(/back/i).first().tap(); await wait(500); });
+  },
+  social: async () => {
+    await tab('Social'); await scroll(8);
+    await act('friend workout', async () => { await button(/^Open Harper Ives’s Lower workout/).first().tap(); await wait(900); const b = button(/^(Go back|Back|Close)/).first(); await b.tap(); await wait(500); });
+    await act('friends list', async () => { await seg('Friends').tap(); await wait(600); await seg('Feed').tap(); await wait(500); });
+  },
+  body: async () => {
+    await tab('Body'); for (const n of ['1M', '1Y', 'All', '3M']) await act('body ' + n, async () => { await seg(n).tap(); await wait(250); });
+    await act('body page', async () => { await button('Next daily bodyweight history page').first().tap(); await wait(250); await button('Page 1 of 79').first().tap(); await wait(250); }); await scroll(4);
+  },
+  settings: async () => {
+    await tab('Home'); await act('settings', async () => { await button('Settings').first().tap(); await wait(800); await button(/^(Go back|Back|Close)/).first().tap(); await wait(500); });
+    await act('notifications', async () => { await button(/^Notifications/).first().tap(); await wait(800); await button(/^(Go back|Back|Close)/).first().tap(); await wait(500); });
+    await act('start sheet', async () => { await page.locator('.app-tab', { hasText: 'Start' }).first().tap(); await wait(500); await page.keyboard.press('Escape'); await wait(400); });
+  },
+  live: async (i) => {
+    if (!(await button('Minimise workout').isVisible())) await act('resume', async () => { await clear(); await button(/^(Start upper body workout|Resume)/).first().tap(); await wait(700); });
+    await act('edit weight', async () => { await button(/^Edit weight for set 1$/).first().tap(); await wait(200); await page.keyboard.type(String(80 + (i % 20))); await page.keyboard.press('Enter'); await wait(250); });
+    await act('tick', async () => { const tick = page.locator('.movement-card').first().getByRole('button', { name: /^(Complete|Done editing) set 1$/ }); await tick.tap(); await wait(500); await clear(); });
+    await act('add and delete a set', async () => { await button(/Add set$/).first().tap(); await wait(400); const w = button(/^Edit weight for set/); await w.nth(3).tap(); await wait(250); await button(/^Delete set/).first().tap(); await wait(500); });
+    await act('minimise', async () => { await clear(); await button('Minimise workout').tap(); await wait(600); });
+    if (i % 2) { await tab('Training'); await tab('Home'); }
+  },
+};
+for (const phase of list) {
+  if (phase.startsWith('idle')) { await measure('idle', 0); for (let m = 2; m <= +phase.slice(4); m += 2) { await wait(120000 - 8000); await measure('idle', m); } continue; }
+  await phases[phase](0); await measure(phase, 1);
+  for (let i = 1; i < R; i++) { await phases[phase](i); if ((i + 1) % 10 === 0) await measure(phase, i + 1); }
+}
+console.log('done', did, JSON.stringify(failed)); process.exit(0);

@@ -1,0 +1,30 @@
+diff --git a/frontend/src/ProgressScreen.tsx b/frontend/src/ProgressScreen.tsx
+index 102d3453..ac6f462e 100644
+--- a/frontend/src/ProgressScreen.tsx
++++ b/frontend/src/ProgressScreen.tsx
+@@ -221,11 +221,15 @@ export function ProgressScreen({
+   );
+   const [editOpen, setEditOpen] = useState(false);
+   const openSelectedEdit = useCallback(() => setEditOpen(true), []);
++  const exercisesChanged = useRef(onExercisesMerged);
++  useEffect(() => {
++    exercisesChanged.current = onExercisesMerged;
++  });
+   const setSelectedHidden = useCallback(
+     async (exercise: Exercise, hidden: boolean, undoable: boolean) => {
+       try {
+         await api.updateExercise(exercise.id, { hidden });
+-        await onExercisesMerged?.();
++        await exercisesChanged.current?.();
+         showToast({
+           message: exerciseHiddenNotice(hidden),
+           action: undoable
+@@ -245,7 +249,7 @@ export function ProgressScreen({
+         });
+       }
+     },
+-    [onExercisesMerged, showToast, dismissToast],
++    [showToast, dismissToast],
+   );
+   const toggleSelectedHidden = useCallback(() => {
+     if (selectedExercise) void setSelectedHidden(selectedExercise, !selectedExercise.hidden, true);
