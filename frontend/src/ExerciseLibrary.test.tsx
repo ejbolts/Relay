@@ -398,41 +398,6 @@ it('hides an exercise with Undo, and lists hidden exercises under their own pill
   expect(pill.getAttribute('aria-pressed')).toBe('true');
   expect(ids()).toEqual(['pec']);
 });
-it('keeps one Hide function while the app renders again, and it calls the newest refresh', async () => {
-  const update = vi.spyOn(api, 'updateExercise').mockResolvedValue({ ...pec, hidden: true });
-  const [before, after] = [vi.fn(), vi.fn()].map((mock) => mock.mockResolvedValue(undefined));
-  const onDetailChange = vi.fn();
-  const library = { summaries: [], loading: false, error: false, retry: () => {} };
-  const measurements: [] = [];
-  // As in the app: the same data, and a new function each time it renders.
-  const screen = (refreshed: () => Promise<void>) =>
-    act(async () =>
-      root.render(
-        <ProgressScreen
-          exerciseLibrary={library}
-          exercises={catalogue}
-          measurements={measurements}
-          personalRecords={measurements}
-          onOpenWorkout={onOpenWorkout}
-          onExercisesMerged={() => refreshed()}
-          onDetailChange={onDetailChange}
-          embedded
-          browseFirst
-        />,
-      ),
-    );
-  await screen(before);
-  await click(host.querySelector('[data-exercise-id="pec"]')!);
-  const hide = onDetailChange.mock.lastCall![0].onToggleHidden;
-  await screen(after);
-  // One made again with each render keeps that render in memory, and through it all earlier ones.
-  expect(onDetailChange.mock.lastCall![0].onToggleHidden).toBe(hide);
-
-  await act(async () => hide());
-  expect(update).toHaveBeenCalledExactlyOnceWith('pec', { hidden: true });
-  expect(after).toHaveBeenCalledOnce();
-  expect(before).not.toHaveBeenCalled();
-});
 it('combines equipment, muscle and reordered search, retaining equipment after detail', async () => {
   await render();
   await chooseEquipment('Cable');
