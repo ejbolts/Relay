@@ -13,7 +13,7 @@ import {
 import { createWorkoutSet } from './workoutSets';
 import { overlayOpen } from './overlayBack';
 import { createAppHistoryState } from './appNavigation';
-import { browserBack } from './historyTestUtils';
+import { browserBack, historySettled } from './historyTestUtils';
 import { SHEET_CLOSE_MS } from './PopupDialog';
 import type { BodyMeasurement, DashboardData, Exercise } from './types';
 
@@ -342,7 +342,8 @@ describe('Back and Escape with a menu open', () => {
       await open();
       await browserBack();
       expect(isOpen()).toBe(false);
-      expect(window.history.state).toEqual({ ...createAppHistoryState('log', 1), home: 0 });
+      await historySettled();
+      expect(window.history.state).toEqual(createAppHistoryState('log', 1));
       expect(document.activeElement).toBe(opener());
 
       await open();

@@ -4,7 +4,7 @@ import { type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { api } from './api';
-import { browserBack } from './historyTestUtils';
+import { browserBack, historySettled } from './historyTestUtils';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
 import { createWorkoutSet } from './workoutSets';
 import type { DashboardData, Exercise, TrackedWorkout } from './types';
@@ -231,6 +231,7 @@ describe('editing a past workout', () => {
     await act(async () => type(notes(), 'Felt strong'));
     await browserBack();
     expect(discardDialog()).not.toBeNull();
+    await historySettled();
     expect(window.location.hash).toBe('#log');
     expect(notes().value).toBe('Felt strong');
   });

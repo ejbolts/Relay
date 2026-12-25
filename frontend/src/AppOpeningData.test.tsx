@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { publishTrainingRevision } from './presence';
 import { api, type OpeningRead, type OpeningReads, type SavedStartupData } from './api';
-import { browserBack, browserForward } from './historyTestUtils';
+import { browserBack, browserForward, historySettled } from './historyTestUtils';
 import { defaultHomeLayout } from './homeLayout';
 import { openTipTarget } from './tipActions';
 import { localDate } from './utils';
@@ -432,6 +432,7 @@ it('asks before phone Back, or a start that was waiting, drops an unsaved split'
   const question = () => document.querySelector('.discard-changes-dialog');
   await browserBack();
   expect(question()?.textContent).toContain('Your changes to this split will be lost.');
+  await historySettled();
   expect(window.location.hash).toBe('#split');
   await click(question()!.querySelector('.workout-finish-actions button')!);
   expect(question()).toBeNull();
@@ -454,6 +455,7 @@ it('keeps the screens in order when Forward finds an unsaved split', async () =>
   await act(async () => openTipTarget({ target: 'appearance' }));
   // What's new may lie over Settings. Back then only closes it.
   if (document.querySelector('.release-announcement')) await browserBack();
+  await historySettled();
   expect(window.location.hash).toBe('#settings');
   const entries = window.history.length;
   const question = () => document.querySelector('.discard-changes-dialog');
@@ -479,6 +481,7 @@ it('keeps the screens in order when Forward finds an unsaved split', async () =>
   await forwardWithChanges();
   await click(question()!.querySelector('.workout-finish-actions button')!);
   await browserBack();
+  await historySettled();
   await click(question()!.querySelector('.popup-primary-action')!);
   expect(document.querySelector('.routine-editor-screen')).toBeNull();
   await browserBack();

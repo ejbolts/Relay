@@ -6,7 +6,7 @@ import { App } from './App';
 import { REMOTE_WORKOUT_APPLIED } from './activeWorkoutEvents';
 import { preparedWorkoutAutoSave, useActiveWorkoutSync } from './activeWorkoutSync';
 import { createAppHistoryState } from './appNavigation';
-import { browserBack } from './historyTestUtils';
+import { browserBack, historySettled } from './historyTestUtils';
 import { BEFORE_APP_REFRESH_EVENT } from './appUpdates';
 import { api, ApiError, revisionAfterSave } from './api';
 import { reportSavedDataUsed, reportServerReached } from './connectionStatus';
@@ -2448,7 +2448,14 @@ describe('phantom workout prevention', () => {
     await mount();
     await confirmFinish();
     expect(window.location.hash).toBe('#dashboard');
-    await act(async () => restoreOldLoggerLocation());
+    // Really back, from the finish popup's entry to one of an older release.
+    const popup = window.history.state;
+    expect(popup).toMatchObject({ view: 'popup', index: 1 });
+    window.history.replaceState(createAppHistoryState('log', 0), '', '#log');
+    window.history.pushState(popup, '', '#dashboard');
+    await browserBack();
+    await historySettled();
+    expect(window.history.state).toMatchObject({ tab: 'dashboard', index: 0 });
     expect(window.location.hash).toBe('#dashboard');
     expect(container.querySelector('.logger-screen')).toBeNull();
     expect(finishedSave()).toBeDefined();

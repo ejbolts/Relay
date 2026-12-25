@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { api } from './api';
 import { createAppHistoryState } from './appNavigation';
-import { browserBack, browserForward } from './historyTestUtils';
+import { browserBack, browserForward, historySettled } from './historyTestUtils';
 import { writeActiveWorkoutDraft } from './workoutDraft';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
@@ -120,11 +120,6 @@ async function stepping(press: () => void) {
     press();
     await moved;
   });
-}
-
-/** Waits until none of the app's own steps is on its way. */
-async function settled() {
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
 }
 
 /** What can be seen and pressed: screens the app keeps mounted are hidden. */
@@ -303,7 +298,7 @@ describe('a menu or popup on Home', () => {
     await browserBack();
     expect(menuOpen()).toBe(false);
     await press('.app-tab-start');
-    await settled();
+    await historySettled();
     expect(menuOpen()).toBe(true);
     expect(window.history.state).toMatchObject({ tab: 'dashboard', view: 'popup', index: 1 });
     await browserBack();
@@ -322,7 +317,7 @@ describe('a menu or popup on Home', () => {
     // The browser may be back before React runs its other effects.
     const heard = listen.mock.calls.findIndex(([type]) => type === 'popstate');
     expect(listen.mock.invocationCallOrder[heard]).toBeLessThan(go.mock.invocationCallOrder[0]);
-    await settled();
+    await historySettled();
     atHome();
     // The entry of the next page is counted from there.
     await press('button[aria-label="Settings"]');
@@ -389,7 +384,7 @@ describe('the split editor opened from Home', () => {
     const home = createAppHistoryState('dashboard', 0);
     await vi.waitFor(() => expect(window.history.state).toEqual(home));
     // Nothing else is on its way, such as a second step out of the app.
-    await settled();
+    await historySettled();
     expect(window.history.state).toEqual(home);
     expect(tabButton('Home').getAttribute('aria-current')).toBe('page');
     expect(editor()).toBeNull();
@@ -586,19 +581,19 @@ describe('editing Home', () => {
     await browserBack();
     expect(question()?.textContent).toContain('Your changes to Home will be lost.');
     // Back closes the question too, and asks again.
-    await settled();
+    await historySettled();
     await browserBack();
     expect(question()).toBeUndefined();
     expect(editing()).toBe(true);
-    await settled();
+    await historySettled();
     await browserBack();
     expect(question()).toBeDefined();
-    await settled();
+    await historySettled();
     await press('dialog[open] button', 'Keep editing');
     expect(editing()).toBe(true);
     await escape();
     expect(question()).toBeDefined();
-    await settled();
+    await historySettled();
     await stepping(() =>
       seen('dialog[open] button')
         .find((item) => item.textContent === 'Discard')!
@@ -621,7 +616,7 @@ describe('Back with a sheet open', () => {
 
     await browserBack();
     expect(machineFilter()).toBeUndefined();
-    await settled();
+    await historySettled();
     expect(window.location.hash).toBe('#training');
     expect(window.history.state).toEqual(createAppHistoryState('training', 1));
 

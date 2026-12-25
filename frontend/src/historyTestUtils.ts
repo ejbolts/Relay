@@ -10,6 +10,14 @@ export const browserBack = (): Promise<void> => travel(() => window.history.back
 /** The same for the browser's Forward. */
 export const browserForward = (): Promise<void> => travel(() => window.history.forward());
 
+/**
+ * Waits until the app has taken its own steps too, such as the one up again to the entry of a
+ * screen that Back did not leave. jsdom has queued them all before this timer.
+ */
+export async function historySettled(): Promise<void> {
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+}
+
 async function travel(press: () => void): Promise<void> {
   await act(async () => {
     const moved = new Promise<void>((resolve) =>
