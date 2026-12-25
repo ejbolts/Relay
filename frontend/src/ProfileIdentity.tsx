@@ -361,7 +361,7 @@ export function ProfileIdentity({
           )}
           <form className="profile-form" noValidate onSubmit={(event) => void save(event)}>
             <label className="auth-field" htmlFor={`${id}-name`}>
-              <span>Name</span>
+              <span>Profile name</span>
               <input
                 ref={nameInput}
                 id={`${id}-name`}

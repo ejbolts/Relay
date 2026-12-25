@@ -26,7 +26,7 @@ describe('Home cardio goal card', () => {
     expect(markup).toContain('<span>Zone 2 cardio</span>');
     expect(markup).toContain('<strong>60<small> / 150 min</small></strong>');
     expect(markup).toContain('role="meter"');
-    expect(markup).toContain('90 min to go · 4 days left');
+    expect(markup.replace(/<[^>]+>/g, '')).toContain('90 min to go · 4 days left');
     expect(markup).not.toContain('Zone 4');
   });
 

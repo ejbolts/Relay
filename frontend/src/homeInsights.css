@@ -154,11 +154,9 @@
 }
 .freshness-list li > span {
   min-width: 0;
-  overflow: hidden;
   color: var(--p-ink-2);
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 .freshness-list b {
   flex: none;
@@ -316,7 +314,7 @@
 }
 
 /* Compact: the card shares its row with another. */
-@container (max-width: 290px) {
+@container (max-width: 18.125rem) {
   .insight-card .insight-full-only {
     display: none;
   }
@@ -347,5 +345,27 @@
   }
   .week-board b {
     text-align: right;
+    white-space: nowrap;
+  }
+}
+/* Three cards in a row on a phone: the days under the muscle, the score under the picture. */
+@container (max-width: 8.5rem) {
+  .freshness-list li {
+    display: block;
+    padding-inline: 0.5rem;
+  }
+  .freshness-list b {
+    display: block;
+  }
+}
+@container (max-width: 7.5rem) {
+  .week-board :is(button, div) {
+    grid-template-columns: 0.75rem auto minmax(0, 1fr);
+    gap: 0.125rem 0.25rem;
+    padding-block: 0.25rem;
+  }
+  .week-board b {
+    grid-column: 1 / -1;
+    text-align: left;
   }
 }
