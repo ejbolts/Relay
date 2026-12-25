@@ -138,7 +138,7 @@
   top: calc(100% + 0.625rem);
   right: -0.5rem;
   width: max-content;
-  min-width: 9rem;
+  min-width: min(9rem, calc(100vw - 2rem));
   max-width: calc(100vw - 2rem);
 }
 

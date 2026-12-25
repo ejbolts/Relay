@@ -4466,7 +4466,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
   top: calc(100% + 0.375rem);
   left: 0.25rem;
   width: max-content;
-  min-width: 11rem;
+  min-width: min(11rem, calc(100vw - 2rem));
   max-width: calc(100vw - 2rem);
 }
 
