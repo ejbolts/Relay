@@ -1,6 +1,7 @@
 /* Dialogs moved out of App.tsx onto PopupDialog: their content only; the frame is the base's. */
 
 /* Short confirmations: one paragraph under the header. */
+.weigh-in-question-dialog > p,
 .calendar-create-dialog > p,
 .set-entry-confirmation-dialog > p {
   margin: 0;

@@ -1,5 +1,12 @@
 import { isRepRange } from './repProgression';
-import type { Exercise, MachineSetting, RepRange, TrackedWorkout, WorkoutSetInput } from './types';
+import type {
+  Exercise,
+  MachineSetting,
+  RepRange,
+  TrackedWorkout,
+  WorkoutCardioMetrics,
+  WorkoutSetInput,
+} from './types';
 import type { ExerciseMachineChoices } from './exerciseMachineChoices';
 import type { StoredDraftMovement } from './workoutDraft';
 import type { SuggestedValues } from './workoutSets';
@@ -35,6 +42,8 @@ export type WorkoutDraftMovement = {
   isComplete: boolean;
   /** Target reps from the plan this exercise came from. */
   repRange?: RepRange;
+  /** See `StoredDraftMovement`; the logger shows and changes nothing of it. */
+  cardioMetrics?: WorkoutCardioMetrics;
   sets: WorkoutDraftSet[];
 };
 
@@ -61,6 +70,7 @@ export function restoreWorkoutDraftMovements(
       movement.sets.every((set) => set.completed) &&
       !hasUnassignedMachineSets(movement.machinePhotoIds, movement.sets),
     ...(isRepRange(movement.repRange) && { repRange: movement.repRange }),
+    ...(movement.cardioMetrics && { cardioMetrics: movement.cardioMetrics }),
     sets: movement.sets,
   }));
 }

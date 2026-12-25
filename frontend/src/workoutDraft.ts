@@ -6,6 +6,7 @@ import type {
   MachineSetting,
   RepRange,
   TrackedWorkout,
+  WorkoutCardioMetrics,
   WorkoutCategory,
   WorkoutInput,
   WorkoutSetInput,
@@ -40,6 +41,8 @@ export interface StoredDraftMovement {
   isComplete?: boolean;
   /** Target reps from the plan this exercise came from. */
   repRange?: RepRange;
+  /** Watts, METs and climb of a session from the cardio form, kept while it is reviewed. */
+  cardioMetrics?: WorkoutCardioMetrics;
   sets: StoredDraftSet[];
 }
 
