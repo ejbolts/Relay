@@ -1,4 +1,4 @@
-**Merge #720, #733 (one number, one meaning) and #736 (next reward) first**, and what they need: #681, #682, #686, #694, #695, #705, #706, #712, #724, #727 and theirs. All are already merged into this branch, so nothing has to be settled by hand; until then their changes show up here too.
+**Merge #693, #720, #733 (one number, one meaning) and #736 (next reward) first**, and what they need: #681, #682, #686, #694, #695, #705, #706, #712, #724, #727 and theirs. In number order they all come before this one. All are already merged into this branch, so nothing has to be settled by hand; until then their changes show up here too.
 
 Part of the app review: {{plan:C4|C4 in the review's change list}}.
 
@@ -59,16 +59,16 @@ An easy day with a reward near, and a workout with a warm-up, a run and long fig
 | Heights the pop-up's body went through | 141, 228, 450 px (390 px on the widest) | one: 383 px |
 | Requests the pop-up makes on opening | up to three | none |
 
-
 ## How it was checked
 
-On the merged code (#720, #733 and #736 included), with sample accounts only:
+On the merged code (#693, #720, #733 and #736 included), with sample accounts only:
 
 - **Tests:** the popup, finish lines, reward, record rule, recovery, Train together and past-workout tests pass (393), as do 8 backend files and the 253 workout tests of the mobile app. The phone and the server are checked against the same list of cases (`finishLineCases.json`), with machine adjustment, assisted and body-weight lifts. Typecheck and build pass.
 - **In the real app**, with the server's answer held back for 2.5 s: one height from the first picture on, at 360, 390 and 440 px and at 200 % text on 320 px.
 - **Without signal**, then back online: one height, and the server's four records are the ones the pop-up had named.
 - **Every width from 320 to 440 px** in steps of 10: no figure or button breaks in the middle, and nothing runs over the edge, also with very long exercise names.
 - **Said once:** three walks in the real app at 390 px. After "Resume workout" and finishing again, no message repeats a record. After closing the popup offline, reopening the app and going online, no message comes and the server has both records. A lighter set after a missed heavier one is not called the heaviest. Tests cover the same cases and fail without the change.
+- **An independent review** compared the phone's lines with the server's records for 1,125 lifts of made-up accounts: all agree. It found six things, all fixed here with tests, and recommends merging.
 - **First workout and next reward** were seen in the app, the reward also at 200 % text. A test finishes a second workout while the first still waits, and the reward stays away.
 - **Together with #739:** both merged in a throwaway copy, built, and its tests and mine run (290 pass).
 
@@ -83,7 +83,6 @@ On the merged code (#720, #733 and #736 included), with sample accounts only:
 - **On the device:** a finished workout that waits to be sent keeps which records its pop-up named, in one optional field. It is never sent. Entries without it are still read, and 1.4.x reads an entry with it.
 - A workout finished just before the update shows its figures without lines, once. Its records come as the usual message.
 - #739 (Home moves on offline) adds one line here, "You can share or resume it once it has synced." Both branches merge without a conflict and were tried together. When the connection returns, its line goes and the sheet gets 39 px lower.
-- **#693 (sign out keeps the workout)** changes the paragraph just above one of these in `docs/TECHNICAL-REFERENCE.md`, so git asks there. Keep #693's paragraph on the queue and this one on the pop-up. The code merges by itself.
 
 ## Android and iOS
 

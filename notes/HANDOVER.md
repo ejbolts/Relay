@@ -347,3 +347,20 @@ Loose items (owner / end), known: see the summary list in the lead's notes: firs
 07:10 UTC: setup for the second machine proven end to end (restore.sh, serve, sign-in, relay-heavy); /tmp/second-test removed.
 07:12 UTC: A5 built b52b2633 (cures Edit split: 10/10 vs 0/10); reviewer started (ports 8530-8539, due 08:40).
 07:16 UTC: SECOND MACHINE IS UP: session_01E9xbzb9pEeMXiruaH5hW1y. It does A15's review and E1-E5. I send it D22-2 for review when built. Answer via mcp__claude-code-remote__send_message.
+07:24 UTC: D22-2 built 9c21bf21 (merge after #740,#731,#734,#739,#687); review sent to second machine.
+07:41 UTC: C4 -> #741 (8c5154c0), after #693,#720,#733,#736. Subscribed. Next: merge into preview with A5 etc.
+07:50 UTC: #741 CI red: CardioScreen test (old #727 in branch vs #720). Merged current #727 -> 6b468046, 35/35, tsc 0, pushed.
+07:51 UTC: D22-2 -> #742 (9c21bf21) on the second machine's verdict. Owner's list: mobile swapMachine.test.tsx:88 lacks toastShowing (one line). A15 so far: merge after fixes (failed save not visible at the bottom; '0:90' parsed; 1:05:30 cut at 320/344).
+07:52 UTC: owner brings in GPT Astra (prompt written by the second machine): outside review of uncovered PRs (#739,#722,#727,#738,#735,#702,#741,...), and E4 on #728. Its findings come to me.
+07:55 UTC: A15 verdict: merge after fixes, 4 should-fix; its builder fixes (due 08:50). Then open without a third review if small.
+07:57 UTC: D23 fdd21660 (after #732), D24 83c4e843 (after #723) built; one reviewer for both (8540-8549, due 08:45).
+07:59 UTC: A5 review: merge after fixes (listener in layout effect; stay() vs Chromium skip). Builder fixing, due 09:15; same reviewer (a483…) then rechecks.
+08:00 UTC: full reset applied 07:58; 5h window until 12:50Z.
+08:01 UTC: GPT Astra pushes findings to feature/outside-review-round-4 (one file per PR + patches): LOOK THERE at every hourly check. E4 (feature/ranking-assisted-lifts, liftRanking.ts, liftComparisonDisplay.ts, liftWeightDisplay.ts, LiftComparison.tsx, lift_comparison.py) is Astra's.
+08:02 UTC: #742 green (9c21bf21). #741 waits for backend checks. tests.sh 741 742 running in the background (r3/mix/run-741-742.log).
+08:02 UTC: #741 green too (6b468046), clean. All of #676-#742 green.
+08:10 UTC: E4 is back with the second machine (builder started). Astra only reviews (feature/outside-review-round-4).
+08:13 UTC: OUTSIDE REVIEW ROUND 4 (owner's zip, codex/round4/, how-to codex/ROUND4.md): 8 cases. Here: #711+#725 (8550-54), #702+#735 (8555-59), #727+#739 (8560-64), due ~09:20. Second machine: #707, #730. After each: independent recheck, PR text, CI, OUTSIDE-REVIEW.md section, report to the owner per PR: commit, regression result, risks. The owner must NOT merge these eight until fixed (told).
+08:14 UTC: second machine reproduced #707 + #730; fixes arrive on feature/undo-keeps-splits-fix and feature/first-start-filled-fix (I bring them in with merge --ff-only, push nothing else to those two PR branches).
+08:19 UTC: #730 case 3 now goes to GPT Astra (feature/first-start-filled-fix, findings/730-fix.md on feature/outside-review-round-4); second machine checks it, then I bring in that commit with --ff-only. #707 stays with the second machine.
+08:20 UTC: who fixes what for Astra: notes/ASTRA.md on feature/app-review-second-machine-notes; unmarked findings are mine.

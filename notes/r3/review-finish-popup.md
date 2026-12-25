@@ -40,3 +40,35 @@ Scripts, pictures, logs: /tmp/relay-review/review-finish-popup/ (tests/ has the 
 
 ## Not tried
 Real phones; Safari or Firefox; Train together with two people; merging exercises with normalised machines; Compare machines and Set rep range clicked through; bytes loaded before Home; full test suites.
+
+## Second look
+25 Dec, 07:37 UTC. `621b064b..2f715a19`, run on f1a5e260 (that plus #693).
+
+**Verdict: merge.** No must-fix. All five points of the first review are fixed, each seen working by me. One small fix is worth a line of code (1); the rest is optional.
+
+### Should-fix, small
+1. **One way is left to hear a record twice.** Finish (bench 75, row 62.5: both named). Resume, add bench 80, finish without a connection, Done, close the app. Open it with a connection: "Barbell Row All time Relative strength PR". The save goes out while the app starts, when `personalRecords` is still empty, so `existing` holds nothing, and `namedRecords` only has the bench. develop has the same `existing` code, so this is no regression, but the PR says "said once: also when you ... reopen the app in between, or resume". startup.mjs, shots/startup-twice.png.
+   - Fix I tried: in `saveWorkout`, also note the exercises of `personalRecords` with `workout_id === resumedId`. Built, same walk: no message; AppFinishSummary 19 pass.
+
+### Optional
+2. Two rules have no test: a line the server turned into a record counts as named (`saved.has` in `namedRecords`), and a closed pop-up of **another** workout never silences a record (`filter(isTold)`). With either removed the tests pass. Both work today (first one seen in the app).
+3. `finishAfterOwnLostSave` writes back the entry as it was read before the names were noted, so `namedRecords` is lost there. It matters only if the app is also closed before the second try. Shown with the real functions, not in the app.
+4. A damaged `namedRecords` (a number, an object) makes the spread throw inside the caught promise: no message and no correction for that workout. The workout itself is safe.
+
+### What was asked
+- **`namedRecords`:** the request body does not contain it (looked at in the walk). 1.4.2's own queue code reads new, resumed and missed-day entries with it, writes them back unchanged and sets them aside for another account with it. Two waiting workouts, closed and reopened in between: no message. Storage full: the workout stays, only the names are missing. 200 waiting workouts (1.6 MB): about 0.1 s for the second write.
+- **#693 together:** signed out with one workout waiting, sample-new signed in (sees nothing; the entry is held with its names), back as sample-regular: sent once, two records on the server, no message.
+- **Refused, corrected, finished again:** the corrected pop-up names the new record, the removed one is gone, no message.
+- **`heaviest_weight_kg`:** 28 new made-up accounts, 113 answers of the real API compared with every older set: 0 wrong, 15 of them above `best_weight_kg`. Pounds, bodyweight, assisted and normalised lifts included. "Heaviest yet" never came after a heavier set. Without the field, on an assisted lift, on a normalised machine: no claim. Copies saved by an older release have another address (`normalised=true` is new), so they are not read.
+- **Resumed twice and more, five finishes in a row:** 75, then 80, then both down to 60, then 77.5, then 85 without a connection. Each pop-up names the new record against 67.5; the third names none; no message at all; the server's records match.
+- **"best since 1 Oct":** closed, the server's record is announced; left open, the line becomes "Record: new best" and nothing is announced. A line that says "best of this block" can only come when the record since that day was not beaten, so it hides no all-time record.
+
+### Checks
+Typecheck exit 0. Web tests near the change: 116 and 75 pass; test_finish_lines.py 20 pass. Rules switched off: 19, of which 16 make a test fail; the survivors are the two in point 2 and one without effect.
+The first run of AppFinishSummary with four other files, right after a new check-out and at load 25, had 6 failures ("Finish workout" not on the page yet). Alone and again with the same files: all pass. If CI is red there, look at timing first.
+
+### PR text
+Only "A record is said once ..." is not fully true (point 1). The sentences I named the first time are correct now.
+
+### Not tried
+Two tabs open at once, "Sign out everywhere", a real 1.4.2 app on this queue (only its code), Safari, mobile jest, full suites. My worktree and server are gone; the builder's worktree is untouched.

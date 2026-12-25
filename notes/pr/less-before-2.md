@@ -42,7 +42,7 @@ This branch without the other pull requests: 263,976 instead of 282,126 for the 
 
 There are still four files before Home. In all there are 124 script files instead of 118.
 
-Four more pull requests are being finished (what a finished workout says, Back in one place, editing cardio, ticking one exercise). With those merged too it is 272,972 bytes instead of 291,059, which is 592 bytes more than today.
+Measured once more with four changes that were still being finished (what a finished workout says, Back in one place, editing cardio, and one that has since been dropped): 272,972 bytes instead of 291,059, which is 592 bytes more than today.
 
 Opening Home on a first visit, the three versions in changing order (middle value). The machine was busy with other work, so these times are longer than those in #740:
 
@@ -73,6 +73,8 @@ Here too, single visits differ by more than the two versions.
 - **Rest that runs out** with the workout minimised: the bell and the overtime show in the tab bar.
 - **Sign-in:** a wrong password and a missing connection each give their own message.
 - **Tests:** 1,679 related web tests in 128 files. On the busy test machine, four of them ran into their own time limits (three of 1 second, one of 30 seconds). The same four fail there without this change too. With longer limits in a copy, all 68 tests in those four files pass. In the native app, 734 related tests in 47 files pass; three of them, in two files, failed in some runs while the machine was very busy, and pass when it is quieter. Two of the three were also seen failing without this change. Both typechecks, eslint, prettier and the build pass. The new test fails when one of the large files is imported again, and when a key gets its hyphen back.
+
+- **An independent review** on another machine counted the bytes again (270,342 with it, 288,411 without, 272,591 today), reloaded offline 129 times without an empty Home, found no import circle and no name still in use elsewhere, and recommends merging.
 
 **To try it:** open Relay in a private window, sign in and use it as always. Nothing should look or feel different.
 
