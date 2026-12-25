@@ -1,5 +1,5 @@
-import { hasExtraReps, withFullRepsCounted } from './extraReps';
 import { newestFirst } from './workoutOrder';
+import { hasExtraReps, withFullRepsCounted } from './extraReps';
 import { setKindOf } from './setFieldValues';
 import type { ExerciseKind, TrackedSet, TrackedWorkout, WorkoutSetInput } from './types';
 

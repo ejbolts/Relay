@@ -1,4 +1,3 @@
-import { newestFirst } from './workoutOrder';
 import { strengthSets } from './trainingSummary';
 import { isCompletedWorkingSet } from './workoutSets';
 import type { Exercise, TrackedWorkout, WorkoutInput, WorkoutSetInput } from './types';
@@ -68,12 +67,15 @@ export function buildFinishSummary(
     (movement) => byId.get(movement.exercise_id)?.kind !== 'cardio',
   );
   // Everything saved before this workout, newest first; a resumed workout is not its own past.
-  const earlier = newestFirst(workouts).filter(
-    (workout) =>
-      workout.id !== resumedWorkoutId &&
-      workout.workout_date <= payload.workout_date &&
-      (!payload.client_session_id || workout.client_session_id !== payload.client_session_id),
-  );
+  // The workouts come with the sessions of a day in order (see workoutOrder.ts); this keeps it.
+  const earlier = workouts
+    .filter(
+      (workout) =>
+        workout.id !== resumedWorkoutId &&
+        workout.workout_date <= payload.workout_date &&
+        (!payload.client_session_id || workout.client_session_id !== payload.client_session_id),
+    )
+    .sort((left, right) => right.workout_date.localeCompare(left.workout_date));
   const sessionsOf = (exerciseId: string) =>
     earlier.flatMap((workout) =>
       workout.movements.filter((movement) => movement.exercise.id === exerciseId),

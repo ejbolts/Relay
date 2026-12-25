@@ -104,7 +104,7 @@ describe('a morning session typed in after the evening one', () => {
         machine_photo_ids: [],
       })),
     } as unknown as WorkoutInput;
-    const named = saved.map((workout) => ({ ...workout, name: 'evening' }));
+    const named = newestFirst(saved).map((workout) => ({ ...workout, name: 'evening' }));
     expect(buildFinishSummary(payload, [exercise], named, 0).previous?.volumeKg).toBe(480);
   });
 
