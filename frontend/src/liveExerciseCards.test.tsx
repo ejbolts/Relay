@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { api } from './api';
-import { readDashboardCache, readWorkoutCache, writeDashboardCache } from './workoutCache';
+import { readDashboardCache, writeDashboardCache } from './workoutCache';
 import {
   readActiveWorkoutDraft,
   writeActiveWorkoutDraft,
@@ -202,7 +202,6 @@ beforeEach(() => {
   vi.mocked(api.lastUsedMachinePhotos).mockResolvedValue([]);
   vi.mocked(readDashboardCache).mockResolvedValue(null);
   vi.mocked(writeDashboardCache).mockResolvedValue(undefined);
-  vi.mocked(readWorkoutCache).mockResolvedValue(null);
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -226,7 +225,7 @@ describe('exercise cards in a live workout', () => {
     expect(await drawnBy(() => click(button(own, 'Add set')))).toEqual(['Bench press']);
 
     await click(own.querySelector<HTMLElement>('.completed-set-weight')!);
-    const reps = own.querySelector<HTMLInputElement>('input[aria-label*="eps"]')!;
+    const reps = own.querySelector<HTMLInputElement>('input[data-set-field="reps"]')!;
     const typed = await drawnBy(() =>
       act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(reps, '11');
@@ -285,20 +284,13 @@ describe('exercise cards in a live workout', () => {
     expect(card('Biceps curl').textContent).not.toContain('Superset ·');
   });
 
-  it('shows what was lifted last time when the training arrives after the cards', async () => {
-    let arrive: (workouts: TrackedWorkout[]) => void = () => undefined;
-    // The device's own copy is on the screen; the server still has yesterday's workout to add.
-    vi.mocked(readWorkoutCache).mockResolvedValue({
-      workouts: [],
-      measurements: [],
-      personalRecords: [],
-      revision: 'before',
-    });
-    vi.mocked(api.listWorkouts).mockReturnValue(new Promise((resolve) => (arrive = resolve)));
+  it('shows what was lifted last time when that training arrives after the cards', async () => {
     writeActiveWorkoutDraft(liveDraft());
     await mount();
     expect(card('Bench press').textContent).not.toContain('Yesterday');
-    const late = await drawnBy(() => act(async () => arrive([benchBefore(5, '2026-10-19')])));
+    vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'from another phone' });
+    vi.mocked(api.listWorkouts).mockResolvedValue([benchBefore(5, '2026-10-19')]);
+    const late = await drawnBy(() => act(async () => window.dispatchEvent(new Event('focus'))));
     expect(card('Bench press').textContent).toContain('Yesterday');
     expect(late).toEqual(['Bench press']);
     // Still open the next day: the same training is no longer yesterday's.

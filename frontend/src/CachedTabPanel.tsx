@@ -11,7 +11,7 @@ export function CachedTabPanel({
   active: boolean;
   children: ReactNode;
   inert?: boolean;
-  /** While hidden, only re-renders for changed data, not for the new handlers of every update. */
+  /** While hidden or covered, only re-renders for changed data, not for the new handlers of every update. */
   quietWhileHidden?: boolean;
 }) {
   const parentShown = usePanelShown();
