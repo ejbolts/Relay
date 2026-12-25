@@ -162,6 +162,8 @@ export function useFinishedWorkoutQueue(
               if (reason.code === 'active_workout_changed' && !checked.has(key)) {
                 // Only this device's own save, whose answer was lost, changed it: send again.
                 checked.add(key);
+                // The look may take until the connection is back; it can be thrown away meanwhile.
+                setSendingKey(null);
                 const again = await finishAfterOwnLostSave(next, api.activeWorkout);
                 if (stopped) return;
                 if (again) {

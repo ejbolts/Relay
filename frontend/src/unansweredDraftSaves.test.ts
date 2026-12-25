@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActiveWorkoutSynchronizer, type SharedWorkoutSnapshot } from './activeWorkoutSynchronizer';
 import {
   addFinishedWorkout,
+  finishedWorkoutKey,
   readFinishedWorkouts,
+  removeFinishedWorkout,
   type FinishedWorkout,
 } from './finishedWorkoutQueue';
 import type { WorkoutInput } from './types';
@@ -68,17 +70,21 @@ function finished(local: ActiveWorkoutDraft, fields: Partial<WorkoutInput>): Fin
 }
 
 /**
- * A device whose first live-workout save reaches the server but loses its answer, then whose
- * later saves don't reach it at all, so the workout is finished offline.
+ * A device whose first live-workout save reaches the server but loses its answer, then which
+ * doesn't reach it at all, so the workout is finished offline. With `readable`, only its saves
+ * keep failing.
  */
-async function finishAfterLostAnswer(storage: DraftStorage) {
+async function finishAfterLostAnswer(storage: DraftStorage, readable = false) {
   const server: { current: SharedWorkoutSnapshot } = {
     current: { revision: 3, draft: draft('Bench') },
   };
   const box = { local: draft('Bench, set 2 done') as ActiveWorkoutDraft | null, lost: false };
   const sync = new ActiveWorkoutSynchronizer(
     {
-      read: async () => structuredClone(server.current),
+      read: async () => {
+        if (box.lost && !readable) throw new TypeError('Failed to fetch');
+        return structuredClone(server.current);
+      },
       put: async (change) => {
         if (!box.lost) {
           box.lost = true;
@@ -118,6 +124,13 @@ describe("a finish refused because of this device's own lost save", () => {
     expect(readFinishedWorkouts(storage)).toEqual([again]);
   });
 
+  it('is not refused at all when the server could be read before finishing', async () => {
+    const { server, item } = await finishAfterLostAnswer(memoryStorage(), true);
+    // Its copy is this device's own save, so the finish names the revision that save made.
+    expect(server.current.revision).toBe(4);
+    expect(item.pendingSave.payload.active_workout_revision).toBe(4);
+  });
+
   it('still waits for review when another device changed the workout', async () => {
     const storage = memoryStorage();
     const { server, item } = await finishAfterLostAnswer(storage);
@@ -132,6 +145,63 @@ describe("a finish refused because of this device's own lost save", () => {
       finishAfterOwnLostSave(item, async () => server.current, storage),
     ).resolves.toBeNull();
     expect(readFinishedWorkouts(storage)).toEqual([item]);
+  });
+
+  it('is recognised when it was the first of the workout, so no revision was agreed', async () => {
+    const storage = memoryStorage();
+    const local = draft('Bench, set 1 done');
+    // The last agreed state was another workout's end.
+    noteUnansweredDraftSave('me', { revision: 6, draft: local }, storage);
+    const fields = { active_workout_session_id: SESSION, active_workout_unanswered: true };
+    const item = finished(draft('Bench, all sets done'), fields);
+    addFinishedWorkout(item, storage);
+    const read = vi.fn(async (): Promise<SharedWorkoutSnapshot> => ({ revision: 7, draft: local }));
+    const again = await finishAfterOwnLostSave(item, read, storage);
+    expect(again?.pendingSave.payload.active_workout_revision).toBe(7);
+    // Another device logged a set in it, or ended it.
+    read.mockResolvedValue({ revision: 8, draft: draft('Bench, set 1 done; one more') });
+    await expect(finishAfterOwnLostSave(item, read, storage)).resolves.toBeNull();
+    read.mockResolvedValue({ revision: 8, draft: null });
+    await expect(finishAfterOwnLostSave(item, read, storage)).resolves.toBeNull();
+  });
+
+  describe('when the look at the server gets no answer', () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    async function look(...answers: (SharedWorkoutSnapshot | Error)[]) {
+      const storage = memoryStorage();
+      const { item } = await finishAfterLostAnswer(storage);
+      addFinishedWorkout(item, storage);
+      const read = vi.fn(async () => {
+        const answer = answers.shift()!;
+        if (answer instanceof Error) throw answer;
+        return answer;
+      });
+      return { storage, item, read, result: finishAfterOwnLostSave(item, read, storage) };
+    }
+    const failure = (status?: number) => Object.assign(new Error('No answer'), { status });
+    const own = { revision: 4, draft: draft('Bench, set 2 done') };
+
+    it('looks again until it does, instead of calling it changed elsewhere', async () => {
+      const { result, read } = await look(failure(), failure(503), own);
+      await vi.runAllTimersAsync();
+      expect((await result)?.pendingSave.payload.active_workout_revision).toBe(4);
+      expect(read).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops when the finish was thrown away meanwhile, without bringing it back', async () => {
+      const { result, item, storage } = await look(failure(), own);
+      removeFinishedWorkout(finishedWorkoutKey(item), storage);
+      await vi.runAllTimersAsync();
+      await expect(result).resolves.toBe(item);
+      expect(readFinishedWorkouts(storage)).toEqual([]);
+    });
+
+    it('leaves it for review when the server refuses the look', async () => {
+      const { result } = await look(failure(403));
+      await expect(result).resolves.toBeNull();
+    });
   });
 
   it('is not checked for a finish against another revision or account', async () => {
