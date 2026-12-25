@@ -181,8 +181,8 @@ export const SCREENS = [
         await t.press('.week-card-switch');
       });
       await t.popup('planned day', 'button[aria-label^="Plan for"][aria-label$="planned"]');
-      await t.popup('day with a workout', 'button[aria-label^="View 2 workouts"], button[aria-label^="View 1 workout"]');
-      await t.popup('past day', 'button[aria-label^="Create workout for"]');
+      await t.popup('day with a workout', 'button[aria-label*="View 2 workouts"], button[aria-label*="View 1 workout"]');
+      await t.popup('past day', 'button[aria-label*="Create workout for"]');
       await t.popup('muscle sheet', '.muscle-name-button');
       await t.step('all muscles', async () => {
         await t.press('.muscle-sets-expand');
@@ -304,9 +304,9 @@ export const SCREENS = [
       await training(t);
       await t.check('list');
       await t.popup('machine filter', '.history-machine-filter');
-      await t.popup('day with two workouts', '.calendar-day[aria-label^="View 2"]');
-      await t.popup('day with a workout', '.calendar-day[aria-label^="View 1"]');
-      await t.popup('empty past day', '.calendar-day[aria-label^="Create workout"]');
+      await t.popup('day with two workouts', '.calendar-day[aria-label*="View 2"]');
+      await t.popup('day with a workout', '.calendar-day[aria-label*="View 1"]');
+      await t.popup('empty past day', '.calendar-day[aria-label*="Create workout"]');
       await t.step('workout open', async () => {
         await t.press(t.page.locator('.history-card-summary:visible').first());
         await t.rest(700);

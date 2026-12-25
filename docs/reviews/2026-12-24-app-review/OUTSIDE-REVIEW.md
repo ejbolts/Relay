@@ -1,9 +1,9 @@
 # Report on the outside review
 
-Another reviewer looked at these pull requests twice on 24 December and once on 25 December, and passed on thirteen
-faults. The five of the third time are in [Round 3](#round-3-25-december). Each one was
-reproduced with a failing test before the fix, fixed in the pull request that owns the code, and then checked by somebody
-who had not built it. Nothing was merged. The release version stays 1.5.0.
+Another reviewer looked at these pull requests twice on 24 December and twice on 25 December, and passed on 21 faults. The
+later ones are in [Round 3](#round-3-25-december) and [Round 4](#round-4-25-december). Each one was reproduced with a
+failing test before the fix, fixed in the pull request that owns the code, and then checked by somebody who had not built
+it; round 4 is not finished yet. Nothing was merged. The release version stays 1.5.0.
 
 ## Ready to merge, in this order
 
@@ -226,6 +226,74 @@ unchanged. Each fix is in the pull request that owns the code.
 **Kept green:** #688, #693, #691, #697, #700, #703 and #708 were not changed, and GitHub's checks
 pass on each. #714 was merged locally with #708, #709 and #720: the tests for the stricter privacy after a restore and the
 20 sharing tests pass.
+
+## Round 4, 25 December
+
+Eight more cases, each with a failing test from the reviewer. All eight were real. Every fix is checked again by somebody
+who didn't build it. Cases that still say "being checked" or "not finished" are not ready to merge.
+
+| Pull request | Head       | State                                                     |
+| ------------ | ---------- | --------------------------------------------------------- |
+| #711         | `3859843b` | fixed and checked                                         |
+| #707         |            | fixed on a branch of its own, one last commit is expected |
+| #730         |            | not finished                                              |
+| #702         | `6c68124a` | fixed, being checked                                      |
+| #735         | `c5b9b1f4` | fixed, being checked                                      |
+| #725         | `79bf82b4` | fixed and checked                                         |
+| #727         | `2edf3011` | fixed and checked                                         |
+| #739         | `a48be051` | fixed and checked                                         |
+| #722         | `af6dcb50` | not one of the eight, found on the way; fixed and checked |
+
+### #711 Clearing one exercise cleared another one's numbers
+
+- **Cause:** a number sent for any exercise counted as sent for all of them.
+- **Change:** each exercise is looked at on its own, also when the save moves it and when only some of its sets carry the
+  numbers.
+- **Before and after:** the reviewer's test failed. Without the fix eight of the new tests fail, three of which need #718.
+  With random saves through the real server, 26 of 35 workouts ended with wrong numbers before and none of 150 now, or of
+  300 together with #718.
+- **Remaining risk:** an app that sends the numbers for only some sets of an exercise and moves a set in the same save can
+  get a number on the wrong set, and sending that save twice is refused as outdated. No released version of Relay's own
+  apps does this. Five tests for an exercise that is in a workout twice wait for #718.
+
+### #725 A weigh-in deleted at the same moment ended in a server error
+
+- **Cause:** the answer was read from the database after the save, when another device could already have deleted the row.
+  The app then sent the weigh-in again. The released app does this too.
+- **Change:** the answer is put together before the save is final and sent after it. A save that really fails still
+  reports so and stores nothing.
+- **Before and after:** the reviewer's test failed, now it passes with one more. 70 answers are the same as before, field
+  by field. Five devices that saved and deleted at once got no server error.
+- **Remaining risk:** if the answer never reaches the phone and the weigh-in is deleted elsewhere, the phone sends it again.
+  The phone that saved it can also go on showing it until the next refresh.
+
+### #727 An old exercise came back after a merge
+
+- **Cause:** to keep watts, METs and climb, the app kept the session's whole old list of exercises.
+- **Change:** it takes the server's list and adds only those three figures, each to the entry it belongs to.
+- **Before and after:** the reviewer's test and two more fail without the fix. In 507 random workouts through the real
+  server the exercises were always the server's, and no figure was on a wrong entry.
+- **Remaining risk:** watts changed on another device show late, as before.
+
+### #739 A second cardio day was done too soon
+
+- **Cause:** the app looked only at the type of the workout, not at which day of the split the server gives it to.
+- **Change:** the phone now works out the split's day by the server's rule. One table of cases is read by the tests of both.
+- **Before and after:** the reviewer's test and nine more fail without the fix. The check then found a rare case of its
+  own, a saved workout resumed without a connection that counted twice. That is fixed with one more test: with 40,000 random
+  cases, 86 of those with a resumed workout were wrong before and none now.
+- **Remaining risk:** in about 1 of 100 random cases Home goes on saying "to do" until the workout has synced. When only
+  the last days are loaded on the phone, 3 of the 40,000 cases still said "done" too soon; without any saved list 165 did.
+
+### #722 An older answer replaced the newer saved workouts
+
+- **Cause:** two reads of the workouts run at once, and the older one's answer comes last. Without a connection a just
+  finished workout was then missing. The released app does this too.
+- **Change:** the saved list goes by when each read asked for its workouts.
+- **Before and after:** four of six new tests fail without the fix. With random late answers, the older list was saved in
+  160 of 3,600 runs before and in none of 5,200 now.
+- **Remaining risk:** the other saved lists (Home's figures, records, exercises and others) have the same weakness. That is
+  being fixed in a change of its own.
 
 ## Also changed by these reviews
 
