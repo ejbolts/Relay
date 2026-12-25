@@ -435,6 +435,10 @@ it('brings an undone deletion back at once, and keeps it through a slow list', a
   await hideApp();
   expect(cards()).toEqual(['Running cardio', 'Older run']);
   expect(api.deleteWorkout).not.toHaveBeenCalled();
+  await vi.waitFor(async () => {
+    const notes = await readConfirmedSaves(account.id);
+    expect(notes.map((note) => note.deleted)).toEqual([undefined]);
+  });
   await close();
   await open('history');
   expect(cards()).toEqual(['Running cardio', 'Older run']);
