@@ -21,7 +21,7 @@ from collections.abc import Iterable, Sequence
 from datetime import date, datetime, time
 from typing import Protocol
 
-from sqlalchemy import ColumnElement, and_, select
+from sqlalchemy import ColumnElement, Row, and_, select
 from sqlalchemy.orm import Session, aliased
 
 from .models import TrainingWorkout
@@ -47,6 +47,7 @@ LAST_SAVED_FIRST = (
     TrainingWorkout.created_at.desc(),
     TrainingWorkout.id.desc(),
 )
+_SHOWN = aliased(TrainingWorkout)
 
 
 def _as_saved(workout: DatedWorkout) -> tuple[date, datetime, str]:
@@ -84,24 +85,22 @@ def in_order(
     """
     if not workout_ids:
         return []
-    shown = aliased(TrainingWorkout)
-    days: dict[tuple[str | None, date], list] = defaultdict(list)
+    days: dict[tuple[str | None, date], dict[str, Row]] = defaultdict(dict)
     for row in db.execute(
         select(TrainingWorkout.user_id, *ORDER_COLUMNS)
         .join(
-            shown,
+            _SHOWN,
             and_(
-                shown.user_id == TrainingWorkout.user_id,
-                shown.workout_date == TrainingWorkout.workout_date,
+                _SHOWN.user_id == TrainingWorkout.user_id,
+                _SHOWN.workout_date == TrainingWorkout.workout_date,
             ),
         )
-        .where(shown.id.in_(workout_ids), *conditions)
-        .distinct()
+        .where(_SHOWN.id.in_(workout_ids), *conditions)
     ):
-        days[row.user_id, row.workout_date].append(row)
+        days[row.user_id, row.workout_date][row.id] = row
     placed = {
         saved.id: workout.id
-        for day in days.values()
+        for day in (list(rows.values()) for rows in days.values())
         for saved, workout in zip(sorted(day, key=_as_saved), oldest_first(day), strict=True)
     }
     return [placed.get(workout_id, workout_id) for workout_id in workout_ids]
