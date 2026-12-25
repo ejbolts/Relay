@@ -24,7 +24,6 @@ _Relay was called Gym Logger before version 1.0._
 - **Smoother everywhere:** Tabs switch at once, scrolling and the live workout sheet stay smooth on slower phones, and saving a workout is quicker on a long history.
 - **Cardio in Training:** Sessions shows this week's cardio minutes with Log cardio, and Cardio trend opens the trend chart and weekly zone goals.
 - **Cardio exercises:** Running, cycling and other cardio sit in your exercise list beside your lifts, each with its own page for minutes per week, records and history.
-- **Finishing touches:** With large text, popup titles and buttons wrap instead of being cut off. Cardio metrics is readable in the light theme, a notification's date has its own line, and Relay confirms a pinned badge.
 - **Stair Climber:** Log it in steps per minute. Walks without a recorded incline estimate their effort from your calories and body weight.
 - **Home:** New accounts start with a shorter Home, and Add cards brings in more any time.
 - **This week:** One card switches between this week's days and your training calendar.
@@ -55,6 +54,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Home and small screens:** Up next shows each exercise's whole name, half-width and narrower cards keep their words and buttons whole, This week lists its days one under the other on a narrow card, the calendar's workout types share their rows evenly, and opened comments come into view.
+- **Finishing touches:** With large text, popup titles and buttons wrap instead of being cut off. Cardio metrics is readable in the light theme, a notification's date has its own line, and Relay confirms a pinned badge.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
 
