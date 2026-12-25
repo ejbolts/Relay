@@ -30,6 +30,32 @@
   object-fit: cover;
 }
 
+/* A photo that could not load: the words stand in its place, so the tile keeps its size. */
+.workout-photo-missing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.125rem;
+  color: var(--p-ink-2);
+  font-size: 0.8125rem;
+}
+
+.workout-photo-missing .pulse-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.workout-photo-missing b {
+  color: var(--p-accent-text);
+  font-weight: 650;
+}
+
+.workout-photos-strip .workout-photo-missing {
+  font-size: 0.6875rem;
+}
+
 /* Feed: one photo at its own shape (within limits), several as a tidy grid. */
 .workout-photos-feed {
   grid-template-columns: minmax(0, 1fr);

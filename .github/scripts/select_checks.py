@@ -120,7 +120,8 @@ def select_paths(paths: list[str], root: Path = ROOT) -> Selection:
             raise ValueError("Invalid changed-file path")
         if path in DOC_FILES or path.startswith("docs/"):
             continue
-        if path in BACKEND_FIXTURES:
+        # A rule that exists on both sides has a table of cases that both suites read.
+        if path in BACKEND_FIXTURES or path.endswith("Cases.json"):
             backend = True
         if path.startswith("frontend/"):
             if shared is None:

@@ -21,6 +21,12 @@ vi.mock('./api', async (importOriginal) => {
   };
 });
 
+const connection = vi.hoisted(() => ({ phase: 'online' }));
+vi.mock('./connectionStatus', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./connectionStatus')>()),
+  useConnectionState: () => connection,
+}));
+
 const summary: FinishSummary = {
   sessionId: 'session-1',
   finishedAt: 1000,
@@ -83,6 +89,7 @@ async function click(target: HTMLElement) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  connection.phase = 'online';
   window.localStorage.clear();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   // Reduced motion closes a sheet at once instead of after its slide.
@@ -131,6 +138,29 @@ it.each([
   await render();
   await click(button());
   expect(actions.onClose).toHaveBeenCalledOnce();
+});
+
+it('says why Share and Resume are off while the workout waits without a connection', async () => {
+  const reason = () => popup().textContent?.match(/You can .* once it has synced\./)?.[0];
+  await render(summary, { waiting: true });
+  // Online it syncs within a moment.
+  expect(reason()).toBeUndefined();
+
+  connection.phase = 'offline';
+  await render(summary, { waiting: true });
+  expect(byText('Share', popup()).disabled).toBe(true);
+  expect(byText('Resume workout', popup()).disabled).toBe(true);
+  expect(reason()).toBe('You can share or resume it once it has synced.');
+
+  await render(summary, { onShare: vi.fn(), onResume: vi.fn() });
+  expect(reason()).toBeUndefined();
+});
+
+it('names only Resume when the share reminder is off', async () => {
+  window.localStorage.setItem(workoutShareReminderKey(null), storedWorkoutShareReminder(false));
+  connection.phase = 'offline';
+  await render(summary, { waiting: true });
+  expect(popup().textContent).toContain('You can resume it once it has synced.');
 });
 
 it('offers Share and Resume workout once the workout has saved', async () => {

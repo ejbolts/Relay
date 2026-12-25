@@ -4,6 +4,7 @@ import {
   historyPageCount,
   historyPageForDate,
   historyPageWindow,
+  keepConfirmedSaves,
   upsertWorkoutByRecency,
   weekGroupPage,
   workoutPageForId,
@@ -123,5 +124,34 @@ describe('profile workout pages', () => {
     expect(weekGroupPage(5, 7, false)).toMatchObject({ page: 2, start: 4 });
     expect(weekGroupPage(0, 0, false)).toMatchObject({ page: 0, hasNext: false, totalPages: 1 });
     expect(weekGroupPage(4, -1, false).page).toBe(0);
+  });
+});
+
+describe("this device's saved copy after a save", () => {
+  const workout = (id: string, day: string, revision = 1) => ({
+    id,
+    workout_date: `2026-12-${day}`,
+    created_at: `2026-12-${day}T10:00:00Z`,
+    revision,
+  });
+  const older = workout('older', '20');
+
+  it('never takes away a workout the server confirmed here', () => {
+    const saved = workout('saved', '24');
+    expect(keepConfirmedSaves([older], [saved])).toEqual([saved, older]);
+    // In its place by date, once, when the copy has it too.
+    const backdated = workout('saved', '18');
+    expect(keepConfirmedSaves([older], [backdated])).toEqual([older, backdated]);
+    expect(keepConfirmedSaves([saved, older], [saved])).toEqual([saved, older]);
+  });
+  it('keeps the newer version of an edited workout, whichever side has it', () => {
+    const edited = workout('saved', '24', 3);
+    const before = workout('saved', '24', 2);
+    expect(keepConfirmedSaves([before], [edited])).toEqual([edited]);
+    expect(keepConfirmedSaves([edited], [before])).toEqual([edited]);
+  });
+  it('follows the copy for every other workout', () => {
+    const list = [older];
+    expect(keepConfirmedSaves(list, [])).toBe(list);
   });
 });
