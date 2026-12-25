@@ -1,18 +1,17 @@
-**Merge #728, #739 and #746 first.** This branch contains their commits. No migration, and nothing new in what the server sends.
+**Merge #728, #739 and #746 first.** This branch contains their commits. No migration. The split's answer gains one optional field.
 
 ## What changed and why
 
 Your split is Upper, Cardio, Lower and follows your workouts. You lift Upper at 17:00 and enter a run from the cardio form the same evening. Up next still says **Cardio day**, although you have just done it.
 
-A run from the cardio form has no start time, and the split counted such a session first in its day. So it took the run before Upper, passed over Upper to reach Cardio, and Upper then led it round the whole split to Cardio again.
+A run from the cardio form has no start time, and the split counts such a session first in its day. So it took the run before Upper, passed over Upper to reach Cardio, and Upper then led it round the whole split to Cardio again. A run at 07:00 entered with its time did the same.
 
-- **The run still counts first, with one exception.** If that brings the split round to a day that the same workouts do either way, and counting the run last is the shorter way, it counts last. Upper and the run now do both days, and Up next is Lower.
-- **The same for a workout typed in for another day.** Since #746 it has no start time either.
-- **Cardio, Upper, Lower keeps working.** There the run counts first, as before, and both days are done. Always counting the run after Upper would send this split back to Upper.
-- **Server and app agree.** Home without signal uses the same rule and the same list of cases, now 31.
-- **It starts on 4 January 2027.** Days before it count as they always did. Without a date, a split that has moved on since could jump over a day you haven't done when this release is installed.
-
-**Before merging:** if the release goes out after 4 January, move that date to the release day or later. It is one line in `backend/app/training_split.py` and one in `frontend/src/trainingSplit.ts`, and the cases name it too.
+- **One rule.** The split counts the day by start time, as before. Only if it would then name a day like one you have just done does it try your sessions of that day in another order. It takes the order that goes the fewest days on, and first of all one that names a day still to do. Up next is now Lower.
+- **Setting the run's real time afterwards** (07:00) leaves Up next on Lower.
+- **Two sessions without a start time,** or a split with the same days twice, work too.
+- **Cardio, Upper, Lower keeps working,** and so does Upper, Lower, Cardio: there a run after Upper leaves Lower as the next day.
+- **Server and app agree.** Home without signal uses the same rule and the same list of cases, now 38.
+- **Nothing changes for days before the update.** At its first start with this release the server stores the first day the rule holds for, one that hasn't begun in any time zone, so one or two days after the update. Without it, Up next and the missed days in the calendar could change for weeks you have already trained. The app gets that day with the split. If it is missing (an older server, or a page saved before the update), the app counts as before.
 
 ## Before and after
 
@@ -24,7 +23,7 @@ A run from the cardio form has no start time, and the split counted such a sessi
 | --- |
 | {{img:/tmp/relay-review/media/split-day-order/home-no-signal-390x844.png|After at 390 pixels without signal: Done today, Cardio day, your next workout shows once this syncs}} |
 
-"Before" is `develop`. The phone's clock was set to 4 January 2027.
+"Before" is `develop`. The pictures are from the first version of this branch; the screen is the same with this one.
 
 <details><summary>At 360 and 440 pixels</summary>
 
@@ -37,18 +36,22 @@ A run from the cardio form has no start time, and the split counted such a sessi
 
 ## How it was checked
 
-- **Up next never goes back:** 100,000 random days, old server code against new, with mixed days, rest days and types outside the split. In 97,447 the answer is the same. In the other 2,553 the old answer was a day already done that day, and the new one comes after it, without passing over more days.
-- **Days before 4 January:** about a million days in random histories, with skips. Next day and missed days are identical.
-- **App and server agree:** in 93,759 random histories, and for Home without signal in 40,000 cases.
-- **Sample accounts:** none changes.
-- **In the running app at 390 pixels:** the example with and without signal, and once more on 3 January, where nothing changes. No console errors.
-- **Tests:** 11 new shared cases, checked on both sides; without the change five fail on the server and four in the app. Related tests pass: 94 for the server, 2,087 for the web and 153 for the native app, both typechecks and the build.
+- **21 usual splits, each lifting day followed by a run (25 places):** before, Up next named Cardio again in 21. Now in none, and 21 are right, whether the run has no time, neither session has one, or the run gets 07:00.
+- **100,000 random days,** old server code against new, checked against a second implementation: 96,047 count the same. The other 3,953 go fewer days on than before, never more.
+- **Days before the first day:** about a million days in random histories, with skips. Next day and missed days are identical.
+- **App and server agree:** in 93,759 random histories, with and without that first day, and for Home without signal in 40,000 cases.
+- **Starts:** four processes starting at once on one database, and a restart weeks later, keep the same first day.
+- **Speed:** reading the split of an account with 1,652 workouts takes 10.3 ms (6.7 ms before).
+WALKLINE
+- **Tests:** 18 new shared cases, checked on both sides. Taking out any one condition of the rule turns at least one red on both. TESTLINE
 
-**To try it:** set the date of your phone and the server to 4 January or later. Save a split Upper, Cardio, Lower that follows your workouts. Log Upper, then add a run in Training > Exercises > Cardio > + > Log cardio session.
+**To try it:** two days after the server's first start with this branch, save a split Upper, Cardio, Lower that follows your workouts. Log Upper, then add a run in Training > Exercises > Cardio > + > Log cardio session. On a test server you can set `split_any_order_from` in `server_settings` to today instead.
 
 ## Risks
 
-- A session without a start time is still a guess. If you do another day's workout out of order and run on the same day, the split can still count the run first.
+- **Four of the 25 places are still wrong,** as before. In Upper, Lower, Rest, Upper, Lower, Cardio, Rest, a run after the second Lower leaves the split half a round off.
+- **Up next can still go back** when you add or change sessions of a day. It does so less often than before: changing start times brought back a day already done in 1,350 of 49,975 random days, against 2,894.
+- **A day with more than four workouts** counts by start time only.
 - An app that hasn't been refreshed says Cardio day is still to do while it has no signal. It corrects itself once the run is sent.
 
 ## Android and iOS

@@ -45,4 +45,4 @@ Head 34594a5c. No `-q`, exit code after each:
 - Not checked: a real phone, the native app's screens.
 
 ## After the review: state (updated after each point)
-- Points 1-3 (488a3377) and 4 pushed; reviewer's numbers reached exactly (reviewnumbers.py: built = proposal in 100,086 of 100,086). Next: 5 (start day in server_settings, field any_order_from), 8, text, comparison, speed.
+- Points 1-5 and 8 pushed (9a6667c7). Reviewer's numbers reached exactly; app = server 93,759 histories (with and without the first day) and 40,000 offline; four processes at once keep one day; split read 6.7 ms parent, 13.5 before (34594a5c), 10.3 now. Next: tsc/build/mobile, conflict check, walk, texts.

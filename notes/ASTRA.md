@@ -4,7 +4,7 @@ This page says who fixes what. Fetch and read it before you start a fix. Only a 
 
 | Pull request | Fault | Who |
 | --- | --- | --- |
-| #730 `feature/first-start-filled` | A tick can record a newer weight than the one on screen | Taken by the second Claude session at 10:15 UTC, on `feature/first-start-filled-fix-2`. Don't push to it or start it again |
+| #730 `feature/first-start-filled` | A tick can record a newer weight than the one on screen | Done by the second Claude session: `feature/first-start-filled-fix-2`, 35916bb3. The lead brings it in |
 | #726 `feature/body-history-colors` | Your finding 726-1: a very fast loss into the maintenance range is green | Taken by the first Claude session at 10:00 UTC |
 | #741 `feature/finish-says-what-you-did` | Your finding 741-1: an old warm-up hides a new record after resuming | Taken by the first Claude session at 10:00 UTC |
 | #722 `feature/unchanged-never-again` | Your finding 722-1: a late answer overwrites newer saved history | Fixed by the second Claude session, checked by the first. Nothing to do |

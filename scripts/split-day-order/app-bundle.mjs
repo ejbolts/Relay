@@ -94,7 +94,7 @@ function nextTrainingStep(split, step) {
 function followsWorkouts(split) {
   return split.progression !== "calendar";
 }
-var UNTIMED_CAN_COUNT_LAST_FROM = "2027-01-04";
+var MOST_WORKOUTS_IN_ANY_ORDER = 4;
 function replay(steps, index, workouts) {
   const size = steps.length;
   let moved = 0;
@@ -116,17 +116,31 @@ function replay(steps, index, workouts) {
   }
   return { index, moved, done };
 }
-function doDay(steps, index, workouts) {
-  const timed = workouts.filter((workout) => workout.timed);
-  const untimed = workouts.filter((workout) => !workout.timed);
-  const first = replay(steps, index, [...untimed, ...timed]);
-  if (workouts[0].date < UNTIMED_CAN_COUNT_LAST_FROM) return first;
-  const last = replay(steps, index, [...timed, ...untimed]);
-  const comesRound = first.done.has(first.index) && last.done.has(first.index);
-  return comesRound && last.moved < first.moved ? last : first;
+function namesDoneDay(steps, day) {
+  const next = steps[day.index].join();
+  return [...day.done].some((step) => steps[step].join() === next);
 }
-function followSplit(split, { from, step, until }, logged) {
-  const steps = split.steps.map(splitDayTypeIds);
+function everyOrder(items) {
+  if (items.length < 2) return [[...items]];
+  return items.flatMap(
+    (item, at) => everyOrder(items.filter((_, other) => other !== at)).map((rest) => [item, ...rest])
+  );
+}
+function doDay(steps, index, workouts, anyOrder) {
+  const given = replay(steps, index, workouts);
+  if (!anyOrder || workouts.length > MOST_WORKOUTS_IN_ANY_ORDER || !namesDoneDay(steps, given))
+    return given;
+  let best = given;
+  for (const order of everyOrder(workouts)) {
+    const day = replay(steps, index, order);
+    if (day.moved >= given.moved) continue;
+    const better = Number(namesDoneDay(steps, best)) - Number(namesDoneDay(steps, day));
+    if (better > 0 || better === 0 && day.moved < best.moved) best = day;
+  }
+  return best;
+}
+function followSplit({ steps: days, any_order_from: anyOrderFrom }, { from, step, until }, logged) {
+  const steps = days.map(splitDayTypeIds);
   const size = steps.length;
   let index = step;
   let day = from;
@@ -139,7 +153,7 @@ function followSplit(split, { from, step, until }, logged) {
       byDay.set(workout.date, [...byDay.get(workout.date) ?? [], workout]);
   for (const [date, workouts] of [...byDay].sort(([left], [right]) => left.localeCompare(right))) {
     daysOff(daysBetween(day, date));
-    const did = doDay(steps, index, workouts);
+    const did = doDay(steps, index, workouts, anyOrderFrom != null && date >= anyOrderFrom);
     index = did.index;
     if (!did.done.size && date < until) daysOff(1);
     day = addDays(date, 1);
@@ -218,11 +232,7 @@ function movesOn(split, seen, { done, fresh, saved }, today) {
   const once = new Map(saved.map((workout) => [sessions.get(workout.id), workout]));
   const counted = [...once.values()].filter((workout) => !workout.is_sample && !waiting.has(workout.id)).sort((left, right) => left.created_at.localeCompare(right.created_at));
   const startTime = (workout) => (workout.start_time ?? "").slice(0, 5);
-  const inOrder = (items) => [...items].sort((left, right) => startTime(left).localeCompare(startTime(right))).map((workout) => ({
-    date: workout.workout_date,
-    typeId: loggedTypeId(workout),
-    timed: Boolean(workout.start_time)
-  }));
+  const inOrder = (items) => [...items].sort((left, right) => startTime(left).localeCompare(startTime(right))).map((workout) => ({ date: workout.workout_date, typeId: loggedTypeId(workout) }));
   const { shift, start_date, steps } = split;
   const next = split.next_step;
   const starts = shift ? [{ from: shift.from_date, step: shift.step }] : steps.map((_, step) => ({ from: start_date, step }));

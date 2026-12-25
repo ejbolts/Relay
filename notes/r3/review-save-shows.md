@@ -26,3 +26,8 @@ In progress, started 09:42 UTC. Own list from the diff, before reading the build
 - Accounts: sign out and in as somebody else with an edit saved and all reads under way (9 s): 0 workouts of the first account on screen (26 s, 5x a second), 0 in the copies; only the time of the last save stays.
 - Fine: a save refused (422), failed (500, 503) or with its answer lost keeps the editor open with the typed value and an error, the list keeps the old number (that is the truth), after a lost answer the saved value follows. A delete refused (409, 500) shows the workout again with a notice.
 - Fine: two tabs, a change from another device (0.5-0.7 s) and a clock put 1 h back, 1 h on and right again: each newer change arrives on screen and in the copy (dev2.mjs).
+- Point 7 solved: Back during Undo, during a save and after a save on the PARENTS shows the same dialog after reopening: "Weekly review" (2 of 3 runs, account has seen it). Old fault, not E2's.
+- Fine: a live workout open while a weigh-in is saved elsewhere on a 6 s line, then a reload: the draft and its ticked sets unchanged.
+- F4 more: the new `readAnswered` lines and their test prove nothing: taken out, all 123 tests stay green, because the first answer to arrive already shuts out every other one.
+- F7 (to look at): sample-heavy, 4x slowed CPU, 3 alternating rounds (busy machine): tap Save to new value 1.95 s (parents 1.31), longest long task 1107 ms (303), page memory 40 MB (28).
+- Tests: taking parts out turns the tests red for noteSave, the copy guard, the 304 note, awaitDeletion, the edit note, showSession; NOT for `changeSavedExercise` in ProgressScreen (29 of 29 green), `verifyConnection`, `readAnswered`.

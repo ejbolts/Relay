@@ -66,3 +66,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
   2. when an id is missing after the exercise list has loaded from the server, make the exercise again by that name (or take one with the same name) and swap the id, sets untouched; the same for a finished workout waiting to be sent (check how the server answers an unknown exercise_id there);
   3. "Workout recovery" gets ways on for the rest (old draft without a name, offline): choose another exercise for the missing one, or "Discard workout" with a question.
   Next step: builder after E2/E6/#730 are done, then a fresh reviewer; on top of #707 (with bcb4531b). Not before the reset if usage is over 80 %.
+- 10:48 #730 done: 35916bb3 sent to the lead with sentences. Servers 8461/8462 stopped. 77 % at 10:48. Open: E2 review (resumed agent), E6 fixes (e1-order), then E7
