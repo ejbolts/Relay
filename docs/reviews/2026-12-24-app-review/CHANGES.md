@@ -84,7 +84,7 @@ another one to merge first.
   changed.
 - **Done when:** The nine places, a reload on each, fast double and triple taps, a popup that opens at that moment and
   browser Forward are scripted before and after.
-- **Status:** Built and tested. Still to join with D20 (#735), then a review.
+- **Status:** Built and checked in the app, in review.
 
 ### A6. Errors and colours you can read in both themes
 
