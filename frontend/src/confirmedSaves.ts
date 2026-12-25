@@ -19,8 +19,28 @@ export interface ConfirmedSave {
   unlisted: boolean;
   /** The server's dashboard has not counted it since. */
   uncounted: boolean;
-  /** The refresh under way when it was confirmed. Only a later one is sure to include it. */
+  /** The workout was deleted: it stays away until the server's answers no longer hold it. */
+  deleted?: boolean;
+  /**
+   * The refresh under way when it was confirmed. Only a later one is sure to include it.
+   * A deletion the server has not confirmed yet has `ON_ITS_WAY`, so none includes it.
+   */
   refresh: number;
+}
+
+export const ON_ITS_WAY = Infinity;
+
+/** The note of a workout deleted on this device. */
+export function deletedSave(workout: TrackedWorkout, refresh: number): ConfirmedSave {
+  return {
+    workout,
+    finished: null,
+    isNew: false,
+    unlisted: true,
+    uncounted: true,
+    deleted: true,
+    refresh,
+  };
 }
 
 /** The reads that can include a confirmed save. */
@@ -32,7 +52,7 @@ export function withConfirmedSave(
   save: ConfirmedSave,
 ): ConfirmedSave[] {
   const earlier = saves.find((item) => item.workout.id === save.workout.id);
-  const counting = earlier?.uncounted && !save.uncounted ? earlier : save;
+  const counting = earlier?.uncounted && !earlier.deleted && !save.uncounted ? earlier : save;
   return [
     ...saves.filter((item) => item !== earlier),
     { ...counting, workout: save.workout, unlisted: save.unlisted, refresh: save.refresh },
@@ -86,12 +106,17 @@ export async function writeConfirmedSaves(
 ): Promise<void> {
   const scope = captureAccountCacheScope();
   if (!userId || scope.owner !== userId) return;
-  const stored = saves.map(({ workout, finished, isNew, unlisted, uncounted }): StoredSave => ({
-    workout,
-    finished,
-    isNew,
-    unlisted,
-    uncounted,
-  }));
+  // A deletion sent as the app closes is noted before its answer: the next visit's first answer
+  // from the server shows whether it was taken.
+  const stored = saves.map(
+    ({ workout, finished, isNew, unlisted, uncounted, deleted }): StoredSave => ({
+      workout,
+      finished,
+      isNew,
+      unlisted,
+      uncounted,
+      ...(deleted && { deleted }),
+    }),
+  );
   await writeOffline(KEY, stored, userId, scope.isCurrent);
 }

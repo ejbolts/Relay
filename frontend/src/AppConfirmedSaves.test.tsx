@@ -8,7 +8,11 @@ import { finishedCardioSession } from './cardioWorkout';
 import { reportSavedDataUsed } from './connectionStatus';
 import { readConfirmedSaves } from './confirmedSaves';
 import { rememberUser } from './deviceAccount';
-import { addFinishedWorkout, readFinishedWorkouts } from './finishedWorkoutQueue';
+import {
+  addFinishedWorkout,
+  FINISHED_WORKOUTS_KEY,
+  readFinishedWorkouts,
+} from './finishedWorkoutQueue';
 import { defaultHomeLayout } from './homeLayout';
 import { clearOffline, replaceOfflineBackend, type OfflineBackend } from './offlineStore';
 import { pendingWorkoutPreview } from './pendingWorkoutPreview';
@@ -302,22 +306,136 @@ it('shows the session again when the app is closed after the answer and opened w
   expect(host.querySelector('.week-strip')!.textContent).not.toContain('Cardio');
 });
 
-it('never brings back a confirmed session that was deleted here', async () => {
-  await open('history');
-  const button = (label: string) =>
-    [...document.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].find((item) =>
-      [item.textContent?.trim(), item.getAttribute('aria-label')].includes(label),
-    )!;
-  const click = (element: HTMLElement) => act(async () => element.click());
-  await noted();
+const button = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].find((item) =>
+    [item.textContent?.trim(), item.getAttribute('aria-label')].includes(label),
+  )!;
+const click = (element: HTMLElement) => act(async () => element.click());
+/** Deletes the newest session here; its Undo is still there afterwards. */
+async function removeNewest() {
   await click(host.querySelector<HTMLElement>('.history-card-summary')!);
   await click(button('Delete'));
   await click(button('Confirm delete'));
+}
+/** Hiding the app ends the time to undo, so the deletion is sent. */
+const hideApp = () =>
+  act(async () => {
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    hidden.mockRestore();
+  });
+
+it('never brings back a confirmed session that was deleted here', async () => {
+  await open('history');
+  await noted();
+  await removeNewest();
   goOffline();
   // Its Undo is still there; leaving the app deletes it.
   await close();
-  await nothingNoted();
+  await vi.waitFor(async () => expect((await noted()).deleted).toBe(true));
   expect(api.deleteWorkout).toHaveBeenCalledExactlyOnceWith(`saved-${SESSION_ID}`);
   await open('history');
   expect(cards()).toEqual(['Older run']);
+});
+
+/** The older session is on its day, and in the totals, of every copy and slow answer. */
+function countOlderSession() {
+  const counted = {
+    ...dashboardWith(1),
+    heatmap: [
+      {
+        workout_date: older.workout_date,
+        categories: ['cardio'],
+        workout_count: 1,
+        set_count: 1,
+        workouts: [{ id: older.id, name: older.name, exercises: [] }],
+      },
+    ],
+    history: { total_workouts: 1, first_workout_date: older.workout_date },
+  } as unknown as DashboardData;
+  vi.mocked(readDashboardCache).mockResolvedValue(counted);
+  window.localStorage.removeItem(FINISHED_WORKOUTS_KEY);
+  return counted;
+}
+const onCalendar = () => host.querySelectorAll('.calendar-day.trained').length;
+
+it('keeps a deleted session away while the list and the figures are still the older ones', async () => {
+  const counted = countOlderSession();
+  await open('history');
+  expect(cards()).toEqual(['Older run']);
+  expect(onCalendar()).toBe(1);
+  await removeNewest();
+  expect(cards()).toEqual([]);
+  expect(onCalendar()).toBe(0);
+  const list = held<TrackedWorkout[]>();
+  const figures = held<DashboardData>();
+  vi.mocked(api.listWorkouts).mockReturnValue(list.promise);
+  vi.mocked(api.dashboard).mockReturnValue(figures.promise);
+  await hideApp();
+  expect(api.deleteWorkout).toHaveBeenCalledOnce();
+  // Slow answers from this device's copies, which still hold it.
+  await act(async () => list.answer(savedCopy([older])));
+  await act(async () => figures.answer(savedCopy(counted)));
+  expect(cards()).toEqual([]);
+  expect(onCalendar()).toBe(0);
+  await close();
+
+  // Opened again on the same line, from the same copies.
+  vi.mocked(api.listWorkouts).mockImplementation(never);
+  vi.mocked(api.dashboard).mockImplementation(never);
+  await open('history');
+  expect(cards()).toEqual([]);
+  expect(onCalendar()).toBe(0);
+  await close();
+
+  // The server lists it after all, such as from a restored backup: its answer decides.
+  vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'rev-3' });
+  vi.mocked(api.listWorkouts).mockResolvedValue([older]);
+  await open('history');
+  expect(cards()).toEqual(['Older run']);
+  expect(onCalendar()).toBe(0);
+  await close();
+  vi.mocked(api.dashboard).mockResolvedValue({ ...counted });
+  await open('history');
+  expect(onCalendar()).toBe(1);
+  await nothingNoted();
+});
+
+it('brings an undone deletion back at once, and keeps it through a slow list', async () => {
+  await open('history');
+  const list = held<TrackedWorkout[]>();
+  vi.mocked(api.listWorkouts).mockReturnValue(list.promise);
+  await removeNewest();
+  expect(cards()).toEqual(['Older run']);
+  await click(button('Undo'));
+  expect(cards()).toEqual(['Running cardio', 'Older run']);
+  await act(async () => list.answer(savedCopy([older])));
+  await hideApp();
+  expect(cards()).toEqual(['Running cardio', 'Older run']);
+  expect(api.deleteWorkout).not.toHaveBeenCalled();
+  await close();
+  await open('history');
+  expect(cards()).toEqual(['Running cardio', 'Older run']);
+});
+
+it('shows a session again whose deletion was refused or lost its answer, and asks the server', async () => {
+  await open('history');
+  await noted();
+  await removeNewest();
+  const refused = held<void>();
+  vi.mocked(api.deleteWorkout).mockReturnValue(
+    refused.promise.then(() => Promise.reject(new TypeError('Failed to fetch'))),
+  );
+  await hideApp();
+  expect(cards()).toEqual(['Older run']);
+  const asked = vi.mocked(api.listWorkouts).mock.calls.length;
+  await act(async () => refused.answer());
+  await settle();
+  expect(cards()).toEqual(['Running cardio', 'Older run']);
+  expect(vi.mocked(api.listWorkouts).mock.calls.length).toBeGreaterThan(asked);
+  expect((await noted()).deleted).toBeUndefined();
+  await close();
+  // Nor does it stay hidden after the app is closed and opened again.
+  await open('history');
+  expect(cards()).toEqual(['Running cardio', 'Older run']);
 });

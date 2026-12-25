@@ -8,7 +8,7 @@
  * account change) also discards the key.
  */
 
-import { isReadTag, type ReadTag } from './conditionalReads';
+import { isReadTag, sameReadTag, type ReadTag } from './conditionalReads';
 
 const DATABASE_NAME = 'gym-video-logger-cache';
 const DATABASE_VERSION = 1;
@@ -21,12 +21,15 @@ export interface OfflineBackend {
   put(key: string, value: unknown): Promise<void>;
   delete(keys: string[]): Promise<void>;
   clear(): Promise<void>;
+  /** Replaces the record for `key` with `change(record)` in one step; null leaves it. */
+  update?(key: string, change: (record: unknown) => unknown): Promise<void>;
   keepDeviceKey?(created: CryptoKey): Promise<unknown>;
 }
 
 interface StoredRecord {
   format: typeof RECORD_FORMAT;
   owner: string;
+  /** When the server was asked for this answer, or last confirmed it. */
   savedAt: number;
   compressed: boolean;
   /** Legacy records without encryption metadata are refused on read. */
@@ -42,6 +45,7 @@ interface StoredRecord {
 
 export interface SavedCopy<T> {
   value: T;
+  /** When the server was asked for it, or last confirmed it: nothing saved since is in it. */
   savedAt: number;
   /** The server's label for this copy, when it is exactly a server answer that had one. */
   tag?: ReadTag;
@@ -183,6 +187,15 @@ export const indexedDbBackend: OfflineBackend = {
       for (const key of keys) store.delete(key);
     });
   },
+  update: async (key, change) => {
+    await transact('readwrite', (store) => {
+      const request = store.get(key);
+      request.onsuccess = () => {
+        const next = change(request.result);
+        if (next) store.put(next, key);
+      };
+    });
+  },
   clear: async () => {
     await transact('readwrite', (store) => store.clear());
   },
@@ -288,6 +301,8 @@ export async function writeOffline(
   required = false,
   /** The server's label for `value`, when it is exactly a server answer that had one. */
   tag: ReadTag | null = null,
+  /** When the server was asked for `value`. */
+  savedAt = Date.now(),
 ): Promise<void> {
   const started = generation;
   try {
@@ -305,7 +320,7 @@ export async function writeOffline(
     const record: StoredRecord = {
       format: RECORD_FORMAT,
       owner,
-      savedAt: Date.now(),
+      savedAt,
       compressed,
       bytes: plain,
     };
@@ -406,6 +421,30 @@ export async function peekOffline<T>(key: string, owner: string): Promise<Peeked
     };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Notes that the server, asked at `savedAt`, confirmed the copy saved for `owner`: the one it
+ * labelled `tag`, or any when there is no label to compare.
+ */
+export async function confirmOffline(
+  key: string,
+  owner: string,
+  savedAt: number,
+  tag?: ReadTag,
+): Promise<void> {
+  try {
+    await backend.update?.(key, (record) =>
+      isStoredRecord(record) &&
+      record.owner === owner &&
+      record.savedAt < savedAt &&
+      (!tag || sameReadTag(record.tag, tag))
+        ? { ...record, savedAt }
+        : null,
+    );
+  } catch {
+    // The copy only counts as older than it is.
   }
 }
 

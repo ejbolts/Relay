@@ -108,8 +108,10 @@ import { captureAccountCacheScope, type AccountCacheScope } from './accountCache
 import {
   cachedWorkoutsForRevision,
   cachedWorkoutsSince,
+  confirmWorkoutCache,
   DASHBOARD_CACHE_KEY,
   readWorkoutCache,
+  readWorkoutCopy,
   writeWorkoutCache,
 } from './workoutCache';
 import {
@@ -118,8 +120,10 @@ import {
   reportConnectionFailure,
   reportSavedDataUsed,
   reportServerReached,
+  verifyConnection,
 } from './connectionStatus';
-import { readOffline, writeOffline } from './offlineStore';
+import { confirmOffline, readOffline, writeOffline } from './offlineStore';
+import { isFromBeforeLastSave, noteSave } from './lastSave';
 import { savedFriendConnections, savedFriendFeed } from './socialSavedCopy';
 import { rememberedFriendsCardHeight } from './friendsCardSize';
 import { withExplicitDayTypes } from './trainingSplit';
@@ -402,6 +406,7 @@ async function requestJson<T>(
       member,
     );
   }
+  if (changes) noteSave(path);
   const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
   checkAccount();
   onHeaders?.(response.headers);
@@ -427,6 +432,7 @@ async function readSaved<T>(
   const tag = held?.tag ?? saved?.tag ?? null;
   const ifNoneMatch = ifNoneMatchFor(tag, path);
   let etag: string | null = null;
+  const askedAt = Date.now();
   const answer = await request<T | typeof NOT_MODIFIED>(path, undefined, {
     ifNoneMatch,
     onHeaders: (headers) => {
@@ -446,11 +452,12 @@ async function readSaved<T>(
     // The copy it named can no longer be read (the store was cleared meanwhile): read in full.
     if (value === undefined) return readSaved<T>(path, savedKey, owner, scope, false);
     rememberAnswer(savedKey, owner, sent, value);
+    void confirmOffline(savedKey, owner, askedAt, sent);
     return value;
   }
   const label = readTagFrom(etag, path);
   rememberAnswer(savedKey, owner, label, answer);
-  void writeOffline(savedKey, answer, owner, scope.isCurrent, false, label);
+  void writeOffline(savedKey, answer, owner, scope.isCurrent, false, label, askedAt);
   return answer;
 }
 
@@ -467,27 +474,32 @@ async function hasCurrentLabel(path: string, savedKey: string): Promise<boolean>
 
 /** How long a read waits for the server before showing this device's saved copy instead. */
 export const SAVED_COPY_AFTER_MS = 4000;
+/** The same for a copy from before a change made here, which would look as if it was lost. */
+export const OLDER_COPY_AFTER_MS = 20_000;
 const serverTooSlow = Symbol('server too slow');
 
 /**
  * Prefers the server, but answers from this device's saved copy when there is no connection, the
  * server cannot be reached, or it has not answered within a few seconds. A late answer still
  * refreshes the saved copy for next time. Without a saved copy the server's outcome is returned.
+ *
+ * A copy from before this device's last confirmed change does not have that change. While the
+ * server can still answer, the read waits for it longer, and the screen keeps what it shows.
  */
 async function preferServer<T>(
   load: () => Promise<T>,
-  saved: () => Promise<{ value: T } | null>,
+  saved: () => Promise<{ value: T; savedAt: number } | null>,
 ): Promise<T> {
-  const answerFromSaved = async (): Promise<T | typeof serverTooSlow> => {
+  const answerFromSaved = async (howeverOld: boolean): Promise<T | typeof serverTooSlow> => {
     const copy = await saved();
-    if (!copy) return serverTooSlow;
+    if (!copy || (!howeverOld && isFromBeforeLastSave(copy.savedAt))) return serverTooSlow;
     reportSavedDataUsed(copy.value);
     return copy.value;
   };
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   // Already known to be offline: answer at once and let the server refresh the copy in background.
   if (offline || isUsingSavedData()) {
-    const copy = await answerFromSaved();
+    const copy = await answerFromSaved(offline);
     if (copy !== serverTooSlow) {
       if (!offline) load().catch(() => undefined);
       return copy;
@@ -495,19 +507,30 @@ async function preferServer<T>(
   }
   const live = load();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const slow = new Promise<typeof serverTooSlow>((resolve) => {
-    timer = setTimeout(() => resolve(serverTooSlow), SAVED_COPY_AFTER_MS);
-  });
+  const liveWithin = (ms: number) =>
+    Promise.race([
+      live,
+      new Promise<typeof serverTooSlow>((resolve) => {
+        timer = setTimeout(() => resolve(serverTooSlow), ms);
+      }),
+    ]);
   try {
-    const first = await Promise.race([live, slow]);
-    if (first !== serverTooSlow) return first;
-    const copy = await answerFromSaved();
+    let answer = await liveWithin(SAVED_COPY_AFTER_MS);
+    if (answer !== serverTooSlow) return answer;
+    let copy = await answerFromSaved(false);
+    if (copy === serverTooSlow) {
+      // Slow can also mean that the connection has gone, which the member should be told.
+      verifyConnection();
+      answer = await liveWithin(OLDER_COPY_AFTER_MS - SAVED_COPY_AFTER_MS);
+      if (answer !== serverTooSlow) return answer;
+      copy = await answerFromSaved(true);
+    }
     if (copy === serverTooSlow) return await live;
     live.catch(() => undefined);
     return copy;
   } catch (reason) {
     if (!isConnectionFailure(reason)) throw reason;
-    const copy = await answerFromSaved();
+    const copy = await answerFromSaved(true);
     if (copy === serverTooSlow) throw reason;
     return copy;
   } finally {
@@ -597,6 +620,16 @@ async function requestBlob(path: string): Promise<Blob> {
   return blob;
 }
 
+/** The last revision the server was asked for, and when. A save confirmed since is not in it. */
+let askedRevision: { revision: string; at: number } | null = null;
+
+async function askRevision(init?: RequestInit): Promise<WorkoutCacheRevision> {
+  const at = Date.now();
+  const answer = await request<WorkoutCacheRevision>('/api/workouts/revision', init);
+  askedRevision = { revision: answer.revision, at };
+  return answer;
+}
+
 /**
  * One window of workouts. Without the account's revision, which moves with a weigh-in too, the
  * answer stays the same until one of its workouts changes, and the browser's copy is still good.
@@ -656,15 +689,22 @@ async function listCachedWorkouts(
   const checkAccount = () => {
     if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
   };
-  const cached = readWorkoutCache();
+  const cached = readWorkoutCopy();
   return preferServer(
     async () => {
-      const current = knownRevision
-        ? { revision: knownRevision }
-        : await request<WorkoutCacheRevision>('/api/workouts/revision');
-      const reusable = cachedWorkoutsForRevision(await cached, current.revision, since);
+      const askedAt = Date.now();
+      const current = knownRevision ? { revision: knownRevision } : await askRevision();
+      const reusable = cachedWorkoutsForRevision(
+        (await cached)?.value ?? null,
+        current.revision,
+        since,
+      );
       checkAccount();
-      if (reusable) return reusable;
+      if (reusable) {
+        if (askedRevision?.revision === current.revision)
+          void confirmWorkoutCache(askedRevision.at, scope);
+        return reusable;
+      }
 
       const workouts = await readWorkoutWindows(
         loadedHistoryWindows(since, recentSince),
@@ -674,14 +714,15 @@ async function listCachedWorkouts(
       // Not a connection failure, so nothing takes the saved copy for it.
       if (!workouts) throw new Error('A newer read replaced this one.');
       // Every window was read after this revision, so the copy is at least that new.
-      await writeWorkoutCache({ revision: current.revision, workouts, since }, scope);
+      await writeWorkoutCache({ revision: current.revision, workouts, since }, scope, askedAt);
       checkAccount();
       return workouts;
     },
     async () => {
-      const workouts = cachedWorkoutsSince(await cached, since);
+      const copy = await cached;
+      const workouts = cachedWorkoutsSince(copy?.value ?? null, since);
       checkAccount();
-      return workouts ? { value: workouts } : null;
+      return copy && workouts ? { value: workouts, savedAt: copy.savedAt } : null;
     },
   );
 }
@@ -1600,11 +1641,7 @@ export const api = {
       },
     ),
   trainingTime: () => accountRead<TrainingTime>('/api/training-time'),
-  workoutRevision: () =>
-    request<WorkoutCacheRevision>('/api/workouts/revision', {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(15000),
-    }),
+  workoutRevision: () => askRevision({ cache: 'no-store', signal: AbortSignal.timeout(15000) }),
   listWorkouts: listCachedWorkouts,
   listOlderHistory,
   exerciseHistoryBaselines: (before: string) =>

@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   afterServerAnswer,
+  deletedSave,
+  ON_ITS_WAY,
   readConfirmedSaves,
   withConfirmedSave,
   writeConfirmedSaves,
@@ -57,6 +59,22 @@ describe('what the server still has to include', () => {
     ]);
     expect(withConfirmedSave([], edited)).toEqual([edited]);
   });
+
+  it('keeps a deletion in place of the save before it, until the server’s answers include it', () => {
+    const { workout } = save('run');
+    const saves = withConfirmedSave([save('run')], deletedSave(workout, 3));
+    expect(saves).toEqual([deletedSave(workout, 3)]);
+    // The figures can come from the server while the list is still this device's older copy.
+    const counted = afterServerAnswer(saves, 'dashboard', 4);
+    expect(counted).toEqual([{ ...deletedSave(workout, 3), uncounted: false }]);
+    expect(afterServerAnswer(counted, 'workouts', 3)).toBe(counted);
+    expect(afterServerAnswer(counted, 'workouts', 4)).toEqual([]);
+  });
+
+  it('takes no answer for one that includes a deletion still on its way', () => {
+    const saves = [deletedSave(save('run').workout, ON_ITS_WAY)];
+    expect(afterServerAnswer(saves, 'workouts', 9)).toBe(saves);
+  });
 });
 
 describe('the note on this device', () => {
@@ -91,6 +109,16 @@ describe('the note on this device', () => {
     await writeConfirmedSaves([save('run')], 'account-b');
     await clearOffline();
     expect(await readConfirmedSaves('account-b')).toEqual([]);
+  });
+
+  it('remembers a deletion, also one sent as the app closed, until any answer of the next visit', async () => {
+    const { workout } = save('run');
+    await writeConfirmedSaves([save('lift'), deletedSave(workout, ON_ITS_WAY)], 'account-a');
+    const stored = await readConfirmedSaves('account-a');
+    expect(stored).toEqual([save('lift', { refresh: 0 }), deletedSave(workout, 0)]);
+    expect(afterServerAnswer(stored.slice(1), 'workouts', 1)).toEqual([
+      { ...deletedSave(workout, 0), unlisted: false },
+    ]);
   });
 
   it('ignores entries it cannot read', async () => {

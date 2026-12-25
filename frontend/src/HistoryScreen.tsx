@@ -71,6 +71,7 @@ import { useCardioSessions } from './useCardioSessions';
 import { cardioWorkoutForSharing } from './workoutCard';
 import { CardioScreen, CardioWeekStrip, WorkoutShareCard } from './lazyScreens';
 import { type ExerciseDetailHeader } from './ProgressScreen';
+import { type SavedExerciseChange } from './savedExercise';
 import { HistoryWorkoutCard } from './HistoryWorkoutCard';
 import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
@@ -106,6 +107,7 @@ export function HistoryScreen({
   onDataChange,
   onSaveCardio,
   onWorkoutDeleted,
+  onExerciseSaved,
   onCreateExercise,
   initialOpenId,
   section,
@@ -153,6 +155,7 @@ export function HistoryScreen({
   onSaveCardio?: (session: CardioSessionInput, sessionId: string) => FinishedWorkout;
   /** A cardio session's own workout was deleted from its list. */
   onWorkoutDeleted?: (workoutId: string) => void;
+  onExerciseSaved?: (change: SavedExerciseChange) => void;
   onCreateExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
   initialOpenId: string | null;
   section: HistorySection;
@@ -670,6 +673,7 @@ export function HistoryScreen({
             onDetailChange={setExerciseHeader}
             onCreateExercise={openExerciseCreation}
             onExercisesMerged={onDataChange}
+            onExerciseSaved={onExerciseSaved}
             onRecordsChange={onDataChange}
             onShowMachineHistory={(machine) => {
               filterByMachine(machine);

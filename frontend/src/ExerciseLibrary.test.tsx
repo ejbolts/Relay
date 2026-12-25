@@ -8,6 +8,7 @@ import { LAST_USER_KEY } from './deviceAccount';
 import { invalidateRevisionCache } from './revisionReadCache';
 import { ExerciseOptionsMenu } from './ExerciseOptionsMenu';
 import { useExerciseLibrary } from './useExerciseLibrary';
+import type { SavedExerciseChange } from './savedExercise';
 import type { Exercise, ExerciseLibrarySummary, ExerciseProgress, TrackedWorkout } from './types';
 import { createToastRoot, toastButton, toastText } from './toastTestUtils';
 
@@ -177,6 +178,7 @@ it('opens merging from a custom exercise detail with that exercise selected', as
   const custom = { ...row, id: 'custom-row', name: 'My cable row', is_custom: true };
   const refreshed = vi.fn().mockResolvedValue(undefined);
   const merge = vi.spyOn(api, 'mergeExercise').mockResolvedValue(row);
+  const saved = vi.fn<(change: SavedExerciseChange) => void>();
   vi.mocked(api.exerciseProgress).mockImplementation(async (id) =>
     progress(id === custom.id ? custom : row),
   );
@@ -197,6 +199,7 @@ it('opens merging from a custom exercise detail with that exercise selected', as
           personalRecords={[]}
           onOpenWorkout={onOpenWorkout}
           onExercisesMerged={refreshed}
+          onExerciseSaved={saved}
           onDetailChange={setHeader}
           embedded
           browseFirst
@@ -218,6 +221,8 @@ it('opens merging from a custom exercise detail with that exercise selected', as
   await click(document.querySelector('dialog [type="radio"]')!);
   await click(document.querySelector('dialog [type="submit"]')!);
   expect(merge).toHaveBeenCalledExactlyOnceWith(custom.id, row.id);
+  // The merged exercise leaves the list before that is read again.
+  expect(saved.mock.calls[0][0].exercises([custom, row])).toEqual([row]);
   expect(refreshed).toHaveBeenCalledOnce();
   expect(document.querySelector('dialog')).toBeNull();
   expect(document.body.textContent).toContain('Exercises merged');
@@ -226,9 +231,11 @@ it('opens merging from a custom exercise detail with that exercise selected', as
 function EditableScreen({
   exercises,
   refreshed,
+  saved,
 }: {
   exercises: Exercise[];
   refreshed: () => Promise<void>;
+  saved?: (change: SavedExerciseChange) => void;
 }) {
   return (
     <ProgressScreen
@@ -238,6 +245,7 @@ function EditableScreen({
       personalRecords={[]}
       onOpenWorkout={onOpenWorkout}
       onExercisesMerged={refreshed}
+      onExerciseSaved={saved}
       embedded
       browseFirst
     />
@@ -263,6 +271,7 @@ const typeInto = async (input: HTMLInputElement, value: string) =>
 const editField = (name: string) =>
   document.querySelector<HTMLInputElement>(`.exercise-edit-dialog input[name="${name}"]`)!;
 it('renames a custom exercise from its options menu', async () => {
+  const saved = vi.fn<(change: SavedExerciseChange) => void>();
   const custom = { ...row, id: 'custom-row', name: 'My cable row', is_custom: true };
   const refreshed = vi.fn().mockResolvedValue(undefined);
   const update = vi
@@ -270,7 +279,7 @@ it('renames a custom exercise from its options menu', async () => {
     .mockResolvedValue({ ...custom, name: 'Seated cable row' });
   vi.mocked(api.exerciseProgress).mockImplementation(async () => progress(custom));
   await act(async () =>
-    root.render(<EditableScreen exercises={[custom, row]} refreshed={refreshed} />),
+    root.render(<EditableScreen exercises={[custom, row]} refreshed={refreshed} saved={saved} />),
   );
   await click(host.querySelector('[data-exercise-id="custom-row"]')!);
   await click(host.querySelector('[aria-label="Options for My cable row"]')!);
@@ -286,6 +295,10 @@ it('renames a custom exercise from its options menu', async () => {
   await typeInto(editField('name'), '  Seated cable row ');
   await click(document.querySelector('.exercise-edit-dialog [type="submit"]')!);
   expect(update).toHaveBeenCalledExactlyOnceWith('custom-row', { name: 'Seated cable row' });
+  // The new name is on screen before the lists are read again, which a slow line can hold up.
+  expect(saved).toHaveBeenCalledOnce();
+  expect(saved.mock.calls[0][0].exercises([custom, row])[0].name).toBe('Seated cable row');
+  expect(saved.mock.invocationCallOrder[0]).toBeLessThan(refreshed.mock.invocationCallOrder[0]);
   expect(refreshed).toHaveBeenCalledOnce();
   expect(document.querySelector('.exercise-edit-dialog')).toBeNull();
   expect(toastText()).toBe('Exercise updated');

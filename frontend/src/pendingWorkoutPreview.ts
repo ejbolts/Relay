@@ -415,3 +415,40 @@ export function dashboardWithPreview(
     },
   };
 }
+
+/**
+ * Home's calendar and totals without a workout deleted on this device, until the server's
+ * dashboard no longer has it. The other figures follow with the server's answer.
+ */
+export function dashboardWithoutWorkout(
+  dashboard: DashboardData,
+  deleted: TrackedWorkout,
+): DashboardData {
+  // Dashboards cached by earlier releases can lack newer lists.
+  const heatmap = dashboard.heatmap ?? [];
+  const day = heatmap.find((item) => item.workouts?.some((entry) => entry.id === deleted.id));
+  if (!day) return dashboard;
+  const workouts = day.workouts.filter((entry) => entry.id !== deleted.id);
+  const { history } = dashboard;
+  return {
+    ...dashboard,
+    heatmap: workouts.length
+      ? heatmap.map((item) =>
+          item === day
+            ? {
+                ...day,
+                workouts,
+                workout_count: workouts.length,
+                set_count: day.set_count - workingSets(deleted).length,
+              }
+            : item,
+        )
+      : heatmap.filter((item) => item !== day),
+    history: history && {
+      ...history,
+      total_workouts: history.total_workouts - 1,
+      ...(history.strength_workouts != null &&
+        isStrengthWorkout(deleted) && { strength_workouts: history.strength_workouts - 1 }),
+    },
+  };
+}

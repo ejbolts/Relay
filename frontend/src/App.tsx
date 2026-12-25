@@ -167,7 +167,7 @@ import {
   WORKOUT_SYNCING_MESSAGE,
   workoutBlockedWhileSyncing,
 } from './workoutDeletion';
-import { isPendingWorkoutId } from './pendingWorkoutPreview';
+import { dashboardWithoutWorkout, isPendingWorkoutId } from './pendingWorkoutPreview';
 import {
   dashboardWithPreviews,
   waitingWorkoutPreviews,
@@ -207,7 +207,7 @@ import { setOpeningSettled } from './openingSettled';
 import { completionRecordDetail } from './recordLabels';
 import { restoreWorkoutDraftMovements } from './workoutMovements';
 import { keepSentCardioMetrics, withSentCardioMetrics } from './cardioWorkout';
-import { keepConfirmedSaves, upsertWorkoutByRecency } from './workoutHistory';
+import { upsertWorkoutByRecency } from './workoutHistory';
 import { savedWorkoutBodyweight } from './relativeStrength';
 import { TrainingBlocksProvider } from './TrainingBlocksProvider';
 import { readDashboardCache } from './workoutCache';
@@ -755,13 +755,17 @@ function AppContent() {
   );
   // A deleted workout disappears at once and is removed once its Undo has passed.
   const workoutDeletion = useDeferredDelete(commitWorkoutDelete);
-  const deletingWorkoutId = workoutDeletion.pending?.id ?? null;
+  // It stays away until the server has answered since: the list and the figures can be older.
+  const { pending: deletionPending } = workoutDeletion;
+  const { deleted: deletedWorkouts } = confirmedSaves;
   const shownWorkouts = useMemo(
     () =>
       workoutsWithPreviews(workouts, finishedPreviews).filter(
-        (workout) => workout.id !== deletingWorkoutId,
+        ({ id }) =>
+          id !== deletionPending?.id &&
+          !deletedWorkouts.some((deleted) => deleted.unlisted && deleted.workout.id === id),
       ),
-    [deletingWorkoutId, finishedPreviews, workouts],
+    [deletedWorkouts, deletionPending, finishedPreviews, workouts],
   );
   const cardioPreferences = useSavedCardioPreferences(
     [...awaitingDashboard, ...finishedPreviews].some(
@@ -771,14 +775,29 @@ function AppContent() {
   );
   const shownDashboard = useMemo(() => {
     if (!dashboard) return dashboard;
-    return dashboardWithPreviews(
-      dashboard,
-      [...awaitingDashboard, ...finishedPreviews],
-      workoutTypes.types,
-      localDate(),
-      cardioPreferences,
+    const uncounted = deletedWorkouts.filter((deleted) => deleted.uncounted);
+    return [
+      ...uncounted.map((deleted) => deleted.workout),
+      ...(deletionPending ? [deletionPending] : []),
+    ].reduce(
+      dashboardWithoutWorkout,
+      dashboardWithPreviews(
+        dashboard,
+        [...awaitingDashboard, ...finishedPreviews],
+        workoutTypes.types,
+        localDate(),
+        cardioPreferences,
+      ),
     );
-  }, [awaitingDashboard, cardioPreferences, dashboard, finishedPreviews, workoutTypes.types]);
+  }, [
+    awaitingDashboard,
+    cardioPreferences,
+    dashboard,
+    deletedWorkouts,
+    deletionPending,
+    finishedPreviews,
+    workoutTypes.types,
+  ]);
   const finishedMuscleSources = useMemo(
     () =>
       finishedMuscleSourcesFor(
@@ -1424,16 +1443,12 @@ function AppContent() {
             loadedWorkouts = nextWorkouts;
             startTransition(() => {
               if (!isSavedCopy(nextWorkouts)) confirmedSaves.serverAnswered('workouts', generation);
-              const unlisted = confirmedSaves.unlisted();
               setWorkouts((current) =>
                 keepSentCardioMetrics(
-                  keepConfirmedSaves(
-                    [
-                      ...nextWorkouts,
-                      ...keepLoadedBefore(current, windowStart, historyStartRef.current),
-                    ],
-                    unlisted,
-                  ),
+                  confirmedSaves.keptIn([
+                    ...nextWorkouts,
+                    ...keepLoadedBefore(current, windowStart, historyStartRef.current),
+                  ]),
                   current,
                 ),
               );
@@ -1720,14 +1735,13 @@ function AppContent() {
         markHomeReads('shown', 'dashboard');
       }
       const answered = answeredRef.current;
-      const unlisted = confirmedSaves.unlisted();
-      if (answered.workouts) setWorkouts((current) => keepConfirmedSaves(current, unlisted));
+      if (answered.workouts) setWorkouts(confirmedSaves.keptIn);
       if (!saved) return;
       // Read by read, so a copy that comes after the server's answers still fills in for one
       // that failed.
       if (!answered.exercises)
         setExerciseCatalogue({ exercises: saved.exercises, loaded: true, error: null });
-      if (!answered.workouts) setWorkouts(keepConfirmedSaves(saved.workouts, unlisted));
+      if (!answered.workouts) setWorkouts(confirmedSaves.keptIn(saved.workouts));
       if (!answered.records) setPersonalRecords(saved.personalRecords);
       if (!answered.checkIns) setMeasurements(saved.measurements);
       markHomeReads('shown', 'exercises', 'workouts', 'records', 'checkIns');
@@ -1961,11 +1975,25 @@ function AppContent() {
     workoutDeletion.request(workout);
   }
 
+  /** Keeps a deleted workout away: from here, and from what the server or this device still list. */
+  function dropDeletedWorkout(workout: TrackedWorkout, settle = confirmedSaves.deleting(workout)) {
+    settle(refreshGenerationRef.current);
+    setWorkouts((current) => current.filter((item) => item.id !== workout.id));
+  }
+
   async function commitWorkoutDelete(workout: TrackedWorkout) {
+    const settle = confirmedSaves.deleting(workout);
     try {
       await withBackgroundActivity('Deleting workout…', async () => {
-        await api.deleteWorkout(workout.id);
-        confirmedSaves.remove(workout.id);
+        try {
+          await api.deleteWorkout(workout.id);
+        } catch (error) {
+          // Refused, or the answer was lost: the workout is back until the server says otherwise.
+          settle(null);
+          void refreshData({ silent: true, activityLabel: null });
+          throw error;
+        }
+        dropDeletedWorkout(workout, settle);
         if (workout.id === resumingWorkoutId) {
           clearActiveWorkoutDraft();
           setActiveWorkoutStartedAt(null);
@@ -3303,7 +3331,14 @@ function AppContent() {
                 personalRecords={personalRecords}
                 onDataChange={refreshAfterMutation}
                 onSaveCardio={finishedQueue.queueCardio}
-                onWorkoutDeleted={confirmedSaves.remove}
+                onExerciseSaved={(change) => {
+                  setExercises(change.exercises);
+                  setWorkouts(change.workouts);
+                }}
+                onWorkoutDeleted={(id) => {
+                  const workout = workouts.find((item) => item.id === id);
+                  if (workout) dropDeletedWorkout(workout);
+                }}
                 initialOpenId={historyOpenId}
                 onCreateExercise={createExercise}
                 section={historySection}

@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   afterServerAnswer,
+  deletedSave,
+  ON_ITS_WAY,
   readConfirmedSaves,
   withConfirmedSave,
   writeConfirmedSaves,
@@ -8,6 +10,7 @@ import {
   type ConfirmingRead,
 } from './confirmedSaves';
 import type { TrackedWorkout } from './types';
+import { keepConfirmedSaves } from './workoutHistory';
 
 /** The saves the server confirmed that its lists or figures on this device may not hold yet. */
 export function useConfirmedSaves(userId: string | null) {
@@ -47,21 +50,40 @@ export function useConfirmedSaves(userId: string | null) {
         return restored;
       },
       add: (save: ConfirmedSave) => change(withConfirmedSave(savesRef.current, save)),
-      /** The workout was deleted. */
-      remove: (workoutId: string) => {
-        const next = savesRef.current.filter((save) => save.workout.id !== workoutId);
-        if (next.length !== savesRef.current.length) change(next);
+      /**
+       * Keeps a workout out of sight while its deletion is on its way. Call the answer once that
+       * has ended: with the refresh under way, or with null when the server did not confirm it.
+       */
+      deleting: (workout: TrackedWorkout): ((refresh: number | null) => void) => {
+        const note = deletedSave(workout, ON_ITS_WAY);
+        change([...savesRef.current, note]);
+        return (refresh) => {
+          const others = savesRef.current.filter((save) => save !== note);
+          change(
+            refresh === null ? others : withConfirmedSave(others, deletedSave(workout, refresh)),
+          );
+        };
       },
       /** The server itself answered `read` in this refresh. */
       serverAnswered: (read: ConfirmingRead, refresh: number) => {
         answeredRef.current[read] = refresh;
         change(afterServerAnswer(savesRef.current, read, refresh));
       },
-      /** The confirmed saves the server has not listed yet, for a list that can be older. */
-      unlisted: (): TrackedWorkout[] =>
-        savesRef.current.filter((save) => save.unlisted).map((save) => save.workout),
+      /** A list that can be older than these saves, with the saved and without the deleted. */
+      keptIn: (list: TrackedWorkout[]): TrackedWorkout[] => {
+        const unlisted = savesRef.current.filter((save) => save.unlisted);
+        // One still on its way can be refused, so only the screens leave it out.
+        const gone = unlisted.filter((save) => save.deleted && save.refresh !== ON_ITS_WAY);
+        return keepConfirmedSaves(
+          gone.length
+            ? list.filter((workout) => !gone.some((save) => save.workout.id === workout.id))
+            : list,
+          unlisted.filter((save) => !save.deleted).map((save) => save.workout),
+        );
+      },
     };
   }, [userId]);
-  const uncounted = useMemo(() => saves.filter((save) => save.uncounted), [saves]);
-  return { ...actions, uncounted };
+  const uncounted = useMemo(() => saves.filter((save) => save.uncounted && !save.deleted), [saves]);
+  const deleted = useMemo(() => saves.filter((save) => save.deleted), [saves]);
+  return { ...actions, uncounted, deleted };
 }

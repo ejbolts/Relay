@@ -672,6 +672,30 @@ describe('a cardio exercise’s page', () => {
     expect(update).toHaveBeenCalledOnce();
     expect(toastText()).toBe('Cardio saved');
   });
+  it('shows an edited and a deleted session at once, while the sessions are still being read', async () => {
+    const deleteCardio = vi.spyOn(api, 'deleteCardio').mockResolvedValue(undefined);
+    vi.spyOn(api, 'updateCardio').mockResolvedValue(session({ duration_minutes: 47 }));
+    await show({ view: 'machine', machine: cycling, dataRevision: 'edit-slow' });
+    const rows = () => [...container.querySelectorAll('.cardio-history-row')];
+    const all = rows().length;
+    // From here on the line is slow: nothing that is asked for again is answered.
+    vi.mocked(api.cardioOverview).mockImplementation(() => new Promise(() => undefined));
+    await click(named('Edit'));
+    await click(named('Save changes'));
+    expect(container.querySelector('.cardio-form')).toBeNull();
+    expect(rows()[0].textContent).toContain('47 min');
+    await click(
+      [...rows()[0].querySelectorAll('button')].find((item) => item.textContent === 'Delete')!,
+    );
+    await click(
+      [...rows()[0].querySelectorAll('button')].find(
+        (item) => item.textContent === 'Delete session',
+      )!,
+    );
+    expect(deleteCardio).toHaveBeenCalledOnce();
+    expect(rows()).toHaveLength(all - 1);
+    expect(container.textContent).not.toContain('47 min');
+  });
   it('separates history days while keeping sessions on the same day together', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({
       ...overview,

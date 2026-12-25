@@ -45,6 +45,8 @@ import { PageHeader } from './TodayScreen';
 import { dayMonth, groupByYear, shortDate, weeklyBestPoints } from './trainingSummary';
 import { localDate } from './utils';
 import { LiftLeaderboardCard } from './lazyScreens';
+import { changeSavedExercise } from './savedCopyChange';
+import { savedExerciseChange, type SavedExerciseChange } from './savedExercise';
 import { useToast } from './Toast';
 import { useLatestFreshStart, useTrainingBlocks } from './trainingBlocksContext';
 import { isAllTimeRecord, recordBadgeLabel } from './recordScope';
@@ -102,6 +104,7 @@ export function ProgressScreen({
   onDetailChange,
   onCreateExercise,
   onExercisesMerged,
+  onExerciseSaved,
   onRecordsChange,
   onShowMachineHistory,
   onOpenMember,
@@ -130,6 +133,8 @@ export function ProgressScreen({
   onDetailChange?: (header: ExerciseDetailHeader | null) => void;
   onCreateExercise?: () => void;
   onExercisesMerged?: () => Promise<void>;
+  /** Puts an exercise the server saved into the lists on screen, before they are read again. */
+  onExerciseSaved?: (change: SavedExerciseChange) => void;
   /** Saving machine weights rebuilds personal records, so they are loaded again. */
   onRecordsChange?: () => Promise<void>;
   /** Cardio rows for the library; each opens the page `renderCardio` draws. */
@@ -222,6 +227,13 @@ export function ProgressScreen({
     (targetId: string) => setMergeRequest({ sourceId: exerciseId, targetId }),
     [exerciseId],
   );
+  /** Shows a changed or merged exercise at once, here and in this device's copies. */
+  async function showSavedExercise(exercise: Exercise, mergedId?: string) {
+    const change = savedExerciseChange(exercise, mergedId);
+    onExerciseSaved?.(change);
+    await changeSavedExercise(change);
+    await onExercisesMerged?.();
+  }
   const [editOpen, setEditOpen] = useState(false);
   const openSelectedEdit = useCallback(() => setEditOpen(true), []);
   const setSelectedHidden = useCallback(
@@ -633,12 +645,12 @@ export function ProgressScreen({
           initialSourceId={mergeRequest.sourceId}
           initialTargetId={mergeRequest.targetId}
           onClose={() => setMergeRequest(null)}
-          onChanged={() => void onExercisesMerged?.()}
-          onMerged={(_sourceId, target) => {
+          onChanged={(exercise) => void showSavedExercise(exercise)}
+          onMerged={(sourceId, target) => {
             setMergeRequest(null);
             showToast('Exercises merged');
             setExerciseId(target.id);
-            void onExercisesMerged?.();
+            void showSavedExercise(target, sourceId);
           }}
         />
       )}
@@ -647,10 +659,10 @@ export function ProgressScreen({
           exercise={selectedExercise}
           exercises={exercises}
           onClose={() => setEditOpen(false)}
-          onSaved={() => {
+          onSaved={(exercise) => {
             setEditOpen(false);
             showToast('Exercise updated');
-            void onExercisesMerged?.();
+            void showSavedExercise(exercise);
           }}
         />
       )}
