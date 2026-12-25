@@ -748,7 +748,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** The ranking sorts by the largest number, and there the number is the help. The person who needs the most help leads.
 - **Plan:** The rule that records and the exercise page already use for assisted lifts also orders the ranking and the comparison. Volume and rewards stay as they are.
 - **Done when:** Two sample friends with 20 kg and 40 kg of help rank in that order, with words that say it is help, and no other lift's ranking changes.
-- **Status:** Built and reviewed; two small points are being fixed.
+- **Status:** Pull request open: [#748](https://github.com/ejbolts/Relay/pull/748).
 
 ### E5. The training calendar works from a keyboard
 
@@ -756,7 +756,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** Every day is a stop of its own for the Tab key, about 40 presses to get past the calendar.
 - **Plan:** The usual pattern for calendars: one stop for the whole grid. Nothing changes for touch.
 - **Done when:** The calendar can be used with a keyboard alone and a screen reader names each day; the pictures at phone sizes are the same as before.
-- **Status:** Built, in review.
+- **Status:** Pull request open: [#747](https://github.com/ejbolts/Relay/pull/747).
 
 ### E6. A run after lifting completes the cardio day
 
