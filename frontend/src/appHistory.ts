@@ -109,8 +109,7 @@ export class AppHistory {
   /** The screen goes along to the entry the browser came to. */
   follow(state: unknown, tab: AppTab) {
     if (isAppHistoryState(state)) this.entry = state;
-    // A link or a typed address added an entry, still without its place.
-    else this.write({ ...createAppHistoryState(tab, 0), ...this.above(this.entry) }, 'keep');
+    else this.write({ ...createAppHistoryState(tab, 0), ...this.linked() }, 'keep');
     this.shown = { place: this.entry, how: 'replace' };
   }
 
@@ -119,7 +118,7 @@ export class AppHistory {
     const { entry } = this;
     this.shown = { place: entry, how: 'replace' };
     if (!isAppHistoryState(state)) {
-      this.write({ ...entry, ...this.above(entry) }, 'keep');
+      this.write({ ...entry, ...this.linked() }, 'keep');
     } else if (state.index > entry.index) {
       this.entry = state;
       this.go(entry.index, false);
@@ -127,6 +126,16 @@ export class AppHistory {
       const from = state.index === entry.index - 1 ? entry.from : undefined;
       this.write({ ...entry, ...this.above(state), from }, 'add');
     }
+  }
+
+  /**
+   * Where the entry of a link or a typed address lies, which has no place of its own yet. The
+   * browser adds one, but puts the address it is already at in place of itself.
+   */
+  private linked() {
+    const { entry } = this;
+    if (window.location.hash !== `#${entry.tab}`) return this.above(entry);
+    return { index: entry.index, home: entry.home };
   }
 
   private above(below: AppHistoryState) {

@@ -290,6 +290,21 @@ describe('a Back or Forward that is refused', () => {
   });
 });
 
+it('keeps its place when the address it is at is opened again', async () => {
+  show(LIST, 'tab');
+  show(to('training'), 'tab');
+  // The browser puts the same address in place of the entry, without its state.
+  const again = () => window.history.replaceState(null, '', '#training');
+  again();
+  app.stay(null);
+  expectAt(to('training'), 1);
+  again();
+  app.follow(null, 'training');
+  expectAt(to('training'), 1);
+  await travelled(() => show(HOME, 'tab'));
+  expectAt(HOME, 0);
+});
+
 it('gives an address typed in the app a place of its own', async () => {
   show(to('training'), 'tab');
   const moved = new Promise((resolve) =>
