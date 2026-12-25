@@ -1,6 +1,7 @@
 import { activeRoutineWithout } from './routineRepRange';
 import { cardioSetSummary } from './cardioRecords';
 import { countedWeight, loadKind, strengthForSize, type LoadKind } from './relativeStrength';
+import { blockOn, freshStartOn } from './trainingBlocks';
 import { daysBetween, shortDate } from './trainingSummary';
 import type { FinishSummary } from './finishSummary';
 import type {
@@ -153,6 +154,13 @@ function liftsMore(set: PrSet, before: PrSet, load: LoadKind): boolean {
 /** The lifts that got better in this workout, best news first. */
 export function finishLifts(input: FinishLiftsInput): FinishLift[] {
   const { movements, workouts, resumedWorkoutId, workoutDate, olderHistory, unknownBefore } = input;
+  // A day before the ones this device has: there is nothing to compare it with.
+  if (unknownBefore && workoutDate < unknownBefore) return [];
+  const starts = {
+    all_time: null,
+    fresh_start: freshStartOn(input.freshStarts ?? [], workoutDate)?.start,
+    block: blockOn(input.blocks, workoutDate)?.start_date,
+  };
   const runs = scopedRuns(
     movements,
     workouts,
@@ -191,6 +199,8 @@ export function finishLifts(input: FinishLiftsInput): FinishLift[] {
     const base = { exerciseId, name: exercise.name, load };
     let found = false;
     for (const [index, { scope: runScope, run }] of runs.entries()) {
+      // A block or fresh start that began before those days is only partly known.
+      if (unknownBefore && (starts[runScope] ?? unknownBefore) < unknownBefore) continue;
       const checked = sets.map((entry) => ({
         ...entry,
         record: run.get(entry.movement.key)?.get(entry.item.key),
@@ -224,6 +234,8 @@ export function finishLifts(input: FinishLiftsInput): FinishLift[] {
         const before =
           checked.find(({ record }) => record?.strength?.measure === best.measure)?.record!
             .strength!.before ?? null;
+        // Better than an earlier set of the same day says nothing about the days before.
+        if (scope === 'since' && !before) continue;
         lines.push({
           rank: before ? index : runs.length,
           lift: {

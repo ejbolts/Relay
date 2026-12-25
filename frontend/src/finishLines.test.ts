@@ -227,6 +227,22 @@ describe('which lifts are listed', () => {
     expect(said(lifts)).toEqual(['Bench Press: 105 kg × 5 · best since 2 Oct']);
   });
 
+  it('says nothing it cannot know of a lift, block or day before the ones on this device', () => {
+    const known = { unknownBefore: day(3), workouts: [workout(4, bench, [setOf([110, 5])])] };
+    // Only today's own sets to compare with.
+    const ramp = [draft(row, [setOf([50, 8]), setOf([60, 8])])];
+    expect(linesFor({ ...known, movements: ramp })).toEqual([]);
+    const movements = [draft(bench, [setOf([100, 5]), setOf([105, 5])])];
+    const block = (start: number) =>
+      ({ id: 'block', name: 'Block', start_date: day(start), end_date: null }) as TrainingBlock;
+    // The block began earlier, so its best may be older.
+    expect(linesFor({ ...known, movements, blocks: [block(1)] })).toEqual([]);
+    expect(said(linesFor({ ...known, movements, blocks: [block(5)] }))).toEqual([
+      '* Bench Press: 105 kg × 5 · best in this block',
+    ]);
+    expect(linesFor({ ...known, movements: ramp, workoutDate: day(1) })).toEqual([]);
+  });
+
   it('leaves out what a resumed workout had already said', () => {
     const resumed = workout(9, bench, [setOf([105, 5])], 'resumed');
     const input = {

@@ -154,8 +154,7 @@ export function FinishedWorkoutPopup({
                   <strong>{lift.name}</strong>
                   <small>
                     {record && <span className="sr-only">Record: </span>}
-                    <span>{set} · </span>
-                    <span>{why}</span>
+                    <span>{set} ·</span> <span>{why}</span>
                   </small>
                 </li>
               );
