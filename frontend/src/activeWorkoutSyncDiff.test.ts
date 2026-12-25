@@ -6,7 +6,8 @@ import {
   workoutSyncDifferences,
 } from './activeWorkoutSyncDiff';
 import { finishedAndSaved } from './sharedWorkoutTestServer';
-import type { Exercise, TrackedWorkout } from './types';
+import type { Exercise, MachinePhoto, TrackedWorkout } from './types';
+import { savedWorkoutMatchesOldDraft } from './workoutDraft';
 import type { ActiveWorkoutDraft, StoredDraftSet } from './workoutDraft';
 
 const set = (key: string, weight: number | null, reps: number | null, completed = false) =>
@@ -93,7 +94,10 @@ describe('the question when one device has ended the workout', () => {
   const names: Record<string, string> = { 'barbell-row': 'Barbell Row', curl: 'Curl', run: 'Run' };
   const nameOf = (id: string) => names[id];
   const exerciseOf = (id: string) =>
-    ({ id, name: nameOf(id), kind: id === 'run' ? 'cardio' : 'strength' }) as Exercise;
+    ({
+      ...{ id, name: nameOf(id), category: id === 'run' ? 'cardio' : 'pull' },
+      kind: id === 'run' ? 'cardio' : 'strength',
+    }) as Exercise;
   const movement = (exerciseId: string, sets: StoredDraftSet[], notes = '') => ({
     ...draft(sets).movements[0],
     ...{ key: `${exerciseId}-key`, exerciseId, notes },
@@ -292,5 +296,246 @@ describe('the question when one device has ended the workout', () => {
       expect.arrayContaining(['Pain in shoulder', 'Slow eccentric']),
     );
     expect(question.keep).toContain('deletes what only that one has');
+  });
+
+  describe('a machine, type or date', () => {
+    const photo = (id: string, caption: string, merged: string[] = []) =>
+      ({ id, caption, images: [id, ...merged].map((one) => ({ id: one })) }) as MachinePhoto;
+    const photos = [photo('hammer', 'Hammer row'), photo('smith', 'Smith machine')];
+    /** The exercise with its machines, the one each set names, and the seat. */
+    const on = (sets: StoredDraftSet[], machines: string[], seat?: string, ids: string[] = []) => ({
+      ...movement('barbell-row', sets),
+      machinePhotoIds: machines,
+      machineSettings: seat ? [{ name: 'Seat', value: seat }] : [],
+      sets: sets.map((item, at) => ({ ...item, machine_photo_id: ids[at] ?? null })),
+    });
+    const compare = (
+      open: ActiveWorkoutDraft,
+      finished: ActiveWorkoutDraft,
+      machine = (id: string) => photos.find((item) => item.id === id)?.caption,
+    ) => {
+      const saved = { ...finishedAndSaved(finished, exerciseOf)!, revision: 2 };
+      for (const { machine_photos: pinned } of saved.movements)
+        pinned.forEach((item) =>
+          Object.assign(
+            item,
+            photos.find(({ id }) => id === item.id),
+          ),
+        );
+      const names = { machine };
+      const question = endedWorkoutQuestion(open, null, saved, nameOf, 'kg', names)!;
+      const plain = JSON.parse(JSON.stringify(question).replace(/\u00a0/g, ' ')) as typeof question;
+      return {
+        ...plain,
+        rows: plain.differences.map(({ label, local, remote }) => [label, local, remote]),
+      };
+    };
+    const again = (open: ActiveWorkoutDraft) => ({
+      ...open,
+      ...{ resumingWorkoutId: 'saved', resumingWorkoutRevision: 1 },
+    });
+    const label = 'Barbell Row · machine';
+
+    it('names the machine and settings only this device has', () => {
+      const open = workout(on([a, b], ['hammer'], '4'));
+      const { rows: listed, keep, other } = compare(open, workout(on([a, b], [])));
+      expect(listed).toEqual([[label, 'Hammer row · Seat 4', '']]);
+      expect(keep).toBe('carry on here as a separate workout. Sets in both count twice.');
+      expect(other).toBe('close it here and delete what only this device has.');
+      expect(compare(open, workout(on([a, b], ['hammer'], '5'))).rows).toEqual([
+        [label, 'Hammer row · Seat 4', 'Hammer row · Seat 5'],
+      ]);
+      expect(compare(open, workout(on([a, b], ['smith'], '4'))).rows).toEqual([
+        [label, 'Hammer row · Seat 4', 'Smith machine · Seat 4'],
+      ]);
+      expect(compare(open, workout(on([a, b], [])), () => undefined).rows).toEqual([
+        [label, 'A saved machine · Seat 4', ''],
+      ]);
+    });
+
+    it('lists the machine by set when an exercise was done on several', () => {
+      const both = ['hammer', 'smith'];
+      const open = workout(on([a, b, c], both, undefined, ['hammer', 'hammer', 'smith']));
+      expect(compare(open, workout(on([a, b, c], ['hammer']))).rows).toEqual([
+        [label, 'Sets 1–2: Hammer row\nSet 3: Smith machine', 'Hammer row'],
+      ]);
+      // Another set on a machine the finished workout knows is listed as a set only.
+      const more = workout(on([a, b, set('d', 90, 3, true)], ['hammer']));
+      expect(compare(more, workout(on([a, b], ['hammer']))).rows).toEqual([
+        ['Barbell Row', 'Set 3: 90 kg × 3 reps ✓', ''],
+      ]);
+    });
+
+    it('says nothing about the same machine recorded another way, or more of it there', () => {
+      const here = workout(on([a], ['hammer'], '4'), movement('curl', [b]));
+      const there = workout(on([a], ['hammer'], '4', ['hammer']));
+      expect(compare(here, there).rows).toEqual([['Curl', 'Set 1: 70 kg × 8 reps ✓', '']]);
+      const none = workout(on([a], []), movement('curl', [b]));
+      expect(compare(none, there).rows).toEqual([['Curl', 'Set 1: 70 kg × 8 reps ✓', '']]);
+    });
+
+    it('lists the machine only the saved workout has when finishing here replaces it', () => {
+      const open = again(workout(on([a], [])));
+      const question = compare(open, workout(on([a], ['smith'], '4')));
+      expect(question.rows).toEqual([[label, '', 'Smith machine · Seat 4']]);
+      expect(question.keep).toContain('deletes what only that one has');
+      const [seat, noSeat] = ['4', undefined].map((one) => workout(on([a], ['hammer'], one)));
+      expect(compare(again(noSeat), seat).rows).toEqual([
+        [label, 'Hammer row', 'Hammer row · Seat 4'],
+      ]);
+    });
+
+    it('lists a date and a type chosen by hand', () => {
+      const finished = workout(movement('curl', [a]));
+      const open = {
+        ...finished,
+        ...{ workoutDate: '2026-11-18', category: 'push' as const, workoutTypeExplicit: true },
+      };
+      const { rows: listed } = compare(open, finished);
+      expect(listed.map(([name]) => name)).toEqual(['Type', 'Date']);
+      expect(listed[0]).toEqual(['Type', 'Push', 'Pull']);
+      expect(listed[1][1]).not.toBe(listed[1][2]);
+    });
+  });
+
+  describe('a workout opened again, which finishing here replaces', () => {
+    const again = (open: ActiveWorkoutDraft) => ({
+      ...open,
+      ...{ resumingWorkoutId: 'saved', resumingWorkoutRevision: 1 },
+    });
+    const deletes = 'deletes what only that one has';
+
+    it('names a note, name, set or exercise only the saved one has', () => {
+      const curl = movement('curl', [b]);
+      const open = again(workout(movement('barbell-row', [a]), curl));
+      const skipped = { ...set('s', 60, 5), fromPrevious: true, notes: 'Shoulder hurt' };
+      const cases: [ActiveWorkoutDraft, string, string][] = [
+        [{ ...open, notes: 'Slept badly' }, 'Workout notes', 'Slept badly'],
+        [workout(movement('barbell-row', [a], 'Slow'), curl), 'Barbell Row · note', 'Slow'],
+        [
+          workout(movement('barbell-row', [a, skipped]), curl),
+          'Barbell Row',
+          'Set 2: 60 kg × 5 reps · Shoulder hurt',
+        ],
+        [
+          workout(...open.movements, movement('run', [run], 'Windy')),
+          'Run',
+          'Set 1: 10 min · 2 km ✓',
+        ],
+      ];
+      for (const [saved, label, remote] of cases) {
+        const question = ask(open, null, { ...saved, resumingWorkoutId: undefined }, 2);
+        expect(question.differences, label).toContainEqual(
+          expect.objectContaining({ label, local: '', remote }),
+        );
+        expect(question.keep, label).toContain(deletes);
+      }
+      const note = ask(open, null, cases[3][0], 2).differences.at(-1);
+      expect(note).toMatchObject({ label: 'Run · note', local: '', remote: 'Windy' });
+      // A name typed there, while here it is still the one Relay gave the workout.
+      const unnamed = { ...open, name: 'Pull workout' };
+      const named = ask(unnamed, null, { ...open, name: 'Heavy day' }, 2);
+      expect(named.differences).toMatchObject([
+        { label: 'Name', local: 'Pull workout', remote: 'Heavy day' },
+      ]);
+      expect(named.keep).toContain(deletes);
+      expect(rows(unnamed, null, { ...open, name: 'Pull workout' }, 2)).toEqual([]);
+    });
+
+    it('lists its order and supersets beside other differences', () => {
+      const [row, curl] = [movement('barbell-row', [a]), movement('curl', [b])];
+      const paired = [curl, row].map((item) => ({ ...item, supersetKey: 'pair' }));
+      const open = again(workout(row, curl, movement('run', [run])));
+      expect(rows(open, null, workout(...paired), 2)).toEqual([
+        ['Run', 'Set 1: 10 min · 2 km ✓', ''],
+        ['Order and supersets', 'Barbell Row, Curl', 'Curl + Barbell Row'],
+      ]);
+      const same = again(workout(row, curl));
+      expect(ask(same, null, workout(...paired), 2).keep).toContain(deletes);
+    });
+
+    it('lists a set ticked only there', () => {
+      const open = again(workout(movement('curl', [a, { ...b, completed: false }])));
+      expect(rows(open, null, workout(movement('curl', [a, b])), 2)).toEqual([
+        ['Curl', 'Set 2: 70 kg × 8 reps', 'Set 2: 70 kg × 8 reps ✓'],
+      ]);
+    });
+
+    it('says so too when it was ended here and is opened again from the other device', () => {
+      const open = again(workout(movement('curl', [a])));
+      const question = ask(null, open, { ...workout(movement('curl', [a])), notes: 'Tired' }, 2);
+      expect(question.differences).toMatchObject([{ local: 'Tired', remote: '' }]);
+      expect(question.sides.local.only).toBe('Only in the saved workout');
+      expect(question.other).toBe(
+        'open it here again. Finishing then replaces the saved workout and deletes what only that one has.',
+      );
+    });
+
+    it('keeps a new workout beside the finished one, whose notes stay', () => {
+      const open = workout(movement('curl', [a, b]));
+      const finished = { ...workout(movement('curl', [a], 'Slow')), notes: 'Tired' };
+      const question = ask(open, null, finished);
+      expect(question.differences).toMatchObject([{ label: 'Curl', remote: '' }]);
+      expect(question.keep).toBe('carry on here as a separate workout. Sets in both count twice.');
+    });
+  });
+
+  it('always says what differs when it is asked, and lists nothing when nothing does', () => {
+    let state = 7;
+    const pick = <T>(items: readonly T[]): T => {
+      state = (state * 48271) % 2147483647;
+      return items[state % items.length];
+    };
+    /** One of the many versions two devices can make of the same workout. */
+    const version = (): ActiveWorkoutDraft => {
+      const curl = {
+        ...movement('curl', [b, pick([c, { ...c, reps: 9 }])], pick(['', '', 'Slow'])),
+        machinePhotoIds: pick([[], ['hammer'], ['hammer', 'smith']]),
+        machineSettings: pick([[], [{ name: 'Seat', value: '4' }], [{ name: 'Seat', value: '5' }]]),
+        supersetKey: pick([null, 'pair']),
+      };
+      const { machinePhotoIds: pins } = curl;
+      curl.sets = curl.sets.map((item) => ({
+        ...{ ...item, notes: pick([null, null, 'Easy']) },
+        machine_photo_id: pins.length > 1 ? pick(pins) : pick([null, pins[0] ?? null]),
+      }));
+      const row = { ...movement('barbell-row', [a]), supersetKey: curl.supersetKey };
+      const order = pick([[row, curl], [row, curl], [curl, row], [row], [curl]]);
+      return {
+        ...workout(...order),
+        ...{ name: pick(['Pull day', 'Pull workout']), notes: pick(['', 'Tired']) },
+        ...{ category: pick(['pull', 'upper']), workoutTypeExplicit: true },
+        workoutDate: pick(['2026-11-19', '2026-11-19', '2026-11-18']),
+      };
+    };
+    /** What a person entered in a finished workout. */
+    const entered = (item: TrackedWorkout) => {
+      const groups = item.movements.map((one) => one.superset_group_id);
+      return JSON.stringify([
+        ...[item.name, item.category, item.workout_date, item.notes],
+        ...item.movements.map(({ exercise, notes, sets, machine_settings, superset_group_id }) => [
+          ...[exercise.id, notes, machine_settings],
+          superset_group_id && groups.indexOf(superset_group_id),
+          sets.map((one) => [one.reps, one.notes, one.machine_photo_id]),
+        ]),
+      ]);
+    };
+    let same = 0;
+    for (let run = 0; run < 500; run += 1) {
+      const [open, finished] = [version(), version()];
+      const saved = finishedAndSaved(finished, exerciseOf)!;
+      const session = { ...saved, client_session_id: 'one' };
+      const texts = () => JSON.stringify([open, finished]);
+      const question = endedWorkoutQuestion(open, null, session, nameOf, 'kg')!;
+      const goes = savedWorkoutMatchesOldDraft(open, session);
+      expect(question.differences.length === 0, texts()).toBe(goes);
+      // Opened again, both sides count: finishing here would make another workout of it.
+      const again = { ...open, resumingWorkoutId: saved.id };
+      const equal = entered(finishedAndSaved(open, exerciseOf)!) === entered(saved);
+      const listed = endedWorkoutQuestion(again, null, saved, nameOf, 'kg')!.differences;
+      expect(listed.length === 0, texts()).toBe(equal);
+      if (goes) same += 1;
+    }
+    expect(same).toBeGreaterThan(0);
   });
 });

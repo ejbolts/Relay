@@ -349,7 +349,7 @@ export function keepsName(
 }
 
 /** Whether the type chosen here, if any, was saved; one worked out from the exercises can change. */
-function keepsType(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
+export function keepsType(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
   const { category, workoutTypeId = null } = draft;
   const inferred = infersWorkoutType({
     editing: false,
@@ -366,7 +366,7 @@ function keepsType(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean 
  * The machine a set here was done on, as finishing saves it: its own or its exercise's only one.
  * One merged into another of `photos` since goes by that one's id.
  */
-function setMachineHere(
+export function setMachineHere(
   item: StoredDraftSet,
   { machinePhotoIds }: StoredDraftMovement,
   photos: MachinePhoto[],
@@ -377,14 +377,14 @@ function setMachineHere(
 }
 
 /** The machine a saved set was done on, by the same rule. */
-const setMachineThere = (item: WorkoutSetInput, photos: MachinePhoto[]) =>
+export const setMachineThere = (item: WorkoutSetInput, photos: MachinePhoto[]) =>
   setMachineId(
     item,
     photos.map((photo) => photo.id),
   );
 
 /** Whether every machine setting noted here, such as "Seat 4", was saved. */
-const keepsSettings = (written: MachineSetting[] = [], saved: MachineSetting[] = []) =>
+export const keepsSettings = (written: MachineSetting[] = [], saved: MachineSetting[] = []) =>
   written.every(({ name, value }) =>
     saved.some((item) => item.name === name.trim() && item.value === value.trim()),
   );
@@ -423,6 +423,16 @@ function isSavedMovement(
   return next === sets.length;
 }
 
+/** Whether the exercises, each with its superset here and there, are paired up the same in both. */
+export function keepsSupersets(supersets: [string | null, string | null][]): boolean {
+  const together = (a: string | null, b: string | null) => a !== null && a === b;
+  return supersets.every(([here, there], index) =>
+    supersets
+      .slice(index + 1)
+      .every(([other, saved]) => together(here, other) === together(there, saved)),
+  );
+}
+
 /**
  * Whether `workout` is `draft` as finishing saves it: the sets, machines, notes, name, type and
  * date entered in the draft, in its order and supersets, and no ticked set the draft doesn't have.
@@ -452,15 +462,7 @@ export function isSavedDraft(draft: ActiveWorkoutDraft, workout: TrackedWorkout)
     supersets.push([movement.supersetKey, saved.superset_group_id]);
     next += 1;
   }
-  const together = (a: string | null, b: string | null) => a !== null && a === b;
-  return (
-    !workout.movements.slice(next).some(isTicked) &&
-    supersets.every(([here, there], index) =>
-      supersets
-        .slice(index + 1)
-        .every(([other, saved]) => together(here, other) === together(there, saved)),
-    )
-  );
+  return !workout.movements.slice(next).some(isTicked) && keepsSupersets(supersets);
 }
 
 /**

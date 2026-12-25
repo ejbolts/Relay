@@ -7,6 +7,7 @@ import {
 } from './activeWorkoutSyncDiff';
 import { useWeightUnit } from './trainingPreferencesContext';
 import { finalizeWorkoutIdentity } from './workoutCategory';
+import { useWorkoutTypes } from './workoutTypesContext';
 import type { Exercise, TrackedWorkout } from './types';
 import './activeWorkoutSync.css';
 
@@ -25,6 +26,7 @@ export function ActiveWorkoutSyncDialog({
   onClose: () => void;
 }) {
   const unit = useWeightUnit();
+  const { types } = useWorkoutTypes();
   const remote = conflict.remote.draft;
   const named = conflict.local ?? remote;
   // Named as the logger shows it: typed, or from its exercises unless its type was chosen.
@@ -41,7 +43,12 @@ export function ActiveWorkoutSyncDialog({
   const exerciseName = (id: string) =>
     exercises.find((exercise) => exercise.id === id)?.name ?? 'Exercise';
   const saved = named ? savedWorkoutOf(named, workouts) : null;
-  const ended = endedWorkoutQuestion(conflict.local, remote, saved, exerciseName, unit);
+  const machine = (id: string) =>
+    workouts
+      .flatMap((workout) => workout.movements.flatMap((movement) => movement.machine_photos))
+      .find((photo) => photo.id === id || photo.images?.some((image) => image.id === id))?.caption;
+  const names = { types, machine };
+  const ended = endedWorkoutQuestion(conflict.local, remote, saved, exerciseName, unit, names);
   const differences =
     ended?.differences ?? workoutSyncDifferences(conflict.local, remote, exerciseName, unit);
   return (
