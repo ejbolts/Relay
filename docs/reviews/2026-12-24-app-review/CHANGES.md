@@ -247,7 +247,7 @@ training, "regular" the one with a year. They show the difference between two ve
   the slow rules with plain ones. No promise about ticking a set: it could not be shown twice (B10).
 - **Done when:** Add set and tap a weight are measured again with old and new taking turns, nothing on Home moves in
   eight card layouts, and a workout type changed on another phone still shows.
-- **Status:** In review.
+- **Status:** Pull request open: [#738](https://github.com/ejbolts/Relay/pull/738).
 
 ### B3. The exercise picker opens at once
 
@@ -591,7 +591,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Without a connection it still says "Up next" with a Start button for the same workout, and Share and Resume are grey without a reason.
 - **Plan:** Use what the phone already knows, and one line for the reason.
 - **Done when:** Finished offline, Home shows the day as done.
-- **Status:** Built; its independent review and two checks in the app are still open.
+- **Status:** Built and checked in the app; its independent review is still open.
 
 ### D11. Finishing touches
 
