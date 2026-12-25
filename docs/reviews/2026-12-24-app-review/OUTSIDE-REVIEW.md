@@ -3,7 +3,7 @@
 Another reviewer looked at these pull requests twice on 24 December and twice on 25 December, and passed on 21 faults. The
 later ones are in [Round 3](#round-3-25-december) and [Round 4](#round-4-25-december). Each one was reproduced with a
 failing test before the fix, fixed in the pull request that owns the code, and then checked by somebody who had not built
-it; round 4 is not finished yet. Nothing was merged. The release version stays 1.5.0.
+it; one case of round 4, #730, is not finished yet. Nothing was merged. The release version stays 1.5.0.
 
 ## Ready to merge, in this order
 
@@ -230,19 +230,21 @@ pass on each. #714 was merged locally with #708, #709 and #720: the tests for th
 ## Round 4, 25 December
 
 Eight more cases, each with a failing test from the reviewer. All eight were real. Every fix is checked again by somebody
-who didn't build it. Cases that still say "being checked" or "not finished" are not ready to merge.
+who didn't build it.
 
 | Pull request | Head       | State                                                     |
 | ------------ | ---------- | --------------------------------------------------------- |
 | #711         | `3859843b` | fixed and checked                                         |
-| #707         | `bcb4531b` | fixed and checked                                         |
+| #707         | `f6bcfb39` | fixed and checked                                         |
 | #730         |            | not finished                                              |
-| #702         | `6c68124a` | fixed, being checked                                      |
-| #735         | `c5b9b1f4` | fixed, being checked                                      |
+| #702         | `3ef1c4bc` | fixed and checked                                         |
+| #735         | `c5b9b1f4` | fixed and checked                                         |
 | #725         | `79bf82b4` | fixed and checked                                         |
 | #727         | `2edf3011` | fixed and checked                                         |
 | #739         | `a48be051` | fixed and checked                                         |
 | #722         | `af6dcb50` | not one of the eight, found on the way; fixed and checked |
+| #726         | `ff4379ce` | reported by the reviewer afterwards; fixed and checked    |
+| #741         | `bc6c32ad` | reported by the reviewer afterwards; fixed and checked    |
 
 ### #711 Clearing one exercise cleared another one's numbers
 
@@ -268,6 +270,28 @@ who didn't build it. Cases that still say "being checked" or "not finished" are 
 - **Remaining risk:** a favourite, partial sets or a machine photo saved at the same moment as an undo can get a server
   error; nothing broken is saved. A workout started offline with an exercise that is then undone elsewhere can still get
   stuck, which is E7 in [`CHANGES.md`](CHANGES.md).
+
+### #702 A split was lost while it was being saved
+
+- **Cause:** a workout that was waiting to start opened over the split editor during the save. When the save then failed,
+  the name, the days and the start date were gone.
+- **Change:** that workout waits until the split is saved. If the save fails, the editor stays as it was. A screen you
+  open yourself still opens at once; a message then offers "Edit split", which brings everything back.
+- **Before and after:** eight of twelve new tests fail without the fix, and the reviewer's test passes. The check found that
+  the message left after 7 seconds and took the split with it, and that it was unreadable at 200 % text. Now it stays
+  until it is answered, also while another app is open, and reads well from 320 to 440 px at up to 200 % text.
+- **Remaining risk:** reloading the app, or being signed out from another device, still loses unsaved changes. If a new
+  split was stored but the answer got lost, saving again makes a second copy, as before.
+
+### #735 A name being typed was lost when a join was answered
+
+- **Cause:** the answer to "Train together" closed the open workout editor's popup, such as the name or a note, with what
+  was typed in it.
+- **Change:** the session waits until the popup is closed and the workout is saved or its changes are given up.
+- **Before and after:** five of six new tests fail without the fix, and the reviewer's test passes. In the running app nine
+  popups and all typed fields kept their text, and the session opened once.
+- **Remaining risk:** none for typed text. The message that explains the wait can stay up to 5 seconds over the session that
+  has just opened.
 
 ### #725 A weigh-in deleted at the same moment ended in a server error
 
@@ -307,6 +331,22 @@ who didn't build it. Cases that still say "being checked" or "not finished" are 
   160 of 3,600 runs before and in none of 5,200 now.
 - **Remaining risk:** the other saved lists (Home's figures, records, exercises and others) have the same weakness. That is
   being fixed in a change of its own.
+
+### #726 A fast loss was green for a goal to keep weight
+
+- **Cause:** the limit for a safe loss was used only for a goal to lose weight.
+- **Change:** it now counts for a goal to keep weight too.
+- **Before and after:** two new tests fail without the fix. 120,000 random histories differ from before only where a fast
+  loss turned from green to grey.
+- **Remaining risk:** with a wide target range set after a long gap, a slow loss can stay grey instead of green.
+
+### #741 A new record stayed unsaid after resuming a workout
+
+- **Cause:** a warm-up with the same weight and reps, from before the workout was resumed, counted as already said.
+- **Change:** only sets that could be a record count as said, and a set on a heavier machine is news of its own.
+- **Before and after:** seven new tests fail without the fix. The check resumed 20,000 random workouts and found a rare
+  repeat with matched machines, 19 times. None is left.
+- **Remaining risk:** none found.
 
 ## Also changed by these reviews
 
