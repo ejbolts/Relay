@@ -1889,7 +1889,11 @@ function AppContent() {
       const pendingSave = finishedQueue.queue(payload);
       const built = buildFinishSummary(payload, exercises, shownWorkouts, Date.now(), resumedId);
       const summary = { ...built, news: finishNews(built, borders ?? null, describe) };
-      noteNamedRecords(finishedWorkoutKey({ pendingSave }), namedRecords(summary));
+      // A resumed workout's earlier records were told after its first finish.
+      const told = resumedId ? personalRecords.filter((r) => r.workout_id === resumedId) : [];
+      noteNamedRecords(finishedWorkoutKey({ pendingSave }), [
+        ...new Set([...namedRecords(summary), ...told.map((record) => record.exercise_id)]),
+      ]);
       rememberFinish(summary);
       setActiveWorkoutStartedAt(null);
       setActivePartnerId(null);

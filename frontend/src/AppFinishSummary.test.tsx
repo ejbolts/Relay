@@ -451,7 +451,10 @@ describe('what the workout achieved', () => {
     expect(celebration()?.textContent).toContain('Bench press');
   });
 
-  it('is said once when the workout is resumed and finished again', async () => {
+  it.each([
+    ['', false],
+    [', also when the app is reopened before that has synced', true],
+  ])('is said once when the workout is resumed and finished again%s', async (_, reopened) => {
     const dip: Exercise = { ...bench, id: 'dip', name: 'Dip' };
     vi.mocked(api.listExercises).mockResolvedValue([bench, dip]);
     const known = [bench, dip];
@@ -494,12 +497,17 @@ describe('what the workout achieved', () => {
         value: 1.27,
         unit: '× BW',
         weight_kg: 80,
+        achieved_date: localDate(),
         bodyweight_kg: 80,
       }) as PersonalRecord;
     let records = [record(bench)];
-    vi.mocked(api.listPersonalRecords).mockImplementation(async (filter) =>
-      filter?.workoutId === 'saved-workout' ? records : [],
-    );
+    let opening = false;
+    vi.mocked(api.listPersonalRecords).mockImplementation(async (filter) => {
+      if (filter?.workoutId === 'saved-workout') return records;
+      // The waiting workout is sent before the list of records has loaded.
+      if (opening) return new Promise(() => undefined);
+      return saved.length ? records : [];
+    });
     liveDraft(localDate());
     const draft = readActiveWorkoutDraft()!;
     const dips = draft.movements[0].sets.map((item, index) => ({
@@ -542,8 +550,23 @@ describe('what the workout achieved', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 600));
     });
+    if (reopened)
+      vi.mocked(api.updateWorkout).mockImplementationOnce(() => new Promise(() => undefined));
     await finish();
     expect(lines()).toEqual(['DipRecord: 85 kg × 8 · beat 75 kg × 8']);
+    if (reopened) {
+      await closePopup();
+      reopenApp();
+      opening = true;
+      vi.mocked(api.listPersonalRecords).mockClear();
+      await mount();
+      await settle();
+      await settle();
+      expect(api.updateWorkout).toHaveBeenCalledTimes(2);
+      expect(api.listPersonalRecords).toHaveBeenCalledWith({ workoutId: 'saved-workout' });
+      expect(celebration()?.textContent ?? '').not.toContain('Relative strength');
+      return;
+    }
     await settle();
     await settle();
     // The server's answer went to this pop-up, and what either one named is not said again.
