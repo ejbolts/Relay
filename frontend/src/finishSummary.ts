@@ -1,7 +1,8 @@
-import { loadKind, type LoadKind } from './relativeStrength';
 import { strengthSets } from './trainingSummary';
 import { isCompletedWorkingSet } from './workoutSets';
 import type { Exercise, TrackedWorkout, WorkoutInput, WorkoutSetInput } from './types';
+
+import { loadKind } from './relativeStrength';
 
 /** What sums up the workout just finished, built on the device from what was logged. */
 export interface FinishSummary {
@@ -45,8 +46,7 @@ const volumeOf = (sets: SetLike[]) =>
  * The heaviest working set, or on a lift that logs help the one with the least, of which 0 is the
  * best; most reps first among equals.
  */
-function topSet(sets: SetLike[], kind: LoadKind): { weightKg: number; reps: number } | null {
-  const help = kind === 'help';
+function topSet(sets: SetLike[], help: boolean): { weightKg: number; reps: number } | null {
   let best: { weightKg: number; reps: number } | null = null;
   for (const item of working(sets)) {
     if (item.weight_kg == null || item.reps == null) continue;
@@ -105,9 +105,9 @@ export function buildFinishSummary(
       ?.machine_photos.at(-1)?.id;
     if (machine && lastMachine && machine !== lastMachine)
       machineChanges.push({ exerciseId: exercise.id, exerciseName: exercise.name });
-    const kind = loadKind(exercise);
-    const top = topSet(movement.sets, kind);
-    const before = sessions.slice(0, 2).map((session) => topSet(session.sets, kind));
+    const help = loadKind(exercise) === 'help';
+    const top = topSet(movement.sets, help);
+    const before = sessions.slice(0, 2).map((session) => topSet(session.sets, help));
     if (
       top &&
       before.length === 2 &&
