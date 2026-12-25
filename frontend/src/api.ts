@@ -109,6 +109,7 @@ import {
   cachedWorkoutsForRevision,
   cachedWorkoutsSince,
   DASHBOARD_CACHE_KEY,
+  WORKOUT_CACHE_KEY,
   readWorkoutCache,
   writeWorkoutCache,
 } from './workoutCache';
@@ -355,6 +356,7 @@ async function requestJson<T>(
       // browser's cache neither answers in its place nor keeps a second copy.
       ...(ifNoneMatch ? { cache: 'no-store' as const } : {}),
     });
+  const sentAt = performance.now();
   const sent = send ? send(ask) : ask();
   let response: Response;
   try {
@@ -406,7 +408,7 @@ async function requestJson<T>(
   const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
   checkAccount();
   onHeaders?.(response.headers);
-  if (changes) keepSave(method, path, value);
+  if (changes) keepSave(method, path, value, sentAt);
   return value;
 }
 
@@ -451,10 +453,12 @@ async function readSaved<T>(
     rememberAnswer(savedKey, owner, sent, value);
     return withSavesSince(savedKey, owner, askedAt, value);
   }
-  const label = readTagFrom(etag, path);
-  rememberAnswer(savedKey, owner, label, answer);
-  void writeOffline(savedKey, answer, owner, scope.isCurrent, false, label, askedAt);
-  return withSavesSince(savedKey, owner, askedAt, answer);
+  const value = withSavesSince(savedKey, owner, askedAt, answer);
+  // With a save put into it, it isn't exactly the server's answer: the next read asks in full.
+  const label = value === answer ? readTagFrom(etag, path) : null;
+  rememberAnswer(savedKey, owner, label, value);
+  void writeOffline(savedKey, value, owner, scope.isCurrent, false, label, askedAt);
+  return value;
 }
 
 /**
@@ -681,13 +685,20 @@ async function listCachedWorkouts(
       checkAccount();
       if (reusable) return reusable;
 
-      const workouts = await readWorkoutWindows(
+      const answer = await readWorkoutWindows(
         loadedHistoryWindows(since, recentSince),
         () => scope.isCurrent() && wanted(),
       );
       checkAccount();
       // Not a connection failure, so nothing takes the saved copy for it.
-      if (!workouts) throw new Error('A newer read replaced this one.');
+      if (!answer) throw new Error('A newer read replaced this one.');
+      const workouts = scope.owner
+        ? withSavesSince(WORKOUT_CACHE_KEY, scope.owner, askedAt, {
+            revision: current.revision,
+            workouts: answer,
+            since,
+          }).workouts
+        : answer;
       // Every window was read after this revision, so the copy is at least that new.
       // One that began later is newer still, so an answer that comes late never replaces it.
       if (read > savedWorkoutRead) {

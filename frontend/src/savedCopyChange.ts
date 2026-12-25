@@ -2,7 +2,7 @@ import { captureAccountCacheScope } from './accountCacheScope';
 import { offlineGeneration, readOffline, writeOffline } from './offlineStore';
 import { savedExerciseChange } from './savedExercise';
 import type { Exercise, TrackedWorkout } from './types';
-import { DASHBOARD_CACHE_KEY, WORKOUT_CACHE_KEY } from './workoutCache';
+import { WORKOUT_CACHE_KEY } from './workoutCache';
 
 // What the server confirms as saved goes into this device's saved copies too. Those are what a
 // slow or missing connection shows, so it never shows the number from before the save, and nothing
@@ -83,15 +83,9 @@ export function changesFromSave(method: string, url: string, answer: unknown): C
   if (!isItem(answer)) return [];
   const whole = (key: string): CopyChange => ({ key, change: () => ({ ...answer }) });
   if (WHOLE.has(name)) return [whole(copyOf(name))];
-  // Home shows the split's next day from the dashboard.
+  // Not in Home's copy: the day it names there comes from the server, and Skip needs both alike.
   if (name === 'training-split' || (name === 'routines' && part === 'use'))
-    return [
-      whole(copyOf('training-split')),
-      {
-        key: DASHBOARD_CACHE_KEY,
-        change: (copy) => (isItem(copy) ? { ...copy, training_split: answer } : copy),
-      },
-    ];
+    return [whole(copyOf('training-split'))];
   if (name === 'cardio' && 'id' in answer)
     return [
       cardioSessions((sessions) => sessions.map((item) => (item.id === answer.id ? answer : item))),
@@ -136,27 +130,33 @@ export function changesFromSave(method: string, url: string, answer: unknown): C
   return [list(name, (items) => withItem(items, answer, by))];
 }
 
-/** The latest changes, for answers asked for before them that are still on their way. */
-const made: (CopyChange & { owner: string; generation: number; at: number })[] = [];
+/** The latest changes in the order they were sent, for answers asked for before them. */
+const made: (CopyChange & { owner: string; generation: number; sentAt: number; at: number })[] = [];
 const MADE_LIMIT = 50;
 let changing: Promise<void> = Promise.resolve();
 
 /** Puts a save the server just confirmed into the signed-in account's saved copies. */
-export function keepSave(method: string, url: string, answer: unknown): void {
+export function keepSave(method: string, url: string, answer: unknown, sentAt: number): void {
   const scope = captureAccountCacheScope();
   const { owner } = scope;
   if (!owner) return;
   const at = Date.now();
   for (const { key, change } of changesFromSave(method, url, answer)) {
-    made.push({ key, change, owner, generation: offlineGeneration(), at });
+    // Two quick saves can be answered in the other order: the one sent last stays on top.
+    const later = made.findIndex((item) => item.sentAt > sentAt);
+    const save = { key, change, owner, generation: offlineGeneration(), sentAt, at };
+    made.splice(later < 0 ? made.length : later, 0, save);
     if (made.length > MADE_LIMIT) made.shift();
-    // One after the other, so that two changes to one copy both stay in it. It loses its label:
-    // the next read asks for the server's own answer.
+    // One after the other, so that two changes to one copy both stay in it. It keeps its age, so an
+    // answer asked for after it still replaces it, and loses its label: the next read asks for the
+    // server's own answer.
     changing = changing
       .then(async () => {
         const copy = await readOffline(key, owner);
         if (!copy) return;
-        await writeOffline(key, change(copy.value), owner, scope.isCurrent, false, null, at);
+        const askedAt = Math.min(copy.savedAt, at);
+        const value = withSavesSince(key, owner, askedAt, copy.value);
+        await writeOffline(key, value, owner, scope.isCurrent, false, null, askedAt);
       })
       // A copy that cannot be changed stays as it is, and later saves still go into theirs.
       .catch(() => undefined);
@@ -167,8 +167,13 @@ export function keepSave(method: string, url: string, answer: unknown): void {
 export function withSavesSince<T>(key: string, owner: string, askedAt: number, answer: T): T {
   const now = Date.now();
   const generation = offlineGeneration();
-  return made
-    .filter((item) => item.key === key && item.owner === owner && item.generation === generation)
-    .filter(({ at }) => askedAt <= at && at <= now)
-    .reduce((value, { change }) => change(value) as T, answer);
+  const saves = made.filter(
+    (item) =>
+      item.key === key && item.owner === owner && item.generation === generation && item.at <= now,
+  );
+  // With the ones sent after the first of them, so that a late answer never undoes a newer save.
+  const first = saves.findIndex(({ at }) => askedAt <= at);
+  return first < 0
+    ? answer
+    : saves.slice(first).reduce((value, { change }) => change(value) as T, answer);
 }

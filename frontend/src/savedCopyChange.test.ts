@@ -47,13 +47,11 @@ describe('what a save changes in the saved copies', () => {
     });
   });
 
-  it('puts the split where Home reads it too', () => {
-    const copies = {
-      [key('training-split')]: { step: 1 },
-      'dashboard-v2': { training_split: null },
-    };
+  it("leaves the split in Home's copy to the server, like the day it names there", () => {
+    const home = { training_split: { step: 1 }, recommendation: { split_step: 1 } };
+    const copies = { [key('training-split')]: { step: 1 }, 'dashboard-v2': home };
     const split = { step: 2 };
-    const changed = { [key('training-split')]: split, 'dashboard-v2': { training_split: split } };
+    const changed = { ...copies, [key('training-split')]: split };
     const day = '?on_date=2026-12-25';
     expect(after(copies, 'PUT', `/api/training-split/position${day}`, split)).toEqual(changed);
     expect(after(copies, 'POST', `/api/routines/a/use${day}`, split)).toEqual(changed);

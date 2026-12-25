@@ -23,6 +23,7 @@ let server: { exercises: Exercise[]; revision: string; workouts: unknown[] };
 /** Requests the server does not answer until `answerHeld()`. */
 let held: { path: string; answer: () => void; lose: () => void }[];
 let holding: boolean;
+let holdingSaves: boolean;
 
 function respond(path: string, init?: RequestInit): Response {
   const json = (body: unknown, headers: Record<string, string> = {}) =>
@@ -41,7 +42,7 @@ function respond(path: string, init?: RequestInit): Response {
 
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const path = String(input);
-  if (holding && !init?.method)
+  if (init?.method ? holdingSaves : holding)
     await new Promise<void>((resolve, reject) =>
       held.push({
         path,
@@ -93,6 +94,7 @@ beforeEach(async () => {
   server = { exercises: before, revision: 'rev-1', workouts: [session] };
   held = [];
   holding = false;
+  holdingSaves = false;
   forgetAnswers();
   localStorage.clear();
   localStorage.setItem(LAST_USER_KEY, JSON.stringify({ id: ACCOUNT, display_name: 'Sample' }));
@@ -160,6 +162,53 @@ it('puts the save into an answer that was asked for before it', async () => {
   await pass(0);
   expect(early.value).toEqual(after);
   expect((await readOffline(EXERCISES, ACCOUNT))?.value).toEqual(after);
+});
+
+it('keeps what else such an answer holds, also in the copy on this device', async () => {
+  etag = 'W/"one"';
+  holding = true;
+  const early = watch(api.listExercises());
+  await pass(500);
+  await renameExercise();
+  // Added on another device before the server got to the read.
+  server.exercises = [...after, { id: 'squat', name: 'Squat' } as Exercise];
+  held.shift()!.answer();
+  await pass(0);
+  holding = false;
+  expect(early.value).toEqual(server.exercises);
+  expect((await readOffline(EXERCISES, ACCOUNT))?.value).toEqual(server.exercises);
+  // The next read asks for the server's own answer in full, so the copy has a label again.
+  await pass(1000);
+  await api.listExercises();
+  await pass(0);
+  expect((await readOffline(EXERCISES, ACCOUNT))?.tag).toBeTruthy();
+});
+
+it('ends with the last of two quick saves when their answers cross', async () => {
+  const named = (name: string) => [{ id: 'bench', name }] as Exercise[];
+  holdingSaves = true;
+  const saves = ['First', 'Second'].map((name) => {
+    const save = api.updateExercise('bench', { name } as never);
+    vi.advanceTimersByTime(10);
+    return save;
+  });
+  await pass(0);
+  const [first, second] = held.splice(0);
+  server.exercises = named('Second');
+  second.answer();
+  await saves[1];
+  await pass(1000);
+  holding = true;
+  const read = watch(api.listExercises());
+  await pass(100);
+  server.exercises = named('First');
+  first.answer();
+  await saves[0];
+  server.exercises = named('Second');
+  held.shift()!.answer();
+  await pass(0);
+  expect(read.value).toEqual(named('Second'));
+  expect((await readOffline(EXERCISES, ACCOUNT))?.value).toEqual(named('Second'));
 });
 
 it('leaves an answer that was asked for after the save as it is', async () => {
