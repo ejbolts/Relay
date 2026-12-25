@@ -528,11 +528,11 @@ export const SCREENS = [
       await t.check('friends');
       await t.popup('QR code', '.friend-invite-chip');
       await t.step('search', async () => {
-        await t.page.locator('input[placeholder*="ccount name"]:visible').first().fill('sample');
+        await t.page.locator('.people-search-form input:visible').first().fill('sample');
         await t.press(/^\W*Search$/);
         await t.rest(700);
         await t.check('search results');
-        await t.page.locator('input[placeholder*="ccount name"]:visible').first().fill('nobody at all');
+        await t.page.locator('.people-search-form input:visible').first().fill('nobody at all');
         await t.press(/^\W*Search$/);
         await t.rest(500);
         await t.check('search, nobody found');
@@ -883,7 +883,7 @@ export const SCREENS = [
           await t.check('picker search');
         }, { keep: true });
         await t.step('picker selected', async () => {
-          for (const i of [0, 1]) await t.page.locator('dialog[open] .exercise-row:visible, dialog[open] [class*="picker"] li button:visible').nth(i * 2).evaluate((el) => el.click());
+          for (const i of [0, 1]) await t.page.locator('dialog[open] .exercise-option-select:visible').nth(i * 2).evaluate((el) => el.click());
           await t.check('picker selected');
           await t.press(/^\W*Add (selected|\d+ exercises?)/, 'dialog[open]');
           await t.rest(600);
@@ -992,7 +992,7 @@ export const SCREENS = [
       await t.rest(500);
       await t.check('picker');
       await t.step('machine', async () => {
-        await t.press('.exercise-row, [class*="picker"] li button', 'dialog[open]');
+        await t.press('.exercise-option-select', 'dialog[open]');
         const add = t.find(/^\W*Add (selected|\d+ exercises?)/, 'dialog[open]');
         if (await add.count()) await t.press(add);
         await t.rest(600);

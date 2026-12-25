@@ -174,7 +174,7 @@ another one to merge first.
 - **Why:** Three different corners, text sizes and spacings for the same thing.
 - **Plan:** One small stylesheet. Same items, same order.
 - **Done when:** The three menus match in both themes and every row is 44 px high.
-- **Status:** In review.
+- **Status:** Corrected after its review, being checked.
 
 ### A15. Editing cardio shows cardio
 
@@ -431,7 +431,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** One shared rule picks the nearest reward for turning up, never a heavier lift, and only if it is within reach.
   It reads the copy the app already keeps. The strength standard is explained inside the collection.
 - **Done when:** New, Regular and Heavy each see something true and useful.
-- **Status:** In review.
+- **Status:** Corrected after its review, being checked.
 
 ### C6. An Autumn season and seven levels for long-time members
 
@@ -672,7 +672,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** If that save fails, or asks a question, the corrections are gone without a word. The stored workout is safe.
 - **Plan:** Joining waits for the answer, or the editor stays open behind it.
 - **Done when:** Joining at any moment of a slow, refused or lost save keeps every typed number.
-- **Status:** In review.
+- **Status:** Pull request open: [#735](https://github.com/ejbolts/Relay/pull/735).
 
 ### D21. The question about two devices says what each has
 
