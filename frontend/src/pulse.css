@@ -1686,7 +1686,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 /* A title that stands alone takes a second line when large text leaves too little room. */
 .overlay-header-copy > strong:only-child {
   display: -webkit-box;
-  overflow-wrap: anywhere;
+  font-size: min(1.125rem, 8vw);
   white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
