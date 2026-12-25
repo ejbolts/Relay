@@ -301,7 +301,7 @@ describe('App startup', () => {
     });
 
     expect(markup).toContain('id="today-profile-title">Sample Lifter</h2>');
-    expect(markup).toContain('@sample · since Mar 2025');
+    expect(markup.replace(/<[^>]+>/g, '')).toContain('@sample · since Mar 2025');
     expect(markup).toMatch(/Workouts<\/dt><dd class="num">1,260<\/dd>/);
     expect(markup).toMatch(/Cardio<\/dt><dd class="num">38<\/dd>/);
     expect(markup).toMatch(/PRs<\/dt><dd class="num">3<\/dd>/);
