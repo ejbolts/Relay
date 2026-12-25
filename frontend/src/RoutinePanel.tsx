@@ -923,8 +923,13 @@ function RoutineEditor({
     };
   }, [attempt]);
   useEffect(() => {
-    if (message) alertRef.current?.scrollIntoView?.({ block: 'nearest' });
+    // Not 'nearest': that stops at the edge, underneath the screen's header.
+    if (message) alertRef.current?.scrollIntoView?.({ block: 'center' });
   }, [message]);
+  useEffect(() => {
+    // A save can be refused for an exercise that another device removed: stop offering it.
+    if (error) api.listExercises().then(setExercises, () => undefined);
+  }, [error]);
   function day(index: number, next: RoutineDay) {
     setValue((current) => ({
       ...current,

@@ -1,4 +1,12 @@
-import { useContext, useEffect, useId, useState, type CSSProperties, type FormEvent } from 'react';
+import {
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from 'react';
 import { api } from './api';
 import { ExerciseCreditsContext } from './exerciseCreditsContext';
 import { PopupDialog } from './PopupDialog';
@@ -27,6 +35,7 @@ export function WorkoutTypeExercisesEditor({
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const strengthSets = movements
@@ -60,6 +69,9 @@ export function WorkoutTypeExercisesEditor({
       live = false;
     };
   }, [attempt]);
+  useEffect(() => {
+    if (error) alertRef.current?.scrollIntoView?.({ block: 'center' });
+  }, [error]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -75,6 +87,8 @@ export function WorkoutTypeExercisesEditor({
       onSaved(saved.movements);
     } catch (reason) {
       setError(failure(reason, 'Could not save the exercises. Try again.'));
+      // It can be refused for an exercise that another device removed: stop offering it.
+      api.listExercises().then(setExercises, () => undefined);
       setBusy(false);
     }
   }
@@ -111,7 +125,7 @@ export function WorkoutTypeExercisesEditor({
             </p>
           )}
           {error && (
-            <p role="alert" className="inline-error">
+            <p role="alert" className="inline-error" ref={alertRef}>
               {error}
             </p>
           )}
