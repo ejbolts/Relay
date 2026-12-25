@@ -6,8 +6,10 @@ import { api } from './api';
 import { ExerciseLibraryList } from './ExerciseLibraryList';
 import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
 import { ExerciseCreditsContext } from './exerciseCreditsContext';
+import { formatLastDoneDay } from './exerciseLastDone';
 import { TrainingBlocksContext } from './trainingBlocksContext';
 import type { Exercise, ExerciseLibrarySummary, TrainingBlock } from './types';
+import { localDate } from './utils';
 
 const bench: Exercise = {
   id: 'bench',
@@ -335,6 +337,46 @@ it('marks estimates converted to a reference machine', async () => {
   expect(values[1].hasAttribute('title')).toBe(false);
 });
 
+it('keeps each part of the line under the name whole, with the date on a line of its own', async () => {
+  const typed = 'Homemade plate-loaded lever machine';
+  const rows: Exercise[] = [
+    { ...bench, id: 'row', muscle_group: 'Mid / Upper Back', equipment: 'Smith machine' },
+    { ...bench, id: 'typed', muscle_group: 'Chest', equipment: typed },
+    { ...bench, id: 'untrained', muscle_group: 'Chest', equipment: null },
+  ];
+  const trained = (exercise_id: string, day: string) => ({
+    exercise_id,
+    session_count: 1,
+    last_date: day,
+    latest_estimated_1rm: 100,
+    change_kg: null,
+    change_percent: null,
+    trend: [{ date: day, estimated_1rm: 100 }],
+  });
+  const library = {
+    ...emptyLibrary,
+    summaries: [trained('row', '2026-11-12'), trained('typed', '2019-11-10')],
+  };
+  await act(async () =>
+    root.render(<ExerciseLibraryList exercises={rows} library={library} onOpen={open} />),
+  );
+  const line = (id: string) =>
+    host.querySelector(`[data-exercise-id="${id}"]`)!.closest('li')!.querySelector('small')!;
+  // Non-breaking spaces everywhere but after the dot, so a narrow line breaks between the parts.
+  expect(line('row').firstChild!.textContent).toBe(
+    'Mid\u00a0/\u00a0Upper\u00a0Back\u00a0· Smith\u00a0machine',
+  );
+  expect(line('row').querySelector('span')!.textContent).toBe(
+    formatLastDoneDay('2026-11-12', localDate()),
+  );
+  expect(line('typed').querySelector('span')!.textContent).toContain('2019');
+  // A part that may be longer than a narrow line can still break at its spaces.
+  expect(line('typed').firstChild!.textContent).toBe(`Chest\u00a0· ${typed}`);
+  expect(line('untrained').textContent).toBe('Chest\u00a0· Not\u00a0trained');
+  // One session makes no chart, and leaves no empty column for it either.
+  expect(host.querySelector('.exercise-list-spark')).toBeNull();
+});
+
 it('lists cardio by its minutes under a Cardio chip', async () => {
   const bike: Exercise = {
     ...bench,
@@ -371,11 +413,9 @@ it('lists cardio by its minutes under a Cardio chip', async () => {
   ].map((item) => item.textContent);
   expect(chips).toEqual(['All', 'Cardio', 'Pectorals', 'Triceps']);
   const row = host.querySelector('[data-exercise-id="bike"]')!.closest('li')!;
-  const date = new Date('2026-11-12T12:00:00').toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'short',
-  });
-  expect(row.querySelector('small')!.textContent).toBe(`Cardio · Bike · ${date}`);
+  const date = formatLastDoneDay('2026-11-12', localDate());
+  expect(row.querySelector('.exercise-list-meta span')!.textContent).toBe(date);
+  expect(row.querySelector('.exercise-list-meta')!.textContent).toBe(`Cardio\u00a0· Bike${date}`);
   expect(row.querySelector('.exercise-list-value b')!.textContent).toBe('30 min');
   expect(row.querySelector('.exercise-list-value small.down')!.textContent).toBe('−10 min');
   expect(row.querySelector('svg.exercise-list-spark.down')).not.toBeNull();
@@ -484,11 +524,11 @@ it.each([
     await act(async () => root.render(<ListInBlock selected={id} onSelect={select} />));
     const row = () =>
       host.querySelector('[data-exercise-id="exercise-1"]')!.closest('li')!.textContent;
-    expect(row()).toContain('Not in this\u00a0block');
-    expect(host.textContent).not.toContain('Not trained');
+    expect(row()).toContain('Not\u00a0in\u00a0this\u00a0block');
+    expect(host.textContent).not.toContain('Not\u00a0trained');
     expect(
       host.querySelector('[data-exercise-id="exercise-0"]')!.closest('li')!.textContent,
-    ).not.toContain('Not in this\u00a0block');
+    ).not.toContain('Not\u00a0in\u00a0this\u00a0block');
     expect(button('Exercise list options').hasAttribute('data-active')).toBe(true);
 
     const scope = button(`Showing ${name} only. Show all time.`);
@@ -497,7 +537,7 @@ it.each([
     scope.focus();
     await click(scope);
     expect(select).toHaveBeenCalledExactlyOnceWith('all');
-    expect(row()).toContain('Not trained');
+    expect(row()).toContain('Not\u00a0trained');
     expect(host.textContent).not.toContain(chip);
     // The chip is gone, so focus stays in its row.
     expect(document.activeElement?.textContent).toBe('All');
