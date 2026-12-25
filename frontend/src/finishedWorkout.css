@@ -201,7 +201,7 @@
 
 /* Large text: the sheet is measured in letters, so this also follows a bigger text size. Names
    and figures get the full width, one under the other. */
-@container (max-width: 17.5rem) {
+@container (max-width: 16.5rem) {
   .finished-workout-popup > :is(header, div, footer) {
     --popup-pad: 0.5rem;
   }
@@ -227,7 +227,9 @@
   }
 
   .finished-workout-popup > header .section-kicker {
+    display: flex;
     min-height: 44px;
+    align-items: center;
     padding-right: 48px;
   }
 
@@ -273,6 +275,10 @@
 
   .finished-workout-lifts small::after {
     white-space: pre-line;
+  }
+
+  .finished-workout-lift-dot {
+    display: none;
   }
 
   .finished-workout-more {

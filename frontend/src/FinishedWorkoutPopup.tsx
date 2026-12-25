@@ -157,7 +157,11 @@ export function FinishedWorkoutPopup({
                   <small data-opened={finishLiftText(opened[index], unit).join(' ·\n')}>
                     <span>
                       {record && <span className="sr-only">Record: </span>}
-                      <span>{set} ·</span> <span>{why}</span>
+                      <span>
+                        {set}
+                        <span className="finished-workout-lift-dot"> ·</span>
+                      </span>{' '}
+                      <span>{why}</span>
                     </span>
                   </small>
                 </li>
