@@ -73,7 +73,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
 - **Estimates and trends:** The numbers beside your lifts update sooner after a save when you have years of training.
 - **Twice in one day:** Relay now takes the session you did last as your latest, on your charts, in "last time" and in your lists. If you type the earlier one in afterwards, set its start time in Edit.
-- **Lift and cardio in one day:** From 4 January, a run without a start time also completes the cardio day of your split, so Up next moves on.
+- **Lift and cardio in one day:** A run you log after lifting also completes the cardio day of your split, so Up next moves on.
 
 ## 1.4.0
 
