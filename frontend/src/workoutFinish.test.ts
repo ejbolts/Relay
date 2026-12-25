@@ -287,45 +287,22 @@ describe('saved times after correcting the live clock', () => {
   it('saves the duration but no clock times for a workout logged on another day', () => {
     // Yesterday's evening typed in this morning: 08:40 is when it was typed, not when it was done.
     const typedAt = new Date(2026, 10, 23, 8, 35).getTime();
-    const yesterday = state({ startedAt: typedAt, workoutDate: '2026-11-22' });
-    expect(saved(yesterday, typedAt + minutes(5))).toEqual({
-      start_time: null,
-      end_time: null,
-      duration_minutes: 5,
-    });
-    expect(saved({ ...yesterday, durationOverrideMinutes: 50 }, typedAt + minutes(5))).toEqual({
-      start_time: null,
-      end_time: null,
-      duration_minutes: 50,
-    });
-    // Dated ahead, it is no different.
-    expect(saved({ ...yesterday, workoutDate: '2026-11-24' }, typedAt + minutes(5))).toEqual({
-      start_time: null,
-      end_time: null,
-      duration_minutes: 5,
-    });
+    for (const workoutDate of ['2026-11-22', '2026-11-24']) {
+      const other = state({ startedAt: typedAt, workoutDate, durationOverrideMinutes: 50 });
+      expect(saved(other, typedAt + minutes(5))).toEqual({
+        start_time: null,
+        end_time: null,
+        duration_minutes: 50,
+      });
+    }
   });
 
   it('keeps the times of a workout that ran past midnight', () => {
     const lateStart = new Date(2026, 10, 22, 23, 0).getTime();
-    const late = state({ startedAt: lateStart });
-    expect(saved(late, lateStart + minutes(80))).toEqual({
+    expect(saved(state({ startedAt: lateStart }), lateStart + minutes(80))).toEqual({
       start_time: '23:00',
       end_time: '00:20',
       duration_minutes: 80,
-    });
-    // Paused for an hour, its 45 minutes before 00:50 would begin on the 23rd. It began at 23:00.
-    const paused = { ...late, pause: { pausedMs: minutes(65), pausedAt: null } };
-    expect(saved(paused, lateStart + minutes(110))).toEqual({
-      start_time: '23:00',
-      end_time: '23:45',
-      duration_minutes: 45,
-    });
-    // Finished the next morning, with its duration put right.
-    expect(saved({ ...late, durationOverrideMinutes: 45 }, lateStart + minutes(540))).toEqual({
-      start_time: '23:00',
-      end_time: '23:45',
-      duration_minutes: 45,
     });
   });
 

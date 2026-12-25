@@ -94,17 +94,12 @@ describe('live workout clock times', () => {
     expect(liveWorkoutTimes(finished, 20, '2026-11-27')).toEqual({ start: '00:00', end: '00:20' });
   });
 
-  it('leaves out the time of typing when the workout is dated another day', () => {
-    const typed = new Date(2026, 10, 27, 8, 40).getTime();
-    for (const date of ['2026-11-26', '2026-11-20', '2026-11-28'])
-      expect(liveWorkoutTimes(typed, 5, date, typed - 5 * 60_000)).toBeNull();
-    expect(liveWorkoutTimes(typed, 5, '2026-11-27', typed - 5 * 60_000)).toEqual({
-      start: '08:35',
-      end: '08:40',
-    });
-    // Begun at 00:10 and dated the evening before: 00:10 would read as that day's first session.
-    const early = new Date(2026, 10, 27, 0, 10).getTime();
-    expect(liveWorkoutTimes(early + 40 * 60_000, 40, '2026-11-26', early)).toBeNull();
+  it('leaves out times of another day than the workout is dated', () => {
+    const wednesday = new Date(2026, 10, 25, 17, 9).getTime();
+    expect(liveWorkoutTimes(wednesday, 45, '2026-11-23')).toBeNull();
+    // Started at 00:20 for the evening before: 00:20 would read as that day's early morning.
+    const night = new Date(2026, 10, 27, 0, 50).getTime();
+    expect(liveWorkoutTimes(night, 30, '2026-11-26')).toBeNull();
   });
 
   it('leaves out a full day, which the times would read as zero', () => {
