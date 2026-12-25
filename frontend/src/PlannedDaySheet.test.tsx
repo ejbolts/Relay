@@ -193,6 +193,25 @@ describe('starting a planned split day from the calendar', () => {
     expect(onStart).not.toHaveBeenCalled();
   });
 
+  it('logs a missed day with its own exercises, also while another workout is live', async () => {
+    const { onStart } = await render({
+      date: '2026-11-17',
+      missed: { date: '2026-11-17', step: 1, type: lower, extraTypes: [] },
+      activeWorkout: true,
+    });
+    expect(dialog().querySelector('h2')?.textContent).toBe('Lower body day');
+    expect(dialog().textContent).toContain('Tuesday 17 November');
+    expect(dialog().textContent).toContain('Up next on this day but not logged.');
+    expect(dialog().textContent).toContain('Bulgarian Split Squat');
+    await act(async () => button('Log workout')!.click());
+    const start = onStart.mock.calls[0][0]!;
+    expect(start.type.id).toBe('lower');
+    expect(start.template?.exercises[0].exercise.name).toBe('Bulgarian Split Squat');
+    expect(start.template?.sourceWorkout.workout_date).toBe('2026-11-17');
+    await act(async () => button('Log an empty workout on this day')!.click());
+    expect(onStart).toHaveBeenLastCalledWith(null);
+  });
+
   it('still starts the day from its type when the routine cannot load', async () => {
     vi.mocked(api.routines.list).mockRejectedValue(new Error('offline'));
     const { onStart } = await render({ date: '2026-11-19', split: { ...split } });

@@ -432,9 +432,17 @@ export interface TrainingSplit {
   rest_saved?: boolean;
   next_date?: string | null;
   /** Past days whose planned workout was not done, from the server's replay (last year only). */
-  missed_days?: { workout_date: string; workout_type_id: string; workout_type_ids?: string[] }[];
+  missed_days?: SplitMissedDay[];
   /** The latest skip: from this date the split stands at this step. */
   shift?: SplitShift | null;
+}
+
+export interface SplitMissedDay {
+  workout_date: string;
+  workout_type_id: string;
+  workout_type_ids?: string[];
+  /** The split day it was; missing from servers before 1.5.0. */
+  step?: number | null;
 }
 
 export interface SplitShift {
