@@ -187,6 +187,24 @@ it('puts a merged exercise into the saved exercises and workouts', async () => {
   expect(saved[0].movements[0].exercise).toEqual(before[0]);
 });
 
+it('keeps a merged exercise in the workouts when an earlier read answers after it', async () => {
+  const old = { id: 'old', name: 'Old press' } as Exercise;
+  server.workouts = [{ ...session, movements: [{ id: 'm', exercise: old, sets: [] }] }];
+  await api.listWorkouts('2026-10-01');
+  await pass(1000);
+  holding = true;
+  server.revision = 'rev-2';
+  const early = watch(api.listWorkouts('2026-10-01', 'rev-2'));
+  await pass(500);
+  await api.mergeExercise('old', 'bench');
+  await pass(500);
+  held.shift()!.answer();
+  await pass(0);
+  expect(early.value).toHaveLength(1);
+  const saved = (await readWorkoutCache())?.workouts as TrackedWorkout[];
+  expect(saved[0].movements[0].exercise).toEqual(before[0]);
+});
+
 it('opens Body with the goal that was just set, not the one before it', async () => {
   await api.listBodyWeightGoals();
   await pass(1000);

@@ -15,6 +15,10 @@ import type { Exercise, PersonalRecord, TrackedWorkout } from './types';
 
 class MemoryBackend implements OfflineBackend {
   values = new Map<string, unknown>();
+  async update(key: string, change: (record: unknown) => unknown) {
+    const next = change(this.values.get(key));
+    if (next) await this.put(key, next);
+  }
   async get(key: string) {
     return this.values.get(key);
   }
@@ -583,6 +587,60 @@ describe('the saved workouts when an older read answers last', () => {
     } finally {
       slowly.mockRestore();
     }
+  });
+
+  it('goes by when the workouts were asked for, not by who asked for the revision first', async () => {
+    // All sessions ask for the revision themselves. Its answer is late, and a save came between.
+    const newest = { id: 'newest', workout_date: '2026-10-05' };
+    let answerRevision!: (revision: string) => void;
+    const revision = new Promise<string>((resolve) => {
+      answerRevision = resolve;
+    });
+    fetchMock.mockImplementationOnce(async () => json({ revision: await revision }));
+    const whole = api.listWorkouts('2025-01-01');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const release = heldAnswer('two', [recent]);
+    const refresh = api.listWorkouts('2026-09-01', 'two');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    fetchMock.mockResolvedValueOnce(json({ workouts: [newest, recent, older] }));
+    answerRevision('three');
+    await whole;
+    release();
+    await refresh;
+    expect(await savedNow()).toEqual(['three', [newest, recent, older]]);
+  });
+
+  it('goes by the same moment for the time saved with the copy', async () => {
+    // As above, with time passing: the copy says when its workouts were asked for, not its revision.
+    let answerRevision!: (revision: string) => void;
+    const revision = new Promise<string>((resolve) => {
+      answerRevision = resolve;
+    });
+    fetchMock.mockImplementationOnce(async () => json({ revision: await revision }));
+    const whole = api.listWorkouts('2025-01-01');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await newerRead();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    fetchMock.mockResolvedValueOnce(json({ workouts: [recent, older] }));
+    answerRevision('three');
+    await whole;
+    expect(await savedNow()).toEqual(['three', [recent, older]]);
+  });
+
+  it('saves the whole history after a quicker, shorter read of the same revision', async () => {
+    let answerRevision!: (revision: string) => void;
+    const revision = new Promise<string>((resolve) => {
+      answerRevision = resolve;
+    });
+    fetchMock.mockImplementationOnce(async () => json({ revision: await revision }));
+    const whole = api.listWorkouts('2025-01-01');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await newerRead();
+    fetchMock.mockResolvedValueOnce(json({ workouts: [recent, older] }));
+    answerRevision('two');
+    await whole;
+    expect(await savedNow()).toEqual(['two', [recent, older]]);
   });
 
   it('still saves an older read that nothing newer has answered', async () => {
