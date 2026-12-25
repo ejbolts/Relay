@@ -34,3 +34,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 08:45 722 fix 09cd686b: build ok, 156 related tests, only conflict is with E2 (api.ts), which merges it. Waiting for Astra's check (findings/722-check.md)
 - 09:01 E4 built (ranking-assisted-lifts ebad63c9), fresh reviewer rev-ranking running (8441/8442). Open points: a typed 0 leads here but #720's tile skips it; two decimals cut a name
 - 09:06 E1 reviewed: merge after fixes (typed-in sessions get the typing time as start; release note promises too much). e1-order resumed. Then rev-order rechecks the fix
+- 09:12 E5 built (calendar-keyboard 48f828ea), fresh reviewer rev-calendar running (8451/8452). .venv now ignored in info/exclude. Limits 09:05: 29 % / 4 %. Astra silent since 08:38: owner asked to nudge it or have its fixes done here
