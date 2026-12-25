@@ -46,7 +46,6 @@ import { splitCalendarDays } from './trainingSplit';
 import { builtinTypeColors, calendarLegendTypes } from './workoutTypes';
 import { entriesInMonths } from './calendarRange';
 import { ImportedShare, TrainingTimeCard } from './TrainingTimeStats';
-import { focusIfLost } from './dialogFocus';
 import { PopupDialog } from './PopupDialog';
 import { RoutinePanel } from './RoutinePanel';
 import { HeadToHeadCard } from './LiftComparison';
@@ -78,6 +77,7 @@ import {
   type InviteResult,
   type SharedHistoryTab as HistoryTab,
 } from './sharedProfileDisplay';
+import { focusIfLost } from './dialogFocus';
 import { byLiveActivity, useNow } from './presence';
 import { dayMonth } from './trainingSummary';
 import { useGoalRemoval } from './useGoalRemoval';
