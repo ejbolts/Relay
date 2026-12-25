@@ -38,6 +38,12 @@ import { UnlockDate, UnlockWorkoutButton } from './UnlockWorkoutButton';
 
 export type CollectionTab = 'borders' | 'badges';
 
+/** One border or badge in the Collection, to open it at. */
+export interface CollectionPlace {
+  tab: CollectionTab;
+  key: string;
+}
+
 /**
  * The border to preview: the one shown already, else the worn one, else the first earned, else
  * First Steps, the first to earn.
@@ -73,7 +79,7 @@ export function ProfileBorderPicker({
   /** Opens the profile editor at the sex choice, which the strength borders wait on. */
   onSetSex: () => void;
   initialTab?: CollectionTab;
-  /** The border to show first, instead of the worn one. */
+  /** The border to preview first on the Borders tab, instead of the worn one. */
   initialBorder?: string | null;
   /** The badge to show first on the Badges tab. */
   initialBadge?: string | null;

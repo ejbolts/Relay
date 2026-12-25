@@ -1,4 +1,5 @@
 // Plain functions with no React or browser APIs, so the native app (mobile/) can use them too.
+import type { FinishSummary } from './finishSummary';
 import { addDays, daysBetween, workoutVolumeKg } from './trainingSummary';
 import type { ProfileBorder, ProfileCollection, TrackedWorkout } from './types';
 
@@ -172,6 +173,21 @@ export function rewardAfterWorkout(
       moved.push({ ...border, progress: { ...border.progress, current } });
   }
   return nearest(moved, pace, SOON_DAYS);
+}
+
+/**
+ * The nearest reward, for a workout whose pop-up has nothing else to say: no record and no tip.
+ * `borders` are the kept Collection's from before it, so only a workout done today counts on top.
+ */
+export function finishReward(
+  summary: FinishSummary,
+  borders: readonly ProfileBorder[],
+  workouts: readonly TrackedWorkout[],
+  today: string,
+): NextReward | null {
+  if (summary.workoutDate !== today || summary.workoutId) return null;
+  if (summary.machineChanges.length || summary.plateaus.length) return null;
+  return rewardAfterWorkout(borders, summary, trainingPace(workouts, today));
 }
 
 /** How many borders and badges the account has. */

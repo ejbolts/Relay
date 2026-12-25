@@ -20,6 +20,7 @@ export function NextRewardSummary({
     <>
       <ProfileAvatar
         className="profile-avatar small next-reward-avatar"
+        size={2.5}
         user={{ ...user, profile_border: next.key }}
       />
       <span className="next-reward-copy">

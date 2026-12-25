@@ -1,13 +1,7 @@
-import { rewardAfterWorkout, trainingPace, type NextReward } from './nextReward';
+import type { NextReward } from './nextReward';
 import { strengthSets } from './trainingSummary';
 import { isCompletedWorkingSet } from './workoutSets';
-import type {
-  Exercise,
-  ProfileBorder,
-  TrackedWorkout,
-  WorkoutInput,
-  WorkoutSetInput,
-} from './types';
+import type { Exercise, TrackedWorkout, WorkoutInput, WorkoutSetInput } from './types';
 
 /** What sums up the workout just finished, built on the device from what was logged. */
 export interface FinishSummary {
@@ -145,21 +139,6 @@ export function buildFinishSummary(
     machineChanges,
     plateaus,
   };
-}
-
-/**
- * The nearest reward, for a workout whose pop-up has nothing else to say: no record and no tip.
- * `borders` are the kept Collection's from before it, so only a workout done today counts on top.
- */
-export function finishReward(
-  summary: FinishSummary,
-  borders: readonly ProfileBorder[],
-  workouts: readonly TrackedWorkout[],
-  today: string,
-): NextReward | null {
-  if (summary.workoutDate !== today || summary.workoutId) return null;
-  if (summary.machineChanges.length || summary.plateaus.length) return null;
-  return rewardAfterWorkout(borders, summary, trainingPace(workouts, today));
 }
 
 /** Whether the summary is about this workout, saved or still waiting to sync. */

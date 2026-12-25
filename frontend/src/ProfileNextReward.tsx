@@ -36,8 +36,8 @@ export function ProfileNextReward({
   user: User;
   /** The loaded workouts, or null until they are. */
   workouts: TrackedWorkout[] | null;
-  /** Opens the Collection, at a border when there is one to show. */
-  onOpen: (border: string | null, opener: HTMLElement) => void;
+  /** Opens the Collection at this border. */
+  onOpen: (key: string, opener: HTMLElement) => void;
 }) {
   const collection = useKeptCollection();
   const next = useMemo(

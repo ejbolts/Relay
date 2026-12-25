@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   buildFinishSummary,
   FINISH_SUMMARY_MAX_AGE_MS,
-  finishReward,
   finishSummaryWorkoutGone,
   readFinishSummary,
   writeFinishSummary,
 } from './finishSummary';
+import { finishReward } from './nextReward';
 import { activeRoutineWithout, suggestedRepRange, withRepRange } from './routineRepRange';
 import { REP_RANGE_PRESETS } from './repProgression';
 import { createWorkoutSet } from './workoutSets';

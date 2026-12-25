@@ -20,6 +20,7 @@
     "**Weak signal:** Finishing on a poor connection no longer stops with a false \"changed on another device\" message, and a finished workout never comes back as a live one.",
     "**Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.",
     "**Borders:** Epic and higher borders glow and sparkle more clearly.",
+    "**New rewards:** Closing the first of several no longer hides the rest: a message opens them in your Collection, and leaving the app shows them next time. They also come up sooner after a workout.",
     "**Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.",
     "**Animations:** Reduce animations is gone from Settings. Relay follows your device's own setting.",
     "**Neck exercises:** Neck curls, side curls and extensions have their own icons, and every exercise icon is centred.",
