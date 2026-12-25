@@ -235,7 +235,7 @@ who didn't build it. Cases that still say "being checked" or "not finished" are 
 | Pull request | Head       | State                                                     |
 | ------------ | ---------- | --------------------------------------------------------- |
 | #711         | `3859843b` | fixed and checked                                         |
-| #707         |            | fixed on a branch of its own, one last commit is expected |
+| #707         | `bcb4531b` | fixed and checked                                         |
 | #730         |            | not finished                                              |
 | #702         | `6c68124a` | fixed, being checked                                      |
 | #735         | `c5b9b1f4` | fixed, being checked                                      |
@@ -255,6 +255,19 @@ who didn't build it. Cases that still say "being checked" or "not finished" are 
 - **Remaining risk:** an app that sends the numbers for only some sets of an exercise and moves a set in the same save can
   get a number on the wrong set, and sending that save twice is refused as outdated. No released version of Relay's own
   apps does this. Five tests for an exercise that is in a workout twice wait for #718.
+
+### #707 A split kept an exercise that an undo had removed
+
+- **Cause:** a save checked the split's exercises and then wrote. An undo or a merge on another device could finish in
+  between.
+- **Change:** the save takes the database's write lock before it checks. The same goes for workout types, machine settings,
+  matched weights, "use this split" and copying a friend's split. A refusal names the place, such as "day 1, exercise 6",
+  and the draft stays.
+- **Before and after:** the reviewer's test failed. With two devices saving and undoing at the same moment on a real
+  server, 4 of 605 rounds ended broken before and none of about 650 now. #715 contains the fix.
+- **Remaining risk:** a favourite, partial sets or a machine photo saved at the same moment as an undo can get a server
+  error; nothing broken is saved. A workout started offline with an exercise that is then undone elsewhere can still get
+  stuck, which is E7 in [`CHANGES.md`](CHANGES.md).
 
 ### #725 A weigh-in deleted at the same moment ended in a server error
 
