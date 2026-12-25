@@ -42,6 +42,7 @@ export function progressPointsForChart<T extends ProgressPoint>(
 ): T[] {
   const ordered = points
     .filter((point) => Number.isFinite(point[metric]) && point[metric] > 0)
+    .slice()
     // The server puts the sessions of one day in order (see workoutOrder.ts); this keeps it.
     .sort((first, second) => first.workout_date.localeCompare(second.workout_date));
   const cutoff =
