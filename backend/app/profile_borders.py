@@ -79,10 +79,9 @@ EARLY_FROM, EARLY_UNTIL, LATE_FROM = time(4), time(7), time(21)
 # The seasons family counts months with at least this many training days.
 DAYS_IN_A_TRAINED_MONTH = 4
 # Said of "Log 50 workouts" where a cardio-only session is one of them, so the count does not seem
-# to contradict the number of "Workouts" beside it. The progress says "48 / 50 workouts and cardio",
-# short enough for a phone; the challenge could then read as asking for both, so it says "Log 50
-# workouts, cardio included".
-AND_CARDIO, CARDIO_INCLUDED = " and cardio", ", cardio included"
+# to contradict the number of "Workouts" beside it. The progress says "48 / 50 incl. cardio", which
+# fits on one line of a phone and doesn't read as a sum of workouts and cardio sessions.
+INCL_CARDIO, CARDIO_INCLUDED = "incl. cardio", ", cardio included"
 # The Specialist counts workouts of at least this many exercises ("three or more").
 SPECIALIST_EXERCISES = 3
 # Old Rival counts a PR that beats a best this many days old.
@@ -1942,13 +1941,18 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
     return read
 
 
+def says_cardio_counts(border: Border, history: BorderHistory) -> bool:
+    """Whether this border's count takes in cardio that no number called "Workouts" does."""
+    return border.metric == "workouts" and history.counts_cardio_only
+
+
 def _say_cardio_counts(read: BorderRead) -> None:
     """Said once, where the number is: beside the progress, or in the challenge once it is earned,
     as the unlock pop-up shows it."""
     if read.unlocked:
         read.requirement += CARDIO_INCLUDED
     elif read.progress:
-        read.progress.unit += AND_CARDIO
+        read.progress.unit = INCL_CARDIO
 
 
 def border_attempt(
@@ -2144,7 +2148,7 @@ def borders_for(
             )
         elif not read.unlocked:
             read.attempt = border_attempt(border, history, today, unit)
-        if border.metric == "workouts" and history.counts_cardio_only:
+        if says_cardio_counts(border, history):
             _say_cardio_counts(read)
         if border.window is None:
             permanent.append(read)

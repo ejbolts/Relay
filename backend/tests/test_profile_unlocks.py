@@ -111,15 +111,22 @@ def test_log_n_workouts_says_that_cardio_counts_where_the_account_has_cardio_onl
     assert listed["regular"]["progress"] == {
         "current": 5,
         "target": 50,
-        "unit": "workouts and cardio",
+        "unit": "incl. cardio",
     }
     assert [item["requirement"] for item in unlocks(client) if item["key"] == "first-steps"] == [
         "Log 5 workouts, cardio included"
     ]
+    # The weekly review says the same of the week they were in.
+    week = client.get(
+        "/api/profile/collection/progress", params={"start": day(0), "end": day(4)}
+    ).json()["progressed"]
+    units = {item["key"]: item["unit"] for item in week}
+    assert units["regular"] == "incl. cardio"
+    assert "incl. cardio" not in {unit for key, unit in units.items() if key != "regular"}
     # Only this number stands beside "Workouts".
     assert not any(
         "cardio included" in item["requirement"]
-        or "and cardio" in (item["progress"] or {}).get("unit", "")
+        or "incl. cardio" in (item["progress"] or {}).get("unit", "")
         for item in listed.values()
         if item["family"] != "workouts"
     )

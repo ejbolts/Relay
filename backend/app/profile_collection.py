@@ -19,6 +19,7 @@ from .models import User
 from .profile_badges import BADGES, BadgeKind, BadgesRead, badges_for, sync_badges
 from .profile_borders import (
     BORDERS,
+    INCL_CARDIO,
     Border,
     BorderProgress,
     BordersRead,
@@ -26,6 +27,7 @@ from .profile_borders import (
     _read,
     borders_for,
     limited_borders,
+    says_cardio_counts,
     value_of,
 )
 from .profile_history_cache import read_border_history
@@ -215,7 +217,7 @@ def collection_progress(
                 before=before.current,
                 current=progress.current,
                 target=progress.target,
-                unit=progress.unit,
+                unit=INCL_CARDIO if says_cardio_counts(border, history) else progress.unit,
                 kind=kind,
             )
         )
