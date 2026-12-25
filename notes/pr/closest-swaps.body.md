@@ -1,4 +1,4 @@
-**Merge #694 first.** This branch contains it, only because its release note is this one's neighbour; the code does not need it. Made for #676, but it does not need that either. Planned as [D12 in the review's change list](https://github.com/ejbolts/Relay/blob/28f94114ce7801439777b8b8129decc0dfc8358a/docs/reviews/2026-12-24-app-review/CHANGES.md#d12-closest-swaps-first).
+**Merge #689 and #694 first.** This branch contains both, only because their release notes are this one's neighbours; the code does not need them. Made for #676, but it does not need that either. Planned as [D12 in the review's change list](https://github.com/ejbolts/Relay/blob/22e9d20b110c5baea54989a68eedef7622a4a421/docs/reviews/2026-12-24-app-review/CHANGES.md#d12-closest-swaps-first).
 
 ## What changed and why
 
@@ -18,7 +18,7 @@ The first step is mine. With "fewest other muscles" alone, a Lateral Raise offer
 
 | Swap a Romanian Deadlift, before | After |
 | --- | --- |
-| <img width="250" alt="Before at 390 pixels: Deadlift first, then Dumbbell Romanian Deadlift" src="https://raw.githubusercontent.com/ejbolts/Relay/5336908f22c41dc8918bdb3a0758521b9e1355eb/app-review-2026-12-24/closest-swaps/swap-romanian-deadlift-before-390x844.jpg"> | <img width="250" alt="After at 390 pixels: Dumbbell Romanian Deadlift first, then Deadlift and Trap Bar Deadlift" src="https://raw.githubusercontent.com/ejbolts/Relay/5336908f22c41dc8918bdb3a0758521b9e1355eb/app-review-2026-12-24/closest-swaps/swap-romanian-deadlift-after-390x844.jpg"> |
+| <img width="250" alt="Before at 390 pixels: Deadlift first, then Dumbbell Romanian Deadlift" src="https://raw.githubusercontent.com/ejbolts/Relay/d04922698bd794d8cda3e55114429dda08a02fc3/app-review-2026-12-24/closest-swaps/swap-romanian-deadlift-before-390x844.jpg"> | <img width="250" alt="After at 390 pixels: Dumbbell Romanian Deadlift first, then Deadlift and Trap Bar Deadlift" src="https://raw.githubusercontent.com/ejbolts/Relay/d04922698bd794d8cda3e55114429dda08a02fc3/app-review-2026-12-24/closest-swaps/swap-romanian-deadlift-after-390x844.jpg"> |
 
 The first suggestions with #676's exercises, for somebody who used none of these lifts recently (worked out from a trial merge with it):
 

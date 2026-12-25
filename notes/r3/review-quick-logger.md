@@ -17,3 +17,9 @@ Started 25 Dec 02:06 UTC. Evidence: /tmp/relay-review/rv-quick/. Findings as I g
 - CSS on the merged build (#692, #699, #732 on top): old rules put back on the same page move 0 of 366-445 boxes: 360 and 690, normal and side by side (sample-heavy), editing (sample-regular, movement stopped). On B2 alone 0 of 309-324, while taking the rules away moves 27-35. Side by side was forced by me through the span, not chosen in the menu. On the merged build taking the rules away moved nothing either, so that check is weaker there.
 - Restyled per tap, my own count, sample-heavy, median of 4 (count-*.log): add set 3,057 -> 1,411; tick 2,970 -> 848; tap a weight 3,051 -> 909. PR text's sample-regular figures fit.
 - Own timing run: not done, machine at load 15-50.
+- Merge of B2 with #731, #713, #716, #712, #732, #699, #730, D10 (plus the fix): the 6 related files pass, among them the question of #731 (useWorkoutSyncQuestion, AppFinishedElsewhere) and #713's AppWorkoutConflict. B2 against `one-number` alone merges clean (its PARITY.md clash is with another branch); not run together. #727 and #728 only checked for text conflicts (D10 holds #727).
+- Cleaned up: servers 8371-8373 stopped, both worktrees removed. The tried fix: /tmp/relay-review/rv-quick/new-day-fix.patch.
+
+## Verdict: merge after small fixes
+1. must-fix: the new day (App.tsx:479, above). 2. should-fix: homeLayout.css second rule, name `.pulse-card-header` once.
+Not tested: own timing run; two tabs, sign out, undo, cardio, train together, sharing and muscle notifications in the running app (code read only, or not at all); the tour and the notification pages (builder's word); #727/#728/one-number in the app.

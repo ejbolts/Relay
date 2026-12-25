@@ -1,4 +1,4 @@
-**Merge #694 first.** This branch contains it, only because its release note is this one's neighbour; the code does not need it. Made for #676, but it does not need that either. Planned as {{plan:D12|D12 in the review's change list}}.
+**Merge #689 and #694 first.** This branch contains both, only because their release notes are this one's neighbours; the code does not need them. Made for #676, but it does not need that either. Planned as {{plan:D12|D12 in the review's change list}}.
 
 ## What changed and why
 

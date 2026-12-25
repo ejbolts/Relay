@@ -6,8 +6,8 @@
 **Measured (sample-heavy, timing lane, wall ms under the lock):** quiet old 1845, 1359, new 1329, 1291; another member saving every 30 ms: old 1860, 1275, new 1315 (rows compared twice, 97 and 94 ms cpu).
 **Stress (stress.py, 60 s, load 60):** old 6 of 96 accepted saves lost, new 0 of 81. data_version: 60,000 rounds, no save unnoticed.
 **With #708, #709, #720 merged (trial, not pushed):** the 20 sharing tests and 5 new ones for a sharing choice changed during a restore pass.
-**Not done:** changes on purpose (mut.py, in the queue when I stopped); server killed in a restore.
+**Changes on purpose (mut.py):** 11 single changes to the new code, each makes a test fail.
+**Not done:** server killed in a restore.
 **Seen, not changed (develop too):** `delete_account` reads the photo names before its first write; from reading, a photo another device uploads right then keeps its file on disk.
 
-**CI:** all 1,889 backend tests green on 3050fff1; head 88035e91 adds only #692's CardioScreen line (24 tests pass), its checks were still running (Mobile green).
-**Left over:** queued own jobs in heavy.sh (run.sh, mut.py; results in the scratchpad r3-714/t2..t5.log, mut.txt) and the worktree r3-714/trial; both can go.
+**Final:** 88035e91, all GitHub checks green (1,889 backend tests on 3050fff1). Here: test_account_archive 51, related files 93, merged with #708, #709 and #720 76, all pass. Queue jobs finished, trial worktree removed.

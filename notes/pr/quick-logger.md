@@ -1,4 +1,4 @@
-**Merge #688 and #695 first:** this branch contains their commits. Planned as B2 in the review's change list.
+**Merge #688 and #695 first:** this branch contains their commits. Planned as {{plan:B2|B2 in the review's change list}}.
 
 ## What changed and why
 
@@ -7,6 +7,7 @@ In a live workout, every tap redrew the whole app several times and made the bro
 - **Fewer redraws:** the app held the state of every save on its way to the server, though it only shows one thing of it: the question when two devices disagree. Now it holds only that. It is also redrawn for the live workout only when something changes that it shows: the counted sets, the name, the day or the type. A typed weight, a rest or a note no longer redraws it.
 - **Home rests behind the workout:** its cards no longer measure themselves while the workout covers them.
 - **Cheaper style rules:** five rules used `:has()` in a way that made the browser check every card again after any change on the page. Plain rules with the same result replace them.
+- **A new day** draws the app again by itself. Before, it relied on one of the redraws that are gone now.
 
 No screen looks or behaves differently. This makes no promise about ticking a set; that is its own change (B10).
 
@@ -37,6 +38,7 @@ There are no pictures, because nothing looks different.
 - **A workout type changed on another phone** shows in the logger (name, type and colour) and on Home (name and colour of the day), the same on both builds.
 - **The tour and the notifications with pages:** every step and every box is the same on both builds.
 - **The ordinary workout** on the new build: start, tick, discard; then start, tick, finish. It is saved, and ticking fills the next set the same way on both builds.
+- **An independent reviewer** compared both builds in the running app: changes to the live workout from this phone and another one, a server that refuses saves, answers that come late or never, no connection, closing right after a tick, and a conflict. Nothing was lost or shown differently, and none of 52 boxes on Home differed from a fresh start. They found one fault, fixed here: with the app left open overnight, Home stayed on yesterday after coming back without a connection. It now moves on when you return, or within half a minute, with a test that fails without the fix.
 - **Opening Home:** what is loaded before it stays the same (365.1 instead of 365.0 KB, compressed).
 - **Tests:** 4 new ones: what redraws the app, a save on its way, what a covered screen is told, and the mark the tour sets. "Keeps retrying a failed sync" now runs with a sync that really fails. The 44 test files that read the live workout pass; one test in them (`AppExerciseSwap`, "asks every time") is stopped by its own 30-second limit on this busy machine and passes with a longer one. After the last change 186 of the closest tests ran again and pass, as do types, lint and the build.
 
@@ -53,7 +55,3 @@ There are no pictures, because nothing looks different.
 Not affected: the native app draws its screens its own way, and no shared rule changed.
 
 Platforms: web
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_01E9xbzckBUghFQX9mwxBQ5W

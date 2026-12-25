@@ -1,0 +1,1 @@
+cd /tmp/relay-review/bis && git checkout -q --detach $1 && cd frontend && r=$(taskset -c 0,1 timeout 60 node_modules/.bin/vitest run --root . --testTimeout=60000 src/AppOpeningData.test.tsx -t "keeps the screens in order when Forward" 2>&1 | grep -E "^ *Tests |AssertionError:" | tr '\n' ' '); echo "$1 $r"

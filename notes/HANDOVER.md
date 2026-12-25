@@ -322,3 +322,13 @@ memwatch 31119
 - MUST DO: tools/wrap-screens.mjs `--text 200` draws about 400 %: check and fix, then recheck 200 % claims.
 - A14: menus 5f8cb420 local (not pushed), double2.mjs walk running; push + PR only if no second tap removes anything.
 - Then: reviews for D10, D22, A5, C4, A15; B2's review result; B10 tick count.
+03:37 UTC: A14 = #737, B2 = #738 (new-day fix + test added). #714 mutations 11/11 caught, #715 7/7 caught. D10's two checks passed. No agents running. Next: the two test pairs (#720 x #727, #698 x #722), reviews of D10 and D22, then A5, C4, A15, B10, preview.
+03:42 UTC: preview d6ae2f83 = every open PR up to #738 (no conflicts); tsc, build and merge guards run on it, results in tasks/bvjzldkl4.output and r3/mix/types.log. #736 green. Test pairs #720x#727 and #698x#722 fixed (60afce37, a8f63bca). wrap-check --text fixed. Next: tests around the newest PRs on the preview (r3/mix/tests.sh 714 715 718 719 731 732 733 734 735 736 737 738), then the preview tours.
+- Loose: release.json and RELEASE-NOTES.md list the 1.5.0 bullets in different order (from #700 on): settle with the shortened What's new draft.
+03:45 UTC: all open PRs checked: see all-prs.txt; #722 #727 #736 #737 #738 green.
+04:00 UTC: combined tests around #714-#738 on d6ae2f83: one failure, test in #702 leaned on What's new lying over Settings (gone with #734); fixed in #702 (pushed). D10: reviewer's 2 faults fixed (upNextToday.ts, start_date) uncommitted in wt/home-offline, tests running.
+04:01 UTC: D10 fix pushed (656eb426bcbd6489d314b4fe903a62e5e9be973c), 725 related tests + tsc OK; asked reviewer for a re-check of the fix only.
+04:10 UTC: D10 opened as #739 (8ab21bc3), in preview (f24659de), 235 tests there + tsc OK. D22: reviewer finishing; should-fix: notices marked read while rows still loading (NotificationsBell.tsx).
+04:19 UTC: D22 head 5ff76fa8 (rows back in), pushed, merged in preview 99cf7a05; measured poor first 7.19->6.94 s (4 each), 4G first 1.34/1.33 (6 each), bytes 272,591->260,049. PR text pr/less-before.md has {{ALL}} {{NPOOR}} {{PB}} {{PA}} to fill; then open. Snapshot for measure/web: serve.sh <port> <wt> /tmp/relay-heavy.
+04:21 UTC: D22 part 1 opened as #740 (5ff76fa8). All 64 PRs + #676 in preview 99cf7a05: tsc 0, build OK. Bytes before Home, everything merged: 304,745 without #740, 288,411 with; develop 272,591. "Done when" of D22 (+-5 KB) NOT reached: part 2 (list in r3/less-before.md) after the reset, now with #736/#737/#738/#739 on top; look again with before.mjs what is new.
+Stopped here for the 5-hour limit; resume 05:20 UTC with C4, A5, A15, B10, preview, D22 part 2. No servers running except lanes.py/memwatch.
