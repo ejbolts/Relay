@@ -197,7 +197,7 @@ export function finishLifts(input: FinishLiftsInput): FinishLift[] {
       }));
       const records = checked.filter(({ isNew, record }) => isNew && record?.labels.length);
       if (!records.length) continue;
-      const scope = runScope === 'all_time' && unknownBefore ? 'since' : runScope;
+      const scope: FinishScope = runScope === 'all_time' && unknownBefore ? 'since' : runScope;
       const at = { scope, ...(scope === 'since' && { since: unknownBefore! }) };
       if (exercise.kind === 'cardio') {
         const best = records.at(-1)!;

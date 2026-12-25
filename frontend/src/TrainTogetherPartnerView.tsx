@@ -488,7 +488,14 @@ export function TrainTogetherPartnerView({
       ? draft.durationOverrideMinutes * 60
       : (draft.previousDurationMinutes ?? 0) * 60 + sessionElapsed;
   // A missed day filled in now has no clock to follow until its time is set.
-  const timed = !draft || usesLiveClock({ ...draft, pause });
+  const timed =
+    !draft ||
+    usesLiveClock({
+      startedAt: draft.startedAt,
+      workoutDate: draft.workoutDate,
+      durationOverrideMinutes: draft.durationOverrideMinutes ?? null,
+      pause,
+    });
   const totalDoneSets = (savedDraft?.movements ?? []).reduce(
     (sum, movement) => sum + movement.sets.filter((s) => s.completed === true).length,
     0,

@@ -18,6 +18,7 @@ import { TrainTogetherPaceStrip } from './TrainTogetherPaceStrip';
 import { TrainTogetherPartnerView } from './TrainTogetherPartnerView';
 import { partnerPalettes } from './trainTogetherTheme';
 import { isPartnerWriteRefusal, useTrainTogether } from './useTrainTogether';
+import { localDate } from './utils';
 import type { ActiveWorkoutDraft } from './workoutDraft';
 
 function makePartnerDraft(done = true): ActiveWorkoutDraft {
@@ -27,7 +28,7 @@ function makePartnerDraft(done = true): ActiveWorkoutDraft {
     updatedAt: Date.now() - 5_000,
     lastActiveAt: Date.now() - 5_000,
     name: 'Push day',
-    workoutDate: '2026-11-28',
+    workoutDate: localDate(),
     category: 'push',
     notes: '',
     movements: [
@@ -939,6 +940,43 @@ describe('TrainTogetherPartnerView', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('shows no running clock for a missed day until its time is set', async () => {
+    const sam = makePartner('u-sam', 'Sam', true);
+    const header = async (fields: Partial<ActiveWorkoutDraft>) => {
+      const draft: ActiveWorkoutDraft = { ...makePartnerDraft(true), ...fields };
+      const syncState: PartnerSyncState = {
+        revision: 1,
+        draft,
+        status: 'idle',
+        notApplied: false,
+        error: null,
+        exercises: null,
+      };
+      await act(async () =>
+        root.render(
+          <TrainTogetherPartnerView
+            partner={sam}
+            palette={partnerPalettes('blue', 1, false)[0]}
+            syncState={syncState}
+            acknowledgedDraft={draft}
+            viewerAddedMovementKeys={new Set()}
+            weightUnit="kg"
+            onEdit={vi.fn()}
+            onRetry={vi.fn()}
+            onRegisterExercises={vi.fn()}
+            onBackToMine={vi.fn()}
+          />,
+        ),
+      );
+      return container.querySelector('.tt-partner-meta')!.textContent;
+    };
+    const missed = { workoutDate: '2026-12-01' };
+    expect(await header(missed)).toBe('Tue 1 Dec·1 set');
+    expect(container.querySelector('.tt-partner-live')).toBeNull();
+    expect(await header({ ...missed, durationOverrideMinutes: 45 })).toBe('Live 45:00·1 set');
+    expect(await header({})).toMatch(/^Live 1[45]:\d\d·1 set$/);
   });
 
   it('honours reduced motion when scrolling to an existing exercise from the picker (finding 22)', async () => {
