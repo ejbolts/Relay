@@ -779,3 +779,32 @@ These start on a second machine, after the lists above. Each one is a fault that
   recovery screen always offers a way to keep the sets, and to discard the workout after a question.
 - **Done when:** Those steps end in a workout that can be finished with every set, on both devices, online and offline.
 - **Status:** Pull request open: [#753](https://github.com/ejbolts/Relay/pull/753).
+
+### E8. Exercise pages free their memory
+
+- **Change:** Leaving an exercise's page frees what it held.
+- **Why:** With five years of training, every visit leaves about 0.1 MB behind until the app is closed or reloaded: 60 visits
+  took memory from 18.1 to 23.6 MB. It was the only thing that kept growing in a check of a long session (tabs, live and
+  past workouts, Social, Body, settings). The released app has this too.
+- **Plan:** Two functions of the exercise page are made again on every drawing and hold on to each other. One of them reads the
+  newest version instead. App only, a few lines.
+- **Done when:** The same 60 visits end where they started, and Hide still uses the newest list.
+- **Status:** Building.
+
+### E9. A late workout paused past midnight keeps its times
+
+- **Change:** A workout started at 23:00 and paused past midnight saves its start and end time.
+- **Why:** After #724 it saves only its duration: the pause moves the worked-out start into the next day.
+- **Plan:** Such a workout keeps the start its timer had, and ends its duration after that. Shared rule, tested with it.
+- **Done when:** Started at 23:00 with an hour's pause, it reads 23:00 to 23:45 for 45 minutes, in the right order among that day's
+  workouts; a workout typed in for another day still saves no times.
+- **Status:** Building.
+
+### E10. An earned border shows no countdown
+
+- **Change:** The Collection stops showing "9 days left" on a seasonal border you already have.
+- **Why:** An earned border is kept for good. The countdown is for people who still want it, and next to an earned one it reads as
+  if you would lose it. The released app has this too.
+- **Plan:** Show the time that is left only while the border is locked. The unlock date is already there.
+- **Done when:** An earned Christmas border shows its unlock date and no countdown; a locked one still shows it.
+- **Status:** Building.
