@@ -35,7 +35,6 @@ function Popup({ unlocks, save }: { unlocks: ProfileUnlock[]; save: () => Promis
   return open ? (
     <UnlockSpotlight
       items={celebrationQueue(unlocks, () => 1).items}
-      more={0}
       user={user}
       onWear={save}
       onPin={save}
