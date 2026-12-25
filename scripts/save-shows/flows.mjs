@@ -1,5 +1,5 @@
 import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
-const fail = (e) => { console.log('FAILED', String(e.message).split('\n')[0], (e.stack.match(/cases.mjs:\d+/) ?? [''])[0]); process.exit(1); }; process.on('unhandledRejection', fail); process.on('uncaughtException', fail);
+const fail = (e) => { console.log('FAILED', String(e.message).split('\n').slice(0, 5).join(' / '), (e.stack.match(/cases.mjs:\d+/) ?? [''])[0]); process.exit(1); }; process.on('unhandledRejection', fail); process.on('uncaughtException', fail);
 import { line } from './line.mjs';
 export const say = (...a) => console.log(...a);
 export async function start({ target = 8422, account = 'sample-regular', hash = '#history', offset = 10000, device = '390x844' } = {}) {

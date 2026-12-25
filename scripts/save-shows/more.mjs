@@ -11,7 +11,7 @@ const slow = (ms = 10000) => { L.reads(ms, /^\/api\//); L.t0 = Date.now(); L.log
 const quick = () => L.reads(0);
 const all = await list(); const today = '2026-12-25';
 const singles = all.filter((w) => w.workout_date < '2026-12-19' && all.filter((x) => x.workout_date === w.workout_date).length === 1 && w.movements.length > 2);
-const w = singles[Math.floor(Math.random() * Math.min(12, singles.length))];
+const pool = process.env.MONTH ? singles.filter((x) => x.workout_date.startsWith(process.env.MONTH)) : singles; const w = pool[Math.floor(Math.random() * Math.min(12, pool.length))];
 const label = (d) => new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const seen = async (p = page) => ({ list: (await appWorkout(p, w.workout_date).catch(() => []))[0]?.w.length ?? null, day: (await p.locator(`[data-date="${w.workout_date}"]`).first().getAttribute('aria-label', { timeout: 1500 }).catch(() => 'no calendar'))?.replace(/ for .*/, ''), count: (await p.locator('main').innerText({ timeout: 2000 }).catch(() => '')).match(/\d+ workouts logged/)?.[0] ?? null, signs: await signs(p) });
 const show = async (what, p = page) => say(what.padEnd(46), JSON.stringify(await seen(p)));

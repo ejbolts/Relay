@@ -46,3 +46,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 09:36 E1 open as #746 (9a7b3db6, on #728), checked by me after the correction: same lines as #724, 57 web and 18 server tests, 2 web tests red without it, typed-in evening is "last time" in the running app. Subscribed; checks running
 - 09:36 E4 reviewed: merge after two small fixes; e4-ranking resumed (tile and chart must agree with the ranking: 0 = no help, equal help = more reps; the pounds test)
 - e1-order goes on with E6 (/home/user/wt/split-day-order). Patch for #724 (session paused past midnight keeps its start): same-day-order/paused-past-midnight.patch, offered to the lead
+- 09:35 Texts of #746 and #743 fixed (empty fold-out, double line); local pictures.py and open-pr.sh changed so it doesn't happen again; lead told about #739
