@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { ProfileBorderPicker } from './ProfileBorderPicker';
-import { borderUnlockedLabel } from './profileBorderLabels';
+import { borderUnlockedLabel, holdUnits } from './profileBorderLabels';
 import { SharedBorderAvatar } from './SharedBorderAvatar';
 import { SharedProfileScreen } from './SharedProfiles';
 import { clearSharedProfileCache } from './sharedProfileCache';
@@ -200,7 +200,7 @@ describe('Border on a shared profile', () => {
         ?.getAttribute('data-border'),
     ).toBe('bench-club-5');
     expect(info()?.querySelector('.border-info-requirement')?.textContent).toBe(
-      'Bench press 160 kg',
+      holdUnits('Bench press 160 kg'),
     );
     expect(info()?.querySelector('.border-info-unlocked')?.textContent).toBe(
       'Unlocked 12 Nov 2026',
@@ -291,7 +291,7 @@ describe('Border on a shared profile', () => {
     expect(container.querySelector('.profile-border-chip')).toBeNull();
     await click(chip());
     expect(info()?.querySelector('.border-info-requirement')?.textContent).toBe(
-      'Bench press 160 kg',
+      holdUnits('Bench press 160 kg'),
     );
     expect(info()?.querySelector('.border-info-unlocked')?.textContent).toBe(
       'Unlocked 12 Nov 2026',

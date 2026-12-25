@@ -284,6 +284,19 @@ describe('saved times after correcting the live clock', () => {
     });
   });
 
+  it('saves the duration but no clock times for a workout logged on another day', () => {
+    // Yesterday's evening typed in this morning: 08:40 is when it was typed, not when it was done.
+    const typedAt = new Date(2026, 10, 23, 8, 35).getTime();
+    for (const workoutDate of ['2026-11-22', '2026-11-24']) {
+      const other = state({ startedAt: typedAt, workoutDate, durationOverrideMinutes: 50 });
+      expect(saved(other, typedAt + minutes(5))).toEqual({
+        start_time: null,
+        end_time: null,
+        duration_minutes: 50,
+      });
+    }
+  });
+
   it('keeps the start of a workout that ran past midnight', () => {
     const lateStart = new Date(2026, 10, 22, 23, 0).getTime();
     const late = state({ startedAt: lateStart });

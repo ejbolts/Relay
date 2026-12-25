@@ -1,3 +1,4 @@
+import { newestFirst } from './workoutOrder';
 import { hasExtraReps, withFullRepsCounted } from './extraReps';
 import { setKindOf } from './setFieldValues';
 import type { ExerciseKind, TrackedSet, TrackedWorkout, WorkoutSetInput } from './types';
@@ -90,14 +91,9 @@ export function latestExerciseSets(
   onOrBeforeDate: string,
   excludedWorkoutId?: string,
 ): TrackedSet[] {
-  const newestFirst = [...workouts].sort(
-    (left, right) =>
-      right.workout_date.localeCompare(left.workout_date) ||
-      right.created_at.localeCompare(left.created_at),
-  );
   const sessions: TrackedSet[][] = [];
 
-  for (const workout of newestFirst) {
+  for (const workout of newestFirst(workouts)) {
     if (workout.id === excludedWorkoutId || workout.workout_date > onOrBeforeDate) continue;
     const movement = workout.movements.find((item) => item.exercise.id === exerciseId);
     const completedSets = movement?.sets
