@@ -11,16 +11,19 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import event, select
 from test_auth import upload_photo
 from test_sharing import befriend, share
 from test_workout_reactions import log_workout
 
 from app import account_archive
 from app.account_archive import BUSY, DAMAGED, OTHER_ACCOUNT, OTHER_VERSION, one_at_a_time
-from app.account_backups import BACKUP_DATABASE, MANIFEST, sha256_of
+from app.account_backups import BACKUP_DATABASE, MANIFEST, backup_folder, sha256_of
 from app.config import get_settings
-from app.database import SessionLocal
-from app.models import AccountBackup
+from app.database import POOL_SIZE, Base, SessionLocal, engine
+from app.models import AccountBackup, MachinePhoto
+from app.presence import hub
 
 BACKEND = Path(__file__).parents[1]
 ROOT = BACKEND.parent
@@ -176,6 +179,219 @@ def test_restore_keeps_sign_in_and_only_the_two_newest_safety_snapshots(client):
     assert client.get("/api/auth/me").status_code == 200
     with SessionLocal() as db:
         assert db.query(AccountBackup).count() == 2
+
+
+def everything() -> tuple[dict[str, list], set[Path]]:
+    """Every row and every stored file."""
+    settings = get_settings()
+    with engine.connect() as connection:
+        rows = {
+            table.name: sorted(map(repr, connection.execute(select(table))))
+            for table in Base.metadata.sorted_tables
+        }
+    folders = (settings.machine_photos_dir, settings.account_backups_dir)
+    return rows, {path for folder in folders for path in folder.rglob("*") if path.is_file()}
+
+
+def assert_backups_have_their_files() -> None:
+    settings = get_settings()
+    with SessionLocal() as db:
+        listed = {
+            backup_folder(settings, backup.user_id, backup.id)
+            for backup in db.scalars(select(AccountBackup))
+        }
+    assert listed == {path.parent for path in settings.account_backups_dir.rglob(MANIFEST)}
+
+
+def assert_foreign_keys_on() -> None:
+    """Whichever connection the next requests get, cascades must work on it."""
+    connections = [engine.connect() for _ in range(POOL_SIZE + 1)]
+    try:
+        for connection in connections:
+            assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+    finally:
+        for connection in connections:
+            connection.close()
+
+
+@pytest.fixture
+def quiet(client):
+    """The signed-in member, answered with an error instead of the test being stopped by it."""
+    with_errors = TestClient(client.app, raise_server_exceptions=False)
+    with_errors.cookies = client.cookies
+    return with_errors
+
+
+@pytest.fixture
+def to_restore(client) -> bytes:
+    """An archive with a photo and a record, after two restores and changes made since."""
+    exercise = next(
+        item["id"] for item in client.get("/api/exercises").json() if item["kind"] == "strength"
+    )
+    assert upload_photo(client, exercise).status_code == 201
+    for weight, day in ((60, "2026-01-05"), (70, "2026-01-12")):
+        movement = {"exercise_id": exercise, "sets": [{"reps": 5, "weight_kg": weight}]}
+        workout = {"name": "Archived", "workout_date": day, "category": "push"}
+        saved = client.post("/api/workouts", json={**workout, "movements": [movement]})
+        assert saved.status_code == 201, saved.text
+    assert client.get("/api/personal-records").json()
+    archive = download(client)
+    for _ in range(2):
+        assert send(client, archive).status_code == 200
+    log_workout(client, "Made later", 0)
+    return archive
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "prepare_photos",
+        "insert_rows",
+        "clear_orphans",
+        "start_tip_state_generation",
+        "rebuild_personal_records",
+        "set_setting",
+        "last flush",
+        "commit",
+        "commit on a full disk",
+    ],
+)
+def test_a_refused_restore_changes_nothing_and_can_be_sent_again(
+    client, quiet, to_restore, monkeypatch, step
+):
+    before = everything()
+
+    def refuse(*_, **__):
+        raise RuntimeError("Refused")
+
+    def refuse_commit(connection):
+        if connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 0:
+            if step == "commit on a full disk":
+                # SQLite ends the transaction itself then.
+                connection.exec_driver_sql("ROLLBACK")
+            refuse()
+
+    def refuse_flush(connection, cursor, statement, *_):
+        if statement.startswith("DELETE FROM account_backups"):
+            refuse()
+
+    listener = {
+        "last flush": ("before_cursor_execute", refuse_flush),
+        "commit": ("commit", refuse_commit),
+        "commit on a full disk": ("commit", refuse_commit),
+    }.get(step)
+    with monkeypatch.context() as refused:
+        if listener:
+            event.listen(engine, *listener)
+        else:
+            refused.setattr(account_archive, step, refuse)
+        try:
+            assert send(quiet, to_restore).status_code == 500
+        finally:
+            if listener:
+                event.remove(engine, *listener)
+    assert everything() == before
+    assert_foreign_keys_on()
+
+    assert send(client, to_restore).status_code == 200
+    assert workout_names(client) == ["Archived", "Archived"]
+    assert client.get("/api/personal-records").json()
+    assert_backups_have_their_files()
+    assert_foreign_keys_on()
+
+
+@pytest.fixture
+def other_save():
+    """Another process, which can take the database; the app gives up on it after a moment."""
+
+    def hurry(connection, *_):
+        connection.execute("PRAGMA busy_timeout = 50")
+
+    engine.dispose()
+    event.listen(engine, "connect", hurry)
+    path = get_settings().database_path
+    with closing(sqlite3.connect(path, isolation_level=None, check_same_thread=False)) as writer:
+        yield writer
+    event.remove(engine, "connect", hurry)
+    engine.dispose()
+
+
+def test_restores_that_meet_another_save_never_push_out_an_older_backup(
+    client, quiet, to_restore, other_save, monkeypatch
+):
+    before = everything()
+    prepare = account_archive.prepare_photos
+
+    def take_database(*args):
+        # Right after the safety backup.
+        other_save.execute("BEGIN IMMEDIATE")
+        return prepare(*args)
+
+    with monkeypatch.context() as busy:
+        busy.setattr(account_archive, "prepare_photos", take_database)
+        for _ in range(3):
+            assert send(quiet, to_restore).status_code == 503
+            other_save.execute("ROLLBACK")
+    assert everything() == before
+    assert_foreign_keys_on()
+
+    listed = {row.split(",")[0] for row in before[0]["account_backups"]}
+    assert send(client, to_restore).status_code == 200
+    kept = {row.split(",")[0] for row in everything()[0]["account_backups"]}
+    assert (len(listed), len(kept), len(listed & kept)) == (2, 2, 1)
+    assert_backups_have_their_files()
+
+
+def test_a_full_disk_is_not_blamed_on_the_archive(client, quiet, to_restore, monkeypatch):
+    before = everything()
+
+    def fill(*_):
+        error = sqlite3.OperationalError("database or disk is full")
+        error.sqlite_errorcode = sqlite3.SQLITE_FULL
+        raise error
+
+    monkeypatch.setattr(account_archive, "insert_rows", fill)
+    response = send(quiet, to_restore)
+    assert response.status_code == 500
+    assert "Nothing was restored, and your archive is fine." in response.text
+    assert everything() == before
+
+
+def test_a_restore_is_complete_with_its_one_save(client, to_restore, other_save, monkeypatch):
+    """The records and the word to other devices do not wait for a save that can be refused."""
+    revision = client.get("/api/workouts/revision").json()
+    remove = account_archive.remove_photo_files
+
+    def take_database(*args):
+        remove(*args)
+        other_save.execute("BEGIN IMMEDIATE")
+
+    monkeypatch.setattr(account_archive, "remove_photo_files", take_database)
+    try:
+        response = send(client, to_restore)
+    finally:
+        other_save.execute("ROLLBACK")
+    assert response.status_code == 200, response.text
+    assert workout_names(client) == ["Archived", "Archived"]
+    assert client.get("/api/personal-records").json()
+    assert client.get("/api/workouts/revision").json() != revision
+    assert_backups_have_their_files()
+
+
+def test_an_error_right_after_the_save_keeps_the_restored_photos(
+    client, quiet, to_restore, monkeypatch
+):
+    def fail(*_):
+        raise RuntimeError("No such window")
+
+    monkeypatch.setattr(hub, "training_revision_changed", fail)
+    send(quiet, to_restore)
+    assert workout_names(client) == ["Archived", "Archived"]
+    folder = get_settings().machine_photos_dir
+    with SessionLocal() as db:
+        photos = db.scalars(select(MachinePhoto)).all()
+    assert photos and all((folder / photo.full_filename).is_file() for photo in photos)
+    assert_foreign_keys_on()
 
 
 def test_restore_keeps_friends_reactions_on_workouts_it_brings_back(client, other_client):

@@ -11,6 +11,7 @@ import type {
   WorkoutCategory,
   WorkoutType,
 } from './types';
+import { newestFirst } from './workoutOrder';
 import { splitDayTemplate } from './upNextSession';
 import type { WeightUnit } from './weightUnits';
 import type { WorkoutDraftMovement } from './workoutMovements';
@@ -80,14 +81,8 @@ export function loggedExercisesTemplate(
   const seen = new Set<string>();
   const groups = new Map(categories.map((key) => [key, [] as SessionTemplateExercise[]]));
   let source: TrackedWorkout | null = null;
-  const newestFirst = workouts
-    .filter((workout) => workout.workout_date <= today)
-    .sort(
-      (left, right) =>
-        right.workout_date.localeCompare(left.workout_date) ||
-        right.created_at.localeCompare(left.created_at),
-    );
-  for (const workout of newestFirst) {
+  for (const workout of newestFirst(workouts)) {
+    if (workout.workout_date > today) continue;
     for (const item of sessionTemplateFromWorkout(workout, weightUnit).exercises) {
       const group = groups.get(item.exercise.category);
       if (!group || !item.topSet || seen.has(item.exercise.id)) continue;

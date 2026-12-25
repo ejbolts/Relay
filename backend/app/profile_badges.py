@@ -15,7 +15,7 @@ run that earned it, which is why a run that reached a tier can't be stopped: it 
 Badges count training the way borders do: sample and imported training never counts, and only
 a few backdated entries a week do (see profile_borders.load_border_history). Like the lift
 standards, the two lift badges, First Pull-up and Bodyweight Bar, read every set instead,
-imported and backdated ones included (BorderHistory.lift_sets). A challenge counts only cardio
+imported and backdated ones included (BorderHistory.lifts). A challenge counts only cardio
 dated inside its run and logged by the day after the run's last day.
 """
 
@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session, aliased
 
 from .cardio_estimates import is_on_foot
 from .errors import api_error
+from .member_day import latest_day, member_today
 from .models import (
     ProfileBadgeUnlock,
     ProfileChallengeRun,
@@ -345,7 +346,7 @@ def trained_together(db: Session, user_id: str, eligible: set[str] | None = None
         if not user:
             return Together()
         eligible = {
-            wid for _, _, wid in load_border_history(db, user, date.today()).counted_workouts
+            wid for _, _, wid in load_border_history(db, user, member_today()).counted_workouts
         }
     rows = [row for row in db.execute(query) if row[0] in eligible]
     workouts = {workout_id: day for workout_id, day, _ in rows}
@@ -368,11 +369,11 @@ def bodyweight_bench_days(history: BorderHistory, sex: str | None = None) -> lis
     """
     share = BODYWEIGHT_BAR_SHARE[sex == "female"]
     return sorted(
-        day
-        for day, lift, weight, _, _ in history.lift_sets
-        if lift == "bench"
-        and (body := body_weight_on(history, day))
-        and weight + 1e-9 >= body * share
+        best.day
+        for best in history.lifts
+        if best.lift == "bench"
+        and (body := body_weight_on(history, best.day))
+        and best.kg + 1e-9 >= body * share
     )
 
 
@@ -402,7 +403,7 @@ def history_days(
         "first-pr": _first_day(day for day, _ in history.pr_sources),
         # Assisted sets carry no movement.
         "first-pull-up": _first_day(
-            day for day, _, _, _, movement in history.lift_sets if movement == "pull-ups"
+            best.day for best in history.lifts if best.movement == "pull-ups"
         ),
         "bodyweight-bar": _first_day(bodyweight_bench),
         **{
@@ -627,8 +628,13 @@ def reconcile_profile_awards(db: Session, user: User) -> None:
     if not user.profile_border and not user.profile_badges:
         return
     db.flush()
-    today = date.today()
+    today = member_today()
     history = load_border_history(db, user, today)
+    reconcile_awards_with(db, user, history, today)
+
+
+def reconcile_awards_with(db: Session, user: User, history: BorderHistory, today: date) -> None:
+    """Keep public awards current, given the account's history to `today` after the change."""
     reconcile_worn_border(db, user, history)
     if user.profile_badges:
         sync_badges(db, user, today, history, commit=False)
@@ -649,11 +655,17 @@ def sync_badges(
     a new day (and is celebrated again). A caller that already loaded the account's history to
     `today` can pass it in.
     """
-    today = today or date.today()
+    today = today or member_today()
     history = history or load_border_history(db, user, today)
     earned = earned_days(db, [user.id]).get(user.id, {})
     found = found_badges(db, user, history)
     lost = [key for key in earned if key not in found.days]
+    reached = found.reached
+    if lost:
+        # Another device, or a friend abroad, can be in a later day already: see still_earned.
+        later = found_badges(db, user, load_border_history(db, user, latest_day()))
+        lost = [key for key in lost if key not in later.days]
+        reached = later.reached
     if lost:
         db.execute(
             delete(ProfileBadgeUnlock).where(
@@ -683,7 +695,7 @@ def sync_badges(
         {key: result for key, result in found.progress.items() if key not in earned},
         len(found.together.days),
         found.together.most_with_one_friend(),
-        found.reached,
+        reached,
     )
 
 
@@ -751,17 +763,15 @@ def badge_source(
     if badge.key in ("first-pull-up", "bodyweight-bar"):
         body = body_weight_on(history, day)
         return unique_source(
-            wid
-            for (d, lift, weight, _, move), wid in zip(
-                history.lift_sets, history.lift_set_sources, strict=True
-            )
-            if day == d
+            best.workout_id
+            for best in history.lifts
+            if best.day == day
             and (
-                move == "pull-ups"
+                best.movement == "pull-ups"
                 if badge.key == "first-pull-up"
-                else lift == "bench"
+                else best.lift == "bench"
                 and body
-                and weight + 1e-9 >= body * BODYWEIGHT_BAR_SHARE[sex == "female"]
+                and best.kg + 1e-9 >= body * BODYWEIGHT_BAR_SHARE[sex == "female"]
             )
         )
     if badge.kind == "challenge":
@@ -778,7 +788,7 @@ def badges_for(
 ) -> BadgesRead:
     """Every badge, for the account's collection. A caller that already loaded the account's
     history to `today` can pass it in."""
-    today = today or date.today()
+    today = today or member_today()
     history = history or load_border_history(db, user, today)
     state = sync_badges(db, user, today, history)
     sources = workout_sources(history)
@@ -865,7 +875,7 @@ def pin_badges(db: Session, user: User, keys: list[str]) -> BadgesRead:
 
 
 def start_challenge(db: Session, user: User, key: str, today: date | None = None) -> BadgesRead:
-    today = today or date.today()
+    today = today or member_today()
     badge = _badge(key)
     if badge.kind != "challenge" or badge.days is None:
         raise api_error(400, "not_a_challenge", "Only challenges can be started.")
@@ -892,12 +902,13 @@ def start_challenge(db: Session, user: User, key: str, today: date | None = None
 def stop_challenge(db: Session, user: User, key: str, today: date | None = None) -> BadgesRead:
     """Give up a running challenge; it can be started again from day one. A run that has
     reached a tier runs to its end instead, as the tier is checked against it."""
-    today = today or date.today()
+    today = today or member_today()
     badge = _badge(key)
     run = latest_runs(db, user.id).get(badge.family or badge.key)
     if run is None or run.ends_on < today:
         raise api_error(404, "challenge_not_running", "This challenge is not running.")
-    history = load_border_history(db, user, today)
+    # A tier reached on another device's later day counts too (see member_day).
+    history = load_border_history(db, user, max(today, latest_day()))
     if any(result.done for result in challenge_progress(history, run, user.sex).values()):
         raise api_error(
             409, "challenge_tier_reached", "This run has reached a tier, so it runs to its end."

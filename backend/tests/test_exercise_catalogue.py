@@ -48,6 +48,7 @@ def test_upgrade_fills_only_missing_equipment_on_recognised_custom_exercises(
     revision_before = client.get("/api/workouts/revision").json()
     with SessionLocal() as db:
         seed_default_exercises(db, client.user["id"])
+        db.commit()
     upgraded = client.get("/api/exercises").json()
     after = next(item for item in upgraded if item["id"] == exercise_id)
     assert after == {**before, "equipment": "Cable"}
@@ -69,6 +70,7 @@ def test_upgrade_fills_only_missing_equipment_on_recognised_custom_exercises(
     assert revision_after != revision_before
     with SessionLocal() as db:
         seed_default_exercises(db, client.user["id"])
+        db.commit()
     assert client.get("/api/workouts/revision").json() == revision_after
     # Re-imports and manual creation also recognise the retained custom alias.
     duplicate = client.post(
@@ -108,6 +110,7 @@ def test_upgrade_keeps_ambiguous_custom_names_without_assuming_their_equipment(c
     custom = response.json()
     with SessionLocal() as db:
         seed_default_exercises(db, client.user["id"])
+        db.commit()
     assert (
         next(item for item in client.get("/api/exercises").json() if item["id"] == custom["id"])
         == custom
@@ -178,6 +181,7 @@ def test_upgrade_makes_an_unlogged_custom_exercise_with_a_new_default_name_offic
     revision_before = client.get("/api/workouts/revision").json()
     with SessionLocal() as db:
         seed_default_exercises(db, client.user["id"])
+        db.commit()
     exercises = client.get("/api/exercises").json()
     matching = [item for item in exercises if item["name"].casefold() == "ez bar preacher curl"]
     assert len(matching) == 1
@@ -238,6 +242,7 @@ def test_catalogue_upgrade_is_idempotent_and_preserves_custom_exercises_and_hist
         db.commit()
         seed_default_exercises(db, client.user["id"])
         seed_default_exercises(db, client.user["id"])
+        db.commit()
     upgraded = client.get("/api/exercises").json()
     assert len(upgraded) == len(exercises)
     assert {exercise["id"] for exercise in upgraded if exercise["name"] != "Cable Biceps Curl"} == {

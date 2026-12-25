@@ -1,6 +1,7 @@
 import { SPLIT_GUIDE_COPY } from './splitGuideCopy';
 import type { TipId } from './tipDefinitions';
 import type { TrackedWorkout } from './types';
+import { newestFirst, oldestFirst } from './workoutOrder';
 
 /**
  * The setup guides' rules and wording, shared by the web, which coaches inside each feature's own
@@ -63,8 +64,8 @@ export interface FavouriteLift {
 
 /** The weighted exercise logged in the most sessions, to use as a worked example. */
 export function favouriteLift(workouts: TrackedWorkout[]): FavouriteLift | null {
-  const lifts = new Map<string, FavouriteLift & { latestDate: string }>();
-  for (const workout of real(workouts)) {
+  const lifts = new Map<string, FavouriteLift>();
+  for (const workout of newestFirst(real(workouts))) {
     for (const movement of workout.movements ?? []) {
       if (movement.exercise.kind === 'cardio') continue;
       const weights = movement.sets
@@ -80,35 +81,21 @@ export function favouriteLift(workouts: TrackedWorkout[]): FavouriteLift | null 
           sessions: 1,
           latestTopKg: top,
           bestKg: top,
-          latestDate: workout.workout_date,
         });
         continue;
       }
       entry.sessions += 1;
       entry.bestKg = Math.max(entry.bestKg, top);
-      if (workout.workout_date >= entry.latestDate) {
-        entry.latestDate = workout.workout_date;
-        entry.latestTopKg = top;
-      }
     }
   }
-  let best: (FavouriteLift & { latestDate: string }) | null = null;
+  let best: FavouriteLift | null = null;
   for (const lift of lifts.values()) if (!best || lift.sessions > best.sessions) best = lift;
-  if (!best) return null;
-  const { name, sessions, latestTopKg, bestKg } = best;
-  return { name, sessions, latestTopKg, bestKg };
+  return best;
 }
-
-const chronological = (workouts: TrackedWorkout[]) =>
-  real(workouts).sort((a, b) =>
-    a.workout_date === b.workout_date
-      ? (a.created_at ?? '').localeCompare(b.created_at ?? '')
-      : a.workout_date.localeCompare(b.workout_date),
-  );
 
 /** The names of the most recent workouts, oldest first, to show the order you train in. */
 export function recentRotation(workouts: TrackedWorkout[], count = 5): string[] {
-  return chronological(workouts)
+  return oldestFirst(real(workouts))
     .filter((workout) => workout.name?.trim())
     .slice(-count)
     .map((workout) => workout.name.trim());

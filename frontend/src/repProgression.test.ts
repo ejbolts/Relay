@@ -127,6 +127,16 @@ const plannedSet = {
   set_type: 'normal' as const,
 };
 
+it('names no weight to try on a lift that logs help, where more is easier', () => {
+  const done = [set(12, 20), set(12, 20)];
+  const assisted = { name: 'Assisted Pull-up', equipment: 'Machine' };
+  const target = progressionTarget(range, done, 'kg', assisted);
+  expect(progressionHint(range, target, 'kg')).toBe('Target 8–12 reps');
+  expect(progressionWeightKg(target)).toBeNull();
+  const bench = { name: 'Bench Press', equipment: 'Barbell' };
+  expect(progressionWeightKg(progressionTarget(range, done, 'kg', bench))).toBe(22.5);
+});
+
 describe('carrying a planned rep range into a workout', () => {
   it('passes the range from a split day to the workout template, strength only', () => {
     const day: RoutineDay = {
