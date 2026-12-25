@@ -155,6 +155,21 @@ describe('full backup', () => {
     );
   });
 
+  it.each([
+    ['when more was shared', { sharing_kept: true, sharing_reduced: false }, /shared more\. What/],
+    ['when less was shared', { sharing_kept: false, sharing_reduced: true }, /will share less/],
+    ['when some was more and some less', { sharing_kept: true, sharing_reduced: true }, /then be/],
+    ['when the same was shared', { sharing_kept: false, sharing_reduced: false }, null],
+    ['on a server that does not report it', {}, null],
+  ])('explains what happens to sharing: %s', async (_name, sharing, expected) => {
+    vi.mocked(api.previewAccountArchive).mockResolvedValueOnce({ ...preview, ...sharing });
+    await act(async () => root.render(<AccountArchivePanel onRestore={onRestore} />));
+    await choose();
+    const text = dialog()?.textContent ?? '';
+    if (expected) expect(text).toMatch(expected);
+    else expect(text).not.toMatch(/shared? (more|less)|private/);
+  });
+
   it('keeps the preview open with the reason when the restore is refused', async () => {
     vi.mocked(api.previewAccountArchive).mockResolvedValueOnce(preview);
     onRestore.mockRejectedValueOnce(new ApiError('This archive holds another account.'));
