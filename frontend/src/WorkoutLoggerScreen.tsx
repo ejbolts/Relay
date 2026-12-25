@@ -336,6 +336,7 @@ export function WorkoutLogger({
   onClose,
   workoutEditGuard,
   unsavedEdit,
+  saveNote,
   onDelete,
   onRestTimerChange,
   onRestDoneChange,
@@ -389,6 +390,8 @@ export function WorkoutLogger({
   workoutEditGuard?: RefObject<LeaveGuard | null>;
   /** Kept true while a saved workout's editor holds changes, also while they are being saved. */
   unsavedEdit?: RefObject<boolean>;
+  /** Said beside Save: what is waiting for this edit. */
+  saveNote?: string;
   onDelete: () => void;
   /** When the rest ends, or null without one, for the countdown on the tab bar. */
   onRestTimerChange?: (endsAt: number | null) => void;
@@ -2461,9 +2464,15 @@ export function WorkoutLogger({
           >
             ＋ Add exercise
           </button>
+          {saveNote && (
+            <p className="workout-save-note" id="workout-save-note">
+              {saveNote}
+            </p>
+          )}
           {initialWorkout ? (
             <button
               className="primary-action finish-workout-bottom"
+              aria-describedby={saveNote ? 'workout-save-note' : undefined}
               disabled={saving}
               onClick={() => void finishWorkout()}
             >

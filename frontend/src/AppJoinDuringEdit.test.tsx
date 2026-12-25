@@ -180,18 +180,18 @@ async function openEditor() {
 }
 
 /** Edits the saved workout's notes. */
-async function typeCorrection() {
+async function typeCorrection(text = 'Corrected') {
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
       notes(),
-      'Corrected',
+      text,
     );
     notes().dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
 
-async function openLink() {
-  tokens += 1;
+async function openLink(again = false) {
+  if (!again) tokens += 1;
   await act(async () => {
     window.location.hash = `#train=JoinDuringEditToken${String(tokens).padStart(4, '0')}`;
   });
@@ -358,6 +358,49 @@ describe(
       await settle();
       expect(saveButton()).toBeNull();
       expect(liveOpen()).toBe(true);
+    });
+
+    it('opens the session when the changes were undone and Back left the editor', async () => {
+      liveWorkout();
+      await openEditor();
+      const before = notes().value;
+      await typeCorrection();
+      await openLink();
+      await typeCorrection(before);
+      await act(async () => window.history.back());
+      await vi.waitFor(() => expect(liveOpen()).toBe(true));
+      expect(discardDialog()).toBeNull();
+    });
+
+    it('says beside Save what the session waits for, until the edit is closed', async () => {
+      liveWorkout();
+      const first = deferred<TrackedWorkout>();
+      vi.spyOn(api, 'updateWorkout').mockReturnValueOnce(first.promise);
+      await openEditor();
+      await typeCorrection();
+      const note = () => host.querySelector('.workout-save-note')?.textContent;
+      expect(note()).toBeUndefined();
+      await openLink();
+      expect(note()).toBe('Save or discard your changes to train with Sam.');
+      await act(async () => saveButton()!.click());
+      expect(note()).toBe('Training with Sam once your edit is\u00a0saved.');
+      await act(async () => first.reject(new TypeError('Failed to fetch')));
+      await settle();
+      expect(note()).toBe('Save or discard your changes to train with Sam.');
+    });
+
+    it('says what the session waits for when its link is opened again', async () => {
+      liveWorkout();
+      await openEditor();
+      await typeCorrection();
+      await openLink();
+      vi.mocked(api.trainTogether.join).mockRejectedValueOnce(
+        new ApiError('This code has expired. Ask for a new one.', TRAIN_ERRORS.inviteExpired, 404),
+      );
+      await openLink(true);
+      expect(api.trainTogether.join).toHaveBeenCalledTimes(2);
+      expect(document.body.textContent).not.toContain('This code has expired');
+      expect(notes().value).toBe('Corrected');
     });
 
     it('goes back to where the editor was opened when the session ended meanwhile', async () => {
