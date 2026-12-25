@@ -73,12 +73,17 @@ export async function sharedWorkoutFinishFields() {
 }
 
 export function useActiveWorkoutSync(userId: string | null) {
-  // Only what the app shows. Each save also passes through several statuses, and holding those
-  // would redraw the whole app several times for every set.
   const [conflict, setConflict] = useState<WorkoutSyncConflict | null>(null);
   const controller = useRef<ActiveWorkoutSynchronizer | null>(null);
   useEffect(() => {
     if (!userId) return;
+    // The app shows only the conflict. Each save also passes through several statuses, and
+    // holding those would redraw the whole app several times for every set.
+    const setState = (state: {
+      status: WorkoutSyncStatus;
+      conflict: WorkoutSyncConflict | null;
+      error: string | null;
+    }) => setConflict(state.conflict);
     let applying = false;
     let timer: number | undefined;
     const savedBase = (): SharedWorkoutSnapshot | null => {
@@ -134,7 +139,7 @@ export function useActiveWorkoutSync(userId: string | null) {
           }
         },
         savedBase,
-        changed: (_status, conflict) => setConflict(conflict),
+        changed: (status, conflict, error) => setState({ status, conflict, error }),
         unanswered: (put) => noteUnansweredDraftSave(userId, put),
       },
       savedBase(),
