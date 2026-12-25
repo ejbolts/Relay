@@ -798,4 +798,4 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Plan:** Such a workout keeps the start its timer had, and ends its duration after that. Shared rule, tested with it.
 - **Done when:** Started at 23:00 with an hour's pause, it reads 23:00 to 23:45 for 45 minutes, in the right order among that day's
   workouts; a workout typed in for another day still saves no times.
-- **Status:** Building.
+- **Status:** Pull request open: [#755](https://github.com/ejbolts/Relay/pull/755), after #724 and #746.
