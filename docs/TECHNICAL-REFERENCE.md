@@ -508,7 +508,29 @@ an existing destination weight mapping wins because separate reference scales ca
 combined safely. Account-local `exercise_merge:` settings flatten old IDs to the destination
 and are included in account backups. The catalogue's `merged_from_ids` restores old local
 drafts; workout/cardio saves and stale routine editors also resolve those IDs. Import undo
-keeps destinations referenced by merges. Test with `backend/tests/test_exercise_merge.py`,
+keeps destinations referenced by merges.
+
+A merge can bring two entries of one exercise together in a workout, a split day or a workout
+type (`backend/app/repeated_exercises.py`). They become one when one entry can hold everything of
+both: the sets follow each other at the place of the first and keep their ids, with the notes,
+machines and machine settings of both. A superset of only those two ends. Saving a workout does
+the same, so a workout that was open during the merge can be saved. Otherwise the two stay, and
+the workout saves with both: a set without a machine beside a machine (apps would give it one), a
+machine setting with two values, two supersets with other exercises, more than 100 sets, notes over the account's limit for one exercise, planned sets with
+different rep ranges, and always cardio. Every cardio entry is a session of its own: climb, the
+longest run, pace and zone are per session, so joining two would change records, borders and
+badges. A workout that an earlier release left with an exercise twice stays as it is until it is
+edited and saved.
+
+Apps save a workout as a whole and don't say which entry is which. `entries_before` compares the
+save with the stored workout before replacing it and reads the change that keeps, in this order,
+the most entries exactly as they were, the most notes and sets, the old order, and the most single
+values. The cardio session moves along with its entry, with its id and the numbers typed on it, and
+so do set fields that an older app leaves out. Two readings can be equally likely, such as one of
+two runs without notes deleted and the other corrected to be like it.
+Test with `backend/tests/test_same_entry.py`, `backend/tests/test_exercise_merge.py`,
+`backend/tests/test_repeated_exercises.py`,
+`backend/tests/test_merge_keeps_history.py` (generated histories),
 `ExerciseMergeDialog.test.tsx` and workout recovery tests.
 
 Exercise names map to standard exercises in two tiers. A name that can only mean one standard
