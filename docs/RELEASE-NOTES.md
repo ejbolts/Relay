@@ -56,6 +56,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Home and small screens:** Up next shows each exercise's whole name, half-width and narrower cards keep their words and buttons whole, This week lists its days one under the other on a narrow card, the calendar's workout types share their rows evenly, and opened comments come into view.
 - **Finishing touches:** With large text, popup titles and buttons wrap instead of being cut off. Cardio metrics is readable in the light theme, a notification's date has its own line, and Relay confirms a pinned badge.
+- **Trained together:** In the feed, the comment box of a workout you did with others now stands below the exercises, so you can type and send.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
 
