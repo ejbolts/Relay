@@ -67,6 +67,7 @@ function workout(reps: number[]): ActiveWorkoutDraft {
         supersetKey: null,
         sets: reps.map((count, index) => ({
           ...createWorkoutSet('strength'),
+          ...{ set_type: 'normal' as const, warmup: false },
           key: `set-${index}`,
           reps: count,
           weight_kg: 80,

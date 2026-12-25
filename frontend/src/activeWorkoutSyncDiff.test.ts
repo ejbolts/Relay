@@ -54,6 +54,18 @@ describe('workout sync differences', () => {
     expect(syncSetText(set('a', 60, 10, true), 'kg')).toBe('60 kg × 10 reps ✓');
   });
 
+  it('shows the seconds of cardio, so that two different times never read the same', () => {
+    const timed = (duration_seconds: number) =>
+      syncSetText({ ...set('a', null, null), duration_seconds }, 'kg');
+    expect([45, 60, 90, 600, 0].map(timed)).toEqual([
+      '45 sec',
+      '1 min',
+      '1 min 30 sec',
+      '10 min',
+      '0 sec',
+    ]);
+  });
+
   it('names exercises, notes and a workout ended on one device', () => {
     const local = draft([set('a', 70, 8)], { notes: 'Gym busy' });
     const remote = draft([], { movements: [] });
@@ -67,9 +79,9 @@ describe('workout sync differences', () => {
         key: 'row',
         label: 'Barbell Row',
         local: 'Set\u00a01: 70\u00a0kg\u00a0× 8\u00a0reps',
-        remote: '–',
+        remote: 'Ended',
       },
-      { key: 'notes', label: 'Workout notes', local: 'Gym busy', remote: '–' },
+      { key: 'notes', label: 'Workout notes', local: 'Gym busy', remote: 'Ended' },
     ]);
     expect(workoutSyncDifferences(null, remote, name, 'kg')).toEqual([
       { key: 'workout', label: 'Workout', local: 'Ended', remote: 'In progress' },
@@ -119,7 +131,7 @@ describe('the question when one device has ended the workout', () => {
     const question = ask(open, null, finished);
     expect(question.differences.map(({ label, local, remote }) => [label, local, remote])).toEqual([
       ['Barbell Row', 'Sets 2–3: 70 kg × 8 reps ✓\nSet 4: 72.5 kg × 6 reps ✓', ''],
-      ['Curl', 'Set 1: 20 kg × 12 reps ✓ · RPE 9 · failed · Left arm', ''],
+      ['Curl', 'Attempted: 20 kg × 12 reps ✓ · RPE 9 · Left arm', ''],
     ]);
     expect(question.sides.local.only).toBe('Only on this device');
     expect(question.keep).toBe('carry on here as a separate workout. Sets in both count twice.');
@@ -156,6 +168,41 @@ describe('the question when one device has ended the workout', () => {
     paired.movements = paired.movements.map((item) => ({ ...item, supersetKey: 'pair' }));
     expect(rows(paired, null, finished)).toEqual([
       ['Order and supersets', 'Curl + Barbell Row', 'Barbell Row, Curl'],
+    ]);
+  });
+
+  it('numbers sets as the logger does, past warm-ups and drop sets', () => {
+    const warmup = { ...set('w', 40, 10, true), set_type: 'warmup' as const, warmup: true };
+    const drop = { ...set('x', 50, 12, true), set_type: 'drop' as const };
+    const open = workout(movement('barbell-row', [warmup, a, set('d', 75, 5, true), drop]));
+    expect(rows(open, null, workout(movement('barbell-row', [warmup, a])))).toEqual([
+      ['Barbell Row', 'Set 2: 75 kg × 5 reps ✓\nDrop set: 50 kg × 12 reps ✓', ''],
+    ]);
+    expect(rows(open, null)[0][1]).toMatch(/^Warm-up: 40 kg × 10 reps ✓\nSet 1: 70 kg/);
+  });
+
+  it('pairs an exercise done twice with the block that shares its sets', () => {
+    const [light, heavy] = [set('l', 40, 15, true), set('h', 90, 3, true)];
+    const finished = workout(movement('curl', [light]), movement('curl', [heavy]));
+    const open = workout(movement('curl', [heavy, set('n', 95, 2, true)]));
+    const question = ask(open, null, finished);
+    expect(question.differences.map(({ local, remote }) => [local, remote])).toEqual([
+      ['Set 2: 95 kg × 2 reps ✓', ''],
+      ['', 'Set 1: 40 kg × 15 reps ✓'],
+    ]);
+    expect(question.keep).toContain('twice');
+  });
+
+  it('lists the sets of an exercise when only their order differs', () => {
+    const [light, heavy] = [set('l', 40, 15, true), set('h', 90, 3, true)];
+    const finished = workout(movement('barbell-row', [a]), movement('curl', [light, heavy]));
+    const open = workout(movement('barbell-row', [a]), movement('curl', [heavy, light]));
+    expect(rows(open, null, finished)).toEqual([
+      [
+        'Curl · set order',
+        'Set 1: 90 kg × 3 reps ✓\nSet 2: 40 kg × 15 reps ✓',
+        'Set 1: 40 kg × 15 reps ✓\nSet 2: 90 kg × 3 reps ✓',
+      ],
     ]);
   });
 

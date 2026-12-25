@@ -1,5 +1,6 @@
 import { extraRepsText } from './extraReps';
-import type { TrackedWorkout, WorkoutSetInput } from './types';
+import { SET_KINDS, setKindOf, setNumberLabels } from './setFieldValues';
+import type { TrackedMovement, TrackedSet, TrackedWorkout, WorkoutSetInput } from './types';
 import {
   isEnteredSet,
   isSavedDraft,
@@ -7,6 +8,8 @@ import {
   keepsName,
   keepsText,
   type ActiveWorkoutDraft,
+  type StoredDraftMovement,
+  type StoredDraftSet,
 } from './workoutDraft';
 import { formatWeight, type WeightUnit } from './weightUnits';
 
@@ -17,6 +20,15 @@ export interface WorkoutSyncDifference {
   remote: string;
 }
 
+/** "10 min", with the seconds unless there are none: two times that differ never read the same. */
+function durationText(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.round(seconds % 60);
+  return [minutes && `${minutes} min`, (rest || !minutes) && `${rest} sec`]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /** A set as both devices would show it: weight × reps (or cardio), ticked or not. */
 export function syncSetText(set: WorkoutSetInput | undefined, unit: WeightUnit): string {
   if (!set) return 'No set';
@@ -25,7 +37,7 @@ export function syncSetText(set: WorkoutSetInput | undefined, unit: WeightUnit):
     set.reps != null ? `${set.reps} ${set.reps === 1 ? 'rep' : 'reps'}` : null,
   ].filter(Boolean);
   const cardio = [
-    set.duration_seconds != null ? `${Math.round(set.duration_seconds / 60)} min` : null,
+    set.duration_seconds != null ? durationText(set.duration_seconds) : null,
     set.distance_km != null ? `${set.distance_km} km` : null,
   ].filter(Boolean);
   const extras = extraRepsText(set);
@@ -36,7 +48,10 @@ export function syncSetText(set: WorkoutSetInput | undefined, unit: WeightUnit):
 
 const NBSP = '\u00a0';
 
-/** A set with everything logged in it, broken over lines only between values, never inside one. */
+/**
+ * A set with everything logged in it, broken over lines only between values, never inside one.
+ * Its kind is the label in front (`setLines`), so only a warm-up or drop set says that it failed.
+ */
 function fullSetText(set: WorkoutSetInput, unit: WeightUnit): string {
   const values = [
     syncSetText(set, unit),
@@ -46,9 +61,7 @@ function fullSetText(set: WorkoutSetInput, unit: WeightUnit): string {
     set.steps_per_minute != null && `${set.steps_per_minute} spm`,
     set.speed_kph != null && `${set.speed_kph} km/h`,
     set.rpe != null && `RPE ${set.rpe}`,
-    (set.warmup || set.set_type === 'warmup') && 'warm-up',
-    set.set_type === 'drop' && 'drop set',
-    set.failed && 'failed',
+    set.failed && setKindOf(set) !== 'failure' && 'failed',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -57,19 +70,89 @@ function fullSetText(set: WorkoutSetInput, unit: WeightUnit): string {
   return set.notes?.trim() ? `${values} · ${set.notes.trim()}` : values;
 }
 
-/** Numbered sets, one line each, with equal neighbours on one: "Sets 1–3: 60 kg × 8 reps ✓". */
-function setLines(sets: { at: number; text: string }[]): string {
-  const runs: { from: number; to: number; text: string }[] = [];
-  for (const { at, text } of sets) {
+interface LabelledSet<T extends WorkoutSetInput> {
+  item: T;
+  at: number;
+  /** Its number in the logger, or its letter: W, D or A. */
+  label: string;
+}
+
+/** The sets of an exercise, labelled as the logger does. */
+function labelled<T extends WorkoutSetInput>(sets: T[]): LabelledSet<T>[] {
+  const labels = setNumberLabels(sets);
+  return sets.map((item, at) => ({ item, at, label: labels[at] }));
+}
+
+/** One line per set, equal working sets in a row on one: "Sets 1–3: 60 kg × 8 reps ✓". */
+function setLines(sets: LabelledSet<WorkoutSetInput>[], unit: WeightUnit): string {
+  const runs: { from: LabelledSet<WorkoutSetInput>; to: LabelledSet<WorkoutSetInput> }[] = [];
+  const text = ({ item }: LabelledSet<WorkoutSetInput>) => fullSetText(item, unit);
+  const isNumber = ({ item }: LabelledSet<WorkoutSetInput>) => setKindOf(item) === 'normal';
+  for (const set of sets) {
     const last = runs.at(-1);
-    if (last && last.to === at - 1 && last.text === text) last.to = at;
-    else runs.push({ from: at, to: at, text });
+    if (last && last.to.at === set.at - 1 && isNumber(set) && isNumber(last.to))
+      if (text(last.to) === text(set)) {
+        last.to = set;
+        continue;
+      }
+    runs.push({ from: set, to: set });
   }
+  const name = (set: LabelledSet<WorkoutSetInput>) =>
+    isNumber(set)
+      ? `Set${NBSP}${set.label}`
+      : SET_KINDS.find(({ kind }) => kind === setKindOf(set.item))!.label;
   return runs
-    .map(({ from, to, text }) =>
-      from === to ? `Set${NBSP}${from}: ${text}` : `Sets${NBSP}${from}–${to}: ${text}`,
+    .map(({ from, to }) =>
+      from === to
+        ? `${name(from)}: ${text(from)}`
+        : `Sets${NBSP}${from.label}–${to.label}: ${text(from)}`,
     )
     .join('\n');
+}
+
+/** An exercise in the open workout, and the one it is compared with in the finished workout. */
+interface ExercisePair {
+  movement: StoredDraftMovement;
+  other: TrackedMovement | null;
+  /** The sets only one of them has. */
+  mine: LabelledSet<StoredDraftSet>[];
+  theirs: LabelledSet<TrackedSet>[];
+  /** How many sets are in both, and whether they are in the same order there. */
+  shared: number;
+  ordered: boolean;
+}
+
+function comparePair(movement: StoredDraftMovement, other: TrackedMovement | null): ExercisePair {
+  const theirs = labelled(other?.sets ?? []);
+  const found: number[] = [];
+  const mine = labelled(movement.sets).filter(({ item }) => {
+    if (!isEnteredSet(item)) return false;
+    const same = theirs.findIndex((set) => isSavedSet(other!.exercise.kind, item, set.item));
+    if (same < 0) return true;
+    found.push(theirs.splice(same, 1)[0].at);
+    return false;
+  });
+  const ordered = found.every((at, index) => !index || found[index - 1] < at);
+  return { movement, other, mine, theirs, shared: found.length, ordered };
+}
+
+/** Pairs the exercises of both, those with the most sets in common first, then in their order. */
+function pairExercises(open: ActiveWorkoutDraft, saved: TrackedMovement[]) {
+  const left = new Set(saved);
+  const pairs = new Map<StoredDraftMovement, ExercisePair>();
+  const possible = open.movements
+    .flatMap((movement) =>
+      saved
+        .filter((item) => item.exercise.id === movement.exerciseId)
+        .map((other) => comparePair(movement, other)),
+    )
+    .sort((one, two) => two.shared - one.shared);
+  for (const pair of possible)
+    if (!pairs.has(pair.movement) && left.delete(pair.other!)) pairs.set(pair.movement, pair);
+  return {
+    pairs: open.movements.map((movement) => pairs.get(movement) ?? comparePair(movement, null)),
+    left: [...left],
+  };
 }
 
 interface OneSided {
@@ -96,44 +179,45 @@ function endedDifferences(
   const add = (key: string, label: string, mine: string, theirs: string) => {
     if (mine || theirs) rows.push({ key, label, open: mine, saved: theirs });
   };
-  const numbered = <T>(sets: T[]) => sets.map((item, index) => ({ item, at: index + 1 }));
-  const text = (sets: { item: WorkoutSetInput; at: number }[]) =>
-    setLines(sets.map(({ item, at }) => ({ at, text: fullSetText(item, unit) })));
-  const isTicked = ({ item }: { item: WorkoutSetInput }) => item.completed;
+  const text = (sets: LabelledSet<WorkoutSetInput>[]) => setLines(sets, unit);
+  const ticked = <T extends WorkoutSetInput>(sets: LabelledSet<T>[]) =>
+    sets.filter(({ item }) => item.completed);
   if (saved && !keepsName(open, saved)) add('name', 'Name', open.name.trim(), saved.name);
-  let shared = false;
-  const left = [...(saved?.movements ?? [])];
-  for (const movement of open.movements) {
-    const at = left.findIndex((item) => item.exercise.id === movement.exerciseId);
-    const [other] = at < 0 ? [] : left.splice(at, 1);
-    const name = other?.exercise.name ?? exerciseName(movement.exerciseId);
-    const theirs = numbered(other?.sets ?? []);
-    const mine = numbered(movement.sets).filter(({ item }) => {
-      if (!isEnteredSet(item)) return false;
-      const same = theirs.findIndex((set) => isSavedSet(other!.exercise.kind, item, set.item));
-      if (same < 0) return true;
-      theirs.splice(same, 1);
-      shared = true;
-      return false;
-    });
-    add(movement.key, name, text(mine), text(theirs.filter(isTicked)));
+  const { pairs, left } = pairExercises(open, saved?.movements ?? []);
+  const nameOf = ({ movement, other }: ExercisePair) =>
+    other?.exercise.name ?? exerciseName(movement.exerciseId);
+  for (const pair of pairs) {
+    const { movement, other, mine, theirs } = pair;
+    add(movement.key, nameOf(pair), text(mine), text(ticked(theirs)));
     if (!keepsText(movement.notes, other?.notes ?? null))
-      add(`${movement.key}:notes`, `${name} · note`, movement.notes.trim(), other?.notes ?? '');
+      add(
+        `${movement.key}:notes`,
+        `${nameOf(pair)} · note`,
+        movement.notes.trim(),
+        other?.notes ?? '',
+      );
   }
   for (const { id, exercise, sets } of left)
-    add(id, exercise.name, '', text(numbered(sets).filter(isTicked)));
+    add(id, exercise.name, '', text(ticked(labelled(sets))));
   if (!keepsText(open.notes, saved?.notes ?? null))
     add('notes', 'Workout notes', open.notes.trim(), saved?.notes ?? '');
-  if (saved && !rows.length && !isSavedDraft(open, saved))
-    add(
-      'order',
-      'Order and supersets',
-      orderText(
-        open.movements.map((item) => [exerciseName(item.exerciseId), item.supersetKey ?? null]),
-      ),
-      orderText(saved.movements.map((item) => [item.exercise.name, item.superset_group_id])),
+  if (saved && !rows.length && !isSavedDraft(open, saved)) {
+    const mine = orderText(
+      open.movements.map((item) => [exerciseName(item.exerciseId), item.supersetKey ?? null]),
     );
-  return { rows, shared };
+    const theirs = orderText(
+      saved.movements.map((item) => [item.exercise.name, item.superset_group_id]),
+    );
+    if (mine !== theirs) add('order', 'Order and supersets', mine, theirs);
+    for (const pair of pairs.filter(({ ordered }) => !ordered))
+      add(
+        `${pair.movement.key}:order`,
+        `${nameOf(pair)} · set order`,
+        text(labelled(pair.movement.sets).filter(({ item }) => isEnteredSet(item))),
+        text(ticked(labelled(pair.other!.sets))),
+      );
+  }
+  return { rows, shared: pairs.some((pair) => pair.shared > 0) };
 }
 
 /** Exercises in order, those of a superset joined by a plus: "Squat, Press + Curl". */
@@ -254,7 +338,7 @@ export function workoutSyncDifferences(
         remote: remote ? 'In progress' : 'Ended',
       },
       ...(endedWorkoutQuestion(local, remote, null, exerciseName, unit)?.differences ?? []).map(
-        (row) => ({ ...row, local: row.local || '–', remote: row.remote || '–' }),
+        (row) => ({ ...row, local: row.local || 'Ended', remote: row.remote || 'Ended' }),
       ),
     ];
   const differences: WorkoutSyncDifference[] = [];
