@@ -41,6 +41,11 @@ vi.mock('./api', async (importOriginal) => {
     },
   };
 });
+const retry = vi.hoisted(() => ({ after: 60_000 }));
+vi.mock('./finishedWorkoutSend', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./finishedWorkoutSend')>()),
+  finishedSaveRetryDelayMs: () => retry.after,
+}));
 vi.mock('./workoutCache', () => ({
   readDashboardCache: vi.fn().mockResolvedValue(null),
   writeDashboardCache: vi.fn().mockResolvedValue(undefined),
@@ -138,8 +143,9 @@ const click = (label: string, scope?: ParentNode) => act(async () => button(labe
 
 /** The logger is back, with a card for each exercise. */
 const workoutOpens = () =>
-  act(async () => {
-    await vi.waitFor(() => expect(container.querySelectorAll('.movement-card')).toHaveLength(2));
+  vi.waitFor(async () => {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(container.querySelectorAll('.movement-card')).toHaveLength(2);
   });
 
 async function mount() {
@@ -161,6 +167,7 @@ beforeEach(() => {
   window.localStorage.clear();
   window.history.replaceState(null, '', '#log');
   serverExercises = [bench, press, run];
+  retry.after = 60_000;
   vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'initial' });
   vi.mocked(api.dashboard).mockResolvedValue({ recommendation: null } as unknown as DashboardData);
   vi.mocked(api.listExercises).mockImplementation(async () => [...serverExercises]);
@@ -230,6 +237,19 @@ describe('a live workout with an exercise that no longer exists', () => {
     expect(readActiveWorkoutDraft()).toEqual(draft);
     expect(api.createExercise).not.toHaveBeenCalled();
     await act(async () => window.dispatchEvent(new Event('online')));
+    await workoutOpens();
+    expect(logged(readActiveWorkoutDraft())).toEqual(logged(draft));
+  });
+
+  it('looks again by itself when the phone never noticed that it had no connection', async () => {
+    retry.after = 30;
+    const draft = stuckDraft();
+    writeActiveWorkoutDraft(draft);
+    vi.mocked(api.listServerExercises)
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await mount();
+    expect(container.textContent).toContain("There's no connection right now.");
     await workoutOpens();
     expect(logged(readActiveWorkoutDraft())).toEqual(logged(draft));
   });
@@ -333,6 +353,18 @@ describe('a finished workout with an exercise that no longer exists', () => {
     expect(vi.mocked(api.createWorkout).mock.calls[1][0]).toEqual({
       ...payload,
       movements: [{ ...payload.movements[0], exercise_id: 'fly-new' }, payload.movements[1]],
+    });
+    expect(api.createExercise).toHaveBeenCalledOnce();
+    expect(container.querySelector('.pending-workout-save')).toBeNull();
+  });
+
+  it('waits like any other when the connection is lost before its exercise is back', async () => {
+    retry.after = 30;
+    vi.mocked(api.listServerExercises).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    addFinishedWorkout(finished());
+    await mount();
+    await act(async () => {
+      await vi.waitFor(() => expect(readFinishedWorkouts()).toEqual([]));
     });
     expect(api.createExercise).toHaveBeenCalledOnce();
     expect(container.querySelector('.pending-workout-save')).toBeNull();

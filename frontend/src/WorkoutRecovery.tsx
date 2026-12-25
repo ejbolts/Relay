@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { syncSetText } from './activeWorkoutSyncDiff';
-import { api, isConnectionFailure } from './api';
+import { isConnectionFailure } from './api';
 import { exerciseLastDoneDates } from './exerciseLastDone';
 import { ExercisePicker } from './ExercisePicker';
+import { finishedSaveRetryDelayMs } from './finishedWorkoutSend';
 import {
-  findMissingExercises,
   missingMovements,
   movementKind,
   storedExerciseOf,
   withReplacedExercises,
 } from './missingExercises';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
+import { bringBackExercises } from './serverExercises';
 import type { Exercise, ExerciseCreateInput, TrackedWorkout } from './types';
 import { mergeUniqueById } from './utils';
 import type { WeightUnit } from './weightUnits';
@@ -74,22 +75,21 @@ export function WorkoutRecovery({
     latest.current = { draft, onExercises };
   });
   const running = useRef(false);
-  const recover = useCallback(async () => {
+  const failures = useRef(0);
+  // `quiet` leaves the screen as it is until there is an answer.
+  const recover = useCallback(async (quiet = false) => {
     const { draft: stuck } = latest.current;
+    if (!quiet) setProblem(null);
     if (running.current) return;
     running.current = true;
-    setProblem(null);
     try {
-      const found = await findMissingExercises(stuck.movements, {
-        list: api.listServerExercises,
-        create: api.createExercise,
-      });
+      const found = await bringBackExercises(stuck.movements);
       const stored =
         found.replacements.size === 0 ||
         changeDraft(stuck, (current) => withReplacedExercises(current, found.replacements));
       latest.current.onExercises(found.exercises);
       setProblem({
-        offline: false,
+        offline: stored && isConnectionFailure(found.error),
         message: !stored ? NOT_STORED : found.error instanceof Error ? found.error.message : null,
       });
     } catch (reason) {
@@ -102,12 +102,19 @@ export function WorkoutRecovery({
     }
   }, []);
   useEffect(() => {
-    if (!missingIds) return;
-    void recover();
-    const again = () => void recover();
-    window.addEventListener('online', again);
-    return () => window.removeEventListener('online', again);
+    if (missingIds) void recover();
   }, [missingIds, recover]);
+  // The phone can call itself online on a line that carries nothing, so it is also tried by time.
+  useEffect(() => {
+    if (!problem?.offline) return;
+    const again = () => void recover(true);
+    const timer = window.setTimeout(again, finishedSaveRetryDelayMs(failures.current++));
+    window.addEventListener('online', again);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', again);
+    };
+  }, [problem, recover]);
   const lastDoneDates = useMemo(() => exerciseLastDoneDates(workouts, null, null), [workouts]);
 
   function choose(

@@ -48,6 +48,7 @@ vi.mock('./api', async (importOriginal) => {
       workoutRevision: vi.fn().mockResolvedValue({ revision: 'initial' }),
       dashboard: vi.fn(),
       listExercises: vi.fn(),
+      listServerExercises: vi.fn(),
       listWorkouts: vi.fn(),
       listBodyMeasurements: vi.fn(),
       listPersonalRecords: vi.fn(),
@@ -434,6 +435,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '#log');
   vi.mocked(api.dashboard).mockResolvedValue({ recommendation: null } as unknown as DashboardData);
   vi.mocked(api.listExercises).mockResolvedValue([bench, row]);
+  vi.mocked(api.listServerExercises).mockResolvedValue([bench, row]);
   vi.mocked(api.listWorkouts).mockResolvedValue([]);
   vi.mocked(api.listBodyMeasurements).mockResolvedValue([]);
   vi.mocked(api.listPersonalRecords).mockResolvedValue([]);
