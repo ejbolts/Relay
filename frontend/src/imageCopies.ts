@@ -75,3 +75,18 @@ export function avatarUrlFor(url: string, pixels: number): string {
 export function avatarSrcSet(url: string): string {
   return `${smallAvatarUrl(url)} ${SMALL_AVATAR_SIDE}w, ${url} ${AVATAR_SIDE}w`;
 }
+
+/**
+ * What an `<img>` needs so the browser loads the copy that covers a profile photo drawn `rem`
+ * wide on this screen. The width is in rem, as in the stylesheets: with larger text the photo is
+ * drawn larger, and a small copy that no longer covers it is passed over. Without a width it is
+ * always the full photo, as is one just chosen on this device, which has no other copy yet.
+ */
+export function avatarImage(
+  url: string,
+  rem?: number,
+): { src: string; srcSet?: string; sizes?: string } {
+  return rem === undefined || url.startsWith('blob:')
+    ? { src: url }
+    : { src: url, srcSet: avatarSrcSet(url), sizes: `${rem}rem` };
+}

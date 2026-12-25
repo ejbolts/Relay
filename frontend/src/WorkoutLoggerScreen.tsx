@@ -183,6 +183,7 @@ import {
   type WorkoutFinishCheck,
   type WorkoutFinishState,
 } from './workoutFinish';
+import { finishReward } from './nextReward';
 import { movementAfterSetUpdate, setUpdateEffects } from './workoutSetUpdate';
 import { suggestedSetsForPickedExercise, templateDraftMovements } from './workoutStartMovements';
 import { workoutNameForCategory } from './workoutCategory';
@@ -378,7 +379,11 @@ export function WorkoutLogger({
   onEditSplit?: () => void;
   onExerciseFavorite: (exerciseId: string, isFavorite: boolean) => Promise<void>;
   onCreateExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
-  onSave: (payload: WorkoutInput) => Promise<void>;
+  /**
+   * `rewardFor` names the next reward for the pop-up after it, or is null when a set is shown as a
+   * PR. It comes from here because it arrives with the logger, so opening Home does not wait for it.
+   */
+  onSave: (payload: WorkoutInput, rewardFor: typeof finishReward | null) => Promise<void>;
   /** Opens the workout screen from wherever the app is. */
   onShow: () => void;
   activeStartedAt: number | null;
@@ -1657,7 +1662,10 @@ export function WorkoutLogger({
     setError(null);
     try {
       cancelRestTimer();
-      await onSave({ ...sharedFields, ...finishedWorkoutInput(check) });
+      await onSave(
+        { ...sharedFields, ...finishedWorkoutInput(check) },
+        [...prBadges.values()].some((badges) => badges.size > 0) ? null : finishReward,
+      );
       return true;
     } catch (saveError) {
       savingRef.current = false;

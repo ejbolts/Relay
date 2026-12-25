@@ -85,7 +85,7 @@ describe('sex on the profile', () => {
     await press(button('Edit profile'));
     expect(sexChoices().map((choice) => choice.textContent)).toEqual(['Male', 'Female']);
     expect(container.querySelector('.profile-sex-field .auth-hint')?.textContent).toBe(
-      'Only an administrator can change this once saved.',
+      'Also sets your strength standard. Only an administrator can change this once saved.',
     );
     expect(button('Save profile').disabled).toBe(true);
 
@@ -134,7 +134,7 @@ describe('sex on the profile', () => {
 
     await press(container.querySelector<HTMLButtonElement>('.profile-collection-button')!);
     const picker = document.querySelector<HTMLDialogElement>('dialog.border-picker')!;
-    await press(button('Set your sex to unlock', picker));
+    await press(button('Choose a strength standard to unlock', picker));
     expect(document.querySelector('dialog.border-picker')).toBeNull();
     expect(sexChoices()).toHaveLength(2);
     expect(document.activeElement).toBe(sexChoices()[0]);

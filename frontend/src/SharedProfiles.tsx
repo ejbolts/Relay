@@ -1,7 +1,16 @@
 import { useWeightUnit } from './trainingPreferencesContext';
 import { bodyGoalTarget, maintenanceRange } from './bodyMeasurementHistory';
 import { formatWeight, weightFromKg, type WeightUnit } from './weightUnits';
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
 import { clipBodyWeightGoalPath } from './bodyTrend';
@@ -97,7 +106,6 @@ import type {
   SharedWorkoutPage,
   SharingConnection,
   TrackedWorkout,
-  User,
   WorkoutReactions,
   WorkoutType,
 } from './types';
@@ -505,7 +513,11 @@ function FriendRow({
         aria-label={onOpen ? `Open ${person.display_name}'s profile` : undefined}
         onClick={onOpen}
       >
-        <ProfileAvatar className="shared-profile-avatar small" user={avatarUser(person)} />
+        <ProfileAvatar
+          className="shared-profile-avatar small"
+          size={2.4}
+          user={avatarUser(person)}
+        />
         <span className="shared-connection-copy">
           <strong>{person.display_name}</strong>
           {detail && <small>{detail}</small>}
@@ -1305,7 +1317,10 @@ export function SharedProfileScreen({
   active?: boolean;
   /** Your own profile loads while hidden, but only once this is true. */
   preloadReady?: boolean;
-  ownProfile?: { user: User; onSaved: (user: User) => void };
+  ownProfile?: Pick<
+    ComponentProps<typeof ProfileIdentity>,
+    'user' | 'workouts' | 'onSaved' | 'openCollection' | 'onCollectionClosed'
+  >;
   /** Opened from a friend QR code or invite link. */
   invite?: boolean;
   onLoaded?: (profile: SharedProfile) => void;
@@ -1638,11 +1653,8 @@ export function SharedProfileScreen({
 
   const ownIdentity =
     ownProfile?.user.id === profileId ? (
-      <ProfileIdentity
-        user={ownProfile.user}
-        onSaved={ownProfile.onSaved}
-        onChooseSharing={onChooseSharing}
-      >
+      // The key keeps it, and a Collection or editor opened in it, when the profile loads.
+      <ProfileIdentity key="identity" {...ownProfile} onChooseSharing={onChooseSharing}>
         {profile?.is_you && <ProfileStats profile={profile} />}
       </ProfileIdentity>
     ) : null;
@@ -1740,6 +1752,7 @@ export function SharedProfileScreen({
             ) : (
               <ProfileAvatar
                 className="profile-avatar"
+                size={4.5}
                 user={avatarUser(profile)}
                 viewable
                 animated

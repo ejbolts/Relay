@@ -1,3 +1,4 @@
+import type { NextReward } from './nextReward';
 import { strengthSets } from './trainingSummary';
 import { isCompletedWorkingSet } from './workoutSets';
 import type { Exercise, TrackedWorkout, WorkoutInput, WorkoutSetInput } from './types';
@@ -20,6 +21,8 @@ export interface FinishSummary {
   machineChanges: { exerciseId: string; exerciseName: string }[];
   /** Exercises whose top set has matched the two sessions before it. */
   plateaus: { exerciseId: string; exerciseName: string; weightKg: number; reps: number }[];
+  /** The reward this workout brought nearly within reach, when it is the only news. */
+  nextReward?: NextReward | null;
 }
 
 /** A summary not closed yet is kept for the rest of the day, not into the next session. */

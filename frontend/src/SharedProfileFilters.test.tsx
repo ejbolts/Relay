@@ -1072,3 +1072,24 @@ it('leaves the calendar unplanned when the member has no split on', async () => 
   await renderProfile('no-split-member');
   expect(container.querySelector('.calendar-panel .calendar-day.scheduled')).toBeNull();
 });
+
+it('keeps your own profile editor open, with what you typed, when the profile loads', async () => {
+  const user = {
+    id: 'me',
+    username: 'me',
+    display_name: 'Sample Member',
+    is_admin: false,
+    can_upload_videos: false,
+    created_at: '2026-10-01T12:00:00Z',
+    profile_photo_url: null,
+  } as User;
+  let answer!: (value: SharedProfile) => void;
+  vi.mocked(api.sharing.profile).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  await renderProfile(user.id, { user, onSaved: () => {} });
+  const edit = container.querySelector<HTMLButtonElement>('.profile-edit-button')!;
+  await act(async () => edit.click());
+  const name = container.querySelector<HTMLInputElement>('.profile-form input')!;
+  await act(async () => answer({ ...profile, id: user.id, is_you: true }));
+  expect(container.querySelector('.consistency-stats')).not.toBeNull();
+  expect(container.querySelector('.profile-form input')).toBe(name);
+});

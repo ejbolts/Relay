@@ -74,7 +74,7 @@ export function FriendsRail({
               onClick={() => onOpenFriend(friend)}
             >
               <span className="friends-rail-avatar">
-                <PresenceAvatar user={{ ...friend, username: '' }} status={status} />
+                <PresenceAvatar user={{ ...friend, username: '' }} status={status} size={3.25} />
                 {live && (
                   <span className="friends-rail-live" aria-hidden="true">
                     Live
