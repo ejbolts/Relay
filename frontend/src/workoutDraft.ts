@@ -1,7 +1,8 @@
 import { MAX_INACTIVE_WORKOUT_MS } from './activeWorkoutTimeout';
+import { setMachineId } from './setMachines';
 import { isStoredSetLogged } from './workoutAutoSave';
 import { finalizeWorkoutIdentity, isAutomaticWorkoutName } from './workoutCategory';
-import { finishedSet } from './workoutFinish';
+import { finishedSet, infersWorkoutType } from './workoutFinish';
 import { validStoredPause } from './workoutPause';
 import type {
   ExerciseKind,
@@ -339,6 +340,43 @@ function keepsName({ name, category }: ActiveWorkoutDraft, workout: TrackedWorko
   return finalizeWorkoutIdentity(exercises, category, name, false).name === workout.name;
 }
 
+/** Whether the type chosen here, if any, was saved; one worked out from the exercises can change. */
+function keepsType(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
+  const { category, workoutTypeId = null } = draft;
+  const inferred = infersWorkoutType({
+    editing: false,
+    resumedWorkoutId: draft.resumingWorkoutId ?? null,
+    customTypeId: workoutTypeId,
+    workoutTypeExplicit: Boolean(draft.workoutTypeExplicit),
+    category,
+    movements: workout.movements,
+  });
+  return inferred || (workoutTypeId ?? category) === (workout.workout_type_id ?? workout.category);
+}
+
+/**
+ * Whether the machine of a set here, if any, was saved with it. On either side it can be the set's
+ * own or the only one of its exercise, and machines merged into one since are the same.
+ */
+function keepsMachine(
+  item: StoredDraftSet,
+  { machinePhotoIds }: StoredDraftMovement,
+  saved: WorkoutSetInput,
+  { machine_photos: photos }: TrackedMovement,
+): boolean {
+  const here = setMachineId(item, machinePhotoIds);
+  const ids = photos.map((photo) => photo.id);
+  const there = setMachineId(saved, ids);
+  const merged = photos.find((photo) => photo.id === there)?.images;
+  return here === null || here === there || Boolean(merged?.some((image) => image.id === here));
+}
+
+/** Whether every machine setting noted here, such as "Seat 4", was saved. */
+const keepsSettings = (written: MachineSetting[] = [], saved: MachineSetting[] = []) =>
+  written.every(({ name, value }) =>
+    saved.some((item) => item.name === name.trim() && item.value === value.trim()),
+  );
+
 /** Whether finishing, here or by itself, saves `entered` as `saved`, or it was ticked since. */
 const isSavedSet = (kind: ExerciseKind, entered: StoredDraftSet, saved: WorkoutSetInput) =>
   [false, true].some((inactive) => {
@@ -352,24 +390,37 @@ function isSavedMovement(
   sets: StoredDraftSet[],
   saved: TrackedMovement,
 ): boolean {
-  if (saved.exercise.id !== movement.exerciseId || !keepsText(movement.notes, saved.notes))
+  if (
+    saved.exercise.id !== movement.exerciseId ||
+    !keepsText(movement.notes, saved.notes) ||
+    !keepsSettings(movement.machineSettings, saved.machine_settings)
+  )
     return false;
+  const isSaved = (entered: StoredDraftSet, item: WorkoutSetInput) =>
+    isSavedSet(saved.exercise.kind, entered, item) && keepsMachine(entered, movement, item, saved);
   let next = 0;
   for (const item of saved.sets) {
     const entered = sets[next];
-    if (entered && isSavedSet(saved.exercise.kind, entered, item)) next += 1;
+    if (entered && isSaved(entered, item)) next += 1;
     else if (item.completed) return false;
   }
   return next === sets.length;
 }
 
 /**
- * Whether `workout` is `draft` as finishing saves it: the sets, notes and name entered in the
- * draft, in its order and supersets, and no ticked set the draft doesn't have. Suggested values
- * nobody entered don't count.
+ * Whether `workout` is `draft` as finishing saves it: the sets, machines, notes, name, type and
+ * date entered in the draft, in its order and supersets, and no ticked set the draft doesn't have.
+ * What Relay fills in by itself doesn't count: suggested values nobody entered, rests, targets,
+ * the day's bodyweight and the duration, which each device measures until it finishes.
  */
 function isSavedDraft(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
-  if (!keepsName(draft, workout) || !keepsText(draft.notes, workout.notes)) return false;
+  if (
+    draft.workoutDate !== workout.workout_date ||
+    !keepsName(draft, workout) ||
+    !keepsType(draft, workout) ||
+    !keepsText(draft.notes, workout.notes)
+  )
+    return false;
   const isTicked = (saved: TrackedMovement) => saved.sets.some((item) => item.completed);
   const supersets: [string | null, string | null][] = [];
   let next = 0;
