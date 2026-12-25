@@ -12,7 +12,7 @@ Use it in your browser or add it to your phone's Home Screen for an app-like exp
 
 **Home** opens on what matters today: the next workout from your split or previous sessions (or the one in progress), your week with its workouts, cardio and weekly streak (the calendar button turns that card into your full training calendar and back), the running training block, sets per muscle, a quick body-weight check-in and friends' latest workouts. **Add cards** at the end of Home adds more, such as your cardio goal, body-weight trend and recent personal records.
 
-Opening the app shows at most one prompt: **What's new**, the weekly review and the Home Screen guide take turns on later visits instead of queueing up. What's new is remembered on your account, so a second device does not repeat it, and a new account is not shown release notes for a release it started on.
+Opening the app shows at most one popup by itself: **What's new**, the weekly review, the Home Screen guide and rewards that were waiting take turns on later visits instead of queueing up. They open on Home only, never during a workout, under a finger or once you have started tapping. What's new is remembered on your account, so a second device does not repeat it, and a new account is not shown release notes for a release it started on.
 
 Hold any Home section for 0.5 seconds, or tap the pencil, to customise the dashboard by rearranging cards, hiding sections you do not need and restoring them later. Your layout is saved to your account. A layout you have already arranged keeps every card it shows.
 

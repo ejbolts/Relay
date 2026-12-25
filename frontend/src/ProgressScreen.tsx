@@ -45,7 +45,7 @@ import { Icon } from './Icon';
 import { machineButtonLabel, machineButtonShown } from './exerciseMachines';
 import type { MachineFilter } from './MachineHistoryFilter';
 import { SavedMachineSheet } from './MachineSheet';
-import { TrendChart, type TrendPoint } from './PulseCharts';
+import { TrendChart, type TrendPoint } from './TrendChart';
 import { PageHeader } from './TodayScreen';
 import { dayMonth, groupByYear, shortDate, weeklyBestPoints } from './trainingSummary';
 import { localDate } from './utils';

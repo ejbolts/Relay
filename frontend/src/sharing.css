@@ -2004,8 +2004,31 @@
 }
 
 .presence-dot.workout {
+  border-width: 0;
+  background: none;
+}
+
+/* Like the live dot's pulse in pulse.css: a disc growing 6px past the dot, and the dot over it. */
+.presence-dot.workout::before,
+.presence-dot.workout::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
   background: var(--p-accent);
-  animation: presence-pulse 1.8s ease-out infinite;
+  content: '';
+}
+
+.presence-dot.workout::before {
+  --ripple-start: 0.52;
+  --ripple-strength: 0.6;
+  inset: -6px;
+  opacity: 0;
+  animation: ripple 1.8s ease-out infinite;
+}
+
+.presence-dot.workout::after {
+  border: 2.5px solid;
+  border-color: inherit;
 }
 
 .friend-activity-list .presence-dot,
@@ -2083,17 +2106,6 @@
   background: var(--p-surface-2);
 }
 
-@keyframes presence-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--p-accent) 60%, transparent);
-  }
-
-  70%,
-  100% {
-    box-shadow: 0 0 0 6px transparent;
-  }
-}
-
 @keyframes presence-blink {
   50% {
     opacity: 0.4;
@@ -2101,7 +2113,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .presence-dot.workout,
+  .presence-dot.workout::before,
   .friend-activity-kind.live::before {
     animation: none;
   }

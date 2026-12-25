@@ -2,8 +2,17 @@ import { validBlockColor } from './blockColors';
 import { blockDay, blockOn, weeksEnd } from './trainingBlocks';
 import type { TrainingBlock, TrainingBlockInput, TrainingBlocks } from './types';
 
-// The rules of the training block form (name, colour, start and planned end), and of starting
-// the next block or a deload week from a block's summary.
+export {
+  deloadBlockInput,
+  deloadEnd,
+  deloadMessage,
+  nextBlockInput,
+  nextBlockPlanOptions,
+  type NextBlockPlan,
+} from './nextBlock';
+
+// The rules of the training block form (name, colour, start and planned end). Starting the next
+// block from a block's summary is in nextBlock.ts, which Home opens with.
 
 export type StartPreset = 'today' | 'january' | 'custom';
 export type PlanPreset = 'none' | '8' | '12' | 'custom';
@@ -111,45 +120,3 @@ export const blockFormTitle = (editing: boolean) => (editing ? 'Edit block' : 'N
 /** Asked before removing a block. */
 export const blockRemoveMessage = (name: string) =>
   `Remove “${name}”? Workouts stay saved. Block records will follow the remaining dates.`;
-
-export type NextBlockPlan = 'none' | '8' | '12';
-
-/** A next block's planned-end choices, from today. */
-export function nextBlockPlanOptions(today: string) {
-  return (
-    [
-      { id: 'none', label: 'No set date' },
-      { id: '8', label: '8 weeks' },
-      { id: '12', label: '12 weeks' },
-    ] as const
-  ).map((item) => ({
-    ...item,
-    detail: item.id === 'none' ? '' : blockDay(weeksEnd(today, Number(item.id)), false),
-  }));
-}
-
-/** The next block, starting today. */
-export function nextBlockInput(name: string, plan: NextBlockPlan, today: string) {
-  return {
-    name: name.trim(),
-    start_date: today,
-    planned_end_date: plan === 'none' ? null : weeksEnd(today, Number(plan)),
-  } satisfies TrainingBlockInput;
-}
-
-/** A deload week's last day. */
-export const deloadEnd = (today: string) => weeksEnd(today, 1);
-
-/** A 7-day deload block starting today. */
-export function deloadBlockInput(today: string) {
-  return {
-    name: 'Deload week',
-    start_date: today,
-    planned_end_date: deloadEnd(today),
-    deload: true,
-  } satisfies TrainingBlockInput;
-}
-
-/** What starting a deload week does. */
-export const deloadMessage = (today: string) =>
-  `A 7-day deload block starts today and runs to ${blockDay(deloadEnd(today), false)}. Start your next block when it ends.`;

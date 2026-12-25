@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import history from '../release-history.json';
 import metadata from '../release.json';
 import {
-  canShowReleaseAnnouncement,
   fetchRelease,
   hasSeenRelease,
   rememberRelease,
@@ -253,18 +252,6 @@ describe('release announcements', () => {
     const result = expect(fetchRelease()).rejects.toThrow('aborted');
     await vi.advanceTimersByTimeAsync(10_000);
     await result;
-  });
-
-  it('waits while loading, logging a workout, uploading videos or showing another dialog', () => {
-    const ready = { loading: false, tab: 'dashboard', hasOtherDialog: false };
-    expect(canShowReleaseAnnouncement(ready)).toBe(true);
-    expect(canShowReleaseAnnouncement({ ...ready, tab: 'settings' })).toBe(true);
-    expect(canShowReleaseAnnouncement({ ...ready, loading: true })).toBe(false);
-    expect(canShowReleaseAnnouncement({ ...ready, tab: 'log' })).toBe(false);
-    expect(canShowReleaseAnnouncement({ ...ready, tab: 'videos' })).toBe(false);
-    expect(canShowReleaseAnnouncement({ ...ready, hasOtherDialog: true })).toBe(false);
-    // Waits until the sign-in screen has finished animating away, even with data loaded.
-    expect(canShowReleaseAnnouncement({ ...ready, signingIn: true })).toBe(false);
   });
 });
 

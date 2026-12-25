@@ -63,6 +63,7 @@ import type {
   TrackedWorkout,
   User,
   WeeklyMuscleContribution,
+  WorkoutRecommendation,
   WorkoutTypeColors,
 } from './types';
 import { localDate } from './utils';
@@ -76,6 +77,7 @@ import { WeightInput } from './WeightInput';
 import { useDailyCheckIns } from './useDailyCheckIns';
 import { ProfileButton } from './AccountHeaderActions';
 import { useUpNextSession } from './upNext';
+import { NEXT_AFTER_SYNC, upNextDoneLabel, type UpNextDone } from './upNextDone';
 import {
   formatWeight,
   recordDisplayValue,
@@ -260,6 +262,10 @@ export interface TodayScreenProps {
   onEditSplit?: () => void;
   /** Moves the split past Up next's day; only given when that day can be skipped. */
   onSkipSplitDay?: () => void;
+  /** Up next moved on to today, when the kept figures are from an earlier day. */
+  upNext?: WorkoutRecommendation | null;
+  /** Up next's workout is done, though the server's plan does not say so yet. */
+  upNextDone?: UpNextDone | null;
   skippingSplitDay?: boolean;
   onOpenHistory: () => void;
   onOpenWorkout?: (contribution: WeeklyMuscleContribution) => void | Promise<void>;
@@ -325,6 +331,8 @@ export function TodayScreen({
   onStartRecommended,
   onEditSplit,
   onSkipSplitDay,
+  upNext,
+  upNextDone = null,
   skippingSplitDay = false,
   onOpenHistory,
   onOpenWorkout,
@@ -412,7 +420,7 @@ export function TodayScreen({
     type: recommendedType,
     isRestDay,
     needsSplitUpdate,
-  } = useUpNextSession(data?.recommendation, workouts, today);
+  } = useUpNextSession(upNext ?? data?.recommendation, workouts, today);
   const latestSets = useMemo(() => latestTopSets(workouts, today), [workouts, today]);
   const {
     workoutsThisWeek,
@@ -554,7 +562,8 @@ export function TodayScreen({
         <section className="pulse-card next-session" aria-labelledby="next-session-title">
           <div className="next-session-top">
             <p className="next-session-tag">
-              {recommendation && !isRestDay && !needsSplitUpdate && (
+              {upNextDone && <Icon name="check" />}
+              {recommendation && !upNextDone && !isRestDay && !needsSplitUpdate && (
                 <i
                   className="category-dot"
                   style={{
@@ -563,7 +572,11 @@ export function TodayScreen({
                   aria-hidden="true"
                 />
               )}
-              {recommendation ? 'Up next' : 'Ready when you are'}
+              {upNextDone
+                ? upNextDoneLabel(upNextDone, today)
+                : recommendation
+                  ? 'Up next'
+                  : 'Ready when you are'}
             </p>
             {(onSkipSplitDay || onEditSplit) && (
               <div className="next-session-links">
@@ -595,7 +608,8 @@ export function TodayScreen({
                   ? `${recommendationLabel} day`
                   : 'Start a workout'}
             </h2>
-            {recommendation?.scheduled_date && recommendation.scheduled_date > today ? (
+            {upNextDone ? null : recommendation?.scheduled_date &&
+              recommendation.scheduled_date > today ? (
               <small>{shortDate(recommendation.scheduled_date)}</small>
             ) : (
               template && (
@@ -609,7 +623,9 @@ export function TodayScreen({
               )
             )}
           </div>
-          {template ? (
+          {upNextDone ? (
+            upNextDone.nextAfterSync && <p className="next-session-meta">{NEXT_AFTER_SYNC}</p>
+          ) : template ? (
             <>
               <ul className="next-session-exercises">
                 {template.exercises.slice(0, 6).map((item) => {
@@ -648,7 +664,17 @@ export function TodayScreen({
             </p>
           ) : null}
           <div className="next-session-actions">
-            {template ? (
+            {upNextDone ? (
+              <button
+                className="pulse-button next-session-another"
+                type="button"
+                onClick={onStartEmpty}
+                disabled={workoutSaving}
+              >
+                <Icon name="plus" />
+                Start another workout
+              </button>
+            ) : template ? (
               <button
                 className="pulse-button primary"
                 type="button"
@@ -679,7 +705,7 @@ export function TodayScreen({
             )}
             {/* On a rest day, or while the split needs updating, Start workout already starts
                 empty, so a second Empty button would do the same thing. */}
-            {(template || !(isRestDay || needsSplitUpdate)) && (
+            {!upNextDone && (template || !(isRestDay || needsSplitUpdate)) && (
               <button
                 className="pulse-button primary next-session-empty"
                 type="button"

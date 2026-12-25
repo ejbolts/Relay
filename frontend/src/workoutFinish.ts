@@ -1,14 +1,8 @@
 import { withFullRepsCounted } from './extraReps';
+import { finishedSet, infersWorkoutType } from './finishedSet';
 import { hasUnassignedMachineSets, setMachineId } from './setMachines';
-import type {
-  ExerciseKind,
-  WorkoutCategory,
-  WorkoutInput,
-  WorkoutSetInput,
-  WorkoutType,
-} from './types';
-import { workoutSetForAutoSave } from './workoutAutoSave';
-import { finalizeWorkoutIdentity, isCardioTypeWithoutCardio } from './workoutCategory';
+import type { WorkoutCategory, WorkoutInput, WorkoutSetInput, WorkoutType } from './types';
+import { finalizeWorkoutIdentity } from './workoutCategory';
 import type { WorkoutDraftMovement } from './workoutMovements';
 import { clockOffsetMsAt, type WorkoutPause } from './workoutPause';
 import {
@@ -18,8 +12,9 @@ import {
   liveWorkoutTimes,
   usesLiveClock,
 } from './workoutResume';
-import { hasRecordedPerformance } from './workoutSets';
 import { dissolveLoneSupersets } from './workoutSupersets';
+
+export { finishedSet, infersWorkoutType };
 
 // Whether a workout can be saved, and exactly what saving it sends. Plain functions with no
 // React or browser APIs: the web logger and the native app (mobile/) both use them, so both send
@@ -70,28 +65,6 @@ export type WorkoutFinishCheck =
       /** When the workout finished: now, or the last activity of one left running. */
       finishedAt: number;
     };
-
-/**
- * An explicit type keeps its identity in the live heading and the saved workout, except Cardio
- * on a workout with no cardio, which would file a strength session as cardio.
- */
-export function infersWorkoutType(
-  state: Pick<
-    WorkoutFinishState,
-    'editing' | 'resumedWorkoutId' | 'customTypeId' | 'workoutTypeExplicit' | 'category'
-  > & { movements: Pick<WorkoutDraftMovement, 'exercise'>[] },
-): boolean {
-  return (
-    !state.editing &&
-    !state.resumedWorkoutId &&
-    !state.customTypeId &&
-    (!state.workoutTypeExplicit ||
-      isCardioTypeWithoutCardio(
-        state.category,
-        state.movements.map((movement) => movement.exercise),
-      ))
-  );
-}
 
 /** The name and category the workout shows while live and saves with. */
 export function liveWorkoutIdentity(
@@ -182,22 +155,6 @@ function invalidSetFieldMessage(movements: WorkoutDraftMovement[]): string | nul
     }
   }
   return null;
-}
-
-/**
- * A set as finishing a live workout saves it. One left running (`inactive`) also ticks the sets
- * entered by hand. A ticked set with nothing in it (such as one ticked before this check existed)
- * is never recorded; it is kept as an unticked set instead.
- */
-export function finishedSet(
-  kind: ExerciseKind,
-  item: WorkoutSetInput & { fromPrevious?: boolean },
-  inactive = false,
-) {
-  const set = inactive ? workoutSetForAutoSave(kind, item) : item;
-  return set.completed && !hasRecordedPerformance(kind, set)
-    ? { ...set, completed: false }
-    : withFullRepsCounted(kind, set);
 }
 
 /** Sets entered by hand that saving a workout left running ticks as well, beside the ticked ones. */

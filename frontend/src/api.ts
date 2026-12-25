@@ -1476,7 +1476,12 @@ export const api = {
   // Offline, the last dashboard answers whichever day and calendar window it was saved for.
   dashboard: (calendarStart?: string) =>
     accountRead<DashboardData>(dashboardPath(calendarStart), DASHBOARD_CACHE_KEY),
-  getAppNotices: () => accountRead<AppNotices>('/api/app-notices'),
+  /** A copy says so: another device may have shown something since it was saved. */
+  getAppNotices: () =>
+    accountRead<AppNotices & { saved?: boolean }>('/api/app-notices', undefined, (copy) => ({
+      ...copy,
+      saved: true,
+    })),
   saveAppNotices: (notices: Partial<AppNotices>) =>
     request<AppNotices>('/api/app-notices', {
       method: 'PUT',

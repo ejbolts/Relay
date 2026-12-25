@@ -1,5 +1,8 @@
+import { exerciseSetCredits } from './exerciseSetCredits';
 import { muscleSetGoal, type MuscleSetGoals } from './muscleSetGoals';
 import type { Exercise, RoutineDay, RoutineMovement } from './types';
+
+export { exerciseSetCredits };
 
 export interface PlannedMuscleVolume {
   muscle: string;
@@ -52,17 +55,6 @@ const muscleRank = (muscle: string) => {
   const index = MUSCLE_ORDER.indexOf(muscle);
   return index < 0 ? MUSCLE_ORDER.length : index;
 };
-
-/** The muscles an exercise credits per working set, matching the weekly sets on Home. */
-export function exerciseSetCredits(exercise: Exercise): { muscle: string; sets: number }[] {
-  if (exercise.kind === 'cardio' || exercise.category === 'cardio') return [];
-  if (exercise.muscle_set_credits)
-    return exercise.muscle_set_credits
-      .filter((credit) => credit.sets > 0)
-      .map((credit) => ({ muscle: credit.muscle_name, sets: credit.sets }));
-  const muscle = exercise.muscle_group.trim();
-  return muscle ? [{ muscle, sets: 1 }] : [];
-}
 
 /** Credits for one session of a split day. Warm-ups are excluded, as in logged workouts. */
 export function daySetCredits(day: RoutineDay): Map<string, number> {

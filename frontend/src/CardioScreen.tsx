@@ -24,14 +24,8 @@ import {
   type CardioMetricKey,
 } from './cardioForm';
 import { cardioSessionUpdateFromScan } from './cardioScreenshot';
-import {
-  CARDIO_NOTES_MAX,
-  cardioFormMetricErrors,
-  cardioFormProblem,
-  cardioSessionsOf,
-  isDeviceCardio,
-  withWaitingCardio,
-} from './cardioWorkout';
+import { CARDIO_NOTES_MAX, cardioFormMetricErrors, cardioFormProblem } from './cardioFormCheck';
+import { cardioSessionsOf, isDeviceCardio, withWaitingCardio } from './cardioWorkout';
 import type { FinishedWorkout } from './finishedWorkoutQueue';
 import { pendingWorkoutPreview } from './pendingWorkoutPreview';
 import { InlineConfirmButton } from './InlineConfirmButton';

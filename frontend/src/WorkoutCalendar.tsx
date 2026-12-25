@@ -17,6 +17,7 @@ import { calendarDayLook, todayOutlineColors, weekStripLabels } from './calendar
 import { calendarMonths, calendarWeekdays, monthCountFromOldestWorkout } from './calendarRange';
 import { useWeekStartDay } from './trainingPreferencesContext';
 import { Icon } from './Icon';
+import { OutlineRipple } from './OutlineRipple';
 import {
   addDays,
   isoLocalDate as localCalendarDate,
@@ -422,10 +423,10 @@ const CalendarMonth = memo(function CalendarMonth({
         {Array.from({ length: 6 }, (_, row) => month.cells.slice(row * 7, row * 7 + 7)).map(
           (week, row) => {
             return (
-              <Fragment key={`row-${row}`}>
+              <Fragment key={`row:${row}`}>
                 {week.map((day, index) => {
                   if (!day) {
-                    return <span className="calendar-day empty" key={`empty-${row}-${index}`} />;
+                    return <span className="calendar-day empty" key={`empty:${row}:${index}`} />;
                   }
                   const key = localCalendarDate(day);
                   const entry = map.get(key);
@@ -496,12 +497,16 @@ const CalendarMonth = memo(function CalendarMonth({
                                 : prettyDate(key)
                       }
                     >
-                      {todayRing && (
+                      {todayRing ? (
                         <span
                           className="calendar-today-ring"
                           aria-hidden="true"
                           style={{ '--day-ring': dayRing(todayColors) } as CSSProperties}
-                        />
+                        >
+                          <OutlineRipple />
+                        </span>
+                      ) : (
+                        key === todayKey && <OutlineRipple />
                       )}
                       <span className="calendar-day-number">{day.getDate()}</span>
                       <span className="calendar-day-dots" aria-hidden="true">
@@ -634,7 +639,9 @@ export function WeekStrip({
                 className="calendar-today-ring"
                 aria-hidden="true"
                 style={todayRing ? ({ '--day-ring': todayRing } as CSSProperties) : undefined}
-              />
+              >
+                <OutlineRipple />
+              </span>
             )}
             <span className="week-strip-weekday" aria-hidden="true">
               {WEEKDAY_LETTERS[date.getDay()]}

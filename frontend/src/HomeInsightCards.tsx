@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
 import { api, ApiError } from './api';
-import { cardioDistanceGroups } from './cardioTrend';
+import { cardioDistanceGroups } from './cardioDistance';
 import { cardioNotIn } from './cardioWorkout';
 import {
   bodyGoalChip,

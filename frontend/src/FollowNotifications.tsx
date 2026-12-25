@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { requestAdminAccountFocus } from './adminAccountFocus';
 import { api } from './api';
-import { authErrorMessage } from './authForm';
+import { authErrorMessage } from './authErrorMessage';
 import { Icon } from './Icon';
 import { PaginationControls } from './PaginationControls';
 import { focusIfLost } from './dialogFocus';
@@ -536,7 +536,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
           <ul className="follow-notification-list" ref={list} tabIndex={-1}>
             {pageRows.map((row) =>
               row.kind === 'release' ? (
-                <li key={`release-${row.item.version}`} className="release-notification-row">
+                <li key={`release:${row.item.version}`} className="release-notification-row">
                   <span className="release-notification-icon" aria-hidden="true">
                     <Icon name="sparkle" />
                   </span>
@@ -569,7 +569,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
                 </li>
               ) : row.kind === 'weekly-review' ? (
                 <li
-                  key={`weekly-review-${row.item.weekStart}`}
+                  key={`weekly-review:${row.item.weekStart}`}
                   className="release-notification-row weekly-review-notification-row"
                 >
                   <span className="release-notification-icon" aria-hidden="true">
@@ -598,7 +598,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
                 </li>
               ) : row.kind === 'password-reset' ? (
                 <li
-                  key={`password-reset-${row.item.user_id}`}
+                  key={`password-reset:${row.item.user_id}`}
                   className="release-notification-row password-reset-notification-row"
                 >
                   <span className="release-notification-icon" aria-hidden="true">
@@ -625,7 +625,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
                 </li>
               ) : row.kind === 'username-reminder' ? (
                 <li
-                  key={`username-reminder-${row.item.user_id}`}
+                  key={`username-reminder:${row.item.user_id}`}
                   className="release-notification-row username-reminder-notification-row"
                 >
                   <span className="release-notification-icon" aria-hidden="true">
@@ -652,7 +652,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
                 </li>
               ) : row.kind === 'comment' ? (
                 <li
-                  key={`comment-${row.item.notice_id}`}
+                  key={`comment:${row.item.notice_id}`}
                   className={`is-openable${fresh(notificationReference(row)) ? ' is-new' : ''}`}
                 >
                   <PersonAvatar person={row.item} onOpen={openPerson} />
@@ -692,7 +692,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
                 </li>
               ) : row.kind === 'request' ? (
                 <li
-                  key={`request-${row.item.id}`}
+                  key={`request:${row.item.id}`}
                   className={fresh(notificationReference(row)) ? 'is-new' : undefined}
                 >
                   <PersonAvatar person={row.item} onOpen={openPerson} />
@@ -728,7 +728,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
                 </li>
               ) : row.kind === 'reaction' ? (
                 <li
-                  key={`reaction-${row.item.workout_id}-${row.item.id}`}
+                  key={`reaction:${row.item.workout_id}:${row.item.id}`}
                   className={`is-openable${fresh(notificationReference(row)) ? ' is-new' : ''}`}
                 >
                   <PersonAvatar person={row.item} onOpen={openPerson} />
@@ -758,7 +758,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
                 </li>
               ) : (
                 <li
-                  key={`accepted-${row.item.id}`}
+                  key={`accepted:${row.item.id}`}
                   className={fresh(notificationReference(row)) ? 'is-new' : undefined}
                 >
                   <PersonAvatar person={row.item} onOpen={openPerson} />
@@ -788,7 +788,6 @@ export function FollowNotifications({ active }: { active: boolean }) {
       )}
       {releaseOpen && announcement && (
         <ReleaseAnnouncement
-          release={announcement.release}
           onClose={() => {
             restoreBellFocus.current = true;
             setReleaseOpen(false);

@@ -1,5 +1,7 @@
 import type { BorderRarity, ProfileUnlock } from './types';
 
+export { moreRewardsLabel } from './moreRewardsLabel';
+
 /**
  * How grand an unlock's celebration is, 1 to 5: a border's rarity (common to mythic), or a
  * badge's metal (bronze, silver, gold as 1 to 3). Shared with the native app.
@@ -55,13 +57,6 @@ export const unlockKeys = (unlocks: ShownUnlock[]): CelebrationQueue['seen'] => 
   borders: unlocks.filter((unlock) => unlock.kind === 'border').map((unlock) => unlock.key),
   badges: unlocks.filter((unlock) => unlock.kind === 'badge').map((unlock) => unlock.key),
 });
-
-/**
- * What is said about celebrations that were not shown one by one. Its last words stay together,
- * so on a narrow screen it breaks after "rewards" rather than leaving "Collection" by itself.
- */
-export const moreRewardsLabel = (count: number): string =>
-  `${count} more ${count === 1 ? 'reward' : 'rewards'} in\u00a0your\u00a0Collection`;
 
 /** At most this many celebrations in a row; a burst (such as setting your sex) sums up the rest. */
 export const MAX_CELEBRATIONS = 5;

@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from 'react';
 import { api } from './api';
-import { topOverlay } from './overlayBack';
 import { useToastOnClose } from './useToastOnClose';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -27,8 +26,8 @@ import {
   type CelebrationGrade,
   type CelebrationQueue,
 } from './profileUnlocks';
+import { controlUsed } from './screenUse';
 import { readShownUnlocks, writeShownUnlocks } from './shownUnlocks';
-import { useToast } from './Toast';
 import type { PinnedBadge, ProfileUnlock, User } from './types';
 import { useAppInUse } from './useAppInUse';
 import { useUserSession } from './userContext';
@@ -36,8 +35,6 @@ import './unlockSpotlight.css';
 
 /** A beat after a save before asking, so one that follows at once is covered by the same check. */
 const CHECK_DELAY_MS = 700;
-/** The screen is seen for a moment after what covered it has gone, then the celebration opens. */
-const OPEN_DELAY_MS = 250;
 
 /** Sparks, embers and confetti: each one's direction, fixed so every render draws the same. */
 function particles(count: number, className: string, reach: number): ReactNode[] {
@@ -260,6 +257,8 @@ interface Celebrating {
   account: string;
   unlocks: ProfileUnlock[];
   queue: CelebrationQueue;
+  /** Something was done here to earn them, rather than their having waited for the app to open. */
+  earnedNow: boolean;
   started: boolean;
   step: number;
 }
@@ -268,8 +267,7 @@ interface Celebrating {
  * Celebrates new borders and badges. After any save (a workout, cardio, a weigh-in) the data
  * revision changes; setting your sex can unlock strength borders too. Each change asks the server
  * what is new once the app `mayAsk` (not mid-workout, no prompt open), so a workout's unlocks are
- * asked for behind its finish pop-up. They play once the app is `ready` for them and someone is
- * in front of it.
+ * asked for behind its finish pop-up. They play once it is their turn (`ready`).
  *
  * Each unlock is noted on this device as it shows, and the server is told once: when the
  * celebration ends or the app is hidden. Closing it early counts the rest as seen too, and
@@ -279,20 +277,23 @@ export function UnlockCelebrations({
   revision,
   mayAsk,
   ready,
+  onWaiting,
   onOpenChange,
   onMoreRewards,
 }: {
   /** The account's data revision; a new one means something was saved. */
   revision: string | null;
   mayAsk: boolean;
+  /** It is their turn on screen (see launchPrompts), which they keep until they are closed. */
   ready: boolean;
+  /** Told what is waiting for its turn: rewards just earned, or ones from before this visit. */
+  onWaiting?: (waiting: 'earned-reward' | 'reward' | null) => void;
   /** Told when the celebration opens and closes, so other prompts can wait for it. */
   onOpenChange?: (open: boolean) => void;
   /** Told when it ends with rewards it did not show, which wait in the Collection. */
   onMoreRewards?: (more: MoreRewards) => void;
 }) {
   const { user, updateUser } = useUserSession();
-  const { active: toastActive } = useToast();
   const [pending, setPending] = useState(false);
   // Which celebration is showing is kept here, so one hidden for a while (by the live logger,
   // say) comes back where it was.
@@ -301,20 +302,22 @@ export function UnlockCelebrations({
   const sex = user?.sex ?? null;
   const celebrating = found?.account === account ? found : null;
   const started = celebrating?.started === true;
-  // Bumped when a check finishes, and when something in the way may have gone.
+  // Bumped when a check finishes, and when someone comes back to the app.
   const [looks, lookAgain] = useReducer((count: number) => count + 1, 0);
-  // When the screen was last free; the celebration opens a beat after that.
-  const freeSince = useRef(0);
-  const inUse = useAppInUse(() => {
-    freeSince.current = Date.now();
-    lookAgain();
-  });
+  const inUse = useAppInUse(lookAgain);
   const inFlight = useRef(false);
   /** What the server is being told, so hiding and leaving the app at once tells it only once. */
   const telling = useRef('');
 
+  /** The account whose opening check is due or done; a later one follows a change. */
+  const openedFor = useRef<string | null>(null);
+  const earnedNow = useRef(false);
   useEffect(() => {
-    if (account && revision) setPending(true);
+    if (!account || !revision) return;
+    // Another device can change the training too, but not after a tap on this one.
+    earnedNow.current = openedFor.current === account && controlUsed();
+    openedFor.current = account;
+    setPending(true);
   }, [account, revision, sex]);
 
   // The account a reply is for; a reply that comes back after a switch or sign-out is dropped.
@@ -360,6 +363,7 @@ export function UnlockCelebrations({
               account,
               unlocks: fresh,
               queue,
+              earnedNow: earnedNow.current,
               started: false,
               step: 0,
             });
@@ -377,29 +381,16 @@ export function UnlockCelebrations({
     return () => window.clearTimeout(timer);
   }, [pending, mayAsk, account, started, looks, inUse, tellServer]);
 
+  const kind = celebrating && (celebrating.earnedNow ? 'earned-reward' : 'reward');
   useEffect(() => {
-    if (ready && !toastActive) freeSince.current = Date.now();
-  }, [ready, toastActive]);
+    // An answer about to be replaced by a newer one waits, so what a save adds is shown with it.
+    if (!started && (pending || inFlight.current)) onWaiting?.(null);
+    else onWaiting?.(kind);
+  }, [onWaiting, kind, started, pending, looks]);
 
   useEffect(() => {
-    // Never under a toast, which would cover its title and close button.
-    if (!celebrating || started || !ready || toastActive || pending || inFlight.current) return;
-    const open = () => {
-      if (!inUse()) return;
-      if (topOverlay()) {
-        // Never over a sheet or dialog that is in use: look again until it has closed.
-        freeSince.current = Date.now();
-        lookAgain();
-      } else setCelebrating({ ...celebrating, started: true });
-    };
-    const wait = freeSince.current + OPEN_DELAY_MS - Date.now();
-    if (wait <= 0) {
-      open();
-      return;
-    }
-    const timer = window.setTimeout(open, wait);
-    return () => window.clearTimeout(timer);
-  }, [celebrating, started, ready, toastActive, pending, looks, inUse]);
+    if (celebrating && !started && ready) setCelebrating({ ...celebrating, started: true });
+  }, [celebrating, started, ready]);
 
   const shown = started && user !== null && ready;
   useEffect(() => onOpenChange?.(shown), [onOpenChange, shown]);
