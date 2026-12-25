@@ -211,7 +211,7 @@ def forget_import(db: Session, batch: ImportBatch) -> None:
             kept["replaced"] = {
                 old: before.get(new, new)
                 for old, new in saved["replaced"].items()
-                if old not in gone and (new not in gone or new in before)
+                if old not in gone
             }
         if kept != saved:
             row.value = json.dumps(kept, separators=(",", ":"))

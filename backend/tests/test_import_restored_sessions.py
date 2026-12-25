@@ -39,7 +39,7 @@ def cardio_file(names):
     )
 
 
-def hevy_file(names):
+def hevy_file(names, *more):
     return csv_file(
         HEVY,
         *(
@@ -52,6 +52,7 @@ def hevy_file(names):
             )
             for name in names
         ),
+        *more,
     )
 
 
@@ -302,12 +303,31 @@ def test_every_app_that_knew_the_session_sees_it_back(client):
         assert review(client, both, source=source) == (1, 1)
 
 
-def test_undoing_a_restore_counts_for_an_app_that_met_it_only_afterwards(client):
-    _, again = bring_back(client, source="hevy")
+@pytest.mark.parametrize("first_undone", [False, True])
+def test_undoing_a_restore_counts_for_an_app_that_met_it_only_afterwards(client, first_undone):
+    first, again = bring_back(client, source="hevy")
     more = strong_file_with_another_day()
     add(client, [], source="strong", raw=more)
+    if first_undone:
+        undo(client, first)
     assert undo(client, again) == 1
-    assert review(client, [], source="strong", raw=more) == (0, 1)
+    # With both imports undone, nothing is left that was deleted.
+    assert review(client, [], source="strong", raw=more) == ((1, 0) if first_undone else (0, 1))
+
+
+def test_a_session_deleted_in_two_apps_is_one_deleted_session(client):
+    both = ["Morning", "Evening"]
+    add(client, ["Morning"], source="hevy")
+    delete(client)
+    # The other app names the exercise differently, so it can't know that this is the deleted one.
+    _, again = bring_back(client, source="strong")
+    later = hevy_file(["Morning"], hevy_row(start_time="12 Oct 2026, 08:00", end_time=""))
+    add(client, [], source="hevy", raw=later)
+    for source in ("hevy", "strong"):
+        assert review(client, both, source=source) == (1, 0)
+    assert undo(client, again) == 1
+    for source in ("hevy", "strong"):
+        assert review(client, both, source=source) == (1, 1)
 
 
 def test_a_deleted_session_logged_again_by_hand_is_not_deleted(client):
