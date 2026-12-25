@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, useLayoutEffect, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest';
 import { api } from './api';
@@ -163,4 +163,37 @@ it('marks the page while the tour or the step after it is open', async () => {
   expect(marked()).toBe(true);
   await act(async () => root.render(null));
   expect(marked()).toBe(false);
+});
+
+it('draws the screen behind the open workout after the tap, and only for what it shows', async () => {
+  const Home = ({ sets }: { sets: number; onOpen: () => void }) => {
+    drawn(sets);
+    return <p>{sets} sets</p>;
+  };
+  /** What Home showed at the moment the open workout had its answer on the page. */
+  const answered: (string | null | undefined)[] = [];
+  function App({ sets, sheetOpen = true }: { sets: number; sheetOpen?: boolean }) {
+    useLayoutEffect(() => void answered.push(host.querySelector('p')?.textContent), [sets]);
+    return (
+      <>
+        <CachedTabPanel active inert={sheetOpen} quietWhileHidden>
+          <Home sets={sets} onOpen={() => undefined} />
+        </CachedTabPanel>
+        <output>{sets}</output>
+      </>
+    );
+  }
+  const show = (element: ReactElement) => act(async () => root.render(element));
+  await show(<App sets={3} />);
+  drawn.mockClear();
+  await show(<App sets={3} />);
+  expect(drawn).not.toHaveBeenCalled();
+
+  await show(<App sets={4} />);
+  expect(answered.at(-1)).toBe('3 sets');
+  expect(host.querySelector('p')?.textContent).toBe('4 sets');
+
+  // Uncovered again, Home is up to date in the same moment.
+  await show(<App sets={5} sheetOpen={false} />);
+  expect(answered.at(-1)).toBe('5 sets');
 });
