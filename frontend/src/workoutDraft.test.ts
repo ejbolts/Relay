@@ -218,6 +218,25 @@ describe('active workout draft persistence', () => {
     }
   });
 
+  it('keeps what an exercise is made from, and never refuses a draft over it', () => {
+    const storage = new MemoryStorage();
+    const [movement] = draft.movements;
+    const exercise = {
+      id: 'bench',
+      name: 'Bench press',
+      category: 'push',
+      kind: 'strength',
+      muscle_group: 'Chest',
+      equipment: 'Barbell',
+      muscle_set_credits: [{ muscle_name: 'Chest', sets: 1 }],
+    } as const;
+    for (const stored of [undefined, exercise, null, 'Bench press', { id: 7 }]) {
+      const value = { ...draft, movements: [{ ...movement, exercise: stored }] };
+      writeActiveWorkoutDraft(value as ActiveWorkoutDraft, storage);
+      expect(readActiveWorkoutDraft(storage)).toEqual(value);
+    }
+  });
+
   it('preserves custom machine settings and rejects malformed settings', () => {
     const storage = new MemoryStorage();
     const withSettings = structuredClone(draft);

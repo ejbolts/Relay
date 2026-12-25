@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, isWorkoutConflict } from './api';
 import { isClientOutdated } from './clientVersion';
+import { withMissingExercises } from './serverExercises';
 import {
   finishedSaveFailure,
   finishedSaveRetryDelayMs,
@@ -31,6 +32,9 @@ import {
 
 export const WORKOUT_SAVE_TIMEOUT_MS = 20_000;
 export const OUTDATED_CLIENT_MESSAGE = 'Saved on this device. Update Relay to sync it.';
+
+const MISSING_EXERCISE_MESSAGE =
+  'An exercise in this workout no longer exists. Your sets are safe: review the workout to choose another.';
 
 export interface SavedFromQueue {
   /** The finished workout as it was stored on this device. */
@@ -101,6 +105,8 @@ export function useFinishedWorkoutQueue(
     const sent = new Set<string>();
     // Refused as changed elsewhere and already checked for this device's own lost save.
     const checked = new Set<string>();
+    // Refused and already checked for an exercise that no longer exists.
+    const remade = new Set<string>();
     const waiting = () =>
       ownedBy(userId)(readFinishedWorkouts()).filter((item) => {
         const key = finishedWorkoutKey(item);
@@ -108,6 +114,10 @@ export function useFinishedWorkoutQueue(
       });
     const stillQueued = (key: string) =>
       readFinishedWorkouts().some((item) => finishedWorkoutKey(item) === key);
+
+    const retryLater = () => {
+      retryTimer = window.setTimeout(() => void drain(), finishedSaveRetryDelayMs(failures++));
+    };
 
     async function drain() {
       if (running) return;
@@ -169,13 +179,22 @@ export function useFinishedWorkoutQueue(
                   continue;
                 }
               }
-              setRefusal(key, reason.message, isWorkoutConflict(reason));
+              let message = reason.message;
+              if (reason.status === 422 && !remade.has(key)) {
+                const found = await withMissingExercises(next);
+                if (stopped) return;
+                if (!found) {
+                  retryLater();
+                  return;
+                }
+                remade.add(key);
+                if (found.again && stillQueued(key) && addFinishedWorkout(found.again)) continue;
+                if (found.missing) message = MISSING_EXERCISE_MESSAGE;
+              }
+              setRefusal(key, message, isWorkoutConflict(reason));
               continue;
             }
-            retryTimer = window.setTimeout(
-              () => void drain(),
-              finishedSaveRetryDelayMs(failures++),
-            );
+            retryLater();
             return;
           } finally {
             window.clearTimeout(timeout);

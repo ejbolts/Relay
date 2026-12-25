@@ -129,6 +129,7 @@ import {
   type ExerciseHistoryEntry,
 } from './exerciseHistory';
 import { exerciseLastDoneDates } from './exerciseLastDone';
+import { storedExercise } from './missingExercises';
 import { typeSessionTemplate } from './routines';
 import { progressionHint, progressionTarget } from './repProgression';
 import { exerciseIconFor } from './exerciseIcons';
@@ -795,6 +796,7 @@ export function WorkoutLogger({
         movements: movements.map((movement) => ({
           key: movement.key,
           exerciseId: movement.exercise.id,
+          exercise: storedExercise(movement.exercise),
           notes: movement.notes,
           machinePhotoIds: movement.machinePhotoIds,
           machineSettings: movement.machineSettings,
@@ -2736,7 +2738,7 @@ function DismissibleInlineError({
   );
 }
 
-function WorkoutCloseDialog({
+export function WorkoutCloseDialog({
   editing,
   resuming,
   workoutId = null,

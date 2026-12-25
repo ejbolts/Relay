@@ -8,6 +8,7 @@ import type {
   WorkoutCategory,
   WorkoutInput,
   WorkoutSetInput,
+  ExerciseCreateInput,
 } from './types';
 
 export const ACTIVE_WORKOUT_DRAFT_KEY = 'gym-video-logger.active-workout.v1';
@@ -27,9 +28,17 @@ export interface StoredDraftSet extends WorkoutSetInput {
   restConfirmed?: boolean;
 }
 
+/** What it takes to make a workout's exercise again, should it be gone from the server. */
+export type StoredExercise = ExerciseCreateInput & {
+  /** The exercise described. An older release can swap the exercise and leave this behind. */
+  id: string;
+};
+
 export interface StoredDraftMovement {
   key: string;
   exerciseId: string;
+  /** See missingExercises.ts. Earlier releases store none; it never makes a draft invalid. */
+  exercise?: StoredExercise;
   notes: string;
   machinePhotoIds: string[];
   machineSettings?: MachineSetting[];
