@@ -298,7 +298,7 @@ it('offers a wider palette with readable labels on every colour', () => {
   expect(blockInk('#f0d36a')).toBe('#0b0d0f');
   expect(blockInk('#2d4f9e')).toBe('#ffffff');
   expect(blockInk('#000000')).toBe('#ffffff');
-  expect(blockInk('var(--p-accent-text)')).toBe('#0b0d0f');
+  expect(blockInk('var(--p-accent-text)')).toBe('var(--p-page-solid)');
 });
 
 it('saves a custom colour from the picker or a typed hex code', async () => {

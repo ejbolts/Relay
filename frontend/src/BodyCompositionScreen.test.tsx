@@ -43,7 +43,8 @@ describe('BodyCompositionScreen', () => {
       'aria-selected="true" aria-label="3 months" class="active">3M</button>',
     );
     expect(markup).toContain('7-day average');
-    expect(markup).toContain('Set a goal');
+    // The goals are still being read, so it does not say there is none.
+    expect(markup).toContain('New goal');
     expect(markup).not.toContain('aria-label="Add bodyweight"');
     expect(markup).toContain('Log weigh-in');
     // Logging comes before the chart, so it needs no scrolling.

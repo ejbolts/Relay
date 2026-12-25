@@ -12,6 +12,10 @@ import type { WorkoutPhoto } from './types';
 import {
   canAddWorkoutPhoto,
   MAX_WORKOUT_PHOTOS,
+  missingPhotoLabel,
+  PHOTO_TILE_FAILED,
+  PHOTO_TILE_FAILED_SHORT,
+  PHOTO_TILE_RETRY,
   PHOTO_UNAVAILABLE,
   workoutPhotoLabel,
   workoutPhotoTitle,
@@ -62,9 +66,8 @@ export function WorkoutPhotos({
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [placeholder, setPlaceholder] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  // Tiles whose image could not load, such as offline before it was ever downloaded. They show an
-  // empty box at the photo's shape instead of the browser's broken-image icon, and load again
-  // once the connection changes.
+  // Tiles whose image could not load, such as offline before it was ever downloaded. They keep the
+  // photo's shape and say so, and load again when tapped or once the connection changes.
   const connected = useConnectionState().phase !== 'offline';
   const [brokenTiles, setBrokenTiles] = useState<{ connected: boolean; ids: ReadonlySet<string> }>(
     () => ({ connected, ids: new Set() }),
@@ -101,6 +104,14 @@ export function WorkoutPhotos({
       image.src = photo.full_url;
     }, 200);
   }
+  function setTileBroken(photo: WorkoutPhoto, isBroken: boolean) {
+    setBrokenTiles((current) => {
+      const ids = new Set(current.connected === connected ? current.ids : []);
+      if (isBroken) ids.add(photo.id);
+      else ids.delete(photo.id);
+      return { connected, ids };
+    });
+  }
   const viewing = photos.find((photo) => photo.id === viewingId) ?? null;
   const position = viewing ? photos.indexOf(viewing) : -1;
   if (!photos.length) return null;
@@ -132,7 +143,11 @@ export function WorkoutPhotos({
           <button
             type="button"
             key={photo.id}
-            aria-label={workoutPhotoLabel(index, photos.length, subject)}
+            aria-label={(broken.has(photo.id) ? missingPhotoLabel : workoutPhotoLabel)(
+              index,
+              photos.length,
+              subject,
+            )}
             aria-haspopup="dialog"
             onPointerEnter={() => warm(photo)}
             onPointerLeave={cancelWarm}
@@ -144,10 +159,23 @@ export function WorkoutPhotos({
             onClick={() => {
               cancelWarm();
               setFailed(null);
+              setTileBroken(photo, false);
               view(photo);
             }}
           >
-            {!broken.has(photo.id) && (
+            {broken.has(photo.id) ? (
+              <span className="workout-photo-missing">
+                <Icon name="photos" />
+                {layout === 'strip' || (photos.length > 2 && index > 0) ? (
+                  PHOTO_TILE_FAILED_SHORT
+                ) : (
+                  <>
+                    {PHOTO_TILE_FAILED}
+                    <b>{PHOTO_TILE_RETRY}</b>
+                  </>
+                )}
+              </span>
+            ) : (
               <img
                 src={photo.thumbnail_url}
                 srcSet={photoSrcSet(photo)}
@@ -159,12 +187,7 @@ export function WorkoutPhotos({
                 fetchPriority={priority && index === 0 ? 'high' : undefined}
                 decoding="async"
                 onLoad={(event) => loaded.current.set(photo.id, event.currentTarget.currentSrc)}
-                onError={() =>
-                  setBrokenTiles((current) => ({
-                    connected,
-                    ids: new Set(current.connected === connected ? current.ids : []).add(photo.id),
-                  }))
-                }
+                onError={() => setTileBroken(photo, true)}
               />
             )}
           </button>

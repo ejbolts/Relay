@@ -83,10 +83,27 @@ it('keeps the batch and shows a retryable undo error', async () => {
   click(render(onUndo), 'Undo');
   click(render(onUndo), 'Undo import');
   await vi.waitFor(() =>
-    expect(render(onUndo).find((node) => node.props.role === 'alert')?.props.children).toBe(
+    // Undo itself is the way to try again, so no Retry stands beside it.
+    expect(render(onUndo).find((node) => node.props.role === 'alert')?.props.children).toEqual([
       'Could not undo.',
-    ),
+      false,
+    ]),
   );
   expect(hooks.values[0]).toEqual([batch]);
   expect(hooks.values[4]).toEqual(batch);
+});
+
+it('reads the imports again from Retry when they could not be loaded', async () => {
+  vi.mocked(api.importBatches)
+    .mockRejectedValueOnce(new Error('Could not load imports.'))
+    .mockResolvedValueOnce([batch]);
+  const onUndo = vi.fn().mockResolvedValue(undefined);
+  const failed = () => render(onUndo).some((node) => node.props.role === 'alert');
+  click(render(onUndo), 'Import history');
+  await vi.waitFor(() => expect(failed()).toBe(true));
+  click(render(onUndo), 'Retry');
+  // The error waits for the answer, so its button is still there to hold the keyboard focus.
+  expect(failed()).toBe(true);
+  await vi.waitFor(() => expect(hooks.values[0]).toEqual([batch]));
+  expect(render(onUndo).some((node) => node.props.role === 'alert')).toBe(false);
 });
