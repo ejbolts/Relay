@@ -182,7 +182,7 @@ another one to merge first.
 - **Why:** The strength editor opened for cardio, with calories and heart rate hidden behind a tap.
 - **Plan:** The same editor and the same save, with the cardio fields first for a session that is only cardio.
 - **Done when:** Every number that could be edited still can, and nothing is lost on saving.
-- **Status:** Built and checked in the app, in review on a second machine.
+- **Status:** Built and reviewed; four small points from the review are being fixed.
 
 ### A16. Profiles and the Collection stay in one piece
 
@@ -724,7 +724,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** They are sorted by their random ids, so "latest" can be the morning's session instead of the evening's.
 - **Plan:** One rule for the order within a day (start time, then when it was saved), used wherever the server puts sessions of one day in order.
 - **Done when:** A test with ids in the wrong order shows the later session as the latest, in the chart, in "last time" and on the exercise's page.
-- **Status:** Planned
+- **Status:** Being built.
 
 ### E2. After a save, never the old numbers
 
@@ -732,7 +732,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** When the list takes longer than four seconds, the app shows this phone's saved copy, which is older than the save. The old numbers stay for 5 to 26 seconds, so it looks as if the edit was lost.
 - **Plan:** The saved copy gets the change when the server confirms it, or is not used while it is older than the last save.
 - **Done when:** On a connection where the list takes 10 seconds, an edit, a delete, a merge and a finished workout all show at once and stay; without a connection the saved copy still opens.
-- **Status:** Planned
+- **Status:** Being built, on #722 and #727.
 
 ### E3. Deleting an account leaves no photo behind
 
@@ -740,7 +740,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** The upload writes the file first and its row later. If the account is deleted in between, the file stays on the server without an owner.
 - **Plan:** The upload removes its files when the row can no longer be written, for all kinds of photos.
 - **Done when:** Tests that delete the account in the middle of each kind of upload find no file left, and a normal upload is unchanged.
-- **Status:** Planned
+- **Status:** Built, in review.
 
 ### E4. Friends' ranking counts assisted lifts the right way
 
@@ -748,7 +748,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** The ranking sorts by the largest number, and there the number is the help. The person who needs the most help leads.
 - **Plan:** The rule that records and the exercise page already use for assisted lifts also orders the ranking and the comparison. Volume and rewards stay as they are.
 - **Done when:** Two sample friends with 20 kg and 40 kg of help rank in that order, with words that say it is help, and no other lift's ranking changes.
-- **Status:** Handed to another reviewer's hands, to be built on #728.
+- **Status:** Planned, to be built on #728 by another assistant.
 
 ### E5. The training calendar works from a keyboard
 
@@ -756,4 +756,4 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** Every day is a stop of its own for the Tab key, about 40 presses to get past the calendar.
 - **Plan:** The usual pattern for calendars: one stop for the whole grid. Nothing changes for touch.
 - **Done when:** The calendar can be used with a keyboard alone and a screen reader names each day; the pictures at phone sizes are the same as before.
-- **Status:** Planned
+- **Status:** Being built.
