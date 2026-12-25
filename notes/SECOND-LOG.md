@@ -28,3 +28,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 08:26 E3 open as #743 (d75482a3), checks running. pytest here: never add -q, it hides the count
 - 08:30 E1 built (5ca36fef), fresh reviewer rev-order running (ports 8411/8412). Check-in set for 09:18
 - 08:38 #743 checks finished. Astra's #730 fix f3d6040c checked by me: NOT YET, 2 faults (touch: zero timer before click, 5 of 12 record 85; any scroll event lets go). Written in notes/ASTRA.md. Astra also reviewed 722 738 741 705 706 709 726: findings 722-1, 726-1, 741-1 (asked the lead whether Astra may fix them)
+- 08:38 Lead: 726-1 and 741-1 are Astra's (marked FREE in ASTRA.md), I check both. 722-1 is mine: fix on feature/unchanged-never-again-fix from #722's head, not inside E2
