@@ -72,3 +72,9 @@ Design:
 - State persists per account in the browser (IndexedDB or localStorage) and Reset clears it.
 - Everything lives in one folder `preview/` at the repo root of a local branch, with a README and one build command
   (`npm run` or a script) that makes `preview/dist/`. This branch is never pushed as a pull request.
+
+## Final state, 25 Dec 2026, 16:30 UTC
+The private artifact 31af1ba5-481b-4348-9a03-8d3563079a9c ("Relay preview") holds every pull request, #676 to #756 (without #678).
+Built from tmp/preview 7bb57da6 (local). Its data/ files are from the first upload: recording again gives new random ids, and
+changes the owner saved would then point nowhere. For an update, keep the data/ files of the artifact (read_file, or the copy in
+/home/user/wt/pv-upload) unless the sample data itself changes, and upload only app.js, release.json and what else differs.
