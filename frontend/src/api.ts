@@ -638,10 +638,10 @@ async function listCachedWorkouts(
   const cached = readWorkoutCache();
   return preferServer(
     async () => {
-      const read = ++workoutReadsBegun;
       const current = knownRevision
         ? { revision: knownRevision }
         : await request<WorkoutCacheRevision>('/api/workouts/revision');
+      const read = ++workoutReadsBegun;
       const reusable = cachedWorkoutsForRevision(await cached, current.revision, since);
       checkAccount();
       if (reusable) return reusable;
