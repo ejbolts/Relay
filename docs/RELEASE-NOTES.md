@@ -34,6 +34,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.
 - **Splits:** Edit split opens the split you use, and a new split can be saved and started together.
 - **Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.
+- **When you finish:** Your summary shows what each record beat and your heaviest weights yet at once, also without signal.
 - **Weak signal:** Finishing on a poor connection no longer stops with a false "changed on another device" message, and a finished workout never comes back as a live one.
 - **Missed days:** Tap a missed day to log it with that day's own exercises. It is saved on that day, and no time is made up for it.
 - **Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.
