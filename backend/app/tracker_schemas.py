@@ -1103,6 +1103,9 @@ class TrainingSplitRead(TrainingSplit):
     missed_days: list[SplitMissedDay] = Field(default_factory=list)
     # The latest skip, which calendar previews count from instead of the start.
     shift: SplitShift | None = None
+    # For a workout-following split, the first day whose workouts can count in another order than
+    # by start time, so the app counts waiting ones alike. Older servers don't send it.
+    any_order_from: date | None = None
 
 
 class TrainingPreferencesUpdate(BaseModel):

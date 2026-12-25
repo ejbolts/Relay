@@ -197,6 +197,8 @@ describe('the split library', () => {
     };
     const fresh = { ...shown, next_step: 2 };
     expect(withSplitProgress(shown, fresh)?.next_step).toBe(2);
+    const from = { ...fresh, any_order_from: '2026-11-09' };
+    expect(withSplitProgress(shown, from)?.any_order_from).toBe('2026-11-09');
     expect(withSplitProgress(shown, { ...fresh, start_date: '2026-11-02' })).toBe(shown);
   });
 

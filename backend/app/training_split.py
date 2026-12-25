@@ -9,9 +9,11 @@ from typing import NamedTuple
 from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
-from .models import TrainingWorkout, WorkoutCategory
+from .member_day import latest_day
+from .models import ServerSetting, TrainingWorkout, WorkoutCategory
 from .tracker_schemas import (
     SplitMissedDay,
     SplitProgression,
@@ -28,12 +30,34 @@ TRAINING_SPLIT_KEY = "training_split"
 TRAINING_SPLIT_SHIFTS_KEY = "training_split_shifts"
 # Missed split days are reported for this long, enough for every month the calendar opens with.
 MISSED_DAYS_LOOKBACK = timedelta(days=366)
-# Earlier days count as they always did, so a split that has moved on since stays where it is.
-# The same day is in frontend/src/trainingSplit.ts.
-ANY_ORDER_FROM = date(2027, 1, 4)
+# The server setting with the first day that _do_day may count in another order. Earlier days count
+# as they always did, so a split that has moved on since stays where it is, with the same missed
+# days. The app gets the day with the split, as ``any_order_from``.
+ANY_ORDER_KEY = "split_any_order_from"
 # Other orders are tried for up to this many workouts of one day, which is 24 orders. A day with
 # more counts in the order given.
 MOST_WORKOUTS_IN_ANY_ORDER = 4
+
+
+def start_any_order(db: Session) -> None:
+    """Store the day ANY_ORDER_KEY is for at the first start that knows it. Commits.
+
+    It is the first day no member is in yet, so no day already begun changes. A later start, or
+    another process starting at once, keeps the stored day. A new server gets one too, which only
+    means its first day or two count as before.
+    """
+    first_day = latest_day() + timedelta(days=1)
+    db.execute(
+        insert(ServerSetting)
+        .values(key=ANY_ORDER_KEY, value=first_day.isoformat())
+        .on_conflict_do_nothing(index_elements=["key"])
+    )
+    db.commit()
+
+
+def first_any_order_day(db: Session) -> date | None:
+    stored = db.get(ServerSetting, ANY_ORDER_KEY)
+    return date.fromisoformat(stored.value) if stored else None
 
 
 def saved_training_split(db: Session, user_id: str) -> TrainingSplit | None:
@@ -100,6 +124,7 @@ class SplitProgress:
     next_date: date
     # Past days whose planned workout was not done, with every type the day planned.
     missed: tuple[tuple[date, list[str]], ...] = ()
+    any_order_from: date | None = None
 
 
 class SplitDay(NamedTuple):
@@ -164,6 +189,7 @@ def follow_progress(
     logged: list[tuple[date, str]],
     today: date,
     shifts: Sequence[SplitShift] = (),
+    any_order_from: date | None = None,
 ) -> SplitProgress:
     """Replay logged workouts through a split that only advances when its workouts are done.
 
@@ -173,7 +199,7 @@ def follow_progress(
     day the split waits, so its days always come in order and a planned rest is never skipped.
     The first such day off before the next planned rest counts as a rest, and further ones are
     missed. A shift puts the split on its step at the start of its day, before that day's
-    workouts.
+    workouts. From ``any_order_from`` a day's workouts can count in another order; see _do_day.
     """
     steps = [step.type_ids for step in split.steps]
     size = len(steps)
@@ -192,7 +218,8 @@ def follow_progress(
             index = shift.step
             reached.add(index)
         if day in by_day:
-            did = _do_day(steps, index, by_day[day], day >= ANY_ORDER_FROM)
+            any_order = any_order_from is not None and day >= any_order_from
+            did = _do_day(steps, index, by_day[day], any_order)
             index = did.index
             reached |= {(step + 1) % size for step in did.done}
             progressed = bool(did.done)
@@ -211,7 +238,8 @@ def follow_progress(
     # A day skipped after today's workout is logged takes effect tomorrow, where it is saved.
     if progressed and (shift := shift_on.get(today + timedelta(days=1))) is not None:
         index = shift.step
-    return SplitProgress(index, today + timedelta(days=1) if progressed else today, tuple(missed))
+    next_date = today + timedelta(days=1) if progressed else today
+    return SplitProgress(index, next_date, tuple(missed), any_order_from)
 
 
 def calendar_missed_days(
@@ -267,10 +295,11 @@ def split_progress(
 ) -> SplitProgress | None:
     if split.progression != "workouts":
         return None
+    from_day = first_any_order_day(db)
     if today < split.start_date:
-        return SplitProgress(0, split.start_date)
+        return SplitProgress(0, split.start_date, any_order_from=from_day)
     logged = logged_split_workouts(db, user_id, split.start_date, today)
-    return follow_progress(split, logged, today, shifts)
+    return follow_progress(split, logged, today, shifts, from_day)
 
 
 def split_read(
@@ -301,6 +330,7 @@ def split_read(
             if day >= since
         ],
         shift=shifts[-1] if shifts else None,
+        any_order_from=progress.any_order_from if progress else None,
     )
 
 

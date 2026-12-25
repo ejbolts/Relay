@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FinishedPreview } from './homePendingWorkouts';
-import { cases } from './splitFollowCases.json';
+import { anyOrderFrom, cases } from './splitFollowCases.json';
 import { addDays } from './trainingSummary';
 import { followSplit, nextTrainingStep } from './trainingSplit';
 import type {
@@ -168,6 +168,7 @@ describe('a split that follows workouts', () => {
       start_date: '2026-10-26',
       steps: stepsOf(item.split),
       next_step: item.next,
+      any_order_from: anyOrderFrom,
       shift: item.skipTo === undefined ? null : { from_date: '2026-10-27', step: item.skipTo },
     };
     // On a rest day the Start menu names the training day after it.
@@ -202,7 +203,7 @@ describe('a split that follows workouts', () => {
   it.each(cases.map((item) => [item.name, item] as const))(
     '%s, counted from the start',
     (_name, item) => {
-      const plan = { ...split, steps: stepsOf(item.split) };
+      const plan = { steps: stepsOf(item.split), any_order_from: anyOrderFrom };
       const all = [...item.counted, ...item.waiting]
         .map(([date, typeId, start]) => ({ date: date!, typeId: typeId!, start: start ?? '' }))
         .sort((left, right) => left.start.localeCompare(right.start));
@@ -213,6 +214,15 @@ describe('a split that follows workouts', () => {
       expect(followSplit(plan, { ...from, until: item.today }, all)).toBe(item.then);
     },
   );
+
+  it('counts by start time while the server names no first day for another order', () => {
+    const steps = stepsOf([['upper'], ['cardio'], ['lower']]);
+    const day = { from: anyOrderFrom, step: 0, until: anyOrderFrom };
+    const both = ['cardio', 'upper'].map((typeId) => ({ date: anyOrderFrom, typeId }));
+    expect(followSplit({ steps, any_order_from: anyOrderFrom }, day, both)).toBe(2);
+    // An older server, or the copy an older release saved: Cardio takes the split past Upper.
+    expect(followSplit({ steps }, day, both)).toBe(1);
+  });
 
   it('leaves the next cardio day available after completing today’s mixed day offline', () => {
     const plan = {

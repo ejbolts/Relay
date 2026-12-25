@@ -108,6 +108,7 @@ from .tip_state import router as tip_state_router
 from .tracker import router as tracker_router
 from .train_together import router as train_together_router
 from .training_blocks import router as training_blocks_router
+from .training_split import start_any_order
 from .username_reminder_requests import admin_username_request_router, username_request_router
 from .weight_mapping import router as weight_mapping_router
 from .workout_type_exercises import router as workout_type_exercises_router
@@ -234,6 +235,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         Base.metadata.create_all(bind=engine)
         with SessionLocal() as db:
             refresh_derived_data(db)
+            start_any_order(db)
         removed = clean_abandoned_partials(settings)
         if removed:
             logger.info("Removed abandoned partial uploads", extra={"count": removed})

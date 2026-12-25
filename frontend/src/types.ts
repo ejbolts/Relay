@@ -432,6 +432,11 @@ export interface TrainingSplit {
   missed_days?: { workout_date: string; workout_type_id: string; workout_type_ids?: string[] }[];
   /** The latest skip: from this date the split stands at this step. */
   shift?: SplitShift | null;
+  /**
+   * The first day whose workouts can count in another order than by start time. Older servers
+   * don't send it and never do so.
+   */
+  any_order_from?: string | null;
 }
 
 export interface SplitShift {

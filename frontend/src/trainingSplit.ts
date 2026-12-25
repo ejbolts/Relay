@@ -89,12 +89,6 @@ export interface SplitWorkout {
 }
 
 /**
- * Earlier days count as they always did, so a split that has moved on since stays where it is.
- * The same day is in backend/app/training_split.py.
- */
-const ANY_ORDER_FROM = '2027-01-04';
-
-/**
  * Other orders are tried for up to this many workouts of one day, which is 24 orders. A day with
  * more counts in the order given.
  */
@@ -157,13 +151,14 @@ function everyOrder<T>(items: readonly T[]): T[][] {
  * be one just done, the shortest way through the split that the same workouts allow in another
  * order counts, first of all one that doesn't name a day just done.
  */
-function doDay(steps: readonly string[][], index: number, workouts: readonly SplitWorkout[]) {
+function doDay(
+  steps: readonly string[][],
+  index: number,
+  workouts: readonly SplitWorkout[],
+  anyOrder: boolean,
+) {
   const given = replay(steps, index, workouts);
-  if (
-    workouts[0].date < ANY_ORDER_FROM ||
-    workouts.length > MOST_WORKOUTS_IN_ANY_ORDER ||
-    !namesDoneDay(steps, given)
-  )
+  if (!anyOrder || workouts.length > MOST_WORKOUTS_IN_ANY_ORDER || !namesDoneDay(steps, given))
     return given;
   let best = given;
   for (const order of everyOrder(workouts)) {
@@ -178,17 +173,18 @@ function doDay(steps: readonly string[][], index: number, workouts: readonly Spl
 /**
  * The step a split that follows workouts stands on at the end of `until`, when it stood on `step`
  * at the start of `from`. `logged` is in the order the server counts it. A mixed day is done by
- * one of its types; its other types done the same day count toward it and move nothing.
+ * one of its types; its other types done the same day count toward it and move nothing. From
+ * `any_order_from`, which an older server doesn't send, a day can count in another order (doDay).
  *
  * The server's `follow_progress` (backend/app/training_split.py) in the browser, for workouts
  * it does not have yet. Both are checked against splitFollowCases.json.
  */
 export function followSplit(
-  split: Pick<TrainingSplit, 'steps'>,
+  { steps: days, any_order_from: anyOrderFrom }: Pick<TrainingSplit, 'steps' | 'any_order_from'>,
   { from, step, until }: { from: string; step: number; until: string },
   logged: readonly SplitWorkout[],
 ): number {
-  const steps = split.steps.map(splitDayTypeIds);
+  const steps = days.map(splitDayTypeIds);
   const size = steps.length;
   let index = step;
   let day = from;
@@ -202,7 +198,7 @@ export function followSplit(
       byDay.set(workout.date, [...(byDay.get(workout.date) ?? []), workout]);
   for (const [date, workouts] of [...byDay].sort(([left], [right]) => left.localeCompare(right))) {
     daysOff(daysBetween(day, date));
-    const did = doDay(steps, index, workouts);
+    const did = doDay(steps, index, workouts, anyOrderFrom != null && date >= anyOrderFrom);
     index = did.index;
     if (!did.done.size && date < until) daysOff(1);
     day = addDays(date, 1);
