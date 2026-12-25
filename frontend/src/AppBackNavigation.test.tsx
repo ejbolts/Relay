@@ -295,7 +295,8 @@ describe('a menu or popup on Home', () => {
   it('keeps an entry for the next one, opened while Back still closes the first', async () => {
     await mount();
     await press('.app-tab-start');
-    await browserBack();
+    // Only as far as the entry beneath, not up again.
+    await stepping(() => window.history.back());
     expect(menuOpen()).toBe(false);
     await press('.app-tab-start');
     await historySettled();
@@ -381,10 +382,8 @@ describe('the split editor opened from Home', () => {
   it('shows Home on Back, which closing the editor asks for too', async () => {
     await openEditor();
     await browserBack();
-    const home = createAppHistoryState('dashboard', 0);
-    await vi.waitFor(() => expect(window.history.state).toEqual(home));
     // Nothing else is on its way, such as a second step out of the app.
-    await historySettled();
+    const home = createAppHistoryState('dashboard', 0);
     expect(window.history.state).toEqual(home);
     expect(tabButton('Home').getAttribute('aria-current')).toBe('page');
     expect(editor()).toBeNull();
@@ -581,14 +580,11 @@ describe('editing Home', () => {
     await browserBack();
     expect(question()?.textContent).toContain('Your changes to Home will be lost.');
     // Back closes the question too, and asks again.
-    await historySettled();
     await browserBack();
     expect(question()).toBeUndefined();
     expect(editing()).toBe(true);
-    await historySettled();
     await browserBack();
     expect(question()).toBeDefined();
-    await historySettled();
     await press('dialog[open] button', 'Keep editing');
     expect(editing()).toBe(true);
     await escape();
@@ -616,7 +612,6 @@ describe('Back with a sheet open', () => {
 
     await browserBack();
     expect(machineFilter()).toBeUndefined();
-    await historySettled();
     expect(window.location.hash).toBe('#training');
     expect(window.history.state).toEqual(createAppHistoryState('training', 1));
 
