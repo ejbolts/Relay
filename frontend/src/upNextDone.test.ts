@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FinishedPreview } from './homePendingWorkouts';
 import { cases } from './splitFollowCases.json';
 import { addDays } from './trainingSummary';
-import { nextTrainingStep } from './trainingSplit';
+import { followSplit, nextTrainingStep } from './trainingSplit';
 import type {
   DashboardData,
   TrackedWorkout,
@@ -198,6 +198,21 @@ describe('a split that follows workouts', () => {
     // A day the server names again once it has the workouts is never shown as done.
     if (item.next === item.then) expect(answer).toBeNull();
   });
+
+  it.each(cases.map((item) => [item.name, item] as const))(
+    '%s, counted from the start',
+    (_name, item) => {
+      const plan = { ...split, steps: stepsOf(item.split) };
+      const all = [...item.counted, ...item.waiting]
+        .map(([date, typeId, start]) => ({ date: date!, typeId: typeId!, start: start ?? '' }))
+        .sort((left, right) => left.start.localeCompare(right.start));
+      const from =
+        item.skipTo === undefined
+          ? { from: '2026-10-26', step: 0 }
+          : { from: '2026-10-27', step: item.skipTo };
+      expect(followSplit(plan, { ...from, until: item.today }, all)).toBe(item.then);
+    },
+  );
 
   it('leaves the next cardio day available after completing today’s mixed day offline', () => {
     const plan = {

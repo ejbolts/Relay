@@ -408,6 +408,47 @@
       "today": "2027-01-04",
       "then": 2,
       "done": "2027-01-04"
+    },
+    {
+      "name": "a run after Upper passes over no day still to do",
+      "split": [["upper"], ["lower"], ["cardio"], []],
+      "counted": [["2027-01-04", "upper", "17:00"]],
+      "seen": "2027-01-04",
+      "next": 1,
+      "waiting": [["2027-01-04", "cardio", null]],
+      "today": "2027-01-04",
+      "then": 1,
+      "done": null
+    },
+    {
+      "name": "a day still to do comes before a nearer one just done",
+      "split": [["cardio"], ["lower"], ["upper"]],
+      "counted": [
+        ["2027-01-04", "upper", null],
+        ["2027-01-04", "lower", "17:00"]
+      ],
+      "seen": "2027-01-04",
+      "next": 0,
+      "waiting": [["2027-01-04", "lower", "18:00"]],
+      "today": "2027-01-04",
+      "then": 0,
+      "done": null
+    },
+    {
+      "name": "more than four workouts on one day count by start time",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [
+        ["2027-01-04", "upper", "17:00"],
+        ["2027-01-04", "push", "18:00"],
+        ["2027-01-04", "push", "19:00"],
+        ["2027-01-04", "push", "20:00"]
+      ],
+      "seen": "2027-01-04",
+      "next": 1,
+      "waiting": [["2027-01-04", "cardio", null]],
+      "today": "2027-01-04",
+      "then": 1,
+      "done": null
     }
   ]
 }
