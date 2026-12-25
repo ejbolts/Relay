@@ -247,7 +247,7 @@ training, "regular" the one with a year. They show the difference between two ve
   the slow rules with plain ones. No promise about ticking a set: it could not be shown twice (B10).
 - **Done when:** Add set and tap a weight are measured again with old and new taking turns, nothing on Home moves in
   eight card layouts, and a workout type changed on another phone still shows.
-- **Status:** Being built.
+- **Status:** In review.
 
 ### B3. The exercise picker opens at once
 
@@ -339,7 +339,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** Remember finished cards and give them handlers that do not change. Built last, on top of the new set row, and
   only opened if old and new are clearly apart.
 - **Done when:** Ticking is measurably faster with old and new taking turns, and no card shows an old value.
-- **Status:** Planned. After A3.
+- **Status:** Being built.
 
 ### B11. The list of workouts always answers
 
