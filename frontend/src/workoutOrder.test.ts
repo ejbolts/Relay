@@ -70,7 +70,7 @@ describe('a morning session typed in after the evening one', () => {
           exercise,
           sets: [
             {
-              ...createWorkoutSet('strength', undefined, true),
+              ...createWorkoutSet('strength', undefined, false),
               id: `${id}-set`,
               order_index: 0,
               weight_kg,
@@ -87,8 +87,8 @@ describe('a morning session typed in after the evening one', () => {
   const saved = [morning, evening];
 
   it('is not "last time"', () => {
-    expect(latestExerciseSets(saved, 'curl')[0].weight_kg).toBe(60);
-    expect(recentExerciseHistory(saved, 'curl', 2).map((entry) => entry.workoutId)).toEqual([
+    expect(latestExerciseSets(saved, 'curl', '2026-01-06')[0].weight_kg).toBe(60);
+    expect(recentExerciseHistory(saved, 'curl').map((entry) => entry.workoutId)).toEqual([
       'evening',
       'morning',
     ]);

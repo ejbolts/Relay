@@ -3127,6 +3127,7 @@ def exercise_history_baselines(
     config = training_blocks(db, user.id)
     # Two sessions of a day come as they were saved; the latest is the one done last. Rarely two
     # were saved the other way round, so the rows are only read into a list then.
+    saved_places: dict[str, int] = {}
     saved = db.execute(
         select(*ORDER_COLUMNS)
         .where(TrainingWorkout.user_id == user.id, TrainingWorkout.workout_date < before)
@@ -3135,6 +3136,7 @@ def exercise_history_baselines(
     if (done := newest_first(saved)) != saved:
         places = {workout.id: place for place, workout in enumerate(done)}
         rows = sorted(rows, key=lambda row: places.get(row.workout_id, -1))
+        saved_places = {workout.id: place for place, workout in enumerate(saved)}
     block_weights = defaultdict(lambda: defaultdict(dict))
     bodyweights = BodyweightHistory(db, user.id)
     relative_bests = {}
@@ -3155,9 +3157,17 @@ def exercise_history_baselines(
             scopes = scopes_by_day[day] = (fresh_start_on(config, day), block_on(config, day))
         return scopes
 
+    best_places: dict[tuple, int] = {}
+
     def keep_best(bests: dict, key, candidate: BestSet | None) -> None:
         # Rows run newest first, so a tie keeps the earlier set that first reached it.
         if candidate is not None and (key not in bests or candidate[0] >= bests[key][0]):
+            if saved_places:
+                # Within a day that is the set saved first, which holds the record.
+                holder, place = (id(bests), key), saved_places.get(row.workout_id, -1)
+                if key in bests and candidate[0] == bests[key][0] and place < best_places[holder]:
+                    return
+                best_places[holder] = place
             bests[key] = candidate
 
     fresh_weights: dict[str, dict[date, dict[float, int]]] = defaultdict(lambda: defaultdict(dict))

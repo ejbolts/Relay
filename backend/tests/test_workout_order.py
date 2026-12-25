@@ -52,7 +52,9 @@ def session_id(name: str) -> str:
     return f"{name}-0000-4000-8000-000000000000"
 
 
-def save(client, name, letter, day, start, saved_at, weight_kg, photo_id=None, **fields) -> str:
+def save(
+    client, name, letter, day, start, saved_at, weight_kg, photo_id=None, reps=5, **fields
+) -> str:
     """A session with an id of our choice, saved at a time of our choice."""
     with SessionLocal() as db:
         workout = TrainingWorkout(
@@ -72,7 +74,7 @@ def save(client, name, letter, day, start, saved_at, weight_kg, photo_id=None, *
                 WorkoutSet(
                     order_index=0,
                     weight_kg=weight_kg,
-                    reps=5,
+                    reps=reps,
                     completed=True,
                     machine_photo_id=photo_id,
                 )
@@ -217,3 +219,14 @@ def test_records_stay_in_the_order_sessions_were_saved(client):
     assert {record["workout_id"] for record in records} == {evening}
     points = client.get(f"/api/progress/{lift}").json()["points"]
     assert [point["workout_id"] for point in points][1:] == [morning, evening]
+
+
+def test_a_tie_within_a_day_keeps_the_best_set_saved_first(client):
+    """100 kg x 11 and 102.5 kg x 10 estimate the same: the first one saved holds the record."""
+    lift = exercise(client)["id"]
+    evening = save(client, "Evening", "a", YESTERDAY, time(18), time(19), 100, reps=11)
+    save(client, "Morning", "b", YESTERDAY, time(7), time(21), 102.5, reps=10)
+    rows = client.get("/api/exercise-history-baselines", params={"before": str(date.today())})
+    row = next(row for row in rows.json() if row["exercise_id"] == lift)
+    assert row["latest"]["workout_id"] == evening
+    assert (row["estimate_best"]["weight_kg"], row["estimate_best"]["reps"]) == (100, 11)
