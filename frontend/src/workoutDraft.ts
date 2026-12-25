@@ -1,8 +1,8 @@
 import { MAX_INACTIVE_WORKOUT_MS } from './activeWorkoutTimeout';
 import { isStoredSetLogged } from './workoutAutoSave';
-import type { StoredExercise } from './missingExercises';
 import { validStoredPause } from './workoutPause';
 import type {
+  ExerciseCreateInput,
   MachineSetting,
   RepRange,
   TrackedWorkout,
@@ -28,13 +28,16 @@ export interface StoredDraftSet extends WorkoutSetInput {
   restConfirmed?: boolean;
 }
 
+/** What it takes to make a workout's exercise again, should it be gone from the server. */
+export type StoredExercise = ExerciseCreateInput & {
+  /** The exercise described. An older release can swap the exercise and leave this behind. */
+  id: string;
+};
+
 export interface StoredDraftMovement {
   key: string;
   exerciseId: string;
-  /**
-   * What it takes to make the exercise again (missingExercises.ts). Drafts from earlier releases
-   * have none, and it is never a reason to refuse a draft.
-   */
+  /** See missingExercises.ts. Earlier releases store none; it never makes a draft invalid. */
   exercise?: StoredExercise;
   notes: string;
   machinePhotoIds: string[];

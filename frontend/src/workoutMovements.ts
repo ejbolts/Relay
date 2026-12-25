@@ -31,21 +31,15 @@ export type WorkoutDraftMovement = {
   sets: WorkoutDraftSet[];
 };
 
-/** Exercises by id, and by the ids of those merged into them. */
-export function exerciseLookup(exercises: Exercise[]): Map<string, Exercise> {
-  const exerciseById = new Map(exercises.map((exercise) => [exercise.id, exercise]));
-  for (const exercise of exercises) {
-    for (const id of exercise.merged_from_ids ?? []) exerciseById.set(id, exercise);
-  }
-  return exerciseById;
-}
-
 /** Restore a draft only when every exercise is available; never return a partial workout. */
 export function restoreWorkoutDraftMovements(
   stored: StoredDraftMovement[],
   exercises: Exercise[],
 ): WorkoutDraftMovement[] | null {
-  const exerciseById = exerciseLookup(exercises);
+  const exerciseById = new Map(exercises.map((exercise) => [exercise.id, exercise]));
+  for (const exercise of exercises) {
+    for (const id of exercise.merged_from_ids ?? []) exerciseById.set(id, exercise);
+  }
   if (stored.some((movement) => !exerciseById.has(movement.exerciseId))) return null;
   return stored.map((movement) => ({
     key: movement.key,

@@ -36,41 +36,33 @@ function changeDraft(
 }
 
 /**
- * Shown instead of the logger while the workout holds an exercise that isn't in the library, or
- * the library itself hasn't loaded. It brings missing exercises back by itself; what it can't
- * bring back, the member replaces with another exercise, or discards the workout.
+ * Shown instead of the logger while the workout holds an exercise that isn't in the library. It
+ * brings missing exercises back by itself; what it can't bring back, the member replaces with
+ * another exercise, or discards the workout.
  */
 export function WorkoutRecovery({
   draft,
   exercises,
-  loaded,
-  error,
   workouts,
   weightUnit,
   onExercises,
-  onReload,
   onExerciseFavorite,
   onCreateExercise,
   onDiscard,
   onBack,
 }: {
-  /** The workout in progress, or null when there is none to recover. */
-  draft: ActiveWorkoutDraft | null;
+  draft: ActiveWorkoutDraft;
   exercises: Exercise[];
-  loaded: boolean;
-  /** Why the exercises could not be loaded. */
-  error: string | null;
   workouts: TrackedWorkout[];
   weightUnit: WeightUnit;
   /** The exercises after some came back; the workout opens when none are missing. */
   onExercises: (exercises: Exercise[]) => void;
-  onReload: () => void;
   onExerciseFavorite: (exerciseId: string, isFavorite: boolean) => Promise<void>;
   onCreateExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
   onDiscard: () => void;
   onBack: () => void;
 }) {
-  const missing = draft && loaded ? missingMovements(draft.movements, exercises) : [];
+  const missing = missingMovements(draft.movements, exercises);
   const missingIds = missing.map((movement) => movement.exerciseId).join(' ');
   // Null while the exercises are being brought back.
   const [problem, setProblem] = useState<{ offline: boolean; message: string | null } | null>(null);
@@ -84,7 +76,7 @@ export function WorkoutRecovery({
   const running = useRef(false);
   const recover = useCallback(async () => {
     const { draft: stuck } = latest.current;
-    if (!stuck || running.current) return;
+    if (running.current) return;
     running.current = true;
     setProblem(null);
     try {
@@ -124,7 +116,6 @@ export function WorkoutRecovery({
     machine: string | null | undefined,
   ) {
     setChoosing(null);
-    if (!draft) return;
     const stored = changeDraft(draft, (current) =>
       withReplacedExercises(
         current,
@@ -139,28 +130,11 @@ export function WorkoutRecovery({
   return (
     <section className="logger-screen content-page" aria-live="polite">
       <OverlayScreenHeader
-        title={draft ? 'Workout recovery' : 'Workout unavailable'}
-        subtitle={
-          draft ? 'Your workout is saved on this device' : 'Load your exercise library to start'
-        }
+        title="Workout recovery"
+        subtitle="Your workout is saved on this device"
         onBack={onBack}
       />
-      {missing.length === 0 ? (
-        <>
-          <p>
-            {error
-              ? 'Your exercises could not be loaded.'
-              : 'Some exercises in your saved workout are not available yet.'}{' '}
-            {draft
-              ? 'Your saved workout is safe on this device. Reload the exercises to resume it.'
-              : 'Reload the exercises to start your workout.'}
-          </p>
-          {error && <p>{error}</p>}
-          <button type="button" className="pulse-button secondary block" onClick={onReload}>
-            Retry loading exercises
-          </button>
-        </>
-      ) : problem === null ? (
+      {problem === null ? (
         <p>Getting your workout ready…</p>
       ) : (
         <>
@@ -202,7 +176,7 @@ export function WorkoutRecovery({
           </div>
         </>
       )}
-      {choosing && draft && (
+      {choosing && (
         <ExercisePicker
           singleSelect
           exercises={exercises.filter(
@@ -224,7 +198,7 @@ export function WorkoutRecovery({
           onClose={() => setChoosing(null)}
         />
       )}
-      {discarding && draft && (
+      {discarding && (
         <WorkoutCloseDialog
           editing={false}
           resuming={Boolean(draft.resumingWorkoutId)}
@@ -240,9 +214,9 @@ export function WorkoutRecovery({
 }
 
 /** The exercise's name, or its place in the workout when an earlier release didn't store one. */
-function nameOf(movement: StoredDraftMovement, draft: ActiveWorkoutDraft | null): string {
-  const place = (draft?.movements.findIndex((item) => item.key === movement.key) ?? 0) + 1;
-  return storedExerciseOf(movement)?.name ?? `Exercise ${place} of ${draft?.movements.length}`;
+function nameOf(movement: StoredDraftMovement, draft: ActiveWorkoutDraft): string {
+  const place = draft.movements.findIndex((item) => item.key === movement.key) + 1;
+  return storedExerciseOf(movement)?.name ?? `Exercise ${place} of ${draft.movements.length}`;
 }
 
 function setsText(movement: StoredDraftMovement, unit: WeightUnit): string {

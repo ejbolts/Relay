@@ -8,19 +8,13 @@ import type {
   MachineSetting,
   WorkoutSetInput,
 } from './types';
-import type { ActiveWorkoutDraft, StoredDraftMovement } from './workoutDraft';
-import { exerciseLookup, machineSelection } from './workoutMovements';
+import type { ActiveWorkoutDraft, StoredDraftMovement, StoredExercise } from './workoutDraft';
+import { machineSelection, restoreWorkoutDraftMovements } from './workoutMovements';
 
 // A workout on this device can hold an exercise the server no longer has: the import that made it
 // was undone on another device before the workout was ever sent. These rules bring the exercise
 // back, or swap in another, without touching what was logged. Plain functions with no React or
 // browser APIs.
-
-/** What it takes to make a workout's exercise again, kept with it in the draft. */
-export type StoredExercise = ExerciseCreateInput & {
-  /** The exercise described. An older release can swap the exercise and leave this behind. */
-  id: string;
-};
 
 export function storedExercise(exercise: Exercise): StoredExercise {
   const strength = exercise.kind !== 'cardio' && exercise.category !== 'cardio';
@@ -42,13 +36,16 @@ export function storedExerciseOf(movement: StoredDraftMovement): StoredExercise 
   return stored?.id === movement.exerciseId && typeof stored.name === 'string' ? stored : null;
 }
 
-/** The movements whose exercise is not in the list, not even merged into another. */
+/** The movement's exercise from the list, also when it was merged into another since. */
+const exerciseOf = (movement: StoredDraftMovement, exercises: Exercise[]) =>
+  restoreWorkoutDraftMovements([movement], exercises)?.[0].exercise;
+
+/** The movements whose exercise is not in the list. */
 export function missingMovements(
   movements: StoredDraftMovement[],
   exercises: Exercise[],
 ): StoredDraftMovement[] {
-  const known = exerciseLookup(exercises);
-  return movements.filter((movement) => !known.has(movement.exerciseId));
+  return movements.filter((movement) => !exerciseOf(movement, exercises));
 }
 
 /** The kind of exercise the movement's sets were logged for; null when nothing says. */
@@ -95,8 +92,7 @@ export async function findMissingExercises(
   const replacements = new Map<string, Exercise>();
   let error: unknown = null;
   // A workout can't hold the same exercise twice.
-  const known = exerciseLookup(exercises);
-  const used = new Set(movements.map((movement) => known.get(movement.exerciseId)?.id));
+  const used = new Set(movements.map((movement) => exerciseOf(movement, exercises)?.id));
   for (const movement of missingMovements(movements, exercises)) {
     const wanted = storedExerciseOf(movement);
     if (!wanted || replacements.has(wanted.id)) continue;
