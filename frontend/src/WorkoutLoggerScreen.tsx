@@ -15,6 +15,7 @@ import { api } from './api';
 import { SetDragHandle } from './SetDragHandle';
 import { hasUnassignedMachineSets, movementWithMachines } from './setMachines';
 import { WorkoutNavigationArrows, type WorkoutNavigation } from './WorkoutBrowser';
+import { missingFigures, type MissingRead } from './homePendingReads';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { effectiveWorkoutType } from './workoutTypes';
 import {
@@ -53,7 +54,11 @@ import { ExerciseIcon } from './ExerciseIcon';
 import { ExercisePicker } from './ExercisePicker';
 import { SupersetPicker } from './SupersetPicker';
 import { WarmupOnlyFinishDialog, type WarmupOnlyMovement } from './WarmupOnlyFinishDialog';
-import { loggedOnlyWarmups, warmupOnlyMovements as warmupOnly } from './workingSetCheck';
+import {
+  countWarmupsAsWorking,
+  loggedOnlyWarmups,
+  warmupOnlyMovements as warmupOnly,
+} from './workingSetCheck';
 import { footerCollapseFinishes, foldedMovementSummary, workingSetsDone } from './movementFold';
 import {
   machineTipEligible,
@@ -125,7 +130,11 @@ import { markSetAdded } from './setRowEntrance';
 import { selectInputValue } from './selectInputValue';
 import { matchingLastSessionSet } from './lastSessionSet';
 import { readStoredRestTimer, restoreRestTimer, writeStoredRestTimer } from './liveRestTimer';
-import { unusualSetEntryWarning, type SetEntryWarning } from './setEntryConfirmation';
+import {
+  unusualSetEntryWarning,
+  usualExerciseReps,
+  type SetEntryWarning,
+} from './setEntryConfirmation';
 import { Icon } from './Icon';
 import { shortDate, type SessionTemplate } from './trainingSummary';
 import {
@@ -230,6 +239,7 @@ import './relativeStrength.css';
 import './extraReps.css';
 import { useTrainingBlocks } from './trainingBlocksContext';
 import { loggedSetCount as loggedSetCountRule } from './workoutAutoSave';
+import { finishQuestion, unfinishedSetsLabel, workoutSetCounts } from './workoutSetCounts';
 import { numberOrNull, prettyDate, wholeNumberOrNull } from './appShared';
 import type { PartnerPalette } from './trainTogetherTheme';
 import { type TrainTogetherController } from './useTrainTogether';
@@ -304,6 +314,7 @@ export function WorkoutLogger({
   currentBodyweight,
   measurements = [],
   historicalWorkouts,
+  historyMissing = null,
   historyBaselines = null,
   restTimerEnabled,
   showRestTimes,
@@ -350,6 +361,8 @@ export function WorkoutLogger({
   measurements?: BodyMeasurement[];
   /** Loaded recent workouts; `historyBaselines` condenses everything older. */
   historicalWorkouts: TrackedWorkout[];
+  /** Set while those workouts are still on their way, or could not be loaded. */
+  historyMissing?: MissingRead | null;
   historyBaselines?: HistoryBaselines | null;
   restTimerEnabled: boolean;
   showRestTimes: boolean;
@@ -804,6 +817,7 @@ export function WorkoutLogger({
           supersetKey: movement.supersetKey,
           isComplete: movement.isComplete,
           ...(movement.repRange && { repRange: movement.repRange }),
+          ...(movement.cardioMetrics && { cardioMetrics: movement.cardioMetrics }),
           sets: movement.sets,
         })),
       };
@@ -1521,19 +1535,11 @@ export function WorkoutLogger({
     sets: movement.sets,
   }));
 
-  const tickedSetCount = movements.reduce(
-    (total, movement) => total + movement.sets.filter((item) => item.completed).length,
-    0,
-  );
-  // Rows left empty are not sets; only entered ones left unticked need a decision at Finish.
-  const untickedSetCount = movements.reduce(
-    (total, movement) =>
-      total +
-      movement.sets.filter(
-        (item) => !item.completed && hasRecordedPerformance(movement.exercise.kind, item),
-      ).length,
-    0,
-  );
+  const setCounts = workoutSetCounts(movements);
+  // Only entered sets left unticked need a decision at Finish.
+  const untickedSetCount =
+    setCounts.working.unticked + setCounts.warmups.unticked + setCounts.cardio.unticked;
+  const finishSummary = finishQuestion(setCounts);
 
   function toggleSet(movement: DraftMovement, item: DraftSet) {
     updateSet(movement.key, item.key, { completed: !item.completed });
@@ -1670,6 +1676,19 @@ export function WorkoutLogger({
     }
   }
 
+  const finishWorkoutRef = useRef(finishWorkout);
+  finishWorkoutRef.current = finishWorkout;
+
+  /** Turns the warm-ups named in the finish reminder into working sets, then finishes. */
+  function finishAsWorkingSets() {
+    // Rendered first, so the save, and the draft kept if it fails, hold the working sets.
+    flushSync(() => {
+      setWarmupReviewOpen(false);
+      setMovements(countWarmupsAsWorking);
+    });
+    void finishWorkoutRef.current();
+  }
+
   /** The workout a ready check saves, without the shared-draft fields added when finishing. */
   function finishedWorkoutInput(check: Extract<WorkoutFinishCheck, { kind: 'ready' }>) {
     return finishedWorkoutInputRule(finishState(), check);
@@ -1746,10 +1765,6 @@ export function WorkoutLogger({
     const duration = workoutDurationMinutes(nextStart, nextEnd);
     if (duration !== null) changeEditedDuration(duration);
   };
-  const completedSets = movements.flatMap((movement) =>
-    movement.sets.filter((item) => item.completed),
-  );
-  const completedReps = completedSets.reduce((total, item) => total + (item.reps ?? 0), 0);
   const cardioFigures = initialWorkout && isCardioOnly(movements) ? cardioTotals(movements) : null;
   const loggedLaterMinutes = durationOverrideMinutes ?? (previousDurationMinutes || null);
   const liveClock = useMemo<LiveWorkoutClock | undefined>(
@@ -1794,7 +1809,7 @@ export function WorkoutLogger({
     if (initialWorkout) return;
     onLiveSummaryChange({
       name: liveIdentity.name,
-      loggedSets: completedSets.length,
+      loggedSets: setCounts.working.ticked,
       previousDurationMinutes,
       durationOverrideMinutes,
       paused: workoutPaused,
@@ -1803,7 +1818,7 @@ export function WorkoutLogger({
     initialWorkout,
     onLiveSummaryChange,
     liveIdentity.name,
-    completedSets.length,
+    setCounts.working.ticked,
     previousDurationMinutes,
     durationOverrideMinutes,
     workoutPaused,
@@ -1983,11 +1998,11 @@ export function WorkoutLogger({
           )}
           <span>
             <small>Sets</small>
-            <strong>{completedSets.length}</strong>
+            <strong>{setCounts.working.ticked}</strong>
           </span>
           <span>
             <small>Reps</small>
-            <strong>{completedReps}</strong>
+            <strong>{setCounts.reps}</strong>
           </span>
         </>
       )}
@@ -2165,7 +2180,8 @@ export function WorkoutLogger({
               : undefined
           }
           liveClock={liveClock}
-          loggedSets={completedSets.length}
+          loggedSets={setCounts.working.ticked}
+          loggedCardio={setCounts.cardio.ticked}
           paused={workoutPaused}
           menuButtonRef={deleteButtonRef}
           onMinimise={onClose}
@@ -2318,7 +2334,7 @@ export function WorkoutLogger({
 
       {error && <DismissibleInlineError message={error} onDismiss={() => setError(null)} />}
 
-      {cardioFirst && completedSets.length > 1 && cardioFigures && (
+      {cardioFirst && setCounts.cardio.ticked > 1 && cardioFigures && (
         <div className="cardio-session-totals">{summaryFigures}</div>
       )}
       {readOnly && initialWorkout ? (
@@ -2377,6 +2393,7 @@ export function WorkoutLogger({
               onAddSet={() => addSet(movement)}
               onInsertSet={(position) => addSet(movement, position)}
               onSwitch={() => setSwapSheetMovementKey(movement.key)}
+              historyMissing={historyMissing}
               machineTipEligible={machineTipEligible(movement.exercise, historicalWorkouts)}
               onRemove={() => removeMovement(movement.key)}
               onReorder={() => setReorderFromKey(movement.key)}
@@ -2532,7 +2549,7 @@ export function WorkoutLogger({
           dateLabel={loggedLater ? shortDate(workoutDate) : undefined}
           startedAt={startedAt}
           endedAt={inactiveEndAt()}
-          loggedSets={loggedSetCount}
+          logged={unfinishedSetsLabel(setCounts)}
           resuming={Boolean(resumedWorkoutId)}
           saving={saving}
           onSave={() => {
@@ -2616,13 +2633,15 @@ export function WorkoutLogger({
       {inForeground && warmupReviewOpen && warmupOnlyMovements.length > 0 && (
         <WarmupOnlyFinishDialog
           movements={warmupOnlyMovements}
+          untickedSets={untickedSetCount}
           weightUnit={weightUnit}
           saving={saving}
           onKeepWorkingOut={() => setWarmupReviewOpen(false)}
-          onFinishAnyway={() => {
+          onFinishAsWarmups={() => {
             setWarmupReviewOpen(false);
             void finishWorkout();
           }}
+          onFinishAsWorkingSets={finishAsWorkingSets}
         />
       )}
 
@@ -2694,11 +2713,12 @@ export function WorkoutLogger({
               {finishBlocker}
             </p>
           ) : (
-            <p className="workout-finish-summary">
-              <strong>
-                {tickedSetCount} of {tickedSetCount + untickedSetCount} sets ticked
-              </strong>
-            </p>
+            <>
+              <p className="workout-finish-summary">
+                <strong>{finishSummary.headline}</strong>
+              </p>
+              <p>{finishSummary.note}</p>
+            </>
           )}
         </PopupDialog>
       )}
@@ -2901,6 +2921,7 @@ function MovementCard({
   cardioFirst = false,
   number,
   history: exerciseHistory,
+  historyMissing,
   onExerciseHistory,
   onNotesChange,
   onExerciseComplete,
@@ -2936,6 +2957,7 @@ function MovementCard({
   showRestTimes: boolean;
   number: number;
   history: ExerciseHistoryEntry[];
+  historyMissing: MissingRead | null;
   onExerciseHistory: () => void;
   /** Saves the exercise's note for this workout; absent while read-only. */
   onNotesChange?: (notes: string) => void;
@@ -3210,7 +3232,13 @@ function MovementCard({
       otherSets.find((candidate) => candidate.weight_kg !== null)?.weight_kg ??
       null;
     const warning = unusualSetEntryWarning(
-      { reps: item.reps, weightKg: item.weight_kg, referenceWeightKg, skipHighRepWarning },
+      {
+        reps: item.reps,
+        weightKg: item.weight_kg,
+        referenceWeightKg,
+        skipHighRepWarning,
+        usualReps: usualExerciseReps(movement.sets, exerciseHistory),
+      },
       weightUnit,
     );
     if (warning) {
@@ -4000,7 +4028,11 @@ function MovementCard({
               </article>
             ))
           ) : (
-            <p className="movement-history-empty">No previous entries for this exercise yet.</p>
+            <p className="movement-history-empty">
+              {historyMissing
+                ? missingFigures(historyMissing, 'previous entries')
+                : 'No previous entries for this exercise yet.'}
+            </p>
           )}
         </section>
       )}

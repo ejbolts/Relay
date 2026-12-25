@@ -62,7 +62,7 @@ export interface FriendSession {
   name: string;
   /** Workout name and logged duration. */
   title: string;
-  /** Completed sets for strength, or distance for cardio. */
+  /** Working sets for strength, or distance for cardio. */
   detail: string | null;
 }
 
@@ -72,10 +72,10 @@ export function friendSession(workout: FriendFeedItem['workout']): FriendSession
     workout.category === 'cardio' ||
     (workout.movements.length > 0 &&
       workout.movements.every((movement) => movement.exercise.kind === 'cardio'));
-  const completed = workout.movements.flatMap((movement) =>
-    movement.sets.filter((item) => item.completed),
-  );
-  const distance = completed.reduce((total, item) => total + (item.distance_km ?? 0), 0);
+  const sets = strengthSets(workout).length;
+  const distance = workout.movements
+    .flatMap((movement) => movement.sets.filter((item) => item.completed))
+    .reduce((total, item) => total + (item.distance_km ?? 0), 0);
   // Sessions from the Cardio screen are named "<exercise> cardio"; the Cardio label already says so.
   const name = cardio ? workout.name.replace(/ cardio$/i, '') : workout.name;
   return {
@@ -88,7 +88,9 @@ export function friendSession(workout: FriendFeedItem['workout']): FriendSession
       ? distance > 0
         ? `${Number(distance.toFixed(1))} km`
         : null
-      : `${completed.length} ${completed.length === 1 ? 'set' : 'sets'}`,
+      : sets
+        ? `${sets} ${sets === 1 ? 'set' : 'sets'}`
+        : null,
   };
 }
 

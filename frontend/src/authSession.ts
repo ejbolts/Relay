@@ -8,6 +8,7 @@ import {
   readLastUser,
   type CleanupDeps,
 } from './sessionCleanup';
+import { UNREACHABLE_TEXT } from './requestErrors';
 import type { SignInNotice } from './signInNotice';
 import type { User } from './types';
 
@@ -111,7 +112,7 @@ export async function resolveSession(deps: SessionDeps): Promise<AuthState> {
     return {
       status: 'unreachable',
       message: isNetworkFailure(reason)
-        ? 'Cannot reach the server. Check your connection and try again.'
+        ? UNREACHABLE_TEXT
         : 'The server is not responding right now. Try again in a moment.',
     };
   }

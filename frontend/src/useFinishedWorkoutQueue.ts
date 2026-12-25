@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, isWorkoutConflict } from './api';
+import { queueCardioSession } from './cardioWorkout';
 import { isClientOutdated } from './clientVersion';
 import {
   finishedSaveFailure,
@@ -19,7 +20,7 @@ import {
   removeFinishedWorkout,
   type FinishedWorkout,
 } from './finishedWorkoutQueue';
-import type { TrackedWorkout, WorkoutInput } from './types';
+import type { CardioSessionInput, TrackedWorkout, WorkoutInput } from './types';
 import { finishAfterOwnLostSave } from './unansweredDraftSaves';
 import {
   ACTIVE_WORKOUT_DRAFT_KEY,
@@ -246,6 +247,17 @@ export function useFinishedWorkoutQueue(
     return completion;
   }
 
+  /**
+   * Stores a session from the cardio form in the queue before any network request. The active
+   * workout is left alone. `sessionId` stays the same for one filled-in form.
+   */
+  function queueCardio(session: CardioSessionInput, sessionId: string): FinishedWorkout {
+    const finished = queueCardioSession(session, { userId, sessionId, now: Date.now() });
+    reload();
+    wakeRef.current();
+    return finished;
+  }
+
   /** Reopens a refused workout in the logger. Needs the active workout slot to be free. */
   function review(key: string): ActiveWorkoutDraft | null {
     const finished = readFinishedWorkouts().find((item) => finishedWorkoutKey(item) === key);
@@ -317,6 +329,7 @@ export function useFinishedWorkoutQueue(
     conflicts,
     outdated,
     queue,
+    queueCardio,
     review,
     keepMine,
     discard,

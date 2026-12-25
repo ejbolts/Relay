@@ -65,6 +65,7 @@ const dashboard = {
   sets_this_week: 3,
   volume_this_week_kg: 1500,
   current_streak: 1,
+  week_streak: { weeks: 8, best: 8, this_week: false },
   heatmap: [],
   weekly_days: [],
   weekly_sets: { week_start: '2026-10-19', week_end: '2026-10-25' },
@@ -95,6 +96,8 @@ describe("Home's figures while finished workouts wait to be sent", () => {
     expect(shown.history?.total_workouts).toBe(370);
     expect(shown.history?.strength_workouts).toBe(302);
     expect(shown.current_streak).toBe(2);
+    // Two workouts in one week make it one trained week.
+    expect(shown.week_streak).toEqual({ weeks: 9, best: 9, this_week: true });
     expect(shown.recent_workouts.map((workout) => workout.client_session_id)).toEqual(['b', 'a']);
   });
 

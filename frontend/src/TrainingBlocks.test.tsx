@@ -156,6 +156,16 @@ it('offers the block as a tab beside the time ranges', async () => {
   expect(host.querySelector('.progress-hero-value')?.textContent).toContain('90');
 });
 
+it('says the bests are those of the block, and only while one is chosen', async () => {
+  await mount();
+  const bests = () => host.querySelector('.stat-grid')!;
+  expect(bests().previousElementSibling?.textContent).toBe('In this block');
+  expect(bests().getAttribute('aria-label')).toBe('Personal bests in this block');
+  await act(async () => scopeTab('All time').click());
+  expect(host.textContent).not.toContain('In this block');
+  expect(bests().getAttribute('aria-label')).toBe('Personal bests');
+});
+
 it('keeps the tabs when the block has no sessions of the exercise', async () => {
   vi.mocked(api.exerciseProgress).mockImplementation(async (_id, blockId) => ({
     exercise: bench,
