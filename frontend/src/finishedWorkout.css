@@ -322,6 +322,19 @@
   .finished-workout-popup .popup-dialog-footer .pulse-icon {
     display: none;
   }
+
+  /* The photo in its border stands above the reward, which then has the card's full width. */
+  .finished-workout-body .next-reward {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .finished-workout-body .next-reward-copy {
+    width: 100%;
+    flex: none;
+  }
 }
 
 .rep-range-form {
