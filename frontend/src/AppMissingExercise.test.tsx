@@ -305,7 +305,7 @@ describe('a finished workout with an exercise that no longer exists', () => {
             notes: movement.notes,
             machine_photo_ids: [],
             superset_key: movement.supersetKey,
-            sets: movement.sets.map(({ key: _key, ...set }) => set),
+            sets: movement.sets.map((set) => ({ ...set, key: undefined })),
           })),
         },
       },

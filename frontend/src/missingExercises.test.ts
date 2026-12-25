@@ -214,7 +214,7 @@ describe('replacing an exercise in a workout', () => {
 
   it('changes the waiting save of a finished workout the same way', () => {
     const before = draft([movement(fly)]);
-    const { key: _key, ...set } = before.movements[0].sets[0];
+    const set = createWorkoutSet('strength');
     const payload = {
       client_session_id: before.clientSessionId,
       name: 'Push',
