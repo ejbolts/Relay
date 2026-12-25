@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { api } from './api';
 import { createAppHistoryState } from './appNavigation';
+import { pendingFriendInvite } from './friendInvite';
 import { browserBack, browserForward, historySettled } from './historyTestUtils';
+import { pendingTrainInvite } from './trainTogetherInvite';
 import { writeActiveWorkoutDraft } from './workoutDraft';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
@@ -290,6 +292,27 @@ describe('a menu or popup on Home', () => {
     expect(menuOpen()).toBe(false);
     expect(tabButton('Home').getAttribute('aria-current')).toBe('page');
     await vi.waitFor(atHome);
+  });
+
+  it.each([
+    ['a friend link', '#friend=sample-friend', () => pendingFriendInvite()],
+    ['a Train together link', '#train=LinkOverAMenuToken0001', () => pendingTrainInvite()],
+  ])('makes way for %s, which is not lost', async (_, link, invited) => {
+    window.sessionStorage.clear();
+    await mount();
+    await press('.app-tab-start');
+    // Taken before anything closes: what closes puts its own address over the link's, in a browser
+    // even before `hashchange` tells of the link.
+    let taken: string | null = null;
+    window.addEventListener('popstate', () => (taken = invited()), { once: true });
+    await stepping(() => {
+      window.location.hash = link;
+    });
+    await act(async () => historySettled());
+    expect(menuOpen()).toBe(false);
+    expect(taken).toBe(link.split('=')[1]);
+    expect(window.location.hash).toBe('#dashboard');
+    window.sessionStorage.clear();
   });
 
   it('keeps an entry for the next one, opened while Back still closes the first', async () => {

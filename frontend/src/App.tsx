@@ -1847,13 +1847,13 @@ function AppContent() {
       if (arrival === 'settled') return;
       // A Train together link opened over a saved workout's editor joins without leaving it: more
       // may be typed there before the answer comes.
-      if (
-        currentTabRef.current === 'log' &&
-        workoutEditGuardRef.current !== null &&
-        captureTrainInvite()
-      ) {
+      // Taken here: a popup that closes at once puts its own address over the link's.
+      const invited = captureTrainInvite() !== null;
+      if (invited) setTrainInviteTick((tick) => tick + 1);
+      const friend = captureFriendInvite();
+      if (friend) setFriendInvite(friend);
+      if (invited && currentTabRef.current === 'log' && workoutEditGuardRef.current !== null) {
         appHistory.dropLink();
-        setTrainInviteTick((tick) => tick + 1);
         return;
       }
       const next = isAppHistoryState(event.state) ? event.state : null;
