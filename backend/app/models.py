@@ -682,6 +682,9 @@ class ActiveWorkoutSync(Base):
     # auto-save; any other write clears it.
     auto_save: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     auto_save_client_version: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # The last save applied from each device, as [device, number, revision], oldest first, so a
+    # device that never heard back can be merged from what it sent (``active_workouts``).
+    recent_saves: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
 
 class ActiveWorkoutReminder(Base):
