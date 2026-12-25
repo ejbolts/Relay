@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { SHEET_CLOSE_MS } from './PopupDialog';
 import { api } from './api';
+import { refreshCollection, resetCollectionStore } from './collectionStore';
+import { LAST_USER_KEY } from './deviceAccount';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
 import { writeActiveWorkoutDraft, type ActiveWorkoutDraft } from './workoutDraft';
 import { createWorkoutSet } from './workoutSets';
@@ -12,10 +14,12 @@ import type {
   DashboardData,
   Exercise,
   PersonalRecord,
+  ProfileCollection,
   TrackedWorkout,
   WorkoutInput,
 } from './types';
 import { createToastRoot } from './toastTestUtils';
+import { UserContext, type UserSession } from './userContext';
 import { localDate, localDateOf } from './utils';
 
 vi.mock('./api', async (importOriginal) => {
@@ -421,6 +425,79 @@ describe('what the workout achieved', () => {
     await settle();
     await finish();
     expect(lines()).toEqual([]);
+  });
+
+  describe('with the next reward near', () => {
+    /** Three easy sessions behind it, so 80 kg says nothing and the border is near. */
+    beforeEach(async () => {
+      const before = [2, 5, 7].map((ago) => earlier(100, ago));
+      vi.mocked(api.dashboard).mockResolvedValue(totals(3, 7, 2));
+      vi.mocked(api.listWorkouts).mockResolvedValue(before);
+      const user = { id: 'sample-account', username: 'sample', display_name: 'Sample' };
+      window.localStorage.setItem(LAST_USER_KEY, JSON.stringify(user));
+      const regular = {
+        key: 'regular',
+        name: 'Regular',
+        group: 'Consistency',
+        unlocked: false,
+        progress: { current: 47, target: 50, unit: 'workouts' },
+        family: 'workouts',
+        tier: 2,
+      };
+      vi.spyOn(api, 'profileCollection').mockResolvedValue({
+        borders: { borders: [regular] },
+        badges: { badges: [] },
+      } as unknown as ProfileCollection);
+      await refreshCollection();
+      signedIn = { user, updateUser: vi.fn(), signOut: vi.fn(), accountDeleted: vi.fn() } as never;
+    });
+    afterEach(() => {
+      signedIn = null;
+      resetCollectionStore();
+    });
+    let signedIn: UserSession | null = null;
+    const mount = () =>
+      act(async () =>
+        root.render(
+          <UserContext.Provider value={signedIn!}>
+            <App />
+          </UserContext.Provider>,
+        ),
+      );
+    const next = () => popup()!.querySelector('.next-reward')?.textContent;
+
+    it('names it when there is nothing else to say', async () => {
+      liveDraft(localDate());
+      await mount();
+      await settle();
+      await finish();
+      expect(lines()).toEqual([]);
+      expect(next()).toContain('Next: Regular');
+      expect(next()).toContain('48');
+    });
+
+    it('says nothing of it while another finished workout waits to be sent', async () => {
+      liveDraft(localDate());
+      await mount();
+      await settle();
+      await finish();
+      await click(popupButton('Done'));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, SHEET_CLOSE_MS + 20));
+      });
+      // The first one never reaches the server here, so the kept count is one behind.
+      act(() => root.unmount());
+      container.remove();
+      container = document.createElement('div');
+      document.body.append(container);
+      root = createToastRoot(container);
+      liveDraft(localDate());
+      await mount();
+      await settle();
+      await finish();
+      expect(popup()).not.toBeNull();
+      expect(next()).toBeUndefined();
+    });
   });
 
   it('greets the first workout, and only from a log that has loaded', async () => {
