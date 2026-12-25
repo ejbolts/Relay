@@ -34,7 +34,14 @@ export function CardioWeekStripCard({
             </strong>{' '}
             <small>
               min
-              {strip && ` · ${strip.sessions} ${strip.sessions === 1 ? 'session' : 'sessions'}`}
+              {strip && (
+                <>
+                  {' · '}
+                  <span>
+                    {strip.sessions} {strip.sessions === 1 ? 'session' : 'sessions'}
+                  </span>
+                </>
+              )}
             </small>
           </p>
         </div>

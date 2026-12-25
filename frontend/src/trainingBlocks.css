@@ -513,6 +513,7 @@ button.pulse-card.training-block-home {
 .training-block-summary-range {
   color: var(--p-ink-2);
   font-size: 0.85rem;
+  text-wrap: balance;
 }
 .training-block-summary-compare {
   color: var(--p-muted);

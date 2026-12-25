@@ -394,6 +394,7 @@
   font-weight: 600;
   letter-spacing: 0.025em;
   text-transform: uppercase;
+  text-wrap: balance;
 }
 .cardio-week-strip-value {
   margin: 0.15rem 0 0;
@@ -406,6 +407,10 @@
 .cardio-week-strip-value small {
   color: var(--p-muted);
   font-size: 0.8125rem;
+}
+/* "2 sessions" goes to the next line whole. */
+.cardio-week-strip-value small span {
+  white-space: nowrap;
 }
 .cardio-week-strip-head .pulse-button {
   flex-shrink: 0;
@@ -425,8 +430,6 @@
 .cardio-week-strip-goal .pulse-button {
   grid-column: 1 / -1;
   justify-self: start;
-  min-height: 2.75rem;
-  padding-inline: 0;
 }
 .cardio-week-strip-meter {
   grid-column: 1 / -1;
