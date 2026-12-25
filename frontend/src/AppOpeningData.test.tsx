@@ -27,6 +27,7 @@ import type {
   User,
 } from './types';
 import { UserContext, type UserSession } from './userContext';
+import { ApiError } from './api';
 
 const socket = vi.hoisted(() => ({ open: false }));
 vi.mock('./presence', async (original) => ({
@@ -608,10 +609,49 @@ it('gives a split back as it was typed when its save fails after a tap elsewhere
   expect(document.querySelector('.routine-editor-screen')).toBeNull();
   // What was saved is not offered again.
   await tapSettings();
+  // What's new may lie over Settings. Back then only closes it.
+  if (document.querySelector('.release-announcement')) await browserBack();
   await browserBack();
   await vi.waitFor(() => expect(host.querySelector('.split-manager')).not.toBeNull());
   await settled();
   expect(document.querySelector('.routine-editor-screen')).toBeNull();
+}, 35_000);
+
+it('keeps the way back to a split that was not saved until it is answered', async () => {
+  const { answer } = await saveSplitWithStartWaiting();
+  await tapSettings();
+  await act(async () => answer.answer(new Error('Offline')));
+  // Looking at another app does not end it, and a newer message only takes its place.
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  visibility.mockRestore();
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  expect(toastText()).toContain("Your split wasn't saved.");
+  const updates = [...host.querySelectorAll('button')].find(
+    ({ textContent }) => textContent === 'Check for updates',
+  );
+  await click(updates!);
+  await vi.waitFor(() => expect(toastText()).toContain('Could not check for updates.'));
+  await click(toastButton('Dismiss notification')!);
+  expect(toastText()).toContain("Your split wasn't saved.");
+  await click(toastButton('Edit split')!);
+  await vi.waitFor(() => expect(splitName()?.value).toBe('My revised split'));
+  expect(toastText()).toBeNull();
+
+  // Closing the message gives the draft up.
+  vi.mocked(api.routines.create).mockImplementation(async (split) => ({ ...split, id: 'new' }));
+  await submitSplit();
+  await settled();
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+}, 35_000);
+
+it('does not claim that a split was not saved when the answer never arrived', async () => {
+  const { answer } = await saveSplitWithStartWaiting();
+  await tapSettings();
+  await act(async () => answer.answer(new ApiError('Relay is not reachable.')));
+  expect(toastText()).toContain('Your split may not have been saved.');
+  await click(toastButton("Dismiss and discard the split's changes")!);
+  expect(toastText()).toBeNull();
 }, 35_000);
 
 it.each([
