@@ -10,7 +10,7 @@ import { ProgressScreen } from './App';
 import { api } from './api';
 import type { ExerciseDetailHeader } from './ProgressScreen';
 import { createToastRoot } from './toastTestUtils';
-import type { Exercise } from './types';
+import type { Exercise, PersonalRecord } from './types';
 
 const pec: Exercise = {
   id: 'pec',
@@ -33,7 +33,12 @@ const setHeader = (next: ExerciseDetailHeader | null) => {
 };
 
 /** As in the app: a new refresh function in every render, and new exercises when data changed. */
-const show = (revision: number, exercises: Exercise[], refresh: () => Promise<void>) =>
+const show = (
+  revision: number,
+  exercises: Exercise[],
+  refresh: () => Promise<void>,
+  records: PersonalRecord[] = nothing,
+) =>
   act(async () =>
     root.render(
       <ProgressScreen
@@ -41,7 +46,7 @@ const show = (revision: number, exercises: Exercise[], refresh: () => Promise<vo
         dataRevision={`${revision}`}
         exercises={exercises}
         measurements={nothing}
-        personalRecords={nothing}
+        personalRecords={records}
         cardio={{ rows: exercises.slice(2), summaries: [], sessions: new Map() }}
         renderCardio={() => null}
         onOpenWorkout={() => {}}
@@ -64,7 +69,17 @@ beforeEach(() => {
     exercise: { ...pec, id },
     personal_best_weight_kg: 60,
     personal_best_estimated_1rm: 75,
-    points: [],
+    points: [
+      {
+        workout_id: 'one',
+        workout_date: '2026-10-01',
+        estimated_1rm: 75,
+        best_weight_kg: 60,
+        best_reps: 8,
+        volume_kg: 1440,
+        best_rpe: null,
+      },
+    ],
   }));
   header = null;
   host = document.createElement('div');
@@ -83,23 +98,29 @@ it('frees the data of earlier renders while workouts are saved and exercises are
   const collectGarbage = runInNewContext('gc') as () => void;
   const loaded: WeakRef<Exercise[]>[] = [];
   const visits = [['pec'], ['row'], ['run', 'pec'], [], ['run'], ['row', 'run']];
+  let records: PersonalRecord[] = [];
   async function saveAndVisit(revision: number) {
     const exercises = [pec, row, run].map((exercise) => ({ ...exercise }));
     loaded.push(new WeakRef(exercises));
     // The app's refresh function knows the data of the render it was made in.
     const refresh = async () => void exercises.length;
-    await show(revision, exercises, refresh);
-    for (const id of visits[revision % visits.length]) {
+    // As the answers to a refresh arrive: the exercises, the records, then the revision.
+    await show(revision - 1, exercises, refresh, records);
+    records = [];
+    await show(revision - 1, exercises, refresh, records);
+    await show(revision, exercises, refresh, records);
+    // Then workouts saved without opening an exercise.
+    for (const id of revision > 18 ? [] : visits[revision % visits.length]) {
       await open(id);
       await back();
     }
   }
-  for (let revision = 1; revision <= 18; revision += 1) await saveAndVisit(revision);
+  for (let revision = 1; revision <= 30; revision += 1) await saveAndVisit(revision);
   await new Promise((resolve) => setTimeout(resolve, 20));
   collectGarbage();
   const kept = loaded.flatMap((data, index) => (data.deref() ? [index + 1] : []));
   // The first render, whose functions stay in use, and the latest ones. Two functions that keep
-  // each other's renders alive leave 12 or more of the 18.
+  // each other's renders alive leave 14 or more of the 30.
   expect(kept.length, `kept: ${kept.join(', ')}`).toBeLessThanOrEqual(6);
 });
 
