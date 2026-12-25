@@ -405,8 +405,8 @@ async function requestJson<T>(
   }
   const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
   checkAccount();
-  if (changes) keepSave(method, path, value);
   onHeaders?.(response.headers);
+  if (changes) keepSave(method, path, value);
   return value;
 }
 
