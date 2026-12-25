@@ -702,7 +702,7 @@ export function partnerChangeRefusedNotice(message: string | undefined): string 
  */
 export function joinWaitsForEditNotice(names: string[], saving: boolean): string {
   return saving
-    ? `Training with ${nameList(names)} once your edit is saved.`
+    ? `Training with ${nameList(names)} once your edit is\u00a0saved.`
     : `Save or discard your changes to train with ${nameList(names)}.`;
 }
 

@@ -271,7 +271,7 @@ describe(
       await openLink();
 
       expect(api.trainTogether.join).toHaveBeenCalledOnce();
-      expect(document.body.textContent).toContain('Training with Sam once your edit is saved.');
+      expect(document.body.textContent).toContain('Training with Sam once your edit is\u00a0saved.');
       expect(saveButton()?.textContent).toBe('Saving…');
       expect(liveOpen()).toBe(false);
 
