@@ -273,3 +273,8 @@ done 23:50:56
 23:55 D22 planned (CHANGES.md). Tools r3/size/: maps.sh builds both with source maps, mods.mjs lists growth per module; first result r3/size/first.txt.
   Raw growth before Home: index.js +35 KB (appUpdates.ts release text 8.5, workoutFinish 5.3, activeWorkoutSynchronizer 2.8, unansweredDraftSaves 2.5, relativeStrength 2.4, pendingCommentQueue 2.2 ...), App.js +30 KB (cardioWorkout 4.8, App 4.1, cardioForm 2.1, editAwardLoss 1.8, WeighIn* ...).
 AFTER THE RESET (00:20): resume in this order: D21 review (fresh) | C8 a5a7 | D19 a03a | A5 a8f3 | A15 ac95 | D11 a532 | preview aab6 ; then C4, A14, D10+D12, D20, B2, B10, A11, C5, D22 last.
+23:54 D21 reviewer started (fresh, rv-question). 
+00:03 D21 review: MERGE AFTER SMALL FIXES (r3/review-question-differs.md); send all 6 + wording + ask at once if loaded to a5104b5e0e2663c17
+00:05 D21 builder on its corrections.
+00:26 RESET. Woke C8 a5a7, D19 a03a (then B2), A5 a8f3, A15 ac95, D11 a532, preview aab6; D21 a510 running. Next: C4, A14, D10+D12, D20, B10, A11, C5.
+00:33 also started: C4 a119 (wt finish-popup), A11 ab42, C5 a5ae, D12+D10 (new), D20 (new), A14 (new). Not started: B10 (after B2), D22 (last).

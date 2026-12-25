@@ -1,0 +1,9 @@
+# Since 25 Dec, 00:20 UTC (read after WAVE3, WAVE4 and WAVE5)
+
+- The usage limit was renewed; the next stop is about 03:30 to 05:00 UTC. Commit and push after every working step; keep "done / left / next commands" at the top of your report in /tmp/relay-review/r3/.
+- 52 pull requests are open (#677 to #728, list with branches in /tmp/relay-review/prs.txt); all merge in number order without a conflict. Before you hand back: `python3 /tmp/relay-review/merge-order.py --only none --pairs <your branch>` must list no conflict except with pull requests you name in "Merge #x first" and have merged into your branch. Release note lines: `note-anchor.py <worktree> "**Your bullet:**"`.
+- **A clean merge can still crash.** #676 used a helper whose import #720 had removed; git said nothing. If you remove or rename an export, an import or a CSS class, search the other open branches for it.
+- **What loads before Home is a budget now (D22).** All 52 together load 23 KB more before Home than today. New code that Home does not need at once must be loaded later (`lazyScreens.tsx`, dynamic import). Don't import a big module from `App.tsx`, `TodayScreen.tsx` or anything they import. Release note bullets: one or two short sentences.
+- Never bring the "- 2.5 / + 2.5" buttons back. No `mobile/` source file may change, only `mobile/PARITY.md` and expected values in mobile tests that a shared rule changes.
+- Popups must be readable at a glance: short sentences, the consequence of each button in a few words.
+- At most about 60 tool calls until your first hand-back; use small scripts that do several steps in one call.
