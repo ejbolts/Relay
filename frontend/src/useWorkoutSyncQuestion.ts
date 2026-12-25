@@ -1,18 +1,35 @@
 import { useEffect, useRef, useState } from 'react';
+import { savedWorkoutOf } from './activeWorkoutSyncDiff';
 import type { WorkoutSyncConflict } from './activeWorkoutSynchronizer';
 import type { TrackedWorkout } from './types';
-import { savedWorkoutMatchesOldDraft } from './workoutDraft';
+import { savedWorkoutMatchesOldDraft, type ActiveWorkoutDraft } from './workoutDraft';
 
 /** How long the question waits for the workouts before it is asked without them. */
 const QUESTION_WAIT_MS = 5000;
-/** The same while the app opens, when everything else is read too. */
+/** The same while the app opens, when everything else is read too; never longer in all. */
 const OPENING_WAIT_MS = 15_000;
+/** The same once Finish needs the answer. */
+const FINISH_WAIT_MS = 2000;
+
+let hurry: (() => Promise<void>) | null = null;
+
+/** For Finish, which needs the answer: a question still waiting comes sooner, this waits for it. */
+export async function syncQuestionReady() {
+  await hurry?.();
+}
+
+/** Whether `workouts` has what another device made of the workout open here. */
+function isLoaded(open: ActiveWorkoutDraft, workouts: TrackedWorkout[]): boolean {
+  const saved = savedWorkoutOf(open, workouts);
+  if (!saved || !open.resumingWorkoutId) return saved !== null;
+  return (saved.revision ?? 0) > (open.resumingWorkoutRevision ?? 0);
+}
 
 /**
  * The question about two devices once it can be asked, or null. When another device ended the
  * workout that is open here, the workout it saved is read first (`readWorkouts`, once the app has
- * `opened`): the question compares with it and never comes up when nothing is missing, as the draft
- * then goes by itself.
+ * `opened`), unless it is loaded: the question compares with it and never comes up when nothing is
+ * missing, as the draft then goes by itself.
  */
 export function useWorkoutSyncQuestion(
   conflict: WorkoutSyncConflict | null,
@@ -23,25 +40,39 @@ export function useWorkoutSyncQuestion(
   const local = conflict?.local;
   const ended = local && !conflict.remote.draft ? (local.clientSessionId ?? '') : null;
   const [read, setRead] = useState<string | null>(null);
+  const waiting = local && ended !== null && read !== ended && !isLoaded(local, workouts);
   const latest = useRef(readWorkouts);
   latest.current = readWorkouts;
+  const since = useRef(0);
   useEffect(() => {
-    if (ended === null) return;
+    since.current = Date.now();
+  }, [ended, waiting]);
+  useEffect(() => {
+    if (!waiting) return;
     let current = true;
     const ask = () => {
       if (current) setRead(ended);
     };
-    const limit = window.setTimeout(ask, opened ? QUESTION_WAIT_MS : OPENING_WAIT_MS);
+    const left = Math.max(0, since.current + OPENING_WAIT_MS - Date.now());
+    let limit = window.setTimeout(ask, opened ? Math.min(left, QUESTION_WAIT_MS) : left);
+    let done = () => undefined as void;
+    const asked = new Promise<void>((resolve) => (done = resolve));
+    hurry = () => {
+      window.clearTimeout(limit);
+      limit = window.setTimeout(ask, Math.min(left, FINISH_WAIT_MS));
+      return asked;
+    };
     if (opened) latest.current().then(ask, ask);
     return () => {
       current = false;
+      hurry = null;
       window.clearTimeout(limit);
+      done();
     };
-  }, [ended, opened]);
+  }, [ended, opened, waiting]);
   // Ended on both, as in the moment after the draft went by itself: nothing left to choose.
   if (!conflict || (!local && !conflict.remote.draft)) return null;
   if (!local || ended === null) return conflict;
-  if (read !== ended || workouts.some((item) => savedWorkoutMatchesOldDraft(local, item)))
-    return null;
+  if (waiting || workouts.some((item) => savedWorkoutMatchesOldDraft(local, item))) return null;
   return conflict;
 }

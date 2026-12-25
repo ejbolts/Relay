@@ -1,3 +1,4 @@
+import { syncQuestionReady } from './useWorkoutSyncQuestion';
 import { useEffect, useRef, useState } from 'react';
 import { api, isConnectionFailure } from './api';
 import {
@@ -69,7 +70,13 @@ function withAutoSave<T extends { draft: ActiveWorkoutDraft | null }>(change: T)
 
 let currentSync: ActiveWorkoutSynchronizer | null = null;
 export async function sharedWorkoutFinishFields() {
-  return currentSync ? currentSync.finishFields() : {};
+  try {
+    return currentSync ? await currentSync.finishFields() : {};
+  } catch (reason) {
+    // It may point to the question which version to keep: that is on the screen first.
+    await syncQuestionReady();
+    throw reason;
+  }
 }
 
 export function useActiveWorkoutSync(userId: string | null) {
