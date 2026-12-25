@@ -1,11 +1,7 @@
 import postcss, { type Rule } from 'postcss';
-import { describe, expect, it } from 'vitest';
+import { build, type Rollup } from 'vite';
+import { beforeAll, describe, expect, it } from 'vitest';
 
-const styles = import.meta.glob<string>('./*.css', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-});
 const sources = import.meta.glob<string>('./*.tsx', {
   query: '?raw',
   import: 'default',
@@ -23,13 +19,23 @@ const MENUS = [
   'profile-follow-menu',
 ];
 /** What the shared sheet decides, so that no menu drifts away from the others again. */
-const LOOK = /^(background|border|border-(radius|color|width|style)|box-shadow|padding|animation)$/;
+const LOOK =
+  /^(background|border|border-(radius|color|width|style)|box-shadow|padding|animation|font-size|min-height)$/;
 
-function rulesOf(sheet: string): Rule[] {
-  const rules: Rule[] = [];
-  postcss.parse(styles[`./${sheet}`]).walkRules((rule) => void rules.push(rule));
-  return rules;
-}
+/** Every rule of the app, in the order it loads them. */
+const rules: Rule[] = [];
+beforeAll(async () => {
+  const { output } = (await build({
+    configFile: false,
+    logLevel: 'error',
+    publicDir: false,
+    build: { write: false, minify: false, rollupOptions: { input: 'src/appStyles.ts' } },
+  })) as Rollup.RollupOutput;
+  const sheet = output.find((file) => file.fileName.endsWith('.css'));
+  if (sheet?.type !== 'asset') throw new Error('No stylesheet was built');
+  postcss.parse(String(sheet.source)).walkRules((rule) => void rules.push(rule));
+  expect(rules.length).toBeGreaterThan(1000);
+}, 60_000);
 
 function declared(rule: Rule | undefined): Record<string, string> {
   const values: Record<string, string> = {};
@@ -55,44 +61,32 @@ describe('the menus that open from a button', () => {
     }
   });
 
-  it('have rows a thumb can hit, in every step of the menu', () => {
-    const row = rulesOf('appMenu.css').find(
+  it('have rows a thumb can hit', () => {
+    const row = rules.find(
       (rule) => rule.selector === '.app-menu button:where(:not(.pulse-button))',
     );
     // 2.75rem is 44px, and grows with the text.
     expect(declared(row)['min-height']).toBe('2.75rem');
-    const rowHeights = Object.keys(styles)
-      .filter((file) => file !== './appMenu.css')
-      .flatMap((file) => rulesOf(file.slice(2)))
-      .filter((rule) =>
-        rule.selectors.some((selector) =>
-          MENUS.some((menu) => new RegExp(`\\.${menu}\\b.*button`).test(selector)),
-        ),
-      )
-      .flatMap((rule) => Object.keys(declared(rule)))
-      .filter((property) => /height$/.test(property));
-    expect(rowHeights).toEqual([]);
   });
 
-  it('keep only their place and width in their own stylesheets', () => {
-    const own = Object.keys(styles)
-      .filter((file) => file !== './appMenu.css')
-      .flatMap((file) =>
-        rulesOf(file.slice(2))
-          .filter((rule) =>
-            rule.selectors.some((selector) =>
-              MENUS.some((menu) => new RegExp(`\\.${menu}( button)?$`).test(selector)),
-            ),
-          )
-          .flatMap((rule) => Object.keys(declared(rule)))
+  it('keep only their place and width for themselves', () => {
+    // Matches the menu and its items, not what stands inside an item, such as a set type's letter.
+    const own = MENUS.map((menu) => new RegExp(`\\.${menu}( button[^ ]*)?$`));
+    const placed = rules.filter((rule) =>
+      rule.selectors.some((selector) => own.some((menu) => menu.test(selector))),
+    );
+    expect(placed.length).toBeGreaterThanOrEqual(MENUS.length);
+    expect(
+      placed.flatMap((rule) =>
+        Object.keys(declared(rule))
           .filter((property) => LOOK.test(property))
-          .map((property) => `${file}: ${property}`),
-      );
-    expect(own).toEqual([]);
+          .map((property) => `${rule.selector} sets ${property}`),
+      ),
+    ).toEqual([]);
   });
 
   it('mark what removes something in red, with a line above it', () => {
-    const danger = rulesOf('appMenu.css').find((rule) => rule.selector.includes('.is-danger'));
+    const danger = rules.find((rule) => rule.selectors.includes('.app-menu .is-danger'));
     expect(declared(danger).color).toBe('var(--p-danger)');
     for (const [file, label] of [
       ['WorkoutLoggerScreen', 'Remove exercise'],
