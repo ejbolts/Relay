@@ -170,34 +170,36 @@ export function WorkoutRecovery({
               : `${missing.length === 1 ? 'An exercise' : 'Some exercises'} in this workout can't be found any more. Choose another to keep the sets.`}
           </p>
           {!problem.offline && problem.message && <p role="alert">{problem.message}</p>}
-          {missing.map((movement) => (
-            <section className="pulse-card" key={movement.key}>
-              <strong>{nameOf(movement, draft)}</strong>
-              <p>{setsText(movement, weightUnit)}</p>
-              <button
-                type="button"
-                className="pulse-button secondary block"
-                onClick={() => setChoosing(movement)}
-              >
-                Choose an exercise
-              </button>
-            </section>
-          ))}
-          <button
-            type="button"
-            className="pulse-button secondary block"
-            onClick={() => void recover()}
-          >
-            Try again
-          </button>
-          <button
-            ref={discardRef}
-            type="button"
-            className="pulse-button danger-soft block"
-            onClick={() => setDiscarding(true)}
-          >
-            Discard workout
-          </button>
+          <div className="movement-stack">
+            {missing.map((movement) => (
+              <section className="pulse-card" key={movement.key}>
+                <strong>{nameOf(movement, draft)}</strong>
+                <p>{setsText(movement, weightUnit)}</p>
+                <button
+                  type="button"
+                  className="pulse-button secondary block"
+                  onClick={() => setChoosing(movement)}
+                >
+                  Choose an exercise
+                </button>
+              </section>
+            ))}
+            <button
+              type="button"
+              className="pulse-button secondary block"
+              onClick={() => void recover()}
+            >
+              Try again
+            </button>
+            <button
+              ref={discardRef}
+              type="button"
+              className="pulse-button danger-soft block"
+              onClick={() => setDiscarding(true)}
+            >
+              Discard workout
+            </button>
+          </div>
         </>
       )}
       {choosing && draft && (

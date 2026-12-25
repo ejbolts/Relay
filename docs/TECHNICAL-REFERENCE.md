@@ -513,6 +513,17 @@ drafts; workout/cardio saves and stale routine editors also resolve those IDs. I
 keeps destinations referenced by merges. Test with `backend/tests/test_exercise_merge.py`,
 `ExerciseMergeDialog.test.tsx` and workout recovery tests.
 
+**A workout whose exercise is gone.** Import undo keeps every exercise of the live draft the
+server holds, so only a workout the server hasn't received yet can lose one. Each movement of the
+active draft therefore carries `exercise`: its id and the fields of `POST /api/exercises`. It is
+optional, the server stores it unread, and it counts only while its id is the movement's
+`exerciseId`, as an older release can swap the exercise and leave it behind.
+`frontend/src/missingExercises.ts` reads the exercises from the server (never a saved copy), takes
+the account's exercise of the same name and kind or creates it, and swaps the id. The server
+refuses a taken name with `409`, so repeating it can't make a second one. `WorkoutRecovery.tsx`
+runs it for the live workout and offers another exercise or discarding for the rest;
+`useFinishedWorkoutQueue.ts` runs it once for a finished workout refused with `422`.
+
 Exercise names map to standard exercises in two tiers. A name that can only mean one standard
 exercise, such as Military Press or Barbell Shoulder Press for Overhead Press, belongs in the
 server's `EXERCISE_ALIAS_GROUPS` (`backend/app/exercise_aliases.py`): imports, new exercises,

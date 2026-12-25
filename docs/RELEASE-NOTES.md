@@ -51,6 +51,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Splits and calendar:** A split that follows your workouts keeps its planned rest after a day off, and the calendar legend names the types of planned and missed days.
 - **Imports:** Assisted pull-ups and dips exported with negative weights from Strength Level, Hevy or Strong import as Assisted exercises, and an empty Import history says "No imports yet."
 - **Undoing an import:** Exercises you have since put in a split stay in your library, and Home and Splits open again if an earlier undo broke them.
+- **Workout recovery:** A workout logged without signal opens again with all its sets when an import undone on another device took one of its exercises away.
 - **Busy imports:** Importing a long history no longer freezes Relay for everyone else. A workout finished meanwhile is saved once the import is done.
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
