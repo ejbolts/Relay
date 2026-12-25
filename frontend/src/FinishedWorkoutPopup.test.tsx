@@ -7,7 +7,8 @@ import { api } from './api';
 import type { FinishLift, FinishNews, FinishTip } from './finishLines';
 import type { FinishSummary } from './finishSummary';
 import { storedWorkoutShareReminder, workoutShareReminderKey } from './workoutShareReminder';
-import type { Routine } from './types';
+import { UserContext } from './userContext';
+import type { Routine, User } from './types';
 
 vi.mock('./api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api')>();
@@ -328,4 +329,51 @@ it('opens a summary kept by an earlier release', async () => {
   expect(popup().querySelector('h2')?.textContent).toBe('Lower body workout');
   expect(popup().querySelector('.finished-workout-lifts')).toBeNull();
   expect(steps()).toEqual([]);
+});
+
+describe('the next reward', () => {
+  const user = { id: 'sample', username: 'sample', display_name: 'Sample Lifter' } as User;
+  const reward = {
+    key: 'regular',
+    name: 'Regular',
+    progress: { current: 44, target: 50, unit: 'workouts' },
+  };
+  const show = (value: FinishSummary) =>
+    act(async () =>
+      root.render(
+        <UserContext.Provider value={{ user } as never}>
+          <FinishedWorkoutPopup summary={value} {...actions} />
+        </UserContext.Provider>,
+      ),
+    );
+  const line = () => popup().querySelector('.next-reward');
+
+  it('is there at once when the workout has no other news', async () => {
+    await show(withNews({ reward }));
+    expect(line()?.textContent).toContain('Next: Regular');
+    expect(line()?.textContent).toContain('44 / 50 workouts');
+    // Part of the summary, with nothing to press.
+    expect(line()?.querySelector('button')).toBeNull();
+  });
+
+  it('gives way to a lift or a tip', async () => {
+    const heaviest: FinishLift = {
+      exerciseId: 'squat',
+      name: 'Squat',
+      kind: 'heaviest',
+      scope: 'all_time',
+      load: 'plain',
+      set: { weightKg: 100, reps: 5 },
+    };
+    await show(withNews({ reward, lifts: [heaviest] }));
+    expect(line()).toBeNull();
+    await show(withNews({ reward, tip: machinesTip }));
+    expect(steps()).not.toHaveLength(0);
+    expect(line()).toBeNull();
+  });
+
+  it('is absent from a summary without one, such as an older one kept on the device', async () => {
+    await show(summary);
+    expect(line()).toBeNull();
+  });
 });

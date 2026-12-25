@@ -8,6 +8,7 @@ import {
   finishSetsNote,
   finishTip,
   isRecordLine,
+  shownReward,
   type FinishLift,
   type FinishLiftsInput,
 } from './finishLines';
@@ -374,6 +375,30 @@ it.each([
   [{ sets: 0, warmups: 3 }, '3 warm-ups'],
 ])('names what is not among the sets: %o', (summary, expected) => {
   expect(finishSetsNote(summary)).toBe(expected);
+});
+
+it('names the next reward only when there is no lift and no tip', () => {
+  const reward = {
+    key: 'regular',
+    name: 'Regular',
+    progress: { current: 44, target: 50, unit: 'workouts' },
+  };
+  const lift: FinishLift = {
+    exerciseId: 'lift',
+    name: 'Bench Press',
+    kind: 'heaviest',
+    scope: 'all_time',
+    load: 'plain',
+  };
+  const news = { greeting: null, lifts: [], tip: null, reward };
+  expect(shownReward(news)).toBe(reward);
+  expect(shownReward({ ...news, greeting: 'back' })).toBe(reward);
+  expect(shownReward({ ...news, lifts: [lift] })).toBeNull();
+  const tip = { kind: 'machines', exerciseId: 'press', exerciseName: 'Leg Press' } as const;
+  expect(shownReward({ ...news, tip })).toBeNull();
+  // News kept by an older release has no reward.
+  expect(shownReward({ greeting: null, lifts: [], tip: null })).toBeNull();
+  expect(shownReward(undefined)).toBeNull();
 });
 
 describe('the greeting', () => {

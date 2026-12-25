@@ -43,6 +43,7 @@ import type {
   Exercise,
   ExerciseCreateInput,
   PersonalRecord,
+  ProfileBorder,
   SharedProfileSummary,
   TrackedWorkout,
   WeeklyMuscleContribution,
@@ -186,7 +187,11 @@ import { multiMachineExerciseId } from './machineUsage';
 import { onTipTarget, type TipAction } from './tipActions';
 import { Toast, useToast } from './Toast';
 import { UnlockCelebrations } from './lazyScreens';
+import type { MoreRewards } from './UnlockSpotlight';
+import type { CollectionPlace } from './ProfileBorderPicker';
+import { moreRewardsLabel } from './profileUnlocks';
 import { CollectionPrefetch } from './CollectionPrefetch';
+import { cachedCollection } from './collectionStore';
 import { TrainingBlockDialog } from './lazyScreens';
 import {
   buildFinishSummary,
@@ -537,6 +542,14 @@ function AppContent() {
   const [liveWorkoutSummary, setLiveWorkoutSummary] = useState<LiveWorkoutSummary | null>(null);
   // A new border or badge's celebration is open; other prompts and tips wait for it.
   const [unlockSpotlightOpen, setUnlockSpotlightOpen] = useState(false);
+  /** Rewards a celebration ended without showing, until a toast has said so. */
+  const [moreRewards, setMoreRewards] = useState<MoreRewards | null>(null);
+  /** Where the profile opens the Collection as it shows. */
+  const [collectionToOpen, setCollectionToOpen] = useState<CollectionPlace | null>(null);
+  // Asked for once: opening another screen first, say before the profile has loaded, drops it.
+  useEffect(() => {
+    if (tab !== 'profile') setCollectionToOpen(null);
+  }, [tab]);
   const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
   const [workoutResumeRequest, setWorkoutResumeRequest] = useState(0);
   const [navDirection, setNavDirection] = useState<'forward' | 'back'>('forward');
@@ -1847,13 +1860,18 @@ function AppContent() {
   }, []);
 
   /** The finished pop-up's lines. They are extra: a workout is never held up by them. */
-  function finishNews(summary: FinishSummary, describe?: DescribeFinish) {
+  function finishNews(
+    summary: FinishSummary,
+    borders: ProfileBorder[] | null,
+    describe?: DescribeFinish,
+  ) {
     try {
       return describe?.({
         summary,
         workouts: shownWorkouts,
         history: historySummary,
         olderBefore: historySummary && !olderHistoryAvailable ? null : historyStart,
+        borders,
         today: localDate(),
       });
     } catch {
@@ -1865,9 +1883,11 @@ function AppContent() {
     const wasEditing = editingWorkout !== null;
     const resumedId = resumingWorkoutId;
     if (!wasEditing) {
+      // The kept Collection does not know of workouts still waiting to send, so it says nothing then.
+      const borders = finishedQueue.items.length ? null : cachedCollection()?.borders.borders;
       finishedQueue.queue(payload);
       const summary = buildFinishSummary(payload, exercises, shownWorkouts, Date.now(), resumedId);
-      rememberFinish({ ...summary, news: finishNews(summary, describe) });
+      rememberFinish({ ...summary, news: finishNews(summary, borders ?? null, describe) });
       setActiveWorkoutStartedAt(null);
       setActivePartnerId(null);
       setResumingWorkoutId(null);
@@ -2438,6 +2458,7 @@ function AppContent() {
       // Let the result of a manual update check appear over the open notes.
       (toastActive && !(announcement.open && launchPrompt === 'release')) ||
       unlockSpotlightOpen ||
+      moreRewards !== null ||
       finishPopupOpen ||
       completionRecords.length > 0 ||
       (tab === 'shared-profile' && sharedProfile?.invite === true),
@@ -2459,6 +2480,49 @@ function AppContent() {
     !importStepPending &&
     !announcement.open &&
     canShowPrompts;
+  // New borders and badges are asked for behind the finish pop-up, and shown once it has closed.
+  const rewardsMayAsk =
+    !loading &&
+    !signingIn &&
+    sessionConfirmed &&
+    homeConfirmed &&
+    tab !== 'log' &&
+    !prompt &&
+    !homeGuideShown &&
+    !weeklyReviewOpen;
+  useEffect(() => {
+    // After the finish pop-up, new records or an error on screen, so it covers none of them.
+    if (
+      !moreRewards ||
+      unlockSpotlightOpen ||
+      finishPopupOpen ||
+      toastActive ||
+      completionRecords.length > 0
+    )
+      return;
+    setMoreRewards(null);
+    showToast({
+      message: moreRewardsLabel(moreRewards.count),
+      duration: 'important',
+      action: {
+        label: 'Open',
+        run: () => {
+          dismissToast();
+          setCollectionToOpen(moreRewards);
+          setTab('profile');
+        },
+      },
+    });
+  }, [
+    moreRewards,
+    unlockSpotlightOpen,
+    finishPopupOpen,
+    toastActive,
+    completionRecords.length,
+    showToast,
+    dismissToast,
+    setTab,
+  ]);
   // The first prompt to open by itself is the only one this visit; the rest wait for the next.
   const openedPrompt: LaunchPrompt | null =
     prompt === 'release'
@@ -2491,6 +2555,7 @@ function AppContent() {
         !home.editing &&
         !toastActive &&
         !unlockSpotlightOpen &&
+        moreRewards === null &&
         !finishPopupOpen &&
         completionRecords.length === 0 &&
         !workoutSaveBlocked &&
@@ -2516,6 +2581,7 @@ function AppContent() {
     home.editing,
     toastActive,
     unlockSpotlightOpen,
+    moreRewards,
     finishPopupOpen,
     completionRecords.length,
     workoutSaveBlocked,
@@ -2795,18 +2861,10 @@ function AppContent() {
         {/* New borders and badges, after a save; a workout's wait until its pop-up closes. */}
         <UnlockCelebrations
           revision={dataRevision}
-          ready={
-            !loading &&
-            !signingIn &&
-            sessionConfirmed &&
-            homeConfirmed &&
-            tab !== 'log' &&
-            !prompt &&
-            !homeGuideShown &&
-            !weeklyReviewOpen &&
-            !finishPopupOpen
-          }
+          mayAsk={rewardsMayAsk}
+          ready={rewardsMayAsk && !finishPopupOpen}
           onOpenChange={setUnlockSpotlightOpen}
+          onMoreRewards={setMoreRewards}
         />
         {/* Reads the Collection ahead, so it opens on a copy without waiting. */}
         <CollectionPrefetch
@@ -2814,7 +2872,8 @@ function AppContent() {
           revision={dataRevision}
           ready={!loading && !signingIn && sessionConfirmed && homeConfirmed}
         />
-        {completionRecords.length > 0 && (
+        {/* Records first, then the rewards they earned: neither covers the other. */}
+        {completionRecords.length > 0 && !unlockSpotlightOpen && (
           <Toast
             id={completionRecords.map((record) => record.id).join()}
             variant="celebrate"
@@ -3466,7 +3525,10 @@ function AppContent() {
                 key={user.id}
                 onOpenSplits={openSplits}
                 dataRevision={dataRevision}
+                workouts={loading ? null : workouts}
                 active={tab === 'profile'}
+                openCollection={collectionToOpen}
+                onCollectionClosed={() => setCollectionToOpen(null)}
                 preloadReady={startupRefreshed}
                 onChooseSharing={openSharingSettings}
                 renderWorkouts={(props) => (

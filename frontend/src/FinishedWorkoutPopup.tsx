@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Icon } from './Icon';
+import { NextRewardSummary } from './NextRewardSummary';
 import { closeTopOverlay } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { RepRangeDialog } from './RepRangeDialog';
 import { formatVolume, shortDate } from './trainingSummary';
 import { formatWeight } from './weightUnits';
 import { useWeightUnit } from './trainingPreferencesContext';
+import { useUserSession } from './userContext';
 import { useWorkoutShareReminder } from './useWorkoutShareReminder';
 import {
   checkedLifts,
@@ -13,6 +15,7 @@ import {
   finishLiftText,
   finishSetsNote,
   isRecordLine,
+  shownReward,
 } from './finishLines';
 import type { FinishSummary } from './finishSummary';
 import './weeklyReview.css';
@@ -68,6 +71,7 @@ export function FinishedWorkoutPopup({
   onResume?: () => void;
 }) {
   const unit = useWeightUnit();
+  const { user } = useUserSession();
   const [shareReminder] = useWorkoutShareReminder();
   const [rangeOpen, setRangeOpen] = useState(false);
   const [rangeSaved, setRangeSaved] = useState(false);
@@ -76,6 +80,7 @@ export function FinishedWorkoutPopup({
   const lifts = checkedLifts(opened, summary.records);
   const more = lifts.length - FINISH_LIFTS_SHOWN;
   const tip = news?.tip;
+  const reward = shownReward(news);
   const step = !tip
     ? null
     : tip.kind === 'machines'
@@ -198,6 +203,11 @@ export function FinishedWorkoutPopup({
               </span>
               <Icon name="chevron-right" />
             </button>
+          </div>
+        )}
+        {reward && user && (
+          <div className="next-reward">
+            <NextRewardSummary user={user} next={reward} />
           </div>
         )}
         <div className="finished-workout-links">

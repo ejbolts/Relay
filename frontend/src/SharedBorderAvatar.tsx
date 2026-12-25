@@ -42,7 +42,7 @@ export function SharedBorderAvatar({
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        <ProfileAvatar className="profile-avatar" user={member} animated />
+        <ProfileAvatar className="profile-avatar" size={4.5} user={member} animated />
       </button>
       {open && (
         <PopupDialog

@@ -198,6 +198,7 @@ import {
   type WorkoutFinishCheck,
   type WorkoutFinishState,
 } from './workoutFinish';
+import { finishReward } from './nextReward';
 import { movementAfterSetUpdate, setUpdateEffects } from './workoutSetUpdate';
 import { suggestedSetsForPickedExercise, templateDraftMovements } from './workoutStartMovements';
 import { workoutNameForCategory } from './workoutCategory';
@@ -1740,7 +1741,14 @@ export function WorkoutLogger({
   };
 
   /** What this workout achieved, from the sets and the history its PR badges compare. */
-  const describeFinish: DescribeFinish = ({ summary, workouts, history, olderBefore, today }) => ({
+  const describeFinish: DescribeFinish = ({
+    summary,
+    workouts,
+    history,
+    olderBefore,
+    borders,
+    today,
+  }) => ({
     greeting: finishGreeting({
       history,
       workouts,
@@ -1761,6 +1769,7 @@ export function WorkoutLogger({
       factors: machineFactors,
     }),
     tip: finishTip(summary, exercises, splitRoutine.current),
+    reward: borders && finishReward(summary, borders, workouts, today),
   });
 
   const loggedSetCount = initialWorkout ? 0 : loggedSetCountRule(movements);

@@ -33,6 +33,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Weekly streak:** On the web, your streak on Home and profiles now counts weeks instead of days. One workout or cardio session keeps a week, and a streak allows two weeks off in any eight.
 - **Machine:** Each exercise has one Machine option for its photos, seat and pin settings and normalised weights. Relay suggests how your machines compare.
 - **Photos:** Open a photo full screen and pinch to zoom. Photos load faster, at the size your screen needs.
+- **Small photos:** Friends' faces in notifications and comparisons load in small, sharp copies, and a first visit downloads less.
 - **Charts:** Pinch to zoom into any stretch of your progress or bodyweight, slide two fingers to move along it and double-tap to zoom back out.
 - **Easier to read:** Errors say what went wrong in plain words with a clear Retry, coming days in the calendar stand out in both themes, and a photo that can't load says so.
 - **Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.
@@ -44,6 +45,8 @@ _Relay was called Gym Logger before version 1.0._
 - **Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.
 - **Loading problems:** When your training can't be loaded or takes a while, Home, Training and Body say so and offer Try again, instead of looking like an empty account. Training no longer jumps when your cardio week arrives.
 - **Borders:** Epic and higher borders glow and sparkle more clearly.
+- **Next reward:** Your profile shows what you've collected and the next reward you'll reach by training as you do now. A new Collection opens on First Steps.
+- **New rewards:** Closing the first of several no longer hides the rest: a message opens them in your Collection, and leaving the app shows them next time. They also come up sooner after a workout.
 - **Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.
 - **Animations:** Reduce animations is gone from Settings. Relay follows your device's own setting.
 - **Neck exercises:** Neck curls, side curls and extensions have their own icons, and every exercise icon is centred.
@@ -57,6 +60,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Weekly review:** See the borders and badges you earned that week and how close the rest got.
 - **Lighter weeks:** The weekly review shows less training in grey instead of red, says when a week was a planned deload, and turns a weight change green when it moves towards your goal.
 - **Friends' collections:** A friend's Collection shows what each border takes, including the ones they haven't unlocked, and switches between tiers like your own.
+- **More to earn over the years:** Old Guard and Living Legend at 500 and 1,000 workouts, Moonshot and Iron Lady at 3,000 and 7,300 tonnes, and Eight, Twelve and Twenty Seasons for two, three and five years of training, which a break never sets back. Already there? You have them, with the day you got there. A new Autumn border runs from 1 March to 31 May each year, starting in 2027.
 - **Partial and assisted reps:** One switch in Settings > Training turns them on for every exercise.
 - **Set rows:** Every control in a set is bigger and easier to hit, and an accidental second tap no longer unticks a set or ticks another one.
 - **Sets that count:** On a new exercise, the sets you add after the warm-up are working sets, and the first cardio set of a workout can earn records. Finishing with only warm-ups offers to count them, and high reps you usually do are no longer questioned.

@@ -4,11 +4,13 @@ import { countedWeight, loadKind, strengthForSize, type LoadKind } from './relat
 import { blockOn, freshStartOn } from './trainingBlocks';
 import { daysBetween, shortDate } from './trainingSummary';
 import type { FinishSummary } from './finishSummary';
+import type { NextReward } from './nextReward';
 import type {
   BodyMeasurement,
   Exercise,
   ExerciseHistoryBaseline,
   PersonalRecord,
+  ProfileBorder,
   Routine,
   TrackedWorkout,
   TrainingBlock,
@@ -91,17 +93,21 @@ export interface FinishNews {
   /** The lines in order: the first few are named, the rest counted. */
   lifts: FinishLift[];
   tip: FinishTip | null;
+  /** The next reward, which this workout brought near. Said only by `shownReward`. */
+  reward?: NextReward | null;
 }
 
 /** What the app shell knows as the logger hands a workout over, for the logger to describe it. */
 export interface FinishContext {
-  summary: Pick<FinishSummary, 'machineChanges' | 'plateaus'>;
+  summary: FinishSummary;
   /** Workouts on this device, those still waiting to send included. */
   workouts: TrackedWorkout[];
   /** The log's totals, or null while they have not loaded. */
   history: WorkoutHistorySummary | null;
   /** The first day in `workouts` when there may be older ones, else null. */
   olderBefore: string | null;
+  /** The kept Collection's borders from before this workout; null when they may be behind. */
+  borders: ProfileBorder[] | null;
   today: string;
 }
 /** Worked out by the logger, which has the sets and the history they are compared with. */
@@ -364,6 +370,10 @@ export function finishTip(
   );
   return stuck && routine ? { kind: 'range', ...stuck, routineId: routine.id } : null;
 }
+
+/** The next reward, when the pop-up has no lift and no tip to show: one piece of news, never two. */
+export const shownReward = (news: FinishNews | null | undefined): NextReward | null =>
+  (news && !news.lifts.length && !news.tip && news.reward) || null;
 
 const broadest = (records: SavedRecord[]): RecordScope =>
   (['all_time', 'fresh_start', 'block'] as const).find((scope) =>
