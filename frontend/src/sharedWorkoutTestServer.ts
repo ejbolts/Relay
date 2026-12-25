@@ -224,6 +224,11 @@ export function finishedAndSaved(
       id: `saved ${draft.clientSessionId}`,
       movements: movements.map(({ exercise_id, superset_key, sets, ...movement }) => ({
         ...movement,
+        machine_photos: movement.machine_photo_ids.map((id) => ({ id })),
+        machine_settings: movement.machine_settings?.map(({ name, value }) => ({
+          name: name.trim(),
+          value: value.trim(),
+        })),
         exercise: exerciseOf(exercise_id),
         superset_group_id: superset_key ?? null,
         sets: sets.map((item) => {

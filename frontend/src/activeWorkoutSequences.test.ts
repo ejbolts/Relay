@@ -149,6 +149,7 @@ class Ledger {
       const fields: [string, unknown][] = [
         [`${row.key} exerciseId`, row.exerciseId],
         [`${row.key} supersetKey`, row.supersetKey],
+        [`${row.key} machine`, row.machinePhotoIds[0]],
         ...row.sets.map((item): [string, unknown] => [`${item.key} reps`, item.reps]),
       ];
       for (const [field, value] of fields) {
@@ -290,7 +291,8 @@ async function run(seed: number, older: boolean) {
         },
       });
     };
-    switch (pick(['set', 'exercise', 'edit', 'remove', 'delete', 'swap', 'superset', 'order'])) {
+    const actions = ['set', 'exercise', 'edit', 'machine', 'remove', 'delete', 'swap', 'superset'];
+    switch (pick([...actions, 'order'])) {
       case 'set': {
         if (!row) return null;
         const key = unique(`${row.key}-`);
@@ -313,6 +315,17 @@ async function run(seed: number, older: boolean) {
         };
         change(`${key} reps`, reps, ++count, write);
         return `edits ${key} to ${count}`;
+      }
+      case 'machine': {
+        if (!row) return null;
+        const write = (now: Rows, value: string | undefined) => {
+          const item = now.find((entry) => entry.key === row.key);
+          if (!item) return;
+          item.machinePhotoIds = value ? [value] : [];
+          item.machineSettings = value ? [{ name: 'Seat', value }] : [];
+        };
+        change(`${row.key} machine`, row.machinePhotoIds[0], unique('machine '), write);
+        return `records ${row.machinePhotoIds[0]} for ${row.key}`;
       }
       case 'remove': {
         if (!row) return null;

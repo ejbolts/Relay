@@ -412,3 +412,35 @@ it('follows the answer given in a second tab', async () => {
   expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
   expect(repsOf(server.read().draft)).toEqual([8, 9, 10]);
 });
+
+it('preserves a local machine assignment when another device finishes the same reps', async () => {
+  finishedElsewhere([8]);
+  const local = workout([8]);
+  const machine = '0fb64377-7f44-40b9-a481-099dae63b973';
+  const movement = local.movements[0];
+  movement.machinePhotoIds = [machine];
+  movement.machineSettings = [{ name: 'Seat', value: '4' }];
+  movement.sets[0].machine_photo_id = machine;
+  writeActiveWorkoutDraft(local);
+  const recorded = () => readActiveWorkoutDraft()?.movements[0];
+  expect(recorded()?.sets[0].machine_photo_id).toBe(machine);
+  await open();
+  await settle(60_000);
+  expect(recorded()?.sets[0].machine_photo_id).toBe(machine);
+  expect(recorded()?.machineSettings).toEqual(movement.machineSettings);
+  expect(button('Keep this device')).toBeDefined();
+});
+
+it('ends the workout here without asking when the same machine was recorded another way there', async () => {
+  const machine = '0fb64377-7f44-40b9-a481-099dae63b973';
+  const there = workout([8]);
+  there.movements[0].sets[0].machine_photo_id = machine;
+  save(payloadOf(there, { active_workout_revision: server.read().revision }));
+  const local = workout([8]);
+  local.movements[0].machinePhotoIds = [machine];
+  writeActiveWorkoutDraft(local);
+  await open();
+  await settle(60_000);
+  expect(readActiveWorkoutDraft()).toBeNull();
+  expect(button('Keep this device')).toBeUndefined();
+});

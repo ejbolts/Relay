@@ -299,16 +299,19 @@ only when another device changed the discarded workout or started one of its own
 When another device finishes a workout that this one, offline, logged more in, the draft here stays
 and the sync asks which version to keep. The web app clears a stored draft by itself only when the
 saved workout is that draft as finishing it saves it: the same entered sets, notes, name, order and
-supersets (`savedWorkoutMatchesOldDraft` in `frontend/src/workoutDraft.ts`; `finishedSet` and
-`finalizeWorkoutIdentity` make both). **Keep this device** saves it as a workout of its own, so sets
-both devices had are then in both workouts. When one device has ended the workout, the question
+supersets, the machine each set was done on with its settings, the date and a type chosen by hand
+(`savedWorkoutMatchesOldDraft` in `frontend/src/workoutDraft.ts`; `finishedSet`, `setMachineId` and
+`finalizeWorkoutIdentity` make both). What Relay fills in by itself, such as rests, targets,
+bodyweight and the duration, doesn't count. **Keep this device** saves it as a workout of its own, so
+sets both devices had are then in both workouts. When one device has ended the workout, the question
 lists what only one side has and says what each button does (`endedWorkoutQuestion` in
 `frontend/src/activeWorkoutSyncDiff.ts`): compared with the saved workout when the app has it by its
-`client_session_id`, or by its id when it was opened again (finishing then replaces it), otherwise
-everything entered in the version that is still open. When the other device ended it, the web first
-reads the workouts again unless it has the saved one, for some seconds at most
-(`useWorkoutSyncQuestion`), and doesn't ask when the saved one is the same. Open the updated
-app on each device to participate in live draft sync.
+`client_session_id`, or by its id when it was opened again, otherwise everything entered in the
+version that is still open. Finishing a workout opened again replaces the saved one, so what only
+that one has, such as a note or a machine, is listed too. When the other device ended it, the web
+first reads the workouts again unless it has the saved one, for some seconds at most
+(`useWorkoutSyncQuestion`), and doesn't ask when the saved one is the same. Open the updated app on
+each device to participate in live draft sync.
 
 A superset needs two exercises. Removing one of a pair, or two devices each removing a different
 exercise of a group of three, can leave one: the logger ends that superset

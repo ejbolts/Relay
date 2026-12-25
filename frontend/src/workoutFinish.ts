@@ -1,5 +1,5 @@
 import { withFullRepsCounted } from './extraReps';
-import { hasUnassignedMachineSets } from './setMachines';
+import { hasUnassignedMachineSets, setMachineId } from './setMachines';
 import type {
   ExerciseKind,
   WorkoutCategory,
@@ -76,13 +76,8 @@ export type WorkoutFinishCheck =
 export function infersWorkoutType(
   state: Pick<
     WorkoutFinishState,
-    | 'editing'
-    | 'resumedWorkoutId'
-    | 'customTypeId'
-    | 'workoutTypeExplicit'
-    | 'category'
-    | 'movements'
-  >,
+    'editing' | 'resumedWorkoutId' | 'customTypeId' | 'workoutTypeExplicit' | 'category'
+  > & { movements: Pick<WorkoutDraftMovement, 'exercise'>[] },
 ): boolean {
   return (
     !state.editing &&
@@ -321,9 +316,7 @@ export function finishedWorkoutInput(
         // clearing one is kept (an older app leaves them out and the saved values stay).
         partial_reps: item.partial_reps ?? null,
         assisted_reps: item.assisted_reps ?? null,
-        machine_photo_id:
-          item.machine_photo_id ??
-          (movement.machinePhotoIds.length === 1 ? movement.machinePhotoIds[0] : null),
+        machine_photo_id: setMachineId(item, movement.machinePhotoIds),
         weight_kg: item.weight_kg,
         rpe: item.rpe,
         rest_seconds: item.rest_seconds,

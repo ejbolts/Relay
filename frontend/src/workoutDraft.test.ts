@@ -9,7 +9,14 @@ import {
 } from './workoutDraft';
 import type { ActiveWorkoutDraft, DraftStorage } from './workoutDraft';
 import { finishedAndSaved } from './sharedWorkoutTestServer';
-import type { Exercise, ExerciseKind, TrackedSet, TrackedWorkout, WorkoutType } from './types';
+import type {
+  Exercise,
+  ExerciseKind,
+  MachinePhoto,
+  TrackedSet,
+  TrackedWorkout,
+  WorkoutType,
+} from './types';
 
 class MemoryStorage implements DraftStorage {
   values = new Map<string, string>();
@@ -312,7 +319,7 @@ describe('active workout draft persistence', () => {
             is_favorite: false,
             muscle_contributions: [],
           },
-          machine_photos: [],
+          machine_photos: [{ id: 'photo-1' } as MachinePhoto],
           superset_group_id: null,
           superset_name: null,
           sets: [
@@ -436,6 +443,7 @@ describe('active workout draft persistence', () => {
                     exerciseId,
                     notes: ' ',
                     supersetKey: 'a',
+                    machineSettings: [{ name: ' Seat ', value: '4 ' }],
                   },
                   sets: sets.map((item, index) => ({ ...item, key: `${at}-${index}` })),
                 })),
@@ -447,6 +455,135 @@ describe('active workout draft persistence', () => {
               checked += 1;
             }
     expect(checked).toBe(192);
+  });
+  describe('machines, type and date of a workout another device finished', () => {
+    const exerciseOf = (id: string) => ({ id, category: 'push', kind: 'strength' }) as Exercise;
+    const seat = [{ name: 'Seat', value: '4' }];
+    const [row] = draft.movements;
+    const [first] = row.sets;
+    const second = { ...first, key: 'set-2', reps: 6 };
+    /** The workout with two sets, on the machines pinned to the exercise and named by the sets. */
+    const workout = (
+      machinePhotoIds: string[],
+      machines: (string | null)[] = [null, null],
+      fields: Partial<ActiveWorkoutDraft> = {},
+      machineSettings = seat,
+    ): ActiveWorkoutDraft => ({
+      ...draft,
+      clientSessionId: 'one',
+      ...fields,
+      movements: [
+        {
+          ...row,
+          machinePhotoIds,
+          machineSettings,
+          sets: [first, second].map((item, at) => ({ ...item, machine_photo_id: machines[at] })),
+        },
+      ],
+    });
+    const isSaved = (mine: ActiveWorkoutDraft, finished: ActiveWorkoutDraft) =>
+      savedWorkoutMatchesOldDraft(mine, finishedAndSaved(finished, exerciseOf)!);
+    /** As a server from before sets named their machine answers. */
+    const onExerciseOnly = (finished: ActiveWorkoutDraft) => {
+      const saved = finishedAndSaved(finished, exerciseOf)!;
+      saved.movements[0].sets.forEach((item) => (item.machine_photo_id = null));
+      return saved;
+    };
+
+    it('keeps the draft when a machine recorded here is missing or another one there', () => {
+      const onPress = workout(['press'], ['press', 'press']);
+      expect(isSaved(onPress, workout([]))).toBe(false);
+      expect(isSaved(workout(['press']), workout([]))).toBe(false);
+      expect(isSaved(onPress, workout(['smith'], ['smith', 'smith']))).toBe(false);
+      // One set on another of the exercise's machines.
+      const both = ['press', 'smith'];
+      expect(isSaved(workout(both, both), workout(both, ['press', 'press']))).toBe(false);
+      expect(isSaved(workout(both, both), workout(['press']))).toBe(false);
+    });
+
+    it('keeps the draft when a machine setting noted here is missing or another one there', () => {
+      const mine = workout(['press']);
+      const others = [[], [{ name: 'Seat', value: '5' }], [{ name: 'Pad', value: '4' }]];
+      for (const settings of others)
+        expect(isSaved(mine, workout(['press'], [null, null], {}, settings))).toBe(false);
+    });
+
+    it('keeps the draft when its date or the type chosen here was not saved', () => {
+      const day = { workoutDate: '2026-07-31' };
+      expect(isSaved(workout([], [null, null], day), workout([]))).toBe(false);
+      const chosen = { category: 'upper' as const, workoutTypeExplicit: true };
+      expect(isSaved(workout([], [null, null], chosen), workout([]))).toBe(false);
+      const arms = { category: 'other' as const, workoutTypeId: 'arms' };
+      expect(isSaved(workout([], [null, null], arms), workout([]))).toBe(false);
+    });
+
+    it('takes the same machine as the same, however it was recorded', () => {
+      const onExercise = workout(['press']);
+      const onSets = workout(['press'], ['press', 'press']);
+      expect(isSaved(onExercise, onSets)).toBe(true);
+      expect(isSaved(onSets, onExercise)).toBe(true);
+      expect(savedWorkoutMatchesOldDraft(onSets, onExerciseOnly(onExercise))).toBe(true);
+      expect(savedWorkoutMatchesOldDraft(onExercise, onExerciseOnly(onExercise))).toBe(true);
+      // Pinned as well, but no set was done on it.
+      expect(isSaved(workout(['press', 'smith'], ['press', 'press']), onExercise)).toBe(true);
+      // Merged into another machine after this device last heard of it.
+      const saved = finishedAndSaved(workout(['smith']), exerciseOf)!;
+      expect(savedWorkoutMatchesOldDraft(onSets, saved)).toBe(false);
+      saved.movements[0].machine_photos = [
+        { id: 'smith', images: [{ id: 'smith' }, { id: 'press' }] } as MachinePhoto,
+      ];
+      expect(savedWorkoutMatchesOldDraft(onSets, saved)).toBe(true);
+    });
+
+    it('lets the draft go when the other device only recorded more', () => {
+      const none = workout([], [null, null], {}, []);
+      expect(isSaved(none, workout(['press']))).toBe(true);
+      const more = [...seat, { name: 'Pad', value: '3' }];
+      expect(isSaved(workout(['press']), workout(['press'], [null, null], {}, more))).toBe(true);
+    });
+
+    it('lets the draft go when only what Relay fills in by itself differs', () => {
+      const mine = workout(['press']);
+      const [movement] = mine.movements;
+      const filled = { rest_seconds: 90, bodyweight_kg: 81, percentile: 40, target_reps: 8 };
+      const changes: Partial<ActiveWorkoutDraft>[] = [
+        { category: 'upper' },
+        { category: 'cardio', workoutTypeExplicit: true },
+        { durationOverrideMinutes: 72, pausedMs: 60_000, skipHighRepWarning: true },
+        {
+          movements: [
+            {
+              ...movement,
+              isComplete: false,
+              repRange: { min: 5, max: 8 },
+              sets: movement.sets.map((item) => ({ ...item, ...filled })),
+            },
+          ],
+        },
+        // A machine and settings on an exercise without a set.
+        {
+          movements: [
+            movement,
+            {
+              ...movement,
+              key: 'dip',
+              exerciseId: 'dip',
+              notes: '',
+              sets: [{ ...first, completed: false, fromPrevious: true, machine_photo_id: 'dips' }],
+            },
+          ],
+        },
+        { movements: [{ ...movement, machineSettings: undefined }] },
+      ];
+      for (const change of changes)
+        expect(isSaved({ ...mine, ...change }, mine), JSON.stringify(change)).toBe(true);
+      // Only a note on the exercise: its machine was pinned by Relay, no set was done on it.
+      const planned = { ...movement, key: 'dip', exerciseId: 'dip', notes: 'Skipped' };
+      planned.sets = [{ ...first, completed: false, fromPrevious: true }];
+      const noted = { ...mine, movements: [movement, planned] };
+      const plain = [movement, { ...planned, machinePhotoIds: [], machineSettings: [] }];
+      expect(isSaved(noted, { ...mine, movements: plain })).toBe(true);
+    });
   });
   it('keeps a draft whose typed name was not saved, but not one with only a suggested name', () => {
     const exerciseOf = (id: string) => ({ id, category: 'push', kind: 'strength' }) as Exercise;
