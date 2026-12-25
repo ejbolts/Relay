@@ -211,6 +211,27 @@ it('ends with the last of two quick saves when their answers cross', async () =>
   expect((await readOffline(EXERCISES, ACCOUNT))?.value).toEqual(named('Second'));
 });
 
+it('puts the save into a copy that the server still called current before it', async () => {
+  etag = 'W/"one"';
+  await api.listExercises();
+  await pass(1000);
+  holding = true;
+  const early = watch(api.listExercises());
+  await pass(500);
+  await renameExercise();
+  etag = 'W/"one"';
+  held.shift()!.answer();
+  await pass(0);
+  expect(early.value).toEqual(after);
+});
+
+it('leaves later answers as they are when the clock is put back after a save', async () => {
+  await renameExercise();
+  vi.setSystemTime(START - 3_600_000);
+  server.exercises = [{ id: 'bench', name: 'Flat bench' }] as Exercise[];
+  expect(await api.listExercises()).toEqual(server.exercises);
+});
+
 it('leaves an answer that was asked for after the save as it is', async () => {
   await renameExercise();
   await pass(1000);
