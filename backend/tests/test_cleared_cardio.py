@@ -4,6 +4,7 @@ total; a number only the session has is kept until it is cleared there."""
 from __future__ import annotations
 
 from datetime import date
+from importlib.util import find_spec
 
 import pytest
 from test_cardio_csv import csv_content, upload
@@ -219,3 +220,131 @@ def test_a_workout_open_elsewhere_cannot_bring_cleared_numbers_back(client):
     )
     assert late.status_code == 409
     assert numbers(session(client)) == EMPTY
+
+
+def without(*metrics: str, **values) -> dict:
+    """A set as an app that doesn't know these fields sends it."""
+    return {key: value for key, value in cardio_set(**values).items() if key not in metrics}
+
+
+RUN = {"calories_kcal": 400, "average_heart_rate_bpm": 140}
+RIDE = {"calories_kcal": 200, "average_heart_rate_bpm": 120}
+
+
+@pytest.mark.parametrize("reordered", [False, True])
+def test_clearing_one_exercise_keeps_metrics_omitted_on_another(client, reordered):
+    run, ride = cardio_exercises(client)[:2]
+    workout = save(client, (run, [cardio_set(**RUN)]), (ride, [cardio_set(**RIDE)]))
+    movements = [(run, [cardio_set()]), (ride, [without(*NUMBERS, duration_seconds=2400)])]
+    save(client, *(reversed(movements) if reordered else movements), workout=workout)
+    assert numbers(session(client, run["name"])) == EMPTY
+    after = session(client, ride["name"])
+    assert after["duration_minutes"] == 40
+    assert numbers(after) == RIDE
+    assert energy(client) == (200, 1)
+
+
+@pytest.mark.parametrize("metric", NUMBERS)
+def test_a_metric_left_out_stays_beside_one_that_is_emptied(client, metric):
+    run, ride = cardio_exercises(client)[:2]
+    workout = save(client, (run, [cardio_set(**RUN)]), (ride, [cardio_set(**RIDE)]))
+    # Each exercise leaves out the metric that the other one empties.
+    [other] = NUMBERS.keys() - {metric}
+    save(client, (run, [without(metric)]), (ride, [without(other)]), workout=workout)
+    assert numbers(session(client, run["name"])) == {metric: RUN[metric], other: None}
+    assert numbers(session(client, ride["name"])) == {metric: None, other: RIDE[other]}
+
+
+def test_a_set_sent_without_its_metrics_keeps_them_beside_an_emptied_one(client):
+    run = cardio_exercises(client)[0]
+    left_out = without(*NUMBERS)
+    saved = [cardio_set(**RUN), cardio_set(**RIDE)]
+    workout = save(client, (run, saved))
+    # A new set that never had any empties nothing.
+    workout = save(client, (run, [left_out, left_out, cardio_set()]), workout=workout)
+    assert numbers(session(client)) == {"calories_kcal": 600, "average_heart_rate_bpm": 130}
+    workout = save(client, (run, [cardio_set(), left_out]), workout=workout)
+    assert numbers(workout["movements"][0]["sets"][1]) == RIDE
+    assert numbers(session(client)) == RIDE
+
+
+def test_an_app_that_sends_every_exercise_empty_clears_every_exercise(client):
+    run, ride, row = cardio_exercises(client)[:3]
+    workout = save(
+        client,
+        (run, [cardio_set(**RUN)]),
+        (ride, [cardio_set(**RIDE)]),
+        (row, [cardio_set()]),
+    )
+    empty = [(exercise, [cardio_set()]) for exercise in (row, ride, run)]
+    save(client, *empty, workout=workout)
+    for exercise in (run, ride, row):
+        assert numbers(session(client, exercise["name"])) == EMPTY
+    assert energy(client) == (0, 0)
+
+
+def merged_cardio(client, *names: str) -> tuple[dict, list[dict], dict]:
+    """A workout with these exercises (400 and 200 kcal), the second merged into the first."""
+    exercises = []
+    for name in names:
+        body = {"name": name, "category": "cardio", "kind": "cardio", "muscle_group": "Cardio"}
+        response = client.post("/api/exercises", json=body)
+        assert response.status_code == 201, response.text
+        exercises.append(response.json())
+    kept, merged = exercises
+    workout = save(client, (kept, [cardio_set(**RUN)]), (merged, [cardio_set(**RIDE)]))
+    path = f"/api/exercises/{merged['id']}/merge"
+    response = client.post(path, json={"target_exercise_id": kept["id"]})
+    assert response.status_code == 200, response.text
+    return kept, exercises, client.get(f"/api/workouts/{workout['id']}").json()
+
+
+@pytest.mark.parametrize("sent_as", [0, 1])
+def test_a_merged_exercise_can_be_emptied_under_either_id(client, sent_as):
+    """An app that was open during the merge still sends the id that is gone."""
+    kept, exercises, workout = merged_cardio(client, "Trail jog", "Park jog")
+    assert [item["exercise"]["id"] for item in workout["movements"]] == [kept["id"]] * 2
+    save(client, (exercises[sent_as], [cardio_set()]), workout=workout)
+    assert numbers(session(client)) == EMPTY
+    assert energy(client) == (0, 0)
+
+
+EVENING = {"notes": "Evening"}
+STILL_THERE = {"sets": [without(*NUMBERS, duration_seconds=2400)], **EVENING}
+
+
+@pytest.mark.skipif(
+    find_spec("app.repeated_exercises") is None,
+    reason="A workout can only be saved with an exercise twice once #718 is merged.",
+)
+@pytest.mark.parametrize(
+    ("sent", "left"),
+    [
+        # The second session, 40 minutes now, keeps its numbers wherever it is.
+        ([{"sets": [cardio_set()], "notes": "Morning"}, STILL_THERE], {30: EMPTY, 40: RIDE}),
+        ([STILL_THERE, {"sets": [cardio_set()], "notes": "Morning"}], {30: EMPTY, 40: RIDE}),
+        ([STILL_THERE], {40: RIDE}),
+        ([{"sets": [cardio_set()], **EVENING}], {30: EMPTY}),
+        ([{"sets": [cardio_set(**RUN)], "notes": "Morning"}, STILL_THERE], {30: RUN, 40: RIDE}),
+    ],
+    ids=["first emptied", "first emptied and moved", "first removed", "one left", "none emptied"],
+)
+def test_an_exercise_that_is_there_twice_is_emptied_once(client, sent, left):
+    kept, _, workout = merged_cardio(client, "Trail jog", "Park jog")
+    body = {key: workout[key] for key in ("name", "workout_date", "category")}
+    path = f"/api/workouts/{workout['id']}"
+    for movements in (
+        [
+            {"sets": [cardio_set(**RUN)], "notes": "Morning"},
+            {"sets": [cardio_set(**RIDE)], **EVENING},
+        ],
+        sent,
+    ):
+        body["base_revision"] = client.get(path).json()["revision"]
+        body["movements"] = [{"exercise_id": kept["id"], **movement} for movement in movements]
+        response = client.put(path, json=body)
+        assert response.status_code == 200, response.text
+    after_an_update(client)
+    sessions = client.get("/api/cardio").json()["sessions"]
+    assert {item["duration_minutes"]: numbers(item) for item in sessions} == left
+    assert len(sessions) == len(left)

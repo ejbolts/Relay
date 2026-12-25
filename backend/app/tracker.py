@@ -806,32 +806,53 @@ def advance_workout_revision(
     db.expire(workout, ["revision"])
 
 
+# A cardio session adds these up from its finished sets, or keeps its own when they have none.
+CARDIO_SET_METRICS = ("calories_kcal", "average_heart_rate_bpm")
+
+
+def remember_cardio_sets(db: Session, workout: TrainingWorkout) -> None:
+    """Before a save replaces the sets, note the ones each cardio session came from."""
+    before = {
+        movement.order_index: list(movement.sets)
+        for movement in workout.movements
+        if movement.exercise.kind == ExerciseKind.CARDIO
+    }
+    query = select(CardioSession).where(CardioSession.source_workout_id == workout.id)
+    workout.cardio_sets_before = [
+        (session, before[session.source_movement_index])
+        for session in (db.scalars(query) if before else ())
+        if session.source_movement_index in before
+    ]
+
+
 def clear_emptied_cardio_metrics(
     db: Session, workout: TrainingWorkout, payload: TrainingWorkoutCreate
 ) -> None:
-    """Before a save replaces the sets, clear the calories and heart rate a session has from them.
+    """Clear the calories and heart rate that a save emptied from the session of that exercise.
 
-    The sync after the save adds them up again from what is left, so emptied ones stay empty. A
+    The sync that follows adds them up again from what is left, so emptied ones stay empty. A
     number that only the session has (an imported total) stays, because the workout never showed
-    it, and so does one the app didn't send.
+    it, and so does one that the app didn't send for this exercise. If it sent one for some of
+    the sets only, the others keep theirs.
     """
-    sent = {
-        field
-        for movement in payload.movements
-        for item in movement.sets
-        for field in item.model_fields_set
-    }
-    metrics = sent & {"calories_kcal", "average_heart_rate_bpm"}
-    movements = {movement.order_index: movement for movement in workout.movements}
-    if not metrics or all(item.exercise.kind != ExerciseKind.CARDIO for item in movements.values()):
-        return
-    for session in db.scalars(
-        select(CardioSession).where(CardioSession.source_workout_id == workout.id)
-    ):
-        movement = movements.get(session.source_movement_index)
-        for metric in metrics if movement else ():
-            if any(item.completed and getattr(item, metric) is not None for item in movement.sets):
-                setattr(session, metric, None)
+    places = {movement.order_index: movement for movement in workout.movements}
+    exercises = {movement.exercise.id: movement for movement in workout.movements}
+    for session, sets_before in workout.cardio_sets_before:
+        movement = places.get(session.source_movement_index)
+        if movement is None or movement.exercise.id != session.source_exercise_id:
+            movement = exercises.get(session.source_exercise_id)
+        if movement is None or session not in db:
+            continue
+        sent = [item.model_fields_set for item in payload.movements[movement.order_index].sets]
+        for metric in CARDIO_SET_METRICS:
+            if not any(metric in fields for fields in sent) or not any(
+                item.completed and getattr(item, metric) is not None for item in sets_before
+            ):
+                continue
+            setattr(session, metric, None)
+            for item, before, fields in zip(movement.sets, sets_before, sent, strict=False):
+                if metric not in fields:
+                    setattr(item, metric, getattr(before, metric))
 
 
 def exercise_ids_in(workout: TrainingWorkout) -> set[str]:
@@ -856,7 +877,7 @@ def replace_workout_contents(
     workout.duration_minutes = payload.duration_minutes
     workout.start_time = payload.start_time
     workout.end_time = payload.end_time
-    clear_emptied_cardio_metrics(db, workout, payload)
+    remember_cardio_sets(db, workout)
     workout.movements.clear()
     workout.superset_groups.clear()
     db.flush()
@@ -3767,6 +3788,7 @@ def replace_workout(
         str(payload.active_workout_session_id) if payload.active_workout_session_id else None,
         payload.active_workout_revision,
     )
+    clear_emptied_cardio_metrics(db, workout, payload)
     db.flush()
     sync_workout_cardio_sessions(db, workout)
     rebuild_personal_records(db, user.id, replaced | exercise_ids_in(workout))
