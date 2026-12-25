@@ -28,7 +28,7 @@ const shot = (step) => page.screenshot({ path: `/tmp/relay-review/media/live-aft
 await page.waitForTimeout(2500);
 if (await page.locator('dialog.unlock-spotlight[open]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
 await context.setOffline(true);
-await page.locator('.app-tab', { hasText: /Start/i }).first().tap();
+await page.locator('.app-tab', { hasText: /Start/i }).first().tap({ timeout: 4000 }).catch(async () => { console.log('IN THE WAY:', (await page.locator('dialog[open]').allInnerTexts()).join(' / ').replace(/\s+/g, ' ').slice(0, 300)); await shot('inway'); await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.locator('.app-tab', { hasText: /Start/i }).first().tap({ timeout: 4000 }); });
 await page.locator('button:visible', { hasText: /^\s*Empty\s*$/ }).last().tap(); await page.waitForTimeout(700); 
 await page.locator('button:visible', { hasText: 'Add exercise' }).first().tap({ timeout: 4000 });
 const picker = page.locator('dialog[open]').last();

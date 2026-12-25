@@ -1,0 +1,1 @@
+for i in 1 2 3 4; do for a in "360x780 old" "440x956 nosignal" "440x956 old"; do echo "== $i $a"; NAME="Hammer Decline Press" timeout 60 node walk.mjs 8432 dbg $a 2>&1 | grep -v "^import\|^question\|^picker" | cut -c1-200; done; done

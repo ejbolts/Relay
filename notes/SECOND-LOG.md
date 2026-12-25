@@ -71,3 +71,5 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 10:54 #751: two tests added at the lead's wish (restored backup, account created later); lead took 35916bb3 into #730
 - 10:58 The lead now follows #751's events itself; don't subscribe again, only look at its checks in the check-in
 - 11:19 83 % (11:16). #743 #746 #747 #748 #751 (15476795) all green and clean. fix-save at d8882485 (measuring, pictures, text), e7-live at 63a3a421 (walk and pictures next)
+- 11:33 E7 built (26b0a791 + my server test), review rev-live running (r3/review-live-after-undo.md). E2 fixes done by fix-save at 2593ee2a, hand-back pending; then recheck by fresh eyes. 84 % at 11:27
+- 11:34 E2 fixes done (2593ee2a): 20 s wait gone, confirmed saves go into the saved copies (savedCopyChange.ts). Second review rev-save2 running (r3/review-save-shows-2.md). Decided: figures only the server works out may show the old value after 4 s on a slow line, as before; no wait brought back

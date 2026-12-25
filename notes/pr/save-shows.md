@@ -4,7 +4,7 @@
 
 On a slow connection, Relay shows what is saved on the phone when the server hasn't answered after 4 seconds. That also happened straight after a save. So a change was there for a moment, and then the old number came back for up to 30 seconds. It looked as if the save was lost.
 
-- **What you save goes into the saved copy too:** as soon as the server confirms a change, the phone puts it into its own copies. A slow or missing connection then shows the change, not what was there before it. This covers workouts, cardio sessions, exercises, the split and its Skip, weight goals, body measurements, routines, workout types and settings.
+- **What you save goes into the saved copy too:** as soon as the server confirms a change, the phone puts it into its own copies. A slow or missing connection then shows the change, not what was there before it. This covers workouts, cardio sessions, exercises, Skip, weight goals, body measurements, split names and days in the list of splits, workout types and training settings.
 - **No screen waits longer for it:** when the server stops answering, screens open from the saved copy as fast as before.
 - **A deleted workout stays away:** out of the lists, off the calendar and out of the workout count, from the moment the deletion is sent until the server has answered. If the server refuses it, or its answer is lost, the workout comes back at once.
 - **Also after closing the app:** closing Relay while Undo still shows sends the deletion, as before. When you open it again, the workout no longer reappears.
@@ -12,7 +12,7 @@ On a slow connection, Relay shows what is saved on the phone when the server has
 - **Edited or deleted cardio sessions:** they show at once, and the form no longer waits until everything has been read again.
 - **An answer that comes late never wins:** when two reads cross on a slow line, the one asked for last is kept. An answer that was asked for before a save gets the save put into it.
 
-**What still follows later:** figures only the server works out, such as records, the charts of an exercise and this week's sets and volume. On a slow line they show the value from before the save until the server has answered, as they do now.
+**What still follows later:** figures only the server works out, such as records, the charts of an exercise and this week's sets and volume. On a slow line they show the value from before the save until the server has answered, as they do now. The same goes for Home's next training day after a split was edited.
 
 ## Before and after
 
@@ -41,9 +41,20 @@ In the running app with the sample accounts. Every read took 10 seconds, or only
 | --- | --- | --- |
 | A workout's length changed | The old length came back after 4 seconds and stayed up to 25 seconds more | The new length at once, and it stays |
 | A workout deleted | Still in the list for 29 seconds, on the calendar for 34 | Gone at once, and it stays away |
-| Two exercises merged | The old exercise showed for up to 27 seconds | Gone at once everywhere |
-| A workout finished | Dropped out of this week again for 21 seconds | Counted at once, and it stays (from #727) |
+| A cardio session changed while the page was still loading (8 seconds an answer) | The old minutes stayed for the 26 seconds watched | The new minutes at once, and they stay |
+| Two exercises merged | The old exercise showed for up to 27 seconds | Gone at once from the list and your workouts |
+| A new weight goal (3 seconds an answer) | The new goal, then the old one again for 3 seconds | The new goal, and it stays |
+| A workout finished | Dropped out of this week again for 21 seconds | Counted, and it stays (from #727) |
 | Bodyweight logged | Right at once | The same |
+
+When the server stops answering straight after a save, compared with #722 and #727 alone:
+
+| Screen | Without this change | With it |
+| --- | --- | --- |
+| An exercise's page | 4.6 seconds | 4.7 seconds |
+| Training split | 0.2 seconds | 0.2 seconds |
+| Home, opened again | 0.3 seconds | 0.3 seconds |
+| Finishing a live workout after opening the app again | 4.8 seconds | 4.9 seconds |
 
 | Special case | Result |
 | --- | --- |
@@ -52,28 +63,27 @@ In the running app with the sample accounts. Every read took 10 seconds, or only
 | The answer to the deletion is lost | It comes back, with a notice. The server's truth follows after about 75 seconds, as before |
 | Closed right after a delete | It stays away on opening, on a slow line and without a connection |
 | Two saves shortly after each other | Both show and stay |
-| Another device deletes something in between | Your change stays; theirs shows with the server's answer |
-| The server accepts questions but never answers | Every screen opens within half a second from the saved copy |
-| No connection | The saved copy opens at once, with the deletion in it |
-| An older server | Edits and deletes show and stay |
+| Another device deletes something in between | Your change stays; theirs shows with the server's answer, after about 36 seconds in the run |
+| No connection | The saved copy opens at once, with the change in it |
 
-- **The browser's own Back button:** right after a save, it leaves the app, as before. On return the new length shows at once; before, it was the old one for more than 6 seconds. While a save is on its way, Back works as before. With Undo showing, it leaves the app and the deletion is sent, as before; on return the workout is gone, where it used to show again for more than 12 seconds.
-- **On a normal connection:** the same number of requests and the same bytes as with #722 and #727 alone: 13 requests after an edit, 14 after a delete.
-- **New tests:** 246 related web tests in 17 files, the typecheck, eslint, Prettier and the build. The new ones cover the rule, reads that cross, clocks that jump, refused and lost deletions, Undo, and opening the app again.
-- **Start of the app:** 2.2 KB more to load before Home (1%). About 0.6 KB of that also comes with #733.
-- **Merging:** no conflict with any of the 71 open pull requests. Merged with four branches that touch the same screens, the typecheck and 163 tests pass.
+- **The browser's own Back button:** right after a save, it leaves the app, as before. On return the new length shows at once; before, it was the old one for more than 6 seconds. While a save is on its way, Back works as before. With Undo showing, it leaves the app and the deletion is sent, as before; on return the workout is gone, where it used to show again for more than 12 seconds. (Checked on an earlier state of this branch.)
+- **On a normal connection:** the same number of requests as with #722 and #727 alone: 13 after an edit, 14 after a delete. (Also checked on the earlier state.)
+- **Tests:** 521 related web tests in 26 files, the typecheck, eslint, Prettier and the build. The new ones cover what each kind of save changes, reads that cross, an answer asked for before a save, clocks that jump, refused and lost deletions, Undo, and opening the app again. The tests for the saved copies, crossing reads and the cardio edit were seen to fail with their part of the change taken out.
+- **Start of the app:** 2.6 KB more to load before Home (1.2%). About 0.6 KB of that also comes with #733.
+- **Merging:** no conflict with any of the 75 open pull requests. Merged with eight branches that touch the same files, the typecheck and 187 tests pass.
 
 **To try it:** in the browser's developer tools, set the network to a slow profile. Change the end time of a workout and save it, then open its day on the calendar. The new length is there and stays. Delete a workout and close the app while Undo shows; on opening it again, the workout is gone.
 
 ## Risks
 
-- After an edit, the sets, volume and muscles of this week on Home still follow with the server's answer. The loading sign shows until then.
+- After a change to a workout, records, exercise charts and this week's sets, volume and muscles follow with the server's answer. On a slow line the "Updating" sign can be gone before that.
+- Changes that rewrite a lot at once are not put into the saved copies: importing or undoing an import, restoring a backup, deleting the sample data, and photos of machines.
 - While Undo shows, the calendar still has the deleted workout. #733 changes that.
-- If the app is closed without a connection while Undo shows, the deletion is never sent. The workout stays hidden until the server answers, and then comes back.
+- If the deletion never reaches the server because the app was closed, the workout stays hidden until the server answers within 4 seconds, and then comes back.
 
 ## Android and iOS
 
-_Suggestion, not tested on Android/iOS:_ the two rules are in shared files without browser code (`savedCopyAge.ts` and `savedExercise.ts`). The native app has its own saved copies and doesn't use them yet. This is recorded in `mobile/PARITY.md`.
+_Suggestion, not tested on Android/iOS:_ the native app has its own saved copies and doesn't do this yet. This is recorded in `mobile/PARITY.md`.
 
 Platforms: web (mobile gap recorded in mobile/PARITY.md)
 

@@ -1,7 +1,12 @@
-# Follow-up after the review (second builder)
-Pushed on feature/save-shows-at-once: F6+F1+F3 (1c391ab5), F4 (3f38248f), #722's af6dcb50 merged with both guards (26daac36), notes/docs/parity.
-New rule: what the server confirms as saved goes into the saved copies (savedCopyChange.ts), and into an answer asked for before it. The 20 s wait, lastSave.ts and savedCopyAge.ts are gone, so everything below about "age of copies" is out of date.
-Next step: measure Skip/finish/more.mjs on the new build, new "after" pictures (shots.mjs), PR text, conflict check with /tmp/prs.txt, remove the worktree /home/user/wt/ss-parents, stop servers 8421/8422 and proxies 8423/8424.
+# Follow-up after the review (second builder), done
+Head 2593ee2a on feature/save-shows-at-once, pushed. Commits: 1c391ab5 (F6, F1, F3, F2), 3f38248f (F4), 26daac36 (merge of af6dcb50, F5), 82d8b59f (notes, docs, parity), then two small ones.
+**Rule now:** what the server confirms as saved goes into this phone's saved copies (`changesFromSave` in savedCopyChange.ts), and into an answer asked for before the save. Gone: the 20 s wait, lastSave.ts, savedCopyAge.ts, confirmOffline, readWorkoutCopy. Everything below about the age of copies is out of date.
+**Numbers (mine / parents a77c64a4), server silent after a weigh-in:** exercise 4.7 / 4.6 s, split 0.2 / 0.2, Home reopened 0.3 / 0.3, finish after reopening 4.9 / 4.8 (types.mjs sets the old mark by hand; my build has no such mark). 10 s answers: goal 14.4 / 14.4, hide 14.5 / 14.7, Skip 16.3 / 14.6 (sample-heavy, busy machine, one run). cnat: new minutes at once and stay / old for 26 s. Goal on 3 s: stays / old again 6.5 to 9.6 s. Check-ins: 0 / 125 wrong of 200 rounds (125 = before the fix).
+**Trade-off for the lead:** figures the phone cannot work out (records, exercise charts, week totals, Home's day after a split edit) show the old value on a slow line after 4 s, as on the parents. The reviewed build waited up to 20 s there. Not measured in the browser on the exercise page.
+**Not put into copies:** imports and their undo, backup restore, deleting sample data, machine photos, sharing.
+**Later than in the reviewed build:** a refresh ends with the copy after 4 s, so another device's change showed after 36 s (was about 20), and a deletion that never reached the server stays hidden until an answer comes within 4 s.
+Pictures "after" taken again with the final build. Scripts with a handler for the weekly review popup: the session's scratch folder; the only change to lib.mjs is that handler in guard().
+Next step: none open for the builder; a reviewer should look at `changesFromSave` and the trade-off.
 
 # E2 After a save, never the old numbers (feature/save-shows-at-once)
 
