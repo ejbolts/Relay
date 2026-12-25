@@ -712,7 +712,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Each change was right by itself. Together, Profile can say "48 / 50 workouts" above "Workouts 47", because the reward also counts cardio.
 - **Plan:** One small fix per point, with a test each; on top of the changes they belong to.
 - **Done when:** Every point is walked again in the app with all changes together and is gone.
-- **Status:** Built and reviewed; one must-fix (a 600 kg slip passes unasked when editing) and wording are being fixed.
+- **Status:** Pull request open: [#749](https://github.com/ejbolts/Relay/pull/749).
 
 ## E. Found while finishing
 
