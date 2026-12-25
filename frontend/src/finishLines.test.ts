@@ -314,18 +314,24 @@ describe('once the server has answered', () => {
       [record('block'), record('all_time')],
       '* Bench Press: 105 kg × 5 · beat 100 kg × 5',
     ],
-    ['knows of no record', lift({ beat }), [], 'Bench Press: 105 kg × 5 · best set today'],
+    ['knows of no record', lift({ beat }), [], 'Bench Press: 105 kg × 5 · best today'],
     [
       'knows it only of the block',
       lift({ beat }),
       [record('block')],
-      '* Bench Press: 105 kg × 5 · best in this block',
+      '* Bench Press: 105 kg × 5 · block best',
     ],
     [
       'confirms what the device could not',
       lift({ scope: 'since', since: '2025-10-02', beat }),
       [record('all_time')],
       '* Bench Press: 105 kg × 5 · new best',
+    ],
+    [
+      'knows it only of the fresh start',
+      lift({ scope: 'since', since: '2025-10-02', beat }),
+      [record('fresh_start')],
+      '* Bench Press: 105 kg × 5 · fresh start best',
     ],
     [
       'knows older, better sets',

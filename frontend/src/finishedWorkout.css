@@ -1,4 +1,8 @@
 /* The workout just finished: one sheet over Home. */
+.finished-workout-popup {
+  container-type: inline-size;
+}
+
 .finished-workout-popup > header .section-kicker {
   color: var(--p-good);
 }
@@ -171,12 +175,129 @@
 }
 
 /* Each half stays whole, so a line that is too long breaks at the dot. */
-.finished-workout-lifts small > span:not(.sr-only) {
+.finished-workout-lifts small > span > span:not(.sr-only) {
   display: inline-block;
+}
+
+/* The words a line opened with, unseen under a corrected one: the row keeps its height. */
+.finished-workout-lifts small {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.finished-workout-lifts small > span,
+.finished-workout-lifts small::after {
+  grid-area: 1 / 1;
+}
+
+.finished-workout-lifts small::after {
+  content: attr(data-opened);
+  visibility: hidden;
 }
 
 .finished-workout-more {
   padding-left: 2.375rem;
+}
+
+/* Large text: the sheet is measured in letters, so this also follows a bigger text size. Names
+   and figures get the full width, one under the other. */
+@container (max-width: 17.5rem) {
+  .finished-workout-popup > :is(header, div, footer) {
+    --popup-pad: 0.625rem;
+  }
+
+  .finished-workout-popup > header {
+    padding-inline: var(--popup-pad);
+  }
+
+  .finished-workout-popup .popup-dialog-heading h2 {
+    font-size: 1.125rem;
+    hyphens: auto;
+  }
+
+  /* Beside the line above the title, which has the full width below it. */
+  .finished-workout-popup .popup-dialog-close {
+    position: absolute;
+    top: 1.25rem;
+    right: var(--popup-pad);
+    width: 44px;
+    height: 44px;
+  }
+
+  .finished-workout-popup > header .section-kicker {
+    min-height: 44px;
+    padding-right: 48px;
+  }
+
+  .finished-workout-popup .weekly-review-stats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+
+  .finished-workout-popup .weekly-review-stats > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 0.5rem;
+    padding-block: 0.375rem;
+  }
+
+  .finished-workout-popup .weekly-review-stats dd {
+    flex-flow: row wrap;
+    align-items: baseline;
+    column-gap: 0.375rem;
+    margin: 0;
+    font-size: 0.875rem;
+  }
+
+  .finished-workout-lifts li:not(.finished-workout-more) {
+    align-items: center;
+  }
+
+  .finished-workout-lift-icon {
+    grid-row: 1;
+  }
+
+  .finished-workout-lifts small {
+    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
+  }
+
+  .finished-workout-lifts small > span > span:not(.sr-only) {
+    display: block;
+  }
+
+  .finished-workout-lifts small::after {
+    white-space: pre-line;
+  }
+
+  .finished-workout-more {
+    padding-left: 0;
+  }
+
+  .finished-workout-step-icon {
+    display: none;
+  }
+
+  .finished-workout-step button {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  /* Share and Done still fit side by side. */
+  .finished-workout-popup .popup-dialog-footer {
+    padding-block: 0.5rem;
+  }
+
+  .finished-workout-popup .popup-dialog-footer > button {
+    min-width: 0;
+    padding-inline: 0.25rem;
+    font-size: 0.875rem;
+  }
+
+  .finished-workout-popup .popup-dialog-footer .pulse-icon {
+    display: none;
+  }
 }
 
 .rep-range-form {

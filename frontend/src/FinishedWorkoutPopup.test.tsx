@@ -298,9 +298,14 @@ describe('the lifts that got better', () => {
     expect([...popup().querySelectorAll('.finished-workout-body > *, li')]).toEqual(rows);
     expect(lines()).toEqual([
       'Bench PressRecord: 102.5 kg × 5 · beat 100 kg × 5',
-      'Row102.5 kg × 5 · best set today',
+      'Row102.5 kg × 5 · best today',
     ]);
     expect(icons()).toEqual([true, false]);
+    // Shorter words keep the room of the first ones, so large text does not move either.
+    const opened = [...popup().querySelectorAll<HTMLElement>('small[data-opened]')].map((item) =>
+      item.dataset.opened?.replace(/\s+/g, ' '),
+    );
+    expect(opened).toEqual(Array(2).fill('102.5 kg × 5 · beat 100 kg × 5'));
   });
 });
 

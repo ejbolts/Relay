@@ -66,7 +66,8 @@ export function FinishedWorkoutPopup({
   const [rangeOpen, setRangeOpen] = useState(false);
   const [rangeSaved, setRangeSaved] = useState(false);
   const news = summary.news;
-  const lifts = checkedLifts(news?.lifts ?? [], summary.records);
+  const opened = news?.lifts ?? [];
+  const lifts = checkedLifts(opened, summary.records);
   const more = lifts.length - FINISH_LIFTS_SHOWN;
   const tip = news?.tip;
   const step = !tip
@@ -143,7 +144,7 @@ export function FinishedWorkoutPopup({
         </div>
         {lifts.length > 0 && (
           <ul className="finished-workout-lifts" aria-label="What got better">
-            {lifts.slice(0, FINISH_LIFTS_SHOWN).map((lift) => {
+            {lifts.slice(0, FINISH_LIFTS_SHOWN).map((lift, index) => {
               const record = isRecordLine(lift);
               const [set, why] = finishLiftText(lift, unit);
               return (
@@ -152,9 +153,12 @@ export function FinishedWorkoutPopup({
                     <Icon name={record ? 'trophy' : 'up'} />
                   </span>
                   <strong>{lift.name}</strong>
-                  <small>
-                    {record && <span className="sr-only">Record: </span>}
-                    <span>{set} ·</span> <span>{why}</span>
+                  {/* Keeps the room of its first words, so a corrected line moves nothing. */}
+                  <small data-opened={finishLiftText(opened[index], unit).join(' ·\n')}>
+                    <span>
+                      {record && <span className="sr-only">Record: </span>}
+                      <span>{set} ·</span> <span>{why}</span>
+                    </span>
                   </small>
                 </li>
               );

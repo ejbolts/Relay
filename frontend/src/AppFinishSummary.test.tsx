@@ -360,7 +360,7 @@ describe('what the workout achieved', () => {
     await finish();
     await answer();
     await settle();
-    expect(lines()).toEqual(['Bench press80 kg × 8 · best set today']);
+    expect(lines()).toEqual(['Bench press80 kg × 8 · best today']);
   });
 
   it('leaves a record on a lift without a line to the celebration', async () => {

@@ -57,6 +57,8 @@ export interface FinishLift {
    * `best`: the day's best set, once the server says it was no record after all.
    */
   kind: 'record' | 'heaviest' | 'best';
+  /** Corrected by the server's records; said in few words, so the row keeps its height. */
+  checked?: true;
   scope: FinishScope;
   /** The first day this device has, for the `since` scope. */
   since?: string;
@@ -378,12 +380,19 @@ export function checkedLifts(lifts: FinishLift[], records?: SavedRecord[]): Fini
     if (!own.length) {
       // Still true of the days on this device, or of the weight; a record it is not.
       if (lift.kind !== 'record' || lift.scope === 'since') return lift;
-      return { ...lift, kind: 'best', beat: undefined, forBodyweight: undefined };
+      return { ...lift, kind: 'best', checked: true, beat: undefined, forBodyweight: undefined };
     }
     const scope = broadest(own);
     if (lift.kind === 'record' && lift.scope === scope) return lift;
     // The set it beat was the best of another span, so it is left out.
-    return { ...lift, kind: 'record', scope, beat: undefined, forBodyweight: undefined };
+    return {
+      ...lift,
+      kind: 'record',
+      checked: true,
+      scope,
+      beat: undefined,
+      forBodyweight: undefined,
+    };
   });
 }
 
@@ -409,16 +418,21 @@ function spanText({ scope, since }: FinishLift): string {
     : '';
 }
 
+const CHECKED_BEST: Record<FinishScope, string> = {
+  all_time: 'new best',
+  fresh_start: 'fresh start best',
+  block: 'block best',
+  since: '',
+};
+
 /** A line's two halves, such as "102.5 kg × 5" and "beat 100 kg × 5". Lines break between them. */
 export function finishLiftText(lift: FinishLift, unit: WeightUnit): [string, string] {
-  if (lift.cardio) {
-    if (lift.kind === 'best') return [joined(lift.cardio.summary), 'best today'];
-    const span = spanText(lift) || ' yet';
-    return [joined(lift.cardio.summary), `${lift.cardio.best}${span}`];
-  }
-  const set = lift.set ? setText(lift.set, lift.load, unit) : '';
+  const { cardio } = lift;
+  const set = cardio ? joined(cardio.summary) : lift.set ? setText(lift.set, lift.load, unit) : '';
+  if (lift.kind === 'best') return [set, 'best today'];
+  if (lift.checked) return [set, CHECKED_BEST[lift.scope]];
+  if (cardio) return [set, `${cardio.best}${spanText(lift) || ' yet'}`];
   if (lift.kind === 'heaviest') return [set, 'heaviest yet'];
-  if (lift.kind === 'best') return [set, 'best set today'];
   if (lift.forBodyweight) return [set, 'best for your body weight'];
   if (lift.scope !== 'all_time') return [set, `best${spanText(lift)}`];
   return [set, lift.beat ? `beat ${setText(lift.beat, lift.load, unit)}` : 'new best'];
