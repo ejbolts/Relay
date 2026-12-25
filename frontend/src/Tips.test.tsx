@@ -12,6 +12,7 @@ import { Toast, ToastProvider } from './Toast';
 import { freshTips, TIP_COOLDOWN, tipShown, tipStorageKey, withTipsEnabled } from './tipsState';
 import { holdTipSync, loadTips, saveTips } from './tipsStorage';
 import { mergeTipStates, TIP_SYNC_REFRESH_MS, tipSyncHoldUntil } from './tipSync';
+import { closeTopOverlay } from './overlayBack';
 
 let root: Root, container: HTMLDivElement;
 let controller: ReturnType<typeof useTips>;
@@ -358,6 +359,16 @@ describe('shared tip presentation', () => {
     expect(loadTips('alice').seen.plates).toBe('dismissed');
     expect(document.querySelector('.relay-tip-dot')).toBeNull();
   });
+  it('closes an open tip on Back, keeps its dot and returns focus to it', async () => {
+    await render();
+    await advance();
+    const dot = button('Tip: Let Relay count the plates');
+    await act(async () => dot.click());
+    await act(async () => expect(closeTopOverlay()).toBe(true));
+    expect(document.querySelector('.relay-tip-popover')).toBeNull();
+    expect(document.activeElement).toBe(dot);
+    expect(closeTopOverlay()).toBe(false);
+  });
   it('runs an anchored tip’s action in place and retires the tip', async () => {
     const open = vi.fn();
     function Anchored() {
@@ -501,12 +512,15 @@ describe('shared tip presentation', () => {
     expect(popover()).toBeNull();
     expect(bulb()).not.toBeNull();
   });
-  it('closes the popover with Escape, an outside tap or leaving Home', async () => {
+  it('closes the popover with Escape, Back, an outside tap or leaving Home', async () => {
     await homeBulb();
     await act(async () => bulb()!.click());
     await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
     expect(popover()).toBeNull();
     expect(document.activeElement).toBe(bulb());
+    await act(async () => bulb()!.click());
+    await act(async () => expect(closeTopOverlay()).toBe(true));
+    expect(popover()).toBeNull();
     await act(async () => bulb()!.click());
     await act(async () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })));
     expect(popover()).toBeNull();

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { ExerciseCreditsContext } from './exerciseCreditsContext';
+import { closeTopOverlay } from './overlayBack';
 import { RoutinePanel } from './RoutinePanel';
 import { TOAST_MS } from './Toast';
 import type { Exercise, Routine } from './types';
@@ -209,6 +210,20 @@ it("reorders a day's exercises from their menus, as the logger does", async () =
   await save();
   const saved = vi.mocked(api.routines.save).mock.calls[0][0];
   expect(saved.days[0].movements.map((m) => m.exercise_id)).toEqual(['row', 'bench']);
+});
+
+it('closes an open exercise menu on Back and stays in the editor', async () => {
+  await mount(true);
+  await click('Edit split');
+  await click('One more set of Bench press on day 1');
+  await act(async () =>
+    document
+      .querySelector<HTMLElement>('summary[aria-label="Actions for Bench press on day 1"]')!
+      .click(),
+  );
+  await act(async () => closeTopOverlay());
+  expect(document.querySelector('.routine-exercise-menu[open]')).toBeNull();
+  expect(document.querySelector('.routine-stepper output')?.textContent).toBe('2');
 });
 
 it('removes an exercise from its menu', async () => {

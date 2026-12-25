@@ -109,6 +109,24 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it('leaves Data & connections by its arrow while the CSV guide is open there', async () => {
+  window.localStorage.setItem('gym-logger-app-guide:user-1', 'import');
+  await mount();
+  const button = (label: string) =>
+    [...document.querySelectorAll('button')].find(
+      (item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === label,
+    )!;
+  await vi.waitFor(() => expect(button('Import or export')).toBeDefined(), 5000);
+  await act(async () => button('Import or export').click());
+  const title = () => container.querySelector('.overlay-header-copy strong')?.textContent;
+  await vi.waitFor(() => expect(title()).toBe('Data & connections'));
+  await act(async () => button('All settings').click());
+  await vi.waitFor(() => expect(title()).toBe('Settings'));
+  // Whatever the app draws next must not open the page again.
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(title()).toBe('Settings');
+});
+
 it('puts the update arrow beside Close and leaves Got it as the only footer action', async () => {
   await mount();
   const dialog = whatsNew()!;

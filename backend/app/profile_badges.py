@@ -15,7 +15,7 @@ run that earned it, which is why a run that reached a tier can't be stopped: it 
 Badges count training the way borders do: sample and imported training never counts, and only
 a few backdated entries a week do (see profile_borders.load_border_history). Like the lift
 standards, the two lift badges, First Pull-up and Bodyweight Bar, read every set instead,
-imported and backdated ones included (BorderHistory.lift_sets). A challenge counts only cardio
+imported and backdated ones included (BorderHistory.lifts). A challenge counts only cardio
 dated inside its run and logged by the day after the run's last day.
 """
 
@@ -368,11 +368,11 @@ def bodyweight_bench_days(history: BorderHistory, sex: str | None = None) -> lis
     """
     share = BODYWEIGHT_BAR_SHARE[sex == "female"]
     return sorted(
-        day
-        for day, lift, weight, _, _ in history.lift_sets
-        if lift == "bench"
-        and (body := body_weight_on(history, day))
-        and weight + 1e-9 >= body * share
+        best.day
+        for best in history.lifts
+        if best.lift == "bench"
+        and (body := body_weight_on(history, best.day))
+        and best.kg + 1e-9 >= body * share
     )
 
 
@@ -402,7 +402,7 @@ def history_days(
         "first-pr": _first_day(day for day, _ in history.pr_sources),
         # Assisted sets carry no movement.
         "first-pull-up": _first_day(
-            day for day, _, _, _, movement in history.lift_sets if movement == "pull-ups"
+            best.day for best in history.lifts if best.movement == "pull-ups"
         ),
         "bodyweight-bar": _first_day(bodyweight_bench),
         **{
@@ -629,6 +629,11 @@ def reconcile_profile_awards(db: Session, user: User) -> None:
     db.flush()
     today = date.today()
     history = load_border_history(db, user, today)
+    reconcile_awards_with(db, user, history, today)
+
+
+def reconcile_awards_with(db: Session, user: User, history: BorderHistory, today: date) -> None:
+    """Keep public awards current, given the account's history to `today` after the change."""
     reconcile_worn_border(db, user, history)
     if user.profile_badges:
         sync_badges(db, user, today, history, commit=False)
@@ -751,17 +756,15 @@ def badge_source(
     if badge.key in ("first-pull-up", "bodyweight-bar"):
         body = body_weight_on(history, day)
         return unique_source(
-            wid
-            for (d, lift, weight, _, move), wid in zip(
-                history.lift_sets, history.lift_set_sources, strict=True
-            )
-            if day == d
+            best.workout_id
+            for best in history.lifts
+            if best.day == day
             and (
-                move == "pull-ups"
+                best.movement == "pull-ups"
                 if badge.key == "first-pull-up"
-                else lift == "bench"
+                else best.lift == "bench"
                 and body
-                and weight + 1e-9 >= body * BODYWEIGHT_BAR_SHARE[sex == "female"]
+                and best.kg + 1e-9 >= body * BODYWEIGHT_BAR_SHARE[sex == "female"]
             )
         )
     if badge.kind == "challenge":

@@ -294,6 +294,22 @@ describe('countdown', () => {
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
+  it('stays until it is answered, also while the app is hidden', async () => {
+    const onDismiss = vi.fn();
+    const onTimeout = vi.fn();
+    const action = { label: 'Edit', run: vi.fn() };
+    await render(<Toast {...base({ stays: true, onDismiss, onTimeout, action })} />);
+    expect(document.querySelector('.toast-timer')).toBeNull();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    visibility.mockRestore();
+    await advance(60_000);
+    expect(onTimeout).not.toHaveBeenCalled();
+    expect(onDismiss).not.toHaveBeenCalled();
+    await act(async () => button('Dismiss notification').click());
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
   it('settles an offer such as Undo when the app is hidden', async () => {
     const onTimeout = vi.fn();
     await render(<Toast {...base({ onTimeout, action: { label: 'Undo', run: vi.fn() } })} />);

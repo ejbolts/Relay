@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useState, type ComponentProps, type CSSProperties } from 'react';
 import { api } from './api';
 import { RoutinePanel } from './RoutinePanel';
 import { useUserSession } from './userContext';
@@ -27,15 +27,14 @@ import './trainingSplit.css';
 export function TrainingSplitEditor({
   onSaved,
   initialRoutineId,
-  editActive,
-  onEditedActive,
+  ...editor
 }: {
   onSaved: (split: TrainingSplit) => Promise<void>;
   initialRoutineId?: string;
-  /** Opens straight on the active split's editor; see `RoutinePanel`. */
-  editActive?: boolean;
-  onEditedActive?: (message: string | null) => void;
-}) {
+} & Pick<
+  ComponentProps<typeof RoutinePanel>,
+  'editActive' | 'onEditedActive' | 'leaveGuard' | 'saveHold' | 'draft' | 'onSaveLost' | 'onChanged'
+>) {
   const [split, setSplit] = useState<TrainingSplit | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,8 +83,7 @@ export function TrainingSplitEditor({
           trainingSplit={split}
           initialOpenId={initialRoutineId}
           activeId={activeSplitId(split)}
-          editActive={editActive}
-          onEditedActive={onEditedActive}
+          {...editor}
           renderPreview={(current) => (
             <SplitPreview
               key={`${current.routine_id}:${current.start_date}:${current.progression}`}

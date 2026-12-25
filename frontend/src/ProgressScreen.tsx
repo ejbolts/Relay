@@ -1,5 +1,13 @@
 import { MachineWeightTip } from './FeatureDiscoveryTips';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { captureAccountCacheScope } from './accountCacheScope';
 import { isCardioActivityRow, libraryRowSummaries, type CardioLibrary } from './cardioLibrary';
 import type { ExerciseAddAction } from './ExerciseAddMenu';
@@ -85,6 +93,10 @@ export interface ExerciseDetailHeader {
   onMachines?: () => void;
 }
 
+/** Shows an exercise's page, or the list; `onScreen` is whether either of them is showing now. */
+type ShowExercise = (exerciseId: string | null, onScreen: boolean) => void;
+export type ShowExerciseRef = RefObject<ShowExercise | null>;
+
 export function ProgressScreen({
   exerciseLibrary,
   dataRevision = null,
@@ -99,6 +111,9 @@ export function ProgressScreen({
   browseFirst = false,
   onOpenSettings,
   onDetailChange,
+  onDetailOpened,
+  onLeaveDetail,
+  showDetail,
   onCreateExercise,
   onExercisesMerged,
   onRecordsChange,
@@ -125,6 +140,12 @@ export function ProgressScreen({
   browseFirst?: boolean;
   onOpenSettings?: () => void;
   onDetailChange?: (header: ExerciseDetailHeader | null) => void;
+  /** Called when an exercise is opened from the list. */
+  onDetailOpened?: (exerciseId: string) => void;
+  /** The page's back arrow; without it, the arrow shows the list. */
+  onLeaveDetail?: () => void;
+  /** Lets Back and Forward open and close an exercise's page. */
+  showDetail?: ShowExerciseRef;
   onCreateExercise?: () => void;
   onExercisesMerged?: () => Promise<void>;
   /** Saving machine weights rebuilds personal records, so they are loaded again. */
@@ -163,8 +184,10 @@ export function ProgressScreen({
   const [cardioId, setCardioId] = useState<string | null>(() =>
     browseFirst && isCardioRow(initialExerciseId) ? initialExerciseId : null,
   );
+  const isExercise = (id: string | null): id is string =>
+    strengthExercises.some((exercise) => exercise.id === id) || isCardioRow(id);
   const [fullProgress, setFullProgress] = useState(
-    !browseFirst || (Boolean(initialExerciseId) && !isCardioRow(initialExerciseId)),
+    !browseFirst || (isExercise(initialExerciseId) && !isCardioRow(initialExerciseId)),
   );
   // Lift progress loads only while a lift's page is open.
   const libraryMode = browseFirst && !fullProgress;
@@ -263,6 +286,44 @@ export function ProgressScreen({
       button?.focus({ preventScroll: true });
     });
   }, [exerciseId]);
+  // After a reload, an exercise's page can be asked for before the exercises have loaded.
+  const awaitedId = useRef(
+    browseFirst && !isExercise(initialExerciseId) ? initialExerciseId : null,
+  );
+  function openDetail(id: string, fromList: boolean) {
+    awaitedId.current = null;
+    if (fromList) libraryScroll.current = window.scrollY;
+    openedId.current = id;
+    if (isCardioRow(id)) setCardioId(id);
+    else {
+      setCardioId(null);
+      setExerciseId(id);
+      setFullProgress(true);
+    }
+  }
+  const openId = cardioId ?? (fullProgress ? exerciseId : null);
+  useEffect(() => {
+    if (!browseFirst || !showDetail) return;
+    showDetail.current = (id, onScreen) => {
+      if (id !== null && isExercise(id)) {
+        if (id === openId) return;
+        openDetail(id, onScreen && openId === null);
+        if (onScreen) requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      } else if (openId !== null) {
+        if (onScreen) return backToExercises();
+        setFullProgress(false);
+        setCardioId(null);
+      }
+    };
+    return () => {
+      showDetail.current = null;
+    };
+  });
+  useEffect(() => {
+    if (isExercise(awaitedId.current)) openDetail(awaitedId.current, false);
+    // Only the exercises can tell.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exercises]);
   const cardioRow = cardioId ? (cardio?.rows.find((row) => row.id === cardioId) ?? null) : null;
   const cardioSessionCount = cardioId ? (cardio?.sessions.get(cardioId)?.length ?? 0) : null;
   // Logged activities that are not library exercises cannot be hidden or merged.
@@ -281,7 +342,7 @@ export function ProgressScreen({
         ? {
             exercise: cardioRow,
             sessionCount: cardioSessionCount,
-            onBack: backToExercises,
+            onBack: onLeaveDetail ?? backToExercises,
             onMerge: cardioExercise?.is_custom && onExercisesMerged ? openCardioMerge : undefined,
             onToggleHidden: cardioExercise && onExercisesMerged ? toggleCardioHidden : undefined,
           }
@@ -290,7 +351,7 @@ export function ProgressScreen({
               exercise: selectedExercise,
               sessionCount: progressSessionCount,
               blockName: block?.name ?? null,
-              onBack: backToExercises,
+              onBack: onLeaveDetail ?? backToExercises,
               onMerge: canMergeSelected ? openSelectedMerge : undefined,
               onEdit: canEditSelected && selectedExercise.is_custom ? openSelectedEdit : undefined,
               onToggleHidden: canEditSelected ? toggleSelectedHidden : undefined,
@@ -306,6 +367,7 @@ export function ProgressScreen({
     progressSessionCount,
     block?.name,
     backToExercises,
+    onLeaveDetail,
     canMergeSelected,
     canEditSelected,
     openSelectedMerge,
@@ -608,13 +670,8 @@ export function ProgressScreen({
                 : undefined
             }
             onOpen={(id) => {
-              libraryScroll.current = window.scrollY;
-              openedId.current = id;
-              if (isCardioRow(id)) setCardioId(id);
-              else {
-                setExerciseId(id);
-                setFullProgress(true);
-              }
+              openDetail(id, true);
+              onDetailOpened?.(id);
               requestAnimationFrame(() => {
                 if (onDetailChange) window.scrollTo({ top: 0, behavior: 'instant' });
                 else libraryRoot.current?.parentElement?.scrollIntoView?.({ block: 'start' });

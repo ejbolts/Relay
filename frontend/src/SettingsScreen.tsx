@@ -86,7 +86,7 @@ export function SettingsScreen({
   exercises: Exercise[];
   active: boolean;
   selectedGroup: SettingsGroupId | null;
-  onSelectGroup: (group: SettingsGroupId | null) => void;
+  onSelectGroup: (group: SettingsGroupId, inPlace?: boolean) => void;
   onOpenSplit: () => void;
   splitName: string | null;
   guideActive: boolean;

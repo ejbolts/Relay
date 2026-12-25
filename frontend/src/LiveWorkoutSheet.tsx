@@ -16,6 +16,7 @@ import {
 } from './drawerGesture';
 import { motionReduced } from './motion';
 import { LiveWorkoutSheetContext } from './liveWorkoutSheetContext';
+import { closeTopOverlay } from './overlayBack';
 import './liveWorkout.css';
 
 /** Opening the app straight into a workout shows it in place; later openings slide up. */
@@ -137,7 +138,8 @@ export function LiveWorkoutSheet({
           if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
           if (event.key === 'Escape') {
             event.preventDefault();
-            minimise();
+            // An open menu closes first; the next Escape minimises.
+            if (!closeTopOverlay()) minimise();
             return;
           }
           if (event.key !== 'Tab') return;

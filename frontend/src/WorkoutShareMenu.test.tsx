@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkoutShareMenu } from './WorkoutShareMenu';
 import { api } from './api';
 import { workoutExportFileName } from './downloadFile';
+import { closeTopOverlay } from './overlayBack';
 import type { TrackedWorkout } from './types';
 
 vi.mock('./api', () => ({ api: { exportWorkout: vi.fn() } }));
@@ -80,6 +81,13 @@ describe('workout share menu', () => {
 
     expect(onShareCard).toHaveBeenCalledOnce();
     expect(menuItems()).toHaveLength(0);
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('closes with Back', () => {
+    act(() => trigger().click());
+    act(() => expect(closeTopOverlay()).toBe(true));
+    expect(menuItems()).toEqual([]);
     expect(document.activeElement).toBe(trigger());
   });
 

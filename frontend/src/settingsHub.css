@@ -174,26 +174,6 @@
   min-width: 0;
 }
 
-.settings-section-heading {
-  margin: 0.1rem 0 1.2rem;
-}
-
-.settings-section-heading h2 {
-  margin: 0 0 0.45rem;
-  color: var(--p-ink);
-  font-size: 1.3rem;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  scroll-margin-top: calc(var(--overlay-header-height) + 1rem);
-}
-
-.settings-section-heading p {
-  margin: 0;
-  color: var(--p-ink-2);
-  font-size: 0.8125rem;
-  line-height: 1.6;
-}
-
 .settings-hub .settings-panel,
 .settings-hub .youtube-connection {
   border: 1px solid var(--p-line-strong);
@@ -284,15 +264,9 @@
   border-color: var(--p-line-strong);
 }
 
-.settings-hub button:focus-visible,
-.settings-section-heading h2:focus-visible {
+.settings-hub button:focus-visible {
   outline: 2px solid var(--p-accent-text);
   outline-offset: 3px;
-}
-
-/* Opening a section moves focus to its heading for screen readers; a tap shows no ring. */
-.settings-section-heading h2:focus:not(:focus-visible) {
-  outline: none;
 }
 
 .settings-hub .settings-panel.danger-zone {

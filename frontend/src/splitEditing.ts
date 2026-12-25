@@ -8,6 +8,7 @@ import {
   MAX_SPLIT_DAYS,
   SPLIT_TEMPLATES,
   splitDayTypeIds,
+  withExplicitDayTypes,
 } from './trainingSplit';
 import type {
   Exercise,
@@ -166,6 +167,36 @@ export function routineFromTemplate(id: string, types: WorkoutType[]): Routine {
     })),
   };
 }
+
+/**
+ * What a split saves, spelled out so that equal plans read the same wherever they came from. The
+ * server trims the name.
+ */
+function savedContent({ name, days }: Routine): string {
+  return JSON.stringify([
+    name.trim(),
+    withExplicitDayTypes(days).map((day) => [
+      day.workout_type_id,
+      day.extra_workout_type_ids,
+      day.movements.map(({ exercise_id, rep_range, sets }) => [
+        exercise_id,
+        rep_range ? [rep_range.min, rep_range.max] : null,
+        sets.map((set) => [
+          set.set_type,
+          set.reps,
+          set.weight_kg,
+          set.duration_seconds,
+          set.distance_km,
+          set.rest_seconds,
+        ]),
+      ]),
+    ]),
+  ]);
+}
+
+/** Whether saving would change a split. Adding something and taking it out again does not. */
+export const splitChanged = (before: Routine, after: Routine): boolean =>
+  savedContent(before) !== savedContent(after);
 
 /** The first reason an edited split can't be saved, or null. */
 export function routineSaveError(routine: Routine, types: WorkoutType[]): string | null {

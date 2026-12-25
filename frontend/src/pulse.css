@@ -1683,6 +1683,15 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   letter-spacing: -0.01em;
 }
 
+/* A title that stands alone takes a second line when large text leaves too little room. */
+.overlay-header-copy > strong:only-child {
+  display: -webkit-box;
+  font-size: min(1.125rem, 8vw);
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .overlay-header-copy > span {
   color: var(--p-ink-2);
   font-size: 0.8125rem;

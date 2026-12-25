@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ExerciseOptionsMenu } from './ExerciseOptionsMenu';
+import { closeTopOverlay } from './overlayBack';
 
 let host: HTMLDivElement, root: Root;
 const merge = vi.fn();
@@ -51,6 +52,13 @@ it('supports arrow-key opening and Escape restores focus to the trigger', async 
   expect(item()).toBeNull();
   expect(document.activeElement).toBe(trigger());
   expect(merge).not.toHaveBeenCalled();
+});
+it('closes with Back and restores focus to the trigger', async () => {
+  await click(trigger());
+  expect(await act(async () => closeTopOverlay())).toBe(true);
+  expect(item()).toBeNull();
+  expect(document.activeElement).toBe(trigger());
+  expect(closeTopOverlay()).toBe(false);
 });
 it('dismisses on outside pointer or keyboard focus without stealing focus', async () => {
   const outside = host.querySelector<HTMLButtonElement>('#outside')!;

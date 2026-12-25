@@ -11,6 +11,9 @@ import {
   type ActiveWorkoutDraft,
 } from './workoutDraft';
 import { createWorkoutSet } from './workoutSets';
+import { overlayOpen } from './overlayBack';
+import { createAppHistoryState } from './appNavigation';
+import { browserBack } from './historyTestUtils';
 import { SHEET_CLOSE_MS } from './PopupDialog';
 import type { BodyMeasurement, DashboardData, Exercise } from './types';
 
@@ -302,6 +305,71 @@ describe('quieter set rows', () => {
     const undo = document.querySelector<HTMLElement>('.toast');
     expect(undo?.textContent).toContain('Set deleted');
     expect(undo?.style.getPropertyValue('--toast-ms')).toBe('2500ms');
+  });
+});
+
+describe('Back and Escape with a menu open', () => {
+  const opened = (selector: string) => () => container.querySelector(selector) !== null;
+  const menus: Array<[string, () => HTMLElement, () => boolean]> = [
+    [
+      'the exercise menu',
+      () => card().querySelector<HTMLElement>('.movement-overflow > summary')!,
+      opened('.movement-overflow[open]'),
+    ],
+    ['a set type menu', () => labelled('Set 1 type: Working set'), opened('.set-type-menu')],
+    ['the workout menu', () => labelled('Workout options'), opened('.live-workout-menu')],
+    [
+      'workout details',
+      () => container.querySelector<HTMLElement>('.workout-details-toggle')!,
+      opened('.workout-details-toggle[aria-expanded="true"]'),
+    ],
+  ];
+
+  it.each(menus)(
+    'closes %s and keeps the workout open until the next one',
+    async (_, opener, isOpen) => {
+      window.history.replaceState(createAppHistoryState('dashboard', 0), '', '#dashboard');
+      window.history.pushState(createAppHistoryState('log', 1), '', '#log');
+      liveDraft([60, 60]);
+      await mount();
+      const open = async () => {
+        await click(opener());
+        // A <details> says it opened on a later task.
+        await act(async () => new Promise((resolve) => setTimeout(resolve)));
+        expect(isOpen()).toBe(true);
+      };
+
+      await open();
+      await browserBack();
+      expect(isOpen()).toBe(false);
+      expect(window.history.state).toEqual(createAppHistoryState('log', 1));
+      expect(document.activeElement).toBe(opener());
+
+      await open();
+      await act(async () =>
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        ),
+      );
+      expect(isOpen()).toBe(false);
+      expect(window.location.hash).toBe('#log');
+
+      await browserBack();
+      expect(window.location.hash).toBe('#dashboard');
+    },
+  );
+
+  it('does not count workout details left open in a minimised workout', async () => {
+    window.history.replaceState(createAppHistoryState('dashboard', 0), '', '#dashboard');
+    window.history.pushState(createAppHistoryState('log', 1), '', '#log');
+    liveDraft([60, 60]);
+    await mount();
+    await click(container.querySelector<HTMLElement>('.workout-details-toggle')!);
+    expect(overlayOpen()).toBe(true);
+    await click(labelled('Minimise workout'));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 400)));
+    expect(window.location.hash).toBe('#dashboard');
+    expect(overlayOpen()).toBe(false);
   });
 });
 

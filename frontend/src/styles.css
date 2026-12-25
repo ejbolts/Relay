@@ -2448,6 +2448,14 @@ button.metric-card:focus-visible {
   opacity: 0.55;
 }
 
+.workout-save-note {
+  margin: 1rem 0 0;
+  color: var(--muted-ink);
+  font-size: 0.9rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
 .workout-notes {
   padding: 0.9rem;
 }

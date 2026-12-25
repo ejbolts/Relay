@@ -6,6 +6,7 @@ import {
   exercisesToCopy,
   inviteCountdownLabel,
   inviteSecondsLeft,
+  joinWaitsForEditNotice,
   loggingForLabel,
   memberShortName,
   nameList,
@@ -455,6 +456,55 @@ describe('PartnerWorkoutSync', () => {
     expect(sync.unsent).toBe(false);
   });
 
+  it('repeats a request that got no answer before a correction made after it', async () => {
+    // The first request arrives and only its answer is lost.
+    const put = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockImplementationOnce(async (change: { draft: ActiveWorkoutDraft }) =>
+        answer(4, change.draft),
+      )
+      .mockImplementationOnce(async (change: { draft: ActiveWorkoutDraft }) =>
+        answer(5, change.draft),
+      );
+    const sync = new PartnerWorkoutSync({ put, changed: vi.fn() }, { revision: 3, draft: draft() });
+    await sync.edit((value) => updatePartnerSet(value, 'm1', 's1', { reps: 9 }, NOW));
+    expect(sync.current.status).toBe('failed');
+    await sync.edit((value) => updatePartnerSet(value, 'm1', 's1', { reps: 8 }, NOW));
+
+    const reps = put.mock.calls.map(([{ revision, base, draft: sent }]) => [
+      revision,
+      base.movements[0].sets[0].reps,
+      sent.movements[0].sets[0].reps,
+    ]);
+    // Sent as "8, was 8" it would change nothing, and the 9 that arrived would stay.
+    expect(reps).toEqual([
+      [3, 8, 9],
+      [3, 8, 9],
+      [4, 9, 8],
+    ]);
+    expect(sync.current).toMatchObject({ revision: 5, status: 'synced', notApplied: false });
+    expect(sync.current.draft!.movements[0].sets[0].reps).toBe(8);
+    expect(sync.unsent).toBe(false);
+  });
+
+  it('forgets a request that got no answer when the partner starts another workout', async () => {
+    const put = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const sync = new PartnerWorkoutSync({ put, changed: vi.fn() }, { revision: 3, draft: draft() });
+    await sync.edit((value) => updatePartnerSet(value, 'm1', 's1', { reps: 9 }, NOW));
+    const other = draft({ clientSessionId: '0b9d1a3e-5a43-4c3f-9e2b-6f1d2c3b4a59' });
+    sync.refresh({ revision: 6, draft: other });
+    put.mockImplementationOnce(async (change: { draft: ActiveWorkoutDraft }) =>
+      answer(7, change.draft),
+    );
+    await sync.edit((value) => updatePartnerSet(value, 'm1', 's2', { reps: 5 }, NOW));
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(put.mock.calls[1][0]).toMatchObject({ revision: 6, base: other });
+    expect(
+      put.mock.calls[1][0].draft.movements[0].sets.map((item: StoredDraftSet) => item.reps),
+    ).toEqual([8, 5]);
+  });
+
   it('replays edits made after a refused request on the server’s copy, and sends them', async () => {
     const first = deferred<TrainPartnerWriteResult>();
     const put = vi.fn().mockReturnValueOnce(first.promise);
@@ -604,6 +654,15 @@ describe('PartnerWorkoutSync', () => {
 });
 
 describe('wording', () => {
+  it('says on joining over an unfinished edit when the session opens', () => {
+    expect(joinWaitsForEditNotice(['Sam Rivera'], true)).toBe(
+      'Training with Sam Rivera once your edit is\u00a0saved.',
+    );
+    expect(joinWaitsForEditNotice(['Sam', 'Priya'], false)).toBe(
+      'Save or discard your changes to train with Sam & Priya.',
+    );
+  });
+
   it('counts down a code in minutes and seconds, never below zero', () => {
     const expires = new Date(NOW + 272_400).toISOString();
     expect(inviteSecondsLeft(expires, NOW)).toBe(273);

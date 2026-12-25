@@ -23,10 +23,21 @@ export type MainTab = 'dashboard' | 'training' | 'social' | 'body';
 /** History and exercise progress share one cached screen and its open-workout state. */
 export type HistorySection = 'history' | 'progress';
 
-export interface AppHistoryState {
+/** A screen, with the page open inside it: an exercise, a settings page, or editing Home. */
+export interface AppPlace {
+  tab: AppTab;
+  view?: string;
+}
+
+export interface AppHistoryState extends AppPlace {
   gymLogger: true;
   index: number;
-  tab: AppTab;
+  /** The index of the Home entry beneath this one. */
+  home?: number;
+  /** The screen this one was opened from; missing when the tab bar led here. */
+  from?: AppTab;
+  /** The app has stepped back from this entry, to the one at this index. */
+  leftFor?: number;
 }
 
 export function isAppTab(value: unknown): value is AppTab {
@@ -52,6 +63,11 @@ export function appTabFromHash(hash: string): AppTab {
 
 export function createAppHistoryState(tab: AppTab, index: number): AppHistoryState {
   return { gymLogger: true, index, tab };
+}
+
+/** Home itself, rather than editing it. */
+export function isHomePlace({ tab, view }: AppPlace): boolean {
+  return tab === 'dashboard' && view === undefined;
 }
 
 /** Training's section for a screen. Cardio is no longer a section: its old links open Sessions. */

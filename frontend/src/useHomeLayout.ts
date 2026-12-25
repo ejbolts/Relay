@@ -134,6 +134,8 @@ export function useHomeLayout(active = true) {
     loadError,
     editing,
     draft,
+    /** Whether there is anything to lose by leaving without saving. */
+    changed: editing && JSON.stringify(draft) !== JSON.stringify(homeLayoutDraft(layout)),
     saving,
     dragging,
     setDragging,

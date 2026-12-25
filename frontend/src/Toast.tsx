@@ -39,6 +39,8 @@ export interface ToastProps {
   variant?: ToastVariant;
   /** Replaces the variant's time: `quick` for frequent small undos, `important` for big ones. */
   duration?: PopupDuration;
+  /** Stays until it is answered or replaced, also while the app is hidden: no countdown. */
+  stays?: boolean;
   action?: ToastAction;
   /** Pauses the countdown and disables the buttons, for example while Undo is saving. */
   busy?: boolean;
@@ -200,6 +202,7 @@ function ToastCard({
   lines,
   action,
   busy,
+  stays,
   dismissLabel,
   paused,
   startOffset,
@@ -212,6 +215,7 @@ function ToastCard({
   lines?: ToastProps['lines'];
   action?: ToastAction;
   busy: boolean;
+  stays: boolean;
   dismissLabel: string;
   paused: boolean;
   startOffset: number;
@@ -290,26 +294,28 @@ function ToastCard({
           <p>{message}</p>
         )}
       </div>
-      {action && (
+      <div className="toast-buttons">
+        {action && (
+          <button
+            type="button"
+            className="toast-action"
+            disabled={busy}
+            onClick={() => void action.run()}
+          >
+            {action.label}
+          </button>
+        )}
         <button
           type="button"
-          className="toast-action"
+          className="toast-close"
+          aria-label={dismissLabel}
           disabled={busy}
-          onClick={() => void action.run()}
+          onClick={onDismiss}
         >
-          {action.label}
+          <Icon name="close" />
         </button>
-      )}
-      <button
-        type="button"
-        className="toast-close"
-        aria-label={dismissLabel}
-        disabled={busy}
-        onClick={onDismiss}
-      >
-        <Icon name="close" />
-      </button>
-      <span className="toast-timer" aria-hidden="true" />
+      </div>
+      {!stays && <span className="toast-timer" aria-hidden="true" />}
     </div>
   );
 }
@@ -319,13 +325,13 @@ function ToastCard({
  * is false while another toast holds the slot; the card is then not shown and its timer stops.
  */
 function useToastCard(props: ToastProps, current: boolean): ReactElement {
-  const { id, message, action, busy = false } = props;
+  const { id, message, action, busy = false, stays = false } = props;
   const variant = toastVariant(props);
   const durationMs = toastDuration(variant, message, props.duration);
   const latest = useRef(props);
   latest.current = props;
   const [held, setHeld] = useState(false);
-  const running = current && !held && !busy;
+  const running = current && !held && !busy && !stays;
   // The countdown and leaving the app can both end a toast; it settles once per id.
   const settledId = useRef<{ id: ToastProps['id'] } | null>(null);
   const settleOnce = useCallback(() => {
@@ -351,9 +357,9 @@ function useToastCard(props: ToastProps, current: boolean): ReactElement {
   }, [running, durationMs, id, settleOnce]);
 
   // Leaving the app ends an offer such as Undo rather than leaving it hanging.
-  const hasAction = Boolean(action);
+  const endsOnLeave = Boolean(action) && !stays;
   useEffect(() => {
-    if (!current || !hasAction) return;
+    if (!current || !endsOnLeave) return;
     const hidden = () => {
       if (document.visibilityState === 'hidden') settleOnce();
     };
@@ -364,7 +370,7 @@ function useToastCard(props: ToastProps, current: boolean): ReactElement {
       document.removeEventListener('visibilitychange', hidden);
       window.removeEventListener('pagehide', leave);
     };
-  }, [current, hasAction, settleOnce]);
+  }, [current, endsOnLeave, settleOnce]);
 
   const state = clock.current;
   const elapsed = !Object.is(state.id, id)
@@ -379,6 +385,7 @@ function useToastCard(props: ToastProps, current: boolean): ReactElement {
       lines={props.lines}
       action={action}
       busy={busy}
+      stays={stays}
       dismissLabel={props.dismissLabel ?? 'Dismiss notification'}
       paused={!running}
       startOffset={elapsed}

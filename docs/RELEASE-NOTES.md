@@ -32,16 +32,22 @@ _Relay was called Gym Logger before version 1.0._
 - **Charts:** Pinch to zoom into any stretch of your progress or bodyweight, slide two fingers to move along it and double-tap to zoom back out.
 - **Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.
 - **Splits:** Edit split opens the split you use, and a new split can be saved and started together.
+- **Unsaved changes:** Leaving the split editor, an exercise's note or a workout's name asks before your changes are lost, and a new choice of who can see your profile says that it waits for you to confirm.
 - **Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.
 - **Weak signal:** Finishing on a poor connection no longer stops with a false "changed on another device" message, and a finished workout never comes back as a live one.
 - **Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.
 - **Borders:** Epic and higher borders glow and sparkle more clearly.
 - **Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.
+- **Back and menus:** Back and Escape close the open menu first, instead of putting your workout away or leaving the screen.
+- **One step back:** Back goes from an exercise to the list, from a settings page to Settings, and from any tab to Home before it closes the app. It also closes a popup you opened on Home, and leaving Edit Home asks before your changes are lost.
 - **Animations:** Reduce animations is gone from Settings. Relay follows your device's own setting.
 - **Neck exercises:** Neck curls, side curls and extensions have their own icons, and every exercise icon is centred.
 - **Battery and data:** Relay checks for updates less often while it sits open; changes still arrive at once.
 - **Collection:** Borders and badges load in the background and open straight away, even offline, and Pinned 2/4 shows how many badge slots you've used.
 - **Award pace:** Timed borders, events and challenges show whether you're on track or how far behind, and when starting fresh is the better move.
+- **Joining a friend:** Corrections to an earlier workout that are still being saved stay when you join Train together. The session opens right after.
+- **Long histories:** With years of training behind you, your collection opens sooner and "Checking awards…" is over faster.
+- **Before you save:** If correcting a workout would cost you a border or badge, Relay shows which ones and asks first, as deleting does.
 - **Imported training:** Imported and backdated lifts count toward the lift Clubs, Pound for Pound, Gravity Defier, First Pull-up and Bodyweight Bar, and their logged times toward the training-hours borders.
 - **Weekly review:** See the borders and badges you earned that week and how close the rest got.
 - **Friends' collections:** A friend's Collection shows what each border takes, including the ones they haven't unlocked, and switches between tiers like your own.
@@ -51,6 +57,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Splits and calendar:** A split that follows your workouts keeps its planned rest after a day off, and the calendar legend names the types of planned and missed days.
 - **Imports:** Assisted pull-ups and dips exported with negative weights from Strength Level, Hevy or Strong import as Assisted exercises, and an empty Import history says "No imports yet."
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.
+- **Time off:** Seven borders now leave room for rest days, illness and holidays: Locked In, Hundred Days, Iron Habit, Iron Legion, Four Seasons, Seven Strong (was Seven Straight) and Monday Club (was Never Miss a Monday). You keep every border you have.
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.

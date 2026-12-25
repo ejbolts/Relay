@@ -6,6 +6,7 @@ import { api } from './api';
 import { SharedProfileScreen } from './SharedProfiles';
 import { consistencyWeeks } from './consistencyWeeks';
 import { clearSharedProfileCache, prefetchSharedProfile } from './sharedProfileCache';
+import { closeTopOverlay } from './overlayBack';
 import { addDays } from './trainingSummary';
 import { GOAL_UNDO_MS } from './useGoalRemoval';
 import { localDate } from './utils';
@@ -302,6 +303,15 @@ describe('shared profile friend control', () => {
     expect(unblock).toHaveBeenCalledExactlyOnceWith('friend');
     expect(container.textContent).not.toContain('You blocked Sample Friend');
     expect(button('Add friend')).toBeTruthy();
+  });
+
+  it('closes the friend menu on Back and stays on the profile', async () => {
+    await renderProfile();
+    await act(async () => button('Friends').click());
+    expect(container.querySelector('.profile-follow-menu')).not.toBeNull();
+    await act(async () => closeTopOverlay());
+    expect(container.querySelector('.profile-follow-menu')).toBeNull();
+    expect(document.activeElement).toBe(button('Friends'));
   });
 
   it('accepts or declines a friend request from a friends-only profile', async () => {

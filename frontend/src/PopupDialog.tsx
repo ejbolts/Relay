@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { overlaysChanged } from './overlayBack';
 import { backdropDismissHandlers, outsideDialogBox } from './backdropDismiss';
 import {
   dialogOpener,
@@ -133,8 +134,10 @@ export function PopupDialog({
     if (!dialog) return;
     if (!dialog.open) dialog.showModal();
     focusDialogStart(dialog);
+    overlaysChanged();
     return () => {
       if (dialog.open) dialog.close();
+      overlaysChanged();
       restoreDialogOpener(latest.current.returnFocus?.current ?? opener, dialog);
     };
   }, [opener]);
