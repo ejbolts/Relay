@@ -48,3 +48,5 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - e1-order goes on with E6 (/home/user/wt/split-day-order). Patch for #724 (session paused past midnight keeps its start): same-day-order/paused-past-midnight.patch, offered to the lead
 - 09:35 Texts of #746 and #743 fixed (empty fold-out, double line); local pictures.py and open-pr.sh changed so it doesn't happen again; lead told about #739
 - 09:42 E2 built (save-shows-at-once 5f6d3db3, with #722 a8f63bca + 09cd686b + #727 2edf3011), fresh reviewer rev-save running (8421/8422). Running now: rev-calendar, fix-split-undo, e4-ranking, e1-order (E6), rev-save
+- 09:44 #746: all checks green (9a7b3db6)
+- 09:47 E5 reviewed: merge after fixes (skip link skips nothing on 4 kinds of pages; week strip focus off screen; tests). e5-calendar resumed. For the lead when E5 opens: #678's wrap-screens.mjs:184,185,307-309 needs aria-label*=
