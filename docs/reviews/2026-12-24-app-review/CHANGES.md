@@ -535,7 +535,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** After a rename or merge, every earlier workout with that exercise is imported a second time (21 instead of 11 in the test).
 - **Plan:** Remember what each imported name became.
 - **Done when:** Renames, merges and hand-made matches all give no double, and the review says how many were already there.
-- **Status:** Pull request open: [#715](https://github.com/ejbolts/Relay/pull/715).
+- **Status:** Corrected after an outside review, round 3.
 
 ### D4. A workout stays editable after merging exercises
 
@@ -543,7 +543,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Today both stay, and any later edit of that workout is refused: "An exercise can only be added once per workout".
 - **Plan:** Join them in order with their notes and photos, and heal workouts that already have two.
 - **Done when:** Such a workout, old or new, can be edited and saved.
-- **Status:** Pull request open: [#718](https://github.com/ejbolts/Relay/pull/718).
+- **Status:** Corrected after an outside review, round 3.
 
 ### D5. Restoring a backup never shares more than now
 
@@ -648,7 +648,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
   Its review found a second way, also in the released app: a phone that logged sets offline loses them when the other phone finished the workout meanwhile.
 - **Plan:** Use what #688 adds: the server knows which saves arrived. Finishing sends the version it knows, and a newer one is merged or asked about.
 - **Done when:** Every order of start, lost answer, other device's set and finish keeps all sets or asks; an ordinary finish never asks.
-- **Status:** Pull request open: [#719](https://github.com/ejbolts/Relay/pull/719).
+- **Status:** Corrected after an outside review, round 3.
 
 ### D18. A refused save never stops half-way
 
@@ -656,7 +656,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Each saved in two steps. If the server refused the second: records were missing after a restore, a safety backup stayed listed with its files gone, and friends kept seeing a forgotten workout as live.
 - **Plan:** One save for each; files are deleted only after it.
 - **Done when:** Refusing every step in turn leaves everything as it was, or complete.
-- **Status:** Pull request open: [#714](https://github.com/ejbolts/Relay/pull/714).
+- **Status:** Corrected after an outside review, round 3.
 
 ### D19. The first start on a new device is filled in
 
