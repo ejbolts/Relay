@@ -11,6 +11,7 @@
 import { waitForFirstHome } from './firstHome';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
+import { useBackLayer } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { useToast } from './Toast';
 import { openTipTarget } from './tipActions';
@@ -538,6 +539,7 @@ export function TipSlot({
   const key = useId();
   const popId = useId();
   const [open, setOpen] = useState(false);
+  const dot = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLElement>(null);
   const [position, setPosition] = useState({ left: 12, top: 0 });
   const home = TIP_DEFINITIONS[id].surface === 'home';
@@ -589,6 +591,7 @@ export function TipSlot({
       document.removeEventListener('pointerdown', outside);
     };
   }, [open, active]);
+  useBackLayer(open && active, () => setOpen(false), dot);
   return (
     <span ref={ref} className={home ? 'relay-tip-home-slot' : 'relay-tip-anchor'}>
       {children}
@@ -617,6 +620,7 @@ export function TipSlot({
         ) : (
           <>
             <button
+              ref={dot}
               type="button"
               className="relay-tip-dot"
               aria-label={`Tip: ${tip.title}`}

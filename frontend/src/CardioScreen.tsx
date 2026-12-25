@@ -48,6 +48,7 @@ import { weekStartDayFrom } from './trainingSummary';
 import { localDate } from './utils';
 import { numberOrNull, prettyDate } from './appShared';
 import { LoadingState } from './LoadingState';
+import { CardioWeekStripCard } from './CardioWeekStripCard';
 import { ExerciseIcon } from './ExerciseIcon';
 import { RANGE_LABELS } from './appShared';
 import { TIME_RANGE_OPTIONS, type TimeRange } from './dateRanges';
@@ -87,6 +88,7 @@ export function CardioScreen({
   onDataChange,
   onOpenWorkout,
   onEditWorkout = onOpenWorkout,
+  hasCardio = false,
   onLog,
   onTrend,
   onClose,
@@ -103,6 +105,8 @@ export function CardioScreen({
   onOpenWorkout: (workoutId: string) => void;
   /** Opens the workout a session was logged in, in the workout editor. */
   onEditWorkout?: (workoutId: string) => void;
+  /** The account is known to have cardio, so the week strip is there while its figures load. */
+  hasCardio?: boolean;
   /** The week strip's Log cardio and Cardio trend. */
   onLog?: () => void;
   onTrend?: () => void;
@@ -136,7 +140,10 @@ export function CardioScreen({
   const [scanStatus, setScanStatus] = useState<{ message: string; warning: boolean } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [historyPage, setHistoryPage] = useState(1);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const error = actionError ?? loadError;
+  const [retrying, setRetrying] = useState(false);
   const formOpen = view === 'log';
   const [range, setRange] = useState<TimeRange>('3m');
   const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
@@ -146,7 +153,7 @@ export function CardioScreen({
   useEffect(() => {
     if (!editingId) return;
     const frame = window.requestAnimationFrame(() =>
-      cardioFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      cardioFormRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }),
     );
     return () => window.cancelAnimationFrame(frame);
   }, [editingId]);
@@ -157,11 +164,13 @@ export function CardioScreen({
         force,
       })
         .then((next) => {
-          if (requestId === loadRequestRef.current) setOverview(next);
+          if (requestId !== loadRequestRef.current) return;
+          setOverview(next);
+          setLoadError(null);
         })
         .catch((reason) => {
           if (requestId === loadRequestRef.current) {
-            setError(reason instanceof Error ? reason.message : 'Could not load cardio.');
+            setLoadError(reason instanceof Error ? reason.message : 'Could not load cardio.');
           }
         });
     },
@@ -228,6 +237,30 @@ export function CardioScreen({
     void importScreenshot(screenshot);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- each picked file is scanned once
   }, [screenshot]);
+  /** The error stays until the answer is there, so its button keeps the keyboard focus. */
+  async function retryLoad() {
+    setRetrying(true);
+    await load(true);
+    setRetrying(false);
+  }
+  const problem = error && (
+    <p className="inline-error" role="alert">
+      {error}
+      {!actionError && (
+        <button
+          type="button"
+          className="pulse-button secondary small"
+          aria-disabled={retrying}
+          aria-busy={retrying}
+          onClick={retrying ? undefined : () => void retryLoad()}
+        >
+          Retry
+        </button>
+      )}
+    </p>
+  );
+  if (!overview && loadError && view !== 'week')
+    return <div className="cardio-screen">{problem}</div>;
   async function importScreenshot(file: File) {
     if (scanning) return;
     setError(null);
@@ -317,62 +350,16 @@ export function CardioScreen({
       setError(reason instanceof Error ? reason.message : 'Could not delete cardio.');
     }
   }
-  if (!overview) return view === 'week' ? null : <LoadingState />;
-  const week = overview.current_week;
-  const zonesSet = Boolean(overview.cardio_preferences?.heart_rate_zones.length);
-
   if (view === 'week') {
-    const strip = cardioWeekStrip(overview, today);
-    if (!strip) return null;
-    const goal = strip.zone2;
+    const strip = overview && cardioWeekStrip(overview, today);
+    if (!strip && (overview || !hasCardio)) return null;
     return (
-      <section className="pulse-card cardio-week-strip" aria-labelledby="cardio-week-strip-title">
-        <div className="cardio-week-strip-head">
-          <div>
-            <h2 id="cardio-week-strip-title">Cardio this week</h2>
-            <p className="cardio-week-strip-value">
-              <strong className="num">{strip.minutes}</strong>{' '}
-              <small>
-                min · {strip.sessions} {strip.sessions === 1 ? 'session' : 'sessions'}
-              </small>
-            </p>
-          </div>
-          <button type="button" className="pulse-button primary small" onClick={onLog}>
-            <Icon name="plus" />
-            Log cardio
-          </button>
-        </div>
-        {goal && (
-          <div className="cardio-week-strip-goal">
-            <span>Zone 2</span>
-            <b className="num">
-              {zonesSet ? goal.completed_minutes : '–'} / {goal.goal_minutes} min
-            </b>
-            {zonesSet && (
-              <span
-                className={`cardio-week-strip-meter${goal.complete ? ' complete' : ''}`}
-                role="meter"
-                aria-label="Zone 2 minutes this week"
-                aria-valuemin={0}
-                aria-valuemax={goal.goal_minutes}
-                aria-valuenow={Math.min(goal.completed_minutes, goal.goal_minutes)}
-              >
-                <i
-                  style={{
-                    width: `${Math.min(100, (goal.completed_minutes / Math.max(goal.goal_minutes, 1)) * 100)}%`,
-                  }}
-                />
-              </span>
-            )}
-          </div>
-        )}
-        <button type="button" className="cardio-week-strip-trend" onClick={onTrend}>
-          Cardio trend
-          <Icon name="chevron-right" />
-        </button>
-      </section>
+      <CardioWeekStripCard strip={strip} failed={error !== null} onLog={onLog} onTrend={onTrend} />
     );
   }
+  if (!overview) return <LoadingState />;
+  const week = overview.current_week;
+  const zonesSet = Boolean(overview.cardio_preferences?.heart_rate_zones.length);
 
   const sharing = cardioSharing && (
     <WorkoutShareCard
@@ -538,7 +525,7 @@ export function CardioScreen({
     return (
       <div className="cardio-screen">
         {sharing}
-        {error && <p className="inline-error">{error}</p>}
+        {problem}
         {form}
       </div>
     );
@@ -548,7 +535,7 @@ export function CardioScreen({
     return (
       <div className="cardio-screen">
         {zoneSettings}
-        {error && <p className="inline-error">{error}</p>}
+        {problem}
         <CardioTrendCard overview={overview} today={today} />
         <section className="pulse-card cardio-goals-summary" aria-labelledby="cardio-goals-title">
           <header>
@@ -626,7 +613,7 @@ export function CardioScreen({
     <div className="cardio-screen cardio-machine-page">
       {sharing}
       {metricsEditor}
-      {error && <p className="inline-error">{error}</p>}
+      {problem}
       {form}
       <section
         className="pulse-card exercise-progress-chart cardio-minutes-card"

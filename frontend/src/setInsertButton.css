@@ -1,20 +1,16 @@
 /*
- * The "+" lines up with the centre of the set numbers: its x position is the row's left padding
- * plus half a set number.
+ * The "+" node: the visible circle is smaller than its tap target, which is the set number's column
+ * wide and the whole line high.
  */
-.logger-screen .set-grid {
-  --set-number-x: calc(0.625rem + 0.875rem);
-}
-
-/* The "+" node: the visible circle is smaller than its tap target. */
 .set-insert-button {
-  position: relative;
+  position: absolute;
   z-index: 1;
-  display: inline-grid;
-  flex: none;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 44px;
   min-height: 0;
   margin: 0;
   border: 0;
@@ -23,16 +19,6 @@
   color: var(--p-accent-text, var(--accent-dark));
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-}
-
-/*
- * A 44px wide touch target around the 28px button. It stays inside the 30px line, because the set
- * numbers directly above and below are buttons too.
- */
-.set-insert-button::before {
-  content: '';
-  position: absolute;
-  inset: -1px -8px;
 }
 
 /* Specific enough to beat the rest divider's own `span` label styles. */
@@ -90,16 +76,8 @@
   outline-offset: 2px;
 }
 
-/* On a rest divider the "+" lines up with the set numbers, keeping the rest time centred. */
 .rest-between {
   position: relative;
-}
-
-.rest-between > .set-insert-button {
-  position: absolute;
-  top: 50%;
-  left: calc(var(--set-number-x, 1.5rem) - 0.875rem);
-  transform: translateY(-50%);
 }
 
 /*
@@ -112,15 +90,18 @@
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  height: 1.875rem;
+  height: var(--rest-row, 44px);
   padding: 0 0.875rem;
 }
 
-.set-insert-row > .set-insert-button {
-  position: absolute;
-  top: 50%;
-  left: calc(var(--set-number-x, 1.5rem) - 0.875rem);
-  transform: translateY(-50%);
+/* The line above the first set is lower: its "+" reaches up over the head, which takes no taps. */
+.set-grid-head + .set-insert-row {
+  height: 30px;
+}
+
+.set-grid-head + .set-insert-row > .set-insert-button {
+  top: -14px;
+  padding-top: 14px;
 }
 
 .set-insert-row > i {
@@ -134,7 +115,8 @@
   flex: none;
   display: inline-grid;
   place-items: center;
-  height: 1.875rem;
+  height: 100%;
+  min-width: 60px;
   min-height: 0;
   margin: 0;
   border: 0;

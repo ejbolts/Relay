@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Icon, type IconName } from './Icon';
 import './exerciseMerge.css';
 import { leavesMenu } from './menuDismiss';
+import { useBackLayer } from './overlayBack';
 
 export interface ExerciseAddAction {
   label: string;
@@ -30,6 +31,7 @@ export function ExerciseAddMenu({ actions }: { actions: ExerciseAddAction[] }) {
       document.removeEventListener('focusin', outside);
     };
   }, [open]);
+  useBackLayer(open, () => setOpen(false), trigger);
 
   return (
     <span
@@ -70,7 +72,13 @@ export function ExerciseAddMenu({ actions }: { actions: ExerciseAddAction[] }) {
         <Icon name="plus" />
       </button>
       {open && (
-        <span ref={menu} id={menuId} className="exercise-options-menu" role="menu" aria-label="Add">
+        <span
+          ref={menu}
+          id={menuId}
+          className="app-menu exercise-options-menu"
+          role="menu"
+          aria-label="Add"
+        >
           {actions.map((action) => (
             <button
               key={action.label}

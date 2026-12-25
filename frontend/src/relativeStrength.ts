@@ -132,6 +132,31 @@ export function heaviestLoggedSetKey(
 }
 
 /**
+ * An exercise's bodyweight ratio as one line under its sets. It names the set it is about, since it
+ * no longer sits on it: "Heaviest 82.5 kg · 0.99× BW (83.3 kg)", or "At 83.3 kg BW" when that
+ * set has no weight. Null before a set is logged, or when no bodyweight is known.
+ */
+export function heaviestSetLine(
+  sets: readonly {
+    key: string;
+    completed: boolean;
+    weight_kg: number | null;
+    bodyweight_kg?: number | null;
+  }[],
+  bodyweight: number | null | undefined,
+  unit: WeightUnit,
+): string | null {
+  const key = heaviestLoggedSetKey(sets);
+  const heaviest = sets.find((item) => item.key === key);
+  const loggedAt = heaviest?.bodyweight_kg ?? bodyweight;
+  if (!heaviest || loggedAt == null || loggedAt <= 0 || !Number.isFinite(loggedAt)) return null;
+  const ratio = relativeStrength(heaviest.weight_kg, loggedAt);
+  return ratio === null || heaviest.weight_kg === null
+    ? `At ${formatWeight(loggedAt, unit)} BW`
+    : `Heaviest ${formatWeight(heaviest.weight_kg, unit)} · ${ratio.toFixed(2)}× BW (${formatWeight(loggedAt, unit)})`;
+}
+
+/**
  * The bodyweight a saved workout was logged at, as it was opened for editing: its first set that
  * recorded one. An editor keeps this for the whole edit, so removing a set never changes the
  * other rows' ratio or what new sets are stamped with.

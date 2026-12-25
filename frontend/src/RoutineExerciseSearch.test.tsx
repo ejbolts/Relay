@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { closeTopOverlay } from './overlayBack';
 import { RoutineExerciseSearch } from './RoutineExerciseSearch';
 import type { Exercise } from './types';
 
@@ -127,10 +128,13 @@ it('adds a tapped match and explains when nothing matches', async () => {
   expect(onAdd).toHaveBeenCalledWith(exercises[2]);
 });
 
-it('closes with Escape without adding an exercise', async () => {
+it('closes with Escape or Back without adding an exercise', async () => {
   await openSearch();
   await type('curl');
   await key('Escape');
+  expect(searchBox()).toBeNull();
+  await openSearch();
+  await act(async () => closeTopOverlay());
   expect(searchBox()).toBeNull();
   expect(onAdd).not.toHaveBeenCalled();
 });

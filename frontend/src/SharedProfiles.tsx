@@ -6,12 +6,14 @@ import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
 import { clipBodyWeightGoalPath } from './bodyTrend';
 import { Icon } from './Icon';
+import { LoadProblem } from './LoadProblem';
 import { ProfileAvatar } from './ProfileAvatar';
 import { SharedBorderAvatar } from './SharedBorderAvatar';
 import { SharedCollectionDialog } from './SharedCollectionDialog';
 import type { CollectionTab } from './ProfileBorderPicker';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { useCopyAccountId } from './useCopyAccountId';
+import { useMenuOnScreen } from './useMenuOnScreen';
 import { ProfileIdentity } from './ProfileIdentity';
 import { SexMark } from './SexMark';
 import { SharedBodySizesCard } from './SharedBodySizesCard';
@@ -36,6 +38,7 @@ import { splitCalendarDays } from './trainingSplit';
 import { builtinTypeColors, calendarLegendTypes } from './workoutTypes';
 import { entriesInMonths } from './calendarRange';
 import { ImportedShare, TrainingTimeCard } from './TrainingTimeStats';
+import { useBackLayer } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { RoutinePanel } from './RoutinePanel';
 import { HeadToHeadCard } from './LiftComparison';
@@ -146,19 +149,6 @@ export function SharingLocked({
   );
 }
 
-export function LoadProblem({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <section className="settings-panel panel">
-      <p className="inline-error" role="alert">
-        {message}
-      </p>
-      <button type="button" className="profile-secondary" onClick={onRetry}>
-        Try again
-      </button>
-    </section>
-  );
-}
-
 /** A search result's friend action: Add friend, Accept, Cancel request, or a Friends label. */
 function FriendButton({
   profile,
@@ -254,6 +244,8 @@ function ProfileFriendControl({
     onFailed: () => setError('Could not remove this friend. You are still friends.'),
   });
 
+  useMenuOnScreen(menu, open);
+
   useEffect(() => {
     if (!open) return;
     menu.current?.querySelector<HTMLButtonElement>('button')?.focus();
@@ -273,6 +265,7 @@ function ProfileFriendControl({
       document.removeEventListener('keydown', escape);
     };
   }, [open]);
+  useBackLayer(open, () => setOpen(false), trigger);
 
   if (profile.is_you) return null;
   const status = removal.pending ? 'none' : profile.friend_status;
@@ -379,7 +372,7 @@ function ProfileFriendControl({
             )}
           </button>
           {open && (
-            <div ref={menu} id={menuId} className="profile-follow-menu" role="menu">
+            <div ref={menu} id={menuId} className="app-menu profile-follow-menu" role="menu">
               {since && <p>{since}</p>}
               <button
                 type="button"
@@ -399,6 +392,7 @@ function ProfileFriendControl({
                 <button
                   type="button"
                   role="menuitem"
+                  className="is-danger"
                   disabled={busy}
                   onClick={() => {
                     setOpen(false);
@@ -412,13 +406,20 @@ function ProfileFriendControl({
                 </button>
               )}
               {status === 'outgoing' && (
-                <button type="button" role="menuitem" disabled={busy} onClick={() => void remove()}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="is-danger"
+                  disabled={busy}
+                  onClick={() => void remove()}
+                >
                   Cancel request
                 </button>
               )}
               <button
                 type="button"
                 role="menuitem"
+                className="is-danger"
                 disabled={busy}
                 onClick={() => {
                   setOpen(false);
@@ -1161,11 +1162,13 @@ export interface SharedWorkoutListProps {
 
 function SharedConsistencyCalendar({
   data,
+  own,
   selectedDate,
   onDayClick,
   onOpenSplits,
 }: {
   data: SharedConsistency;
+  own: boolean;
   selectedDate?: string | null;
   onDayClick: (date: string) => void;
   onOpenSplits?: () => void;
@@ -1183,7 +1186,8 @@ function SharedConsistencyCalendar({
   const firstWorkout = firstTrainingDay(data.heatmap);
   return (
     <ConsistencyCard
-      streak={data.current_streak}
+      streak={data.week_streak}
+      own={own}
       trainingDays={data.training_days}
       weeks={consistencyWeeks(firstWorkout, today)}
       onOpenSplits={onOpenSplits}
@@ -1755,7 +1759,9 @@ export function SharedProfileScreen({
               </strong>
               {memberSince && (
                 <span className="shared-status-chips profile-joined">
-                  <small>Joined {memberSince}</small>
+                  <small>
+                    Joined <span className="whole-part">{memberSince}</span>
+                  </small>
                 </span>
               )}
               <ProfileFriendControl
@@ -1829,6 +1835,7 @@ export function SharedProfileScreen({
             <SharedConsistencyCalendar
               key={profile.id}
               data={profile.consistency}
+              own={profile.is_you}
               selectedDate={sharedFiltersDay(filters)}
               onOpenSplits={profile.is_you ? onOpenSplits : undefined}
               onDayClick={(date) => {

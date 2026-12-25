@@ -12,6 +12,7 @@ import type { Release } from './releaseMetadata';
 import {
   blockProgressText,
   cardioReviewEmptyText,
+  reviewBodyDelta,
   reviewDelta,
   reviewWeekName,
   reviewWeeksLimit,
@@ -105,7 +106,11 @@ describe('weekly review wording', () => {
       tone: 'neutral',
       label: 'down 1.5 kg on the week before',
     });
-    expect(reviewDelta(0.01)).toMatchObject({ text: '±0', label: 'same as the week before' });
+    expect(reviewDelta(0.01)).toMatchObject({
+      text: '±0',
+      tone: 'neutral',
+      label: 'same as the week before',
+    });
     expect(reviewDelta(null)).toBeNull();
     expect([0, 1, 4].map(reviewWeekName)).toEqual(['This week', 'Last week', '4 weeks ago']);
     expect(reviewWeeksLimit(0)).toBe(11);
@@ -116,6 +121,47 @@ describe('weekly review wording', () => {
     expect(cardioReviewEmptyText({ totalMinutes: 20, previousTotalMinutes: null, zones: [] })).toBe(
       'No zone goals set.',
     );
+  });
+});
+
+describe('weekly review colours', () => {
+  it('marks more as good and less as neutral, with the sign and the words saying which', () => {
+    expect(reviewDelta(-37)).toEqual({
+      direction: 'down',
+      tone: 'neutral',
+      text: '−37',
+      label: 'down 37 on the week before',
+    });
+    expect(reviewDelta(2, { better: 'down' })).toMatchObject({ text: '+2', tone: 'neutral' });
+    expect(reviewDelta(-2, { better: 'down' })).toMatchObject({ text: '−2', tone: 'good' });
+  });
+
+  it('marks a change of weight as good only towards the goal, up or down', () => {
+    const body = (
+      previousAverageKg: number | null,
+      averageKg: number | null,
+      towardsGoal = false,
+    ) => reviewBodyDelta({ previousAverageKg, averageKg, towardsGoal, checkIns: 1 }, 'kg');
+    expect(body(82, 81.6, true)).toMatchObject({
+      text: '−0.4 kg',
+      tone: 'good',
+      label: 'down 0.4 kg on the week before, towards your goal',
+    });
+    expect(body(80, 80.5, true)).toMatchObject({ text: '+0.5 kg', tone: 'good' });
+    expect(body(80, 80.5)).toMatchObject({
+      text: '+0.5 kg',
+      tone: 'neutral',
+      label: 'up 0.5 kg on the week before',
+    });
+    // Too small a change to show is no change, whichever way it went.
+    expect(body(80, 79.99, true)).toMatchObject({ text: '±0', tone: 'neutral' });
+    expect(body(null, 80)).toBeNull();
+    expect(
+      reviewBodyDelta(
+        { previousAverageKg: 80, averageKg: 81, towardsGoal: true, checkIns: 1 },
+        'lb',
+      ),
+    ).toMatchObject({ text: '+2.2 lb', tone: 'good' });
   });
 });
 

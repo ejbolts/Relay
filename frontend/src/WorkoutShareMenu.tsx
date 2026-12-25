@@ -6,6 +6,7 @@ import { useToast } from './Toast';
 import type { TrackedWorkout } from './types';
 import './workoutShareMenu.css';
 import { leavesMenu } from './menuDismiss';
+import { useBackLayer } from './overlayBack';
 
 /** One Export button for a saved workout: its share card, or its sets as a CSV file. */
 export function WorkoutShareMenu({
@@ -38,6 +39,7 @@ export function WorkoutShareMenu({
       document.removeEventListener('focusin', outside);
     };
   }, [open]);
+  useBackLayer(open, () => setOpen(false), trigger);
 
   function close() {
     setOpen(false);
@@ -110,7 +112,7 @@ export function WorkoutShareMenu({
           <span
             ref={menu}
             id={menuId}
-            className="workout-share-options"
+            className="app-menu workout-share-options"
             role="menu"
             aria-label="Export workout"
           >

@@ -118,7 +118,8 @@ describe('BorderLossDialog', () => {
       ]),
     ).toEqual([
       ['Locked In', 'Rare'],
-      ['Bench Club III', 'Epic'],
+      // The numeral is held to the word before it.
+      ['Bench Club\u00a0III', 'Epic'],
     ]);
     for (const [index, item] of items().entries()) {
       expect(item.querySelector('img')?.getAttribute('src')).toBe('/api/profile/photo?v=abc');
@@ -168,7 +169,7 @@ describe('BorderLossDialog', () => {
     expect(worn.querySelector('.border-loss-worn')).not.toBeNull();
     expect(worn.querySelector('.border-loss-name')?.textContent).toBe('Locked In, wearing');
     expect(other.querySelector('.border-loss-worn')).toBeNull();
-    expect(other.querySelector('.border-loss-name')?.textContent).toBe('Bench Club III');
+    expect(other.querySelector('.border-loss-name')?.textContent).toBe('Bench Club\u00a0III');
   });
 
   it('counts one border on its own', async () => {

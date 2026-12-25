@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppTabBar, type StartMenuActions } from './AppTabBar';
 import { Icon, type IconName } from './Icon';
+import { closeTopOverlay } from './overlayBack';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -91,7 +92,14 @@ describe('Start menu', () => {
     expect(start().getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('closes on Escape and when the backdrop is tapped', async () => {
+  it('closes on Back, Escape and when the backdrop is tapped', async () => {
+    await act(async () => start().click());
+    option('Cardio').focus();
+    expect(await act(async () => closeTopOverlay())).toBe(true);
+    expect(start().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(start());
+    expect(closeTopOverlay()).toBe(false);
+
     await act(async () => start().click());
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

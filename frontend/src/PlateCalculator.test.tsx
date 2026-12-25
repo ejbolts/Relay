@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeTopOverlay } from './overlayBack';
 import { PlateCalculatorDialog } from './PlateCalculator';
 import { TrainingPreferencesContext } from './trainingPreferencesContext';
 import type { WeightUnit } from './weightUnits';
@@ -203,6 +204,15 @@ describe('plate calculator', () => {
     // Handled, so the browser does not also close the dialog.
     expect(escape.defaultPrevented).toBe(true);
     expect(bubble()).toBeNull();
+    expect(document.activeElement).toBe(button('25 kg plates, 1 on each side'));
+  });
+
+  it('closes the bubble on Back before the popup', async () => {
+    await open('kg', 100);
+    await click('25 kg plates, 1 on each side');
+    await act(async () => closeTopOverlay());
+    expect(bubble()).toBeNull();
+    expect(dialog().hasAttribute('open')).toBe(true);
     expect(document.activeElement).toBe(button('25 kg plates, 1 on each side'));
   });
 

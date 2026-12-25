@@ -197,42 +197,20 @@
   left: 0;
   width: max-content;
   min-width: 100%;
-  border: 1px solid var(--p-line-strong);
-  border-radius: 14px;
-  padding: 0.35rem;
-  background: var(--p-surface-3);
-  box-shadow: 0 14px 34px rgb(0 0 0 / 55%);
+  max-width: calc(100vw - 1.5rem);
 }
 
 .profile-follow-menu p {
   margin: 0 0 0.25rem;
   border-bottom: 1px solid var(--p-line-strong);
-  padding: 0.45rem 0.6rem 0.55rem;
+  padding: 0.45rem 0.75rem 0.55rem;
   color: var(--p-muted);
   font-size: 0.75rem;
-}
-
-.profile-follow-menu button {
-  width: 100%;
-  border: 0;
-  border-radius: 9px;
-  padding: 0.6rem;
-  background: none;
-  color: var(--p-danger);
-  font-size: 0.875rem;
-  font-weight: 650;
-  text-align: left;
-}
-
-.profile-follow-menu button:hover:not(:disabled),
-.profile-follow-menu button:focus-visible {
-  background: var(--p-surface-2);
 }
 
 .profile-follow-menu .profile-follow-menu-copy {
   display: grid;
   gap: 0.15rem;
-  color: var(--p-ink);
 }
 
 .profile-follow-menu-copy code {
@@ -325,6 +303,61 @@
 
 .shared-card .shared-stat-row {
   margin-bottom: 0.75rem;
+}
+
+/* Three equal tiles where every time fits on one line; elsewhere the sum takes a line of its own, so
+   "208h 45min" stays whole. */
+.profile-training-time .shared-stat-row {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.profile-training-time .shared-stat-row > div {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+
+@media (max-width: 24rem) {
+  .profile-summary-main {
+    gap: 0.6rem;
+  }
+}
+
+@media (max-width: 21.5rem) {
+  .shared-stat-row > div {
+    padding-inline: 0.45rem;
+  }
+
+  .profile-summary-main {
+    gap: 0.5rem;
+  }
+
+  .profile-summary-main .profile-avatar:not(.avatar-bordered) {
+    width: 3.75rem;
+    height: 3.75rem;
+  }
+}
+
+/* Very large text on a phone: the name has a row of its own, and so has each total. */
+@media (max-width: 19rem) {
+  .profile-summary-main {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .profile-summary-copy {
+    order: 1;
+    flex: 1 0 100%;
+  }
+
+  .shared-stat-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-training-time .shared-stat-row > div {
+    flex-basis: max-content;
+    min-width: 0;
+  }
 }
 
 .shared-goal {
@@ -1046,8 +1079,8 @@
   margin-left: 0.4rem;
   border-radius: 999px;
   padding: 0 0.3rem;
-  background: var(--p-danger);
-  color: #fff;
+  background: var(--p-danger-fill);
+  color: var(--p-on-danger);
   font-size: 0.6875rem;
   font-weight: 700;
   line-height: 1;
@@ -1715,6 +1748,20 @@
 
   .profile-identity-actions .profile-edit-button span {
     display: none;
+  }
+}
+
+/* On a phone one goes under the other, so the name and the date keep their room beside a border. */
+@media (max-width: 27rem) {
+  .profile-identity-actions {
+    flex-direction: column;
+  }
+}
+
+/* With very large text the name is below them, and they share their row with the photo. */
+@media (max-width: 19rem) {
+  .profile-identity-actions {
+    flex-direction: row;
   }
 }
 

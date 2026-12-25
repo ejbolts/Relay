@@ -34,6 +34,7 @@ import { isAllTimeRecord, recordBadgeLabel, recordScopeLabel } from './recordSco
 import { setResult } from './historySetFormat';
 import { canResumeWorkout } from './workoutResume';
 import { TrainedWithPill } from './TrainedWithPill';
+import { WholeParts } from './WholeParts';
 import { MachinePhotoDetail } from './MachinePhotoDetail';
 
 export function HistoryWorkoutCard({
@@ -271,10 +272,12 @@ export function HistoryWorkoutCard({
           <i style={{ background: categoryColor }} aria-hidden="true" />
           <span className="history-card-copy">
             <strong>
-              {workoutDisplayName(workout)}
+              <span className="history-card-name">{workoutDisplayName(workout)}</span>
               {workout.is_sample && <em className="sample-tag">Sample</em>}
             </strong>
-            <small>{meta.join(' · ')}</small>
+            <small>
+              <WholeParts text={meta.join(' · ')} />
+            </small>
             <TrainedWithPill
               trainedWith={workout.trained_with}
               trainedWithCount={workout.trained_with_count}

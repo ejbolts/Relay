@@ -90,11 +90,16 @@ function focusQuietly(element: HTMLElement) {
   if (document.activeElement !== element) clear();
 }
 
+/** Moves focus back to a control, without a ring after a tap. */
+export function returnFocus(control: HTMLElement) {
+  if (lastInputWasPointer) focusQuietly(control);
+  else control.focus({ preventScroll: true });
+}
+
 /** Gives focus back to the control that opened the dialog, unless something else has taken it. */
 export function restoreDialogOpener(opener: Element | null, dialog: Element) {
   if (!(opener instanceof HTMLElement) || !opener.isConnected || dialog.contains(opener)) return;
   const active = document.activeElement;
   if (active && active !== document.body && !dialog.contains(active)) return;
-  if (lastInputWasPointer) focusQuietly(opener);
-  else opener.focus({ preventScroll: true });
+  returnFocus(opener);
 }

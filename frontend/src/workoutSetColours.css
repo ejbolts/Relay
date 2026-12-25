@@ -39,11 +39,34 @@
   --set-type-rgb: 230 103 103;
 }
 
-/* Also override the legacy suggested/completed/editing row surfaces in both themes. */
+/*
+ * Only a logged set takes its type's colour, so done looks done. One still to do shows the card
+ * itself: a colour of its own would stand out as a band on the frosted card, and nothing is the
+ * cheapest thing to draw. This also overrides the legacy row surfaces in both themes.
+ */
 .logger-screen .set-grid .set-details[data-set-type],
 .logger-screen .set-grid .set-details.previous-set-details[data-set-type] {
+  /* The line below is there before a tick as well as after it, so the rows never shift by one. */
+  border: solid var(--p-line);
+  border-width: 1px 0;
+  border-bottom-color: transparent;
+  background: transparent;
+}
+
+/* Solid while it slides, or the red Delete behind it would show through. */
+.logger-screen
+  :is(.set-swipe-shell.is-dragging, .set-swipe-shell.is-deleting)
+  .set-details[data-set-type] {
+  background: var(--p-surface-solid);
+}
+
+.logger-screen .set-grid .set-details.completed[data-set-type] {
   border-color: rgb(var(--set-type-rgb) / 34%);
-  background: rgb(var(--set-type-rgb) / 12%);
+  background: color-mix(in srgb, rgb(var(--set-type-rgb)) 16%, var(--p-surface-solid));
+}
+
+.logger-screen .set-details.completed .set-drag-handle {
+  color: var(--p-muted);
 }
 
 /* Cardio stays on the editing surface until the set is completed. */

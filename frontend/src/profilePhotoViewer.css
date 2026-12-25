@@ -63,4 +63,5 @@ dialog.profile-photo-viewer > header {
 
 .profile-photo-viewer-content > p {
   text-align: center;
+  text-wrap: balance;
 }

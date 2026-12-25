@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import './exerciseMerge.css';
 import { leavesMenu } from './menuDismiss';
+import { useBackLayer } from './overlayBack';
 
 export function ExerciseOptionsMenu({
   exerciseName,
@@ -40,6 +41,7 @@ export function ExerciseOptionsMenu({
       document.removeEventListener('focusin', outside);
     };
   }, [open]);
+  useBackLayer(open, () => setOpen(false), trigger);
 
   function choose(action?: (trigger: HTMLButtonElement) => void) {
     setOpen(false);
@@ -94,7 +96,7 @@ export function ExerciseOptionsMenu({
         <span
           ref={menu}
           id={menuId}
-          className="exercise-options-menu"
+          className="app-menu exercise-options-menu"
           role="menu"
           aria-label={`Options for ${exerciseName}`}
         >
