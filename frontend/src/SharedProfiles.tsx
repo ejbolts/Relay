@@ -595,7 +595,7 @@ export function PeopleSearch({
         }}
       >
         <label className="sr-only" htmlFor={id}>
-          Account name or UUID
+          Profile name or UUID
         </label>
         <input
           id={id}
@@ -603,7 +603,7 @@ export function PeopleSearch({
           value={input}
           maxLength={100}
           autoComplete="off"
-          placeholder="Account name or UUID"
+          placeholder="Name or UUID"
           onChange={(event) => {
             const next = event.target.value;
             setInput(next);
@@ -625,7 +625,7 @@ export function PeopleSearch({
         </button>
       </form>
       <p className="shared-card-empty">
-        Search by display name, username or full UUID. Only shared profiles appear.
+        Search by profile name, username or full UUID. Only shared profiles appear.
       </p>
       {state === 'loading' && (
         <p className="sharing-loading" role="status">

@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { api } from './api';
+import { useToastOnClose } from './useToastOnClose';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
 import type { CollectionPlace } from './ProfileBorderPicker';
@@ -136,6 +137,7 @@ export function UnlockSpotlight({
       ? null
       : 'Pin badge';
   const also = alsoUnlockedLabel(item);
+  const confirmation = useToastOnClose();
 
   function next() {
     setError(null);
@@ -151,6 +153,9 @@ export function UnlockSpotlight({
     setError(null);
     try {
       await (border ? onWear(unlock.key) : onPin(unlock.key));
+      confirmation.current = border
+        ? 'Border worn on your profile'
+        : 'Badge pinned to your profile';
       setSaving(false);
       next();
     } catch {
