@@ -94,6 +94,9 @@ def test_the_server_agrees_with_the_phone(client, case):
     assert listed["machine_factors"] == (
         {photos[name]["id"]: factor for name, factor in factors.items()} if factors else None
     )
+    # The phone puts the answer to a change in the place of its own copy.
+    starred = client.patch(f"/api/exercises/{exercise_id}/favorite", json={"is_favorite": True})
+    assert starred.json()["machine_factors"] == listed["machine_factors"]
     before = baseline(client, exercise_id, last_day, normalised=True)
     if case["best"] is None:
         assert before is None

@@ -142,6 +142,8 @@ class ExerciseRead(BaseModel):
 
 
 class ListedExerciseRead(ExerciseRead):
+    """An exercise of the list, also as the answer to a change to it."""
+
     # Each machine's multiplier to the exercise's reference machine while its weights are
     # normalised, by machine photo id; null while they are not. Apps check live records with it.
     machine_factors: dict[str, float] | None = None

@@ -160,7 +160,6 @@ from .tracker_schemas import (
     ExerciseMerge,
     ExercisePartialSetsUpdate,
     ExerciseProgressRead,
-    ExerciseRead,
     ExerciseTrendPointRead,
     ExerciseUpdate,
     FreshStartBaselineRead,
@@ -1114,12 +1113,13 @@ def hidden_exercise_ids(db: Session, user_id: str) -> set[str]:
     )
 
 
-def exercise_read(db: Session, user_id: str, exercise: Exercise) -> ExerciseRead:
+def exercise_read(db: Session, user_id: str, exercise: Exercise) -> ListedExerciseRead:
     aliases = exercise_aliases(db, user_id)
-    return ExerciseRead.model_validate(exercise).model_copy(
+    return ListedExerciseRead.model_validate(exercise).model_copy(
         update={
             "merged_from_ids": [old for old, target in aliases.items() if target == exercise.id],
             "hidden": exercise.id in hidden_exercise_ids(db, user_id),
+            "machine_factors": normalising_factors(db, user_id).get(exercise.id),
         }
     )
 
@@ -1300,7 +1300,7 @@ def delete_body_measurement(measurement_id: str, db: DbSession, user: CurrentUse
     db.commit()
 
 
-@router.post("/exercises", response_model=ExerciseRead, status_code=201)
+@router.post("/exercises", response_model=ListedExerciseRead, status_code=201)
 def create_exercise(
     payload: ExerciseCreate, db: DbSession, user: CurrentUser, settings: SettingsDependency
 ) -> Exercise:
@@ -1349,12 +1349,12 @@ def create_exercise(
 
 @router.post(
     "/exercises/{exercise_id}/merge",
-    response_model=ExerciseRead,
+    response_model=ListedExerciseRead,
     dependencies=[Depends(limit_save_rate)],
 )
 def merge_custom_exercise(
     exercise_id: str, payload: ExerciseMerge, db: DbSession, user: CurrentUser
-) -> ExerciseRead:
+) -> ListedExerciseRead:
     target = merge_exercise(db, user.id, exercise_id, payload.target_exercise_id)
     bump_workout_cache_revision(db, user.id)
     db.commit()
@@ -1362,10 +1362,10 @@ def merge_custom_exercise(
     return exercise_read(db, user.id, target)
 
 
-@router.patch("/exercises/{exercise_id}", response_model=ExerciseRead)
+@router.patch("/exercises/{exercise_id}", response_model=ListedExerciseRead)
 def update_exercise(
     exercise_id: str, payload: ExerciseUpdate, db: DbSession, user: CurrentUser
-) -> ExerciseRead:
+) -> ListedExerciseRead:
     """Rename or re-describe a custom exercise, or hide one from lists, keeping its history."""
     exercise = get_owned(db, Exercise, exercise_id, user.id)
     if not exercise:
@@ -1435,10 +1435,10 @@ def update_exercise(
     return exercise_read(db, user.id, exercise)
 
 
-@router.patch("/exercises/{exercise_id}/favorite", response_model=ExerciseRead)
+@router.patch("/exercises/{exercise_id}/favorite", response_model=ListedExerciseRead)
 def update_exercise_favorite(
     exercise_id: str, payload: ExerciseFavoriteUpdate, db: DbSession, user: CurrentUser
-) -> ExerciseRead:
+) -> ListedExerciseRead:
     exercise = get_owned(db, Exercise, exercise_id, user.id)
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise was not found.")
@@ -1449,10 +1449,10 @@ def update_exercise_favorite(
     return exercise_read(db, user.id, exercise)
 
 
-@router.patch("/exercises/{exercise_id}/partial-sets", response_model=ExerciseRead)
+@router.patch("/exercises/{exercise_id}/partial-sets", response_model=ListedExerciseRead)
 def update_exercise_partial_sets(
     exercise_id: str, payload: ExercisePartialSetsUpdate, db: DbSession, user: CurrentUser
-) -> ExerciseRead:
+) -> ListedExerciseRead:
     exercise = get_owned(db, Exercise, exercise_id, user.id)
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise was not found.")
