@@ -68,7 +68,7 @@ def save(
             created_at=datetime.combine(day, saved_at),
         )
         movement = WorkoutMovement(
-            exercise_id=exercise(client)["id"],
+            exercise_id=exercise(client, fields.pop("lift", "Barbell Bench Press"))["id"],
             order_index=0,
             sets=[
                 WorkoutSet(
@@ -230,3 +230,31 @@ def test_a_tie_within_a_day_keeps_the_best_set_saved_first(client):
     row = next(row for row in rows.json() if row["exercise_id"] == lift)
     assert row["latest"]["workout_id"] == evening
     assert (row["estimate_best"]["weight_kg"], row["estimate_best"]["reps"]) == (100, 11)
+
+
+def test_a_part_of_a_day_keeps_the_order_of_the_whole_day(client, other_client):
+    """An evening session, then an untimed one, then the morning's, saved in that order: morning,
+    untimed, evening. A page without the evening's must not turn the other two round."""
+    lift = exercise(client)["id"]
+    photo = upload_machine_photo(client, lift, "Home press", "blue")["id"]
+    other = upload_machine_photo(client, lift, "Gym press", "red")["id"]
+    pull = {"category": WorkoutCategory.PULL}
+    save(client, "Evening", "a", YESTERDAY, time(18), time(19), 60, **pull, lift="Barbell Row")
+    save(client, "Untimed", "b", YESTERDAY, None, time(20), 70, photo)
+    save(client, "Morning", "c", YESTERDAY, time(7), time(21), 50, other)
+    assert names(client.get("/api/workouts").json()) == ["Evening", "Untimed", "Morning"]
+
+    points = client.get(f"/api/progress/{lift}").json()["points"]
+    assert [point["best_weight_kg"] for point in points] == [50, 70]
+    listed = next(row for row in client.get("/api/progress").json() if row["exercise_id"] == lift)
+    assert listed["latest_estimated_1rm"] == points[-1]["estimated_1rm"]
+    used = client.get(f"/api/exercises/{lift}/machine-photos/last-used").json()
+    assert [item["id"] for item in used] == [photo]
+    share(client, "public")
+    share(other_client, "public")
+    path = f"/api/sharing/profiles/{client.user['id']}/workouts"
+    pages = [
+        other_client.get(path, params={"category": "push", "limit": 1, "offset": offset}).json()
+        for offset in range(2)
+    ]
+    assert [names(page["workouts"]) for page in pages] == [["Untimed"], ["Morning"]]

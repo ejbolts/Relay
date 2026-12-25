@@ -21,7 +21,7 @@ from collections.abc import Iterable, Sequence
 from datetime import date, datetime, time
 from typing import Protocol
 
-from sqlalchemy import ColumnElement, Row, and_, select
+from sqlalchemy import ColumnElement, Row, and_, select, true
 from sqlalchemy.orm import Session, aliased
 
 from .models import TrainingWorkout
@@ -56,7 +56,9 @@ def _as_saved(workout: DatedWorkout) -> tuple[date, datetime, str]:
 
 
 def oldest_first[Workout: DatedWorkout](workouts: Iterable[Workout]) -> list[Workout]:
-    """One account's sessions in the order they were done."""
+    """One account's sessions in the order they were done. Give it whole days: which of a session
+    with a start time and one without comes first can depend on a third (see `some_oldest_first`).
+    """
     ordered = sorted(workouts, key=_as_saved)
     timed: dict[date, list[int]] = defaultdict(list)
     for place, workout in enumerate(ordered):
@@ -81,13 +83,13 @@ def in_order(
 
     For one page of a longer list, or only its newest. A session only ever trades places with
     another of its own day, so the pages together still hold each session once. ``conditions`` are
-    the list's own, so that a session it leaves out takes no place.
+    the list's own: a session it leaves out takes no place in it.
     """
     if not workout_ids:
         return []
     days: dict[tuple[str | None, date], dict[str, Row]] = defaultdict(dict)
     for row in db.execute(
-        select(TrainingWorkout.user_id, *ORDER_COLUMNS)
+        select(TrainingWorkout.user_id, *ORDER_COLUMNS, and_(true(), *conditions).label("listed"))
         .join(
             _SHOWN,
             and_(
@@ -95,12 +97,35 @@ def in_order(
                 _SHOWN.workout_date == TrainingWorkout.workout_date,
             ),
         )
-        .where(_SHOWN.id.in_(workout_ids), *conditions)
+        .where(_SHOWN.id.in_(workout_ids))
     ):
         days[row.user_id, row.workout_date][row.id] = row
     placed = {
         saved.id: workout.id
-        for day in (list(rows.values()) for rows in days.values())
-        for saved, workout in zip(sorted(day, key=_as_saved), oldest_first(day), strict=True)
+        for day in days.values()
+        for saved, workout in zip(
+            *(
+                [session for session in ordered if session.listed]
+                for ordered in (sorted(day.values(), key=_as_saved), oldest_first(day.values()))
+            ),
+            strict=True,
+        )
     }
     return [placed.get(workout_id, workout_id) for workout_id in workout_ids]
+
+
+def some_oldest_first[Workout: DatedWorkout](
+    db: Session, workouts: Iterable[Workout]
+) -> list[Workout]:
+    """Some of an account's sessions, such as those with one lift, as the whole days have them."""
+    ordered = oldest_first(workouts)
+    kinds: dict[date, set[bool]] = defaultdict(set)
+    for workout in ordered:
+        kinds[workout.workout_date].add(workout.start_time is None)
+    # Two with a start time, or two without, are in order whatever else the day holds.
+    mixed = {workout.id: workout for workout in ordered if len(kinds[workout.workout_date]) > 1}
+    if not mixed:
+        return ordered
+    saved = [workout.id for workout in sorted(mixed.values(), key=_as_saved)]
+    placed = iter(in_order(db, saved, TrainingWorkout.id.in_(saved)))
+    return [mixed[next(placed)] if workout.id in mixed else workout for workout in ordered]

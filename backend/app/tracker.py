@@ -243,7 +243,7 @@ from .training_split import (
 )
 from .training_time import is_cardio_only_workout, training_time_totals
 from .weight_factors import normalising_factors
-from .workout_order import LAST_SAVED_FIRST, ORDER_COLUMNS, newest_first, oldest_first
+from .workout_order import LAST_SAVED_FIRST, ORDER_COLUMNS, newest_first, some_oldest_first
 from .workout_photos import (
     MAX_PHOTOS_PER_WORKOUT,
     delete_workout_photo_files,
@@ -1543,14 +1543,15 @@ def machine_photo_workouts(photo_id: str, db: Session, user: User) -> list[Train
         )
         .where(movement_machine_photos.c.machine_photo_id == photo_id)
     )
-    workouts = newest_first(
+    workouts = some_oldest_first(
+        db,
         db.scalars(
             select(TrainingWorkout)
             .where(TrainingWorkout.user_id == user.id, TrainingWorkout.id.in_(pinned_workout_ids))
             .options(*workout_options())
-        )
+        ),
     )
-    return with_trained_with(db, user, workouts)
+    return with_trained_with(db, user, workouts[::-1])
 
 
 @router.get("/exercises/{exercise_id}/machine-photos", response_model=list[MachinePhotoUsageRead])
@@ -1583,8 +1584,9 @@ def last_used_machine_photos(
 ) -> list[MachinePhoto]:
     if not get_owned(db, Exercise, exercise_id, user.id):
         raise HTTPException(status_code=404, detail="Exercise was not found.")
-    sessions = newest_first(
-        db.execute(
+    sessions = {
+        row.id: row
+        for row in db.execute(
             select(*ORDER_COLUMNS, WorkoutMovement.id.label("movement_id"))
             .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
             .join(
@@ -1593,9 +1595,10 @@ def last_used_machine_photos(
             )
             .where(WorkoutMovement.exercise_id == exercise_id, TrainingWorkout.user_id == user.id)
         )
-    )
+    }
     if not sessions:
         return []
+    last = some_oldest_first(db, sessions.values())[-1]
     return list(
         db.scalars(
             select(MachinePhoto)
@@ -1604,7 +1607,7 @@ def last_used_machine_photos(
                 movement_machine_photos.c.machine_photo_id == MachinePhoto.id,
             )
             .where(
-                movement_machine_photos.c.movement_id == sessions[0].movement_id,
+                movement_machine_photos.c.movement_id == last.movement_id,
                 MachinePhoto.user_id == user.id,
             )
             .order_by(MachinePhoto.created_at)
@@ -4385,10 +4388,12 @@ def exercise_library_progress(
             estimate *= factors[exercise_id].get(row.machine_photo_id, 1.0)
         sessions[exercise_id][row.id] = max(sessions[exercise_id].get(row.id, 0), estimate)
     summaries = []
+    done = some_oldest_first(db, workouts.values())
+    places = {workout.id: place for place, workout in enumerate(done)}
     for exercise_id, values in sessions.items():
         points = [
-            (workout.workout_date, values[workout.id])
-            for workout in oldest_first(workouts[workout_id] for workout_id in values)
+            (workouts[workout_id].workout_date, values[workout_id])
+            for workout_id in sorted(values, key=places.__getitem__)
         ]
         last_date, last_estimate = points[-1]
         latest = round(last_estimate, 1) or None
@@ -4566,7 +4571,7 @@ def exercise_progress(
         grouped[movement.workout_id].extend(working)
         for item in working:
             by_machine[movement.workout_id][item.machine_photo_id].append(item)
-    workouts = oldest_first({movement.workout for movement in movements})
+    workouts = some_oldest_first(db, {movement.workout for movement in movements})
     points = [
         progress_point(workout.workout_date, workout.id, sets, bodyweights, assisted)
         for workout in workouts
