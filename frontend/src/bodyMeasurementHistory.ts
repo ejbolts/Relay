@@ -165,8 +165,9 @@ const WATER_RATIO = 0.025;
 const PRAISED_LOSS_PER_WEEK = 0.01;
 
 /**
- * Whether a loss under a goal to lose may be praised, in words or by a colour: not when the weight
- * is a low one (whatever the target), when it is far past the target, or when it was lost fast.
+ * Whether a loss may be praised, in words or by a colour: not when the weight is a low one
+ * (whatever the target), when it is far past the target, or when it was lost fast. A maintenance
+ * range ends where it ends: `changeAgainstGoal` never calls a loss that falls below it good.
  */
 export function safeLoss(
   goal: BodyHistoryGoal,
@@ -176,7 +177,8 @@ export function safeLoss(
 ): boolean {
   const { measurement_date: day, weight_kg: kg } = weighIn;
   if (tooLightToPraise(kg, sex)) return false;
-  if (kg < goal.target_weight_kg * (1 - FAR_PAST_RATIO)) return false;
+  const lowest = goal.target_weight_kg * (1 - FAR_PAST_RATIO);
+  if (bodyGoalKind(goal) !== 'maintain' && kg < lowest) return false;
   const today = dayNumber(day);
   const slowSince = (date: string, weightKg: number) => {
     const lost = 1 - kg / weightKg;
@@ -211,11 +213,7 @@ function changeStatus(
 ): BodyHistoryWeightChange['status'] {
   const status = changeAgainstGoal(goal, current.weight_kg, previousKg);
   if (!goal || status !== 'favorable' || current.weight_kg > previousKg) return status;
-  const praised =
-    bodyGoalKind(goal) === 'loss'
-      ? safeLoss(goal, current, history, sex)
-      : !tooLightToPraise(current.weight_kg, sex);
-  return praised ? status : 'neutral';
+  return safeLoss(goal, current, history, sex) ? status : 'neutral';
 }
 
 function changeAgainstGoal(
