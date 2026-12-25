@@ -154,6 +154,11 @@ describe('saving a split', () => {
     expect(routineSaveError(routine(), types)).toBeNull();
   });
 
+  it('refuses a new type name that is already used, removed types included', () => {
+    expect(splitTypeNameError(' push ', DEFAULT_WORKOUT_TYPES)).toMatch(/already exists/);
+    expect(splitTypeNameError('Arms', DEFAULT_WORKOUT_TYPES)).toBeNull();
+  });
+
   it('says where exercises are that left the library, merged ones not among them', () => {
     const plan = (...ids: string[]) => ids.map((id) => newRoutineMovement(exercise({ id })));
     const library = [exercise({ merged_from_ids: ['old bench'] }), run];
@@ -168,11 +173,6 @@ describe('saving a split', () => {
     expect(splitLostExercisesError([day('push')], library)).toBeNull();
     // Not loaded yet, which says nothing about the exercises.
     expect(splitLostExercisesError(days, [])).toBeNull();
-  });
-
-  it('refuses a new type name that is already used, removed types included', () => {
-    expect(splitTypeNameError(' push ', DEFAULT_WORKOUT_TYPES)).toMatch(/already exists/);
-    expect(splitTypeNameError('Arms', DEFAULT_WORKOUT_TYPES)).toBeNull();
   });
 });
 

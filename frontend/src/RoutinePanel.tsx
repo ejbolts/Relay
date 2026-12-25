@@ -843,10 +843,10 @@ function RoutineEditor({
   const [typeName, setTypeName] = useState('');
   const [addingType, setAddingType] = useState(false);
   const [value, setValue] = useState(() => structuredClone(routine));
-  const [sentDays, setSentDays] = useState(value.days);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [validation, setValidation] = useState<string | null>(null);
+  const [sentDays, setSentDays] = useState(value.days);
   const [attempt, setAttempt] = useState(0);
   const [openDay, setOpenDay] = useState<number | null>(() => {
     const first = routine.days.findIndex((item) => item.workout_type_id);
