@@ -439,7 +439,7 @@ export function keepsSupersets(supersets: [string | null, string | null][]): boo
  * What Relay fills in by itself doesn't count: suggested values nobody entered, rests, targets,
  * the day's bodyweight and the duration, which each device measures until it finishes.
  */
-export function isSavedDraft(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
+function isSavedDraft(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
   if (
     draft.workoutDate !== workout.workout_date ||
     !keepsName(draft, workout) ||
