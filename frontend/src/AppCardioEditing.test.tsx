@@ -8,7 +8,8 @@ import { readDashboardCache, writeDashboardCache } from './workoutCache';
 import { createWorkoutSet } from './workoutSets';
 import type { DashboardData, Exercise, TrackedWorkout, WorkoutSetInput } from './types';
 import { CardioTimeInput } from './CardioSetFields';
-import { writeActiveWorkoutDraft } from './workoutDraft';
+import { workoutSetForAutoSave } from './workoutAutoSave';
+import { readActiveWorkoutDraft, writeActiveWorkoutDraft } from './workoutDraft';
 import { createToastRoot } from './toastTestUtils';
 
 vi.mock('./api', async (importOriginal) => {
@@ -194,9 +195,10 @@ const timeProblem = () => {
 const UNREADABLE = 'Enter a time such as 7.5, 7:30 or 1:05:00.';
 
 /** Opens a workout that is under way, with one cardio set still to be ticked. */
-async function live(values: Partial<WorkoutSetInput>, set2?: Partial<WorkoutSetInput>) {
+type LiveSet = Partial<WorkoutSetInput> & { fromPrevious?: boolean };
+async function live(values: LiveSet, set2?: LiveSet) {
   const startedAt = Date.now() - 60_000;
-  const draftSet = (key: string, more: Partial<WorkoutSetInput>) => ({
+  const draftSet = (key: string, more: LiveSet) => ({
     ...createWorkoutSet('cardio'),
     key,
     set_type: 'normal' as const,
@@ -407,6 +409,35 @@ describe('editing a session that is only cardio', () => {
     expect(payload.duration_minutes).toBe(66);
   });
 
+  it('asks before Back throws away a time that cannot be read', async () => {
+    const dialog = () => document.querySelector('.discard-changes-dialog');
+    await edit(savedWorkout([movement(rowing, [set('one', everything)])]));
+    await type(field('Duration minutes')!, '1:60:00');
+    await press('.logger-screen .overlay-header-back');
+    await settle();
+    expect(dialog()?.textContent).toContain('Discard changes?');
+    await act(async () => button('Keep editing', dialog()!).click());
+    expect(field('Duration minutes')!.value).toBe('1:60:00');
+    // Back at the saved time there is nothing to ask about.
+    await type(field('Duration minutes')!, '45');
+    await press('.logger-screen .overlay-header-back');
+    await settle();
+    expect(dialog()).toBeNull();
+  });
+
+  it('goes to a time that cannot be read before the form turns into sets', async () => {
+    await edit(savedWorkout([movement(rowing, [set('one', everything)])]));
+    await type(field('Duration minutes')!, '1:60:00');
+    await act(async () => button('Add set', card()).click());
+    expect(field('Duration minutes')!.value).toBe('1:60:00');
+    expect(document.activeElement).toBe(field('Duration minutes'));
+    expect(timeProblem()).toBe(UNREADABLE);
+    await type(field('Duration minutes')!, '30');
+    await act(async () => button('Add set', card()).click());
+    expect(container.querySelector('.cardio-entry')).toBeNull();
+    expect(container.querySelectorAll('[data-set-key]')).toHaveLength(2);
+  });
+
   it('says what is wrong as soon as the field is left, and keeps the saved time', async () => {
     await edit(savedWorkout([movement(rowing, [set('one', everything), set('two')])]));
     await act(async () => container.querySelector<HTMLElement>('.completed-set-summary')!.click());
@@ -558,6 +589,33 @@ describe('a cardio set in a workout that is under way', () => {
     expect(container.querySelector('.completed-set-cardio')!.textContent).toBe('1:30 ');
   });
 
+  it('does not log a suggested time because other text could not be read', async () => {
+    await live(
+      { duration_seconds: 600, completed: true },
+      { duration_seconds: 2700, fromPrevious: true },
+    );
+    const saved = () =>
+      readActiveWorkoutDraft()!.movements[0].sets.map((item) => [
+        item.duration_seconds,
+        workoutSetForAutoSave('cardio', item).completed,
+      ]);
+    const time = field('Duration minutes')!;
+    act(() => time.focus());
+    for (const text of ['1', '1:', '1:60', '1:60:00']) await type(time, text);
+    act(() => time.blur());
+    await settle();
+    expect(timeProblem()).toBe(UNREADABLE);
+    expect(saved()).toEqual([
+      [600, true],
+      [2700, false],
+    ]);
+    // Another measurement was entered: from here on the set is no suggestion any more.
+    await type(field('Distance kilometres')!, '9');
+    for (const text of ['1:6', '1:60']) await type(time, text);
+    await settle();
+    expect(saved()[1]).toEqual([2700, true]);
+  });
+
   it.each(['corrected', 'emptied', 'deleted'])(
     'can be finished once the time is %s',
     async (how) => {
@@ -584,9 +642,7 @@ it('forgets text that cannot be read once a value from elsewhere replaces it', a
   const onRefused = vi.fn();
   const show = (seconds: number) =>
     act(async () =>
-      root.render(
-        <CardioTimeInput seconds={seconds} onSecondsChange={vi.fn()} onRefused={onRefused} />,
-      ),
+      root.render(<CardioTimeInput seconds={seconds} onUpdate={vi.fn()} onRefused={onRefused} />),
     );
   await show(600);
   const time = container.querySelector('input')!;

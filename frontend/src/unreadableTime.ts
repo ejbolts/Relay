@@ -39,6 +39,11 @@ export function useAfterPress(): (run: () => void) => void {
   };
 }
 
+/** Whether a time field in `scope` holds text that can't be read, and so isn't in the workout. */
+export function hasUnreadableTime(scope: ParentNode | null | undefined): boolean {
+  return Boolean(scope?.querySelector('input[data-unreadable]'));
+}
+
 /**
  * Goes to a time in `scope` that can't be read, so it says what is wrong. Whoever is about to save
  * or tick asks first: what the field still holds is not what stands in it. False when there is none.

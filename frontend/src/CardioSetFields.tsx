@@ -11,28 +11,33 @@ import { CardioSetScreenshotUpload } from './CardioSetScreenshotUpload';
 import type { CardioScreenshotScan, Exercise, WorkoutSetInput } from './types';
 import { useAfterPress } from './unreadableTime';
 
-type SetUpdate = Partial<WorkoutSetInput>;
+/** `fromPrevious`: the measurements are only a suggestion from an earlier workout. */
+type SetUpdate = Partial<WorkoutSetInput> & { fromPrevious?: boolean };
+type TimeUpdate = Pick<SetUpdate, 'duration_seconds' | 'fromPrevious'>;
 
 /**
  * A set's time. The text being typed stays as it is until the field is left. Text that can't be read
- * changes nothing: the set keeps the time it had, the text stays, and `onRefused` says so.
+ * changes nothing: the set keeps the time it had, a suggested one stays a suggestion, the text
+ * stays, and `onRefused` says so.
  */
 export function CardioTimeInput({
   seconds,
-  onSecondsChange,
+  suggested = false,
+  onUpdate,
   onRefused,
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & {
   seconds: number | null;
-  onSecondsChange: (seconds: number | null) => void;
+  suggested?: boolean;
+  onUpdate: (update: TimeUpdate) => void;
   /** Called with true when the field is left with text that is no time, with false once it is gone. */
   onRefused: (refused: boolean) => void;
 }) {
   const [draft, setDraft] = useState<{
     text: string;
     seconds: number | null;
-    /** The time before anything was typed. */
-    before: number | null;
+    /** What the set held before anything was typed. */
+    before: TimeUpdate;
   } | null>(null);
   // A value from elsewhere, such as a screenshot, replaces the text that was typed.
   const typing = draft && draft.seconds === seconds ? draft : null;
@@ -53,12 +58,16 @@ export function CardioTimeInput({
       value={typing ? typing.text : cardioTimeText(seconds)}
       onChange={(event) => {
         const text = event.target.value;
-        const before = typing ? typing.before : seconds;
+        // While its text can't be read, the set holds what it did before.
+        const before =
+          typing && !unreadable
+            ? typing.before
+            : { duration_seconds: seconds, ...(suggested && { fromPrevious: true }) };
         const typed = cardioTimeSeconds(text);
-        const next = typed === undefined ? before : typed;
-        setDraft({ text, seconds: next, before });
+        const next = typed === undefined ? before : { duration_seconds: typed };
+        setDraft({ text, seconds: next.duration_seconds ?? null, before });
         onRefused(false);
-        if (next !== seconds) onSecondsChange(next);
+        if ((next.duration_seconds ?? null) !== seconds) onUpdate(next);
       }}
       onBlur={() => (unreadable ? afterPress(() => refusedRef.current(true)) : setDraft(null))}
     />
@@ -100,7 +109,7 @@ export function CardioSetFields({
   effort,
 }: {
   exercise: Exercise;
-  item: WorkoutSetInput;
+  item: WorkoutSetInput & { fromPrevious?: boolean };
   onUpdate: (update: SetUpdate) => void;
   besideRow?: boolean;
   timeProps?: InputHTMLAttributes<HTMLInputElement>;
@@ -123,7 +132,8 @@ export function CardioSetFields({
           {field.key === 'duration_seconds' ? (
             <CardioTimeInput
               seconds={item.duration_seconds}
-              onSecondsChange={(duration_seconds) => onUpdate({ duration_seconds })}
+              suggested={item.fromPrevious}
+              onUpdate={onUpdate}
               onRefused={onTimeRefused}
               {...timeProps}
             />
@@ -156,7 +166,7 @@ export function CardioEntryForm({
   onScan,
 }: {
   exercise: Exercise;
-  item: WorkoutSetInput;
+  item: WorkoutSetInput & { fromPrevious?: boolean };
   onUpdate: (update: SetUpdate) => void;
   timeProps: InputHTMLAttributes<HTMLInputElement>;
   onTimeRefused: (refused: boolean) => void;

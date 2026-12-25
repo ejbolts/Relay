@@ -93,6 +93,7 @@ import {
   lengthIsCardioTime,
 } from './cardioEditor';
 import { CardioEntryForm, CardioSetFields, CardioTimeInput } from './CardioSetFields';
+import { hasUnreadableTime, showUnreadableTime, UNREADABLE_TIME } from './unreadableTime';
 import { ConfettiBurst } from './ConfettiBurst';
 import { ExerciseReorderSheet } from './lazyScreens';
 import { ExerciseSwapSheet } from './lazyScreens';
@@ -115,7 +116,6 @@ import { WorkoutTypeSwapDialog } from './WorkoutTypeSwapDialog';
 import { applyWorkoutTypeSwap, workoutTypeChange, type WorkoutTypeOffer } from './workoutTypeSwap';
 import { loadSplitRoutine } from './splitRoutineRequest';
 import { motionReduced } from './motion';
-import { showUnreadableTime, UNREADABLE_TIME } from './unreadableTime';
 import {
   RPE_OPTIONS,
   SET_KINDS,
@@ -643,6 +643,7 @@ export function WorkoutLogger({
   const discardChangesDialog = useDiscardChangesGuard({
     guard: workoutEditGuard,
     unsaved: unsavedChanges && !saving,
+    hasLooseText: () => hasUnreadableTime(movementStackRef.current),
     onDiscard: onClose,
   });
   const [errorShown, setErrorShown] = useState<{ message: string } | null>(null);
@@ -3622,7 +3623,8 @@ function MovementCard({
           <>
             <CardioTimeInput
               seconds={item.duration_seconds}
-              onSecondsChange={(duration_seconds) => onUpdateSet(item.key, { duration_seconds })}
+              suggested={item.fromPrevious}
+              onUpdate={(update) => onUpdateSet(item.key, update)}
               onRefused={(refused) => refuseTime(item.key, refused)}
               {...entryInvalid}
             />
@@ -3902,8 +3904,9 @@ function MovementCard({
                 <button
                   type="button"
                   onClick={() => {
-                    onAddSet();
                     closeMovementMenu();
+                    // The rows that replace the form would not have its text.
+                    if (!showUnreadableTime(cardRef.current)) onAddSet();
                   }}
                 >
                   <span aria-hidden="true">

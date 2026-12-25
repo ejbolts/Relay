@@ -12,21 +12,27 @@ export type LeaveGuard = () => boolean;
 export function useDiscardChangesGuard({
   guard,
   unsaved,
+  hasLooseText,
   onDiscard,
 }: {
   guard: RefObject<LeaveGuard | null> | undefined;
   unsaved: boolean;
+  /** Whether a field holds text that is not part of the workout yet, looked at when leaving. */
+  hasLooseText?: () => boolean;
   onDiscard: () => void;
 }): ReactNode {
   const [asking, setAsking] = useState(false);
   const unsavedRef = useRef(unsaved);
   unsavedRef.current = unsaved;
+  const hasLooseTextRef = useRef(hasLooseText);
+  hasLooseTextRef.current = hasLooseText;
   const discardedRef = useRef(false);
 
   useEffect(() => {
     if (!guard) return;
     const ask: LeaveGuard = () => {
-      if (discardedRef.current || !unsavedRef.current) return false;
+      if (discardedRef.current) return false;
+      if (!unsavedRef.current && !hasLooseTextRef.current?.()) return false;
       setAsking(true);
       return true;
     };
