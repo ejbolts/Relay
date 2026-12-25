@@ -105,6 +105,7 @@
 
 /* The session's totals, above exercises or sets that each show their own part. */
 .logger-screen .cardio-session-totals .workout-summary-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(5.5rem, 100%), 1fr));
   margin: 0;
 }
 
