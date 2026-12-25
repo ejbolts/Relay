@@ -25,6 +25,7 @@ import type {
   CardioSessionInput,
   DashboardData,
   Exercise,
+  TrackedMovement,
 } from './types';
 import type { DraftStorage } from './workoutDraft';
 import { finishedWorkoutInput } from './workoutFinish';
@@ -382,6 +383,65 @@ describe('figures while a session waits', () => {
     expect(withSentCardioMetrics({ ...answer, movements: [] }, payload)).toEqual({
       ...answer,
       movements: [],
+    });
+  });
+
+  describe('watts, METs and climb beside what the server lists', () => {
+    const [preview] = waiting();
+    const { payload } = finishedCardioSession(form, options()).pendingSave;
+    const { cardio_metrics: ride, ...cyclingEntry } = preview.movements[0];
+    const walk = { average_power_watts: null, average_mets: 3.5, elevation_gain_m: 12 };
+    const bike = { ...cyclingEntry, id: 'entry-1' };
+    const second = { ...cyclingEntry, id: 'entry-2', order_index: 1 };
+    // What was sent, and the server's answer to it: the same exercise twice, then a third entry
+    // that was sent without them.
+    const [sent] = payload.movements;
+    const twice = {
+      ...payload,
+      movements: [sent, { ...sent, cardio_metrics: walk }, { ...sent, cardio_metrics: null }],
+    };
+    const plain = { ...cyclingEntry, id: 'entry-3', order_index: 2 };
+    const answer = { ...preview, id: 'workout-2', revision: 1, movements: [bike, second, plain] };
+    const saved = withSentCardioMetrics(answer, twice);
+    const shown = (movements: TrackedMovement[], revision = 1) =>
+      keepSentCardioMetrics([{ ...answer, revision, movements }], [saved])[0].movements;
+
+    it('keeps a refreshed exercise after a merge without dropping the logged watts', () => {
+      // The merge leaves the workout's revision as it was.
+      expect(saved.movements.map((entry) => entry.cardio_metrics)).toEqual([ride, walk, undefined]);
+      const exercise = { ...bike.exercise, id: 'merged-bike', name: 'Stationary bike' };
+      const merged = [bike, second, plain].map((entry) => ({ ...entry, exercise }));
+      expect(shown(merged)).toEqual([
+        { ...merged[0], cardio_metrics: ride },
+        { ...merged[1], cardio_metrics: walk },
+        merged[2],
+      ]);
+    });
+
+    it('follows each entry when others move, go or arrive', () => {
+      const moved = [
+        { ...second, order_index: 0 },
+        { ...bike, order_index: 1 },
+      ];
+      expect(shown(moved)).toEqual([
+        { ...moved[0], cardio_metrics: walk },
+        { ...moved[1], cardio_metrics: ride },
+      ]);
+      const other = { ...bike, id: 'entry-9' };
+      expect(shown([other, second])).toEqual([other, { ...second, cardio_metrics: walk }]);
+      expect(shown([])).toEqual([]);
+    });
+
+    it("leaves another device's edit as the server lists or answers it", () => {
+      expect(shown([bike, second, plain], 2)).toEqual([bike, second, plain]);
+      // The first answer was lost, and the exercises were swapped before the save was repeated.
+      const edited = { ...answer, revision: 2, movements: [second, bike, plain] };
+      expect(withSentCardioMetrics(edited, twice)).toBe(edited);
+      // A resumed workout's answer is one version after the one it was opened from.
+      const resumed = { ...twice, base_revision: 1 };
+      expect(withSentCardioMetrics({ ...answer, revision: 2 }, resumed).movements).toEqual(
+        saved.movements,
+      );
     });
   });
 
