@@ -6,7 +6,9 @@ import { App } from './App';
 import { api } from './api';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
 import { createWorkoutSet } from './workoutSets';
-import type { DashboardData, Exercise, TrackedWorkout } from './types';
+import type { DashboardData, Exercise, TrackedWorkout, WorkoutSetInput } from './types';
+import { CardioTimeInput } from './CardioSetFields';
+import { writeActiveWorkoutDraft } from './workoutDraft';
 import { createToastRoot } from './toastTestUtils';
 
 vi.mock('./api', async (importOriginal) => {
@@ -178,6 +180,57 @@ async function save() {
   return vi.mocked(api.updateWorkout).mock.lastCall![1];
 }
 
+const press = (selector: string, scope: ParentNode = container) =>
+  act(async () => scope.querySelector<HTMLElement>(selector)!.click());
+
+const nextFrame = () =>
+  act(async () => new Promise<void>((done) => window.requestAnimationFrame(() => done())));
+
+/** What stands beside a time that can't be read, found the way a screen reader finds it. */
+const timeProblem = () => {
+  const id = field('Duration minutes')!.getAttribute('aria-describedby');
+  return id ? (document.getElementById(id)?.textContent ?? null) : null;
+};
+const UNREADABLE = 'Enter a time such as 7.5, 7:30 or 1:05:00.';
+
+/** Opens a workout that is under way, with one cardio set still to be ticked. */
+async function live(values: Partial<WorkoutSetInput>, set2?: Partial<WorkoutSetInput>) {
+  const startedAt = Date.now() - 60_000;
+  const draftSet = (key: string, more: Partial<WorkoutSetInput>) => ({
+    ...createWorkoutSet('cardio'),
+    key,
+    set_type: 'normal' as const,
+    warmup: false,
+    completed: false,
+    ...more,
+  });
+  writeActiveWorkoutDraft({
+    version: 1,
+    startedAt,
+    updatedAt: startedAt,
+    lastActiveAt: startedAt,
+    inactiveFinishAt: startedAt + 3 * 60 * 60 * 1000,
+    name: 'Cardio',
+    workoutDate: '2026-12-25',
+    category: 'cardio',
+    notes: '',
+    movements: [
+      {
+        key: 'movement-0',
+        exerciseId: rowing.id,
+        notes: '',
+        machinePhotoIds: [],
+        supersetKey: null,
+        isComplete: false,
+        sets: [draftSet('set-0', values), ...(set2 ? [draftSet('set-1', set2)] : [])],
+      },
+    ],
+  });
+  window.history.replaceState(null, '', '#log');
+  await mount();
+  await settle();
+}
+
 const fieldNames = () =>
   [...container.querySelectorAll('.cardio-set-fields label')].map((label) =>
     label.firstChild!.textContent!.trim(),
@@ -323,6 +376,92 @@ describe('editing a session that is only cardio', () => {
     expect((await save()).duration_minutes).toBe(70);
   });
 
+  it('keeps a length that was typed by hand when the time is corrected after it', async () => {
+    await edit(savedWorkout([movement(rowing, [set('one', everything)])]));
+    await type(field('Workout duration minutes')!, '55');
+    await type(field('Duration minutes')!, '30');
+    const payload = await save();
+    expect(payload.movements[0].sets[0].duration_seconds).toBe(1800);
+    expect(payload.duration_minutes).toBe(55);
+  });
+
+  it.each(['1:60:00', '7:75', '1h 5'])('refuses "%s" beside the field', async (typed) => {
+    await edit(savedWorkout([movement(rowing, [set('one', everything)])]));
+    const time = field('Duration minutes')!;
+    act(() => time.focus());
+    // Typed one key at a time, the parts that can be read on the way are not kept either.
+    for (let end = 1; end <= typed.length; end += 1) await type(time, typed.slice(0, end));
+    expect(timeProblem()).toBeNull();
+    await press('.finish-workout-bottom');
+    await settle();
+    expect(api.updateWorkout).not.toHaveBeenCalled();
+    expect(time.value).toBe(typed);
+    expect(time.getAttribute('aria-invalid')).toBe('true');
+    expect(timeProblem()).toBe(UNREADABLE);
+    expect(document.activeElement).toBe(time);
+
+    await type(time, '1:05:30');
+    expect(timeProblem()).toBeNull();
+    const payload = await save();
+    expect(payload.movements[0].sets[0].duration_seconds).toBe(3930);
+    expect(payload.duration_minutes).toBe(66);
+  });
+
+  it('says what is wrong as soon as the field is left, and keeps the saved time', async () => {
+    await edit(savedWorkout([movement(rowing, [set('one', everything), set('two')])]));
+    await act(async () => container.querySelector<HTMLElement>('.completed-set-summary')!.click());
+    const time = field('Duration minutes')!;
+    act(() => time.focus());
+    await type(time, '1:60');
+    act(() => time.blur());
+    expect(time.value).toBe('1:60');
+    expect(timeProblem()).toBe(UNREADABLE);
+    expect(totals()!.textContent).toContain('45:00');
+    // Leaving it empty is an answer too.
+    act(() => time.focus());
+    await type(time, '');
+    act(() => time.blur());
+    expect(timeProblem()).toBeNull();
+    expect((await save()).movements[0].sets[0].duration_seconds).toBeNull();
+  });
+
+  it('opens a folded exercise to show the time it cannot save', async () => {
+    await edit(savedWorkout([movement(rowing, [set('one', everything)])]));
+    await type(field('Duration minutes')!, '1:60:00');
+    await press('[aria-label="Collapse Rowing"]');
+    await press('.finish-workout-bottom');
+    await nextFrame();
+    expect(api.updateWorkout).not.toHaveBeenCalled();
+    expect(container.querySelector('.movement-card.is-collapsed')).toBeNull();
+    expect(document.activeElement).toBe(field('Duration minutes'));
+    expect(timeProblem()).toBe(UNREADABLE);
+  });
+
+  it.each([
+    [
+      'a number the server would refuse',
+      () => type(field('Average heart rate')!, '300'),
+      '300 bpm',
+    ],
+    [
+      'an answer from the server',
+      async () => {
+        vi.mocked(api.updateWorkout).mockRejectedValue(new Error('Relay could not save this.'));
+      },
+      'Relay could not save this.',
+    ],
+  ])('brings the message of a failed save into view: %s', async (_, prepare, message) => {
+    await edit(savedWorkout([movement(rowing, [set('one', everything)])]));
+    await prepare();
+    await press('.finish-workout-bottom');
+    await settle();
+    await nextFrame();
+    const error = container.querySelector('.inline-error')!;
+    expect(error.textContent).toContain(message);
+    expect(error.getAttribute('role')).toBe('alert');
+    expect(vi.mocked(HTMLElement.prototype.scrollIntoView).mock.contexts).toContain(error);
+  });
+
   it('writes the note of the exercise, where the history shows it', async () => {
     await edit(savedWorkout([movement(rowing, [set('one', everything)], 'Easy')]));
     expect(container.querySelector('.movement-note-line')).toBeNull();
@@ -361,6 +500,14 @@ describe('editing a session that is only cardio', () => {
     expect(field('Active calories')).not.toBeNull();
   });
 
+  it("lists a run's step rate in its row too", async () => {
+    const run = { duration_seconds: 600, speed_kph: 10.1, steps_per_minute: 168 };
+    await edit(savedWorkout([movement(rowing, [set('one', run), set('two', run)])]));
+    expect(container.querySelector('.completed-set-cardio')!.textContent).toBe(
+      '10:00 10.1 km/h 168 spm ',
+    );
+  });
+
   it('keeps the strength editor for a session with strength training in it', async () => {
     const press = movement(bench, [set('press', { reps: 8, weight_kg: 80 })]);
     await edit(savedWorkout([press, movement(rowing, [set('one', everything)])]));
@@ -374,4 +521,62 @@ describe('editing a session that is only cardio', () => {
     const payload = await save();
     expect(payload.movements[1].sets[0]).toMatchObject(everything);
   });
+});
+
+describe('a cardio set in a workout that is under way', () => {
+  it('is not ticked with a time that cannot be read, and can be corrected', async () => {
+    await live({ duration_seconds: 600 });
+    const time = field('Duration minutes')!;
+    act(() => time.focus());
+    await type(time, '1:60:00');
+    await press('.row-complete-button');
+    expect(container.querySelector('.set-details.completed')).toBeNull();
+    expect(timeProblem()).toBe(UNREADABLE);
+    await press('.exercise-complete-button');
+    expect(container.querySelector('.set-details.completed')).toBeNull();
+
+    await type(time, '0:90');
+    await press('.row-complete-button');
+    expect(container.querySelector('.completed-set-cardio')!.textContent).toBe('1:30 ');
+  });
+
+  it.each(['corrected', 'emptied', 'deleted'])(
+    'can be finished once the time is %s',
+    async (how) => {
+      await live({ duration_seconds: 600, completed: true }, { duration_seconds: 300 });
+      await type(field('Duration minutes')!, '1:60:00');
+      await press('.live-workout-finish-bottom');
+      await settle();
+      expect(container.querySelector('.logger-screen')).not.toBeNull();
+      expect(document.querySelector('dialog[open]')).toBeNull();
+      expect(timeProblem()).toBe(UNREADABLE);
+
+      if (how === 'deleted') await press('.set-editor-delete');
+      else await type(field('Duration minutes')!, how === 'corrected' ? '5' : '');
+      await press('.live-workout-finish-bottom');
+      await settle();
+      expect(
+        document.querySelector('dialog[open]') ?? !container.querySelector('.logger-screen'),
+      ).toBeTruthy();
+    },
+  );
+});
+
+it('forgets text that cannot be read once a value from elsewhere replaces it', async () => {
+  const onRefused = vi.fn();
+  const show = (seconds: number) =>
+    act(async () =>
+      root.render(
+        <CardioTimeInput seconds={seconds} onSecondsChange={vi.fn()} onRefused={onRefused} />,
+      ),
+    );
+  await show(600);
+  const time = container.querySelector('input')!;
+  act(() => time.focus());
+  await type(time, '1:60:00');
+  act(() => time.blur());
+  expect(onRefused).toHaveBeenLastCalledWith(true);
+  await show(1500);
+  expect(time.value).toBe('25');
+  expect(onRefused).toHaveBeenLastCalledWith(false);
 });

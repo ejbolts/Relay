@@ -115,6 +115,7 @@ import { WorkoutTypeSwapDialog } from './WorkoutTypeSwapDialog';
 import { applyWorkoutTypeSwap, workoutTypeChange, type WorkoutTypeOffer } from './workoutTypeSwap';
 import { loadSplitRoutine } from './splitRoutineRequest';
 import { motionReduced } from './motion';
+import { showUnreadableTime, UNREADABLE_TIME } from './unreadableTime';
 import {
   RPE_OPTIONS,
   SET_KINDS,
@@ -589,6 +590,7 @@ export function WorkoutLogger({
   }
   const [pickerOpen, setPickerOpen] = useState(false);
   const movementStackRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const animateAddedMovements = useFlipAnimation(
     movementStackRef,
     movements.map((movement) => movement.key).join('|'),
@@ -1606,6 +1608,7 @@ export function WorkoutLogger({
 
   /** Opens the finish confirmation, explaining there what must change before it can save. */
   function openFinishConfirmation() {
+    if (showUnreadableTime(movementStackRef.current)) return;
     const check = checkFinish();
     if (check.kind === 'machines') {
       setMachineAssignmentError(check.exercise);
@@ -1635,9 +1638,22 @@ export function WorkoutLogger({
     void finishWorkout();
   }
 
+  /** Says why the workout isn't saved. The buttons that save can be far below the message. */
+  function showError(message: string) {
+    setError(message);
+    window.requestAnimationFrame(() =>
+      errorRef.current?.scrollIntoView?.({
+        block: 'center',
+        behavior: motionReduced() ? 'auto' : 'smooth',
+      }),
+    );
+  }
+
   /** Resolves true once the workout is handed over for saving. */
   async function finishWorkout(inactiveEndAt?: number): Promise<boolean> {
     if (savingRef.current || preparingFinishRef.current) return false;
+    // A workout left behind ends with the times it has; nobody is there to correct one.
+    if (inactiveEndAt === undefined && showUnreadableTime(movementStackRef.current)) return false;
     if (!initialWorkout && !isCurrentDraft()) return false;
     let sharedFields: Partial<WorkoutInput> = {};
     if (!initialWorkout) {
@@ -1646,7 +1662,7 @@ export function WorkoutLogger({
         persistDraftRef.current();
         sharedFields = await sharedWorkoutFinishFields();
       } catch (reason) {
-        setError(reason instanceof Error ? reason.message : 'Could not sync this workout.');
+        showError(reason instanceof Error ? reason.message : 'Could not sync this workout.');
         return false;
       } finally {
         preparingFinishRef.current = false;
@@ -1658,7 +1674,7 @@ export function WorkoutLogger({
       return false;
     }
     if (check.kind === 'blocked') {
-      setError(check.message);
+      showError(check.message);
       return false;
     }
     savingRef.current = true;
@@ -1670,7 +1686,7 @@ export function WorkoutLogger({
       return true;
     } catch (saveError) {
       savingRef.current = false;
-      setError(saveError instanceof Error ? saveError.message : 'Could not save the workout.');
+      showError(saveError instanceof Error ? saveError.message : 'Could not save the workout.');
       setSaving(false);
       return false;
     }
@@ -2332,7 +2348,13 @@ export function WorkoutLogger({
 
       {!cardioFirst && workoutDetails}
 
-      {error && <DismissibleInlineError message={error} onDismiss={() => setError(null)} />}
+      {error && (
+        <DismissibleInlineError
+          message={error}
+          messageRef={errorRef}
+          onDismiss={() => setError(null)}
+        />
+      )}
 
       {cardioFirst && setCounts.cardio.ticked > 1 && cardioFigures && (
         <div className="cardio-session-totals">{summaryFigures}</div>
@@ -2807,13 +2829,15 @@ export function WorkoutLogger({
 
 function DismissibleInlineError({
   message,
+  messageRef,
   onDismiss,
 }: {
   message: string;
+  messageRef: RefObject<HTMLDivElement | null>;
   onDismiss: () => void;
 }) {
   return (
-    <div className="inline-error inline-error-dismissible" role="alert">
+    <div className="inline-error inline-error-dismissible" role="alert" ref={messageRef}>
       <span>{message}</span>
       <button
         className="inline-error-dismiss"
@@ -3066,6 +3090,8 @@ function MovementCard({
   } | null>(null);
   // A set whose tick was pressed before anything was entered; cleared once it has a value.
   const [emptySetKey, setEmptySetKey] = useState<string | null>(null);
+  // A set whose time field was left with text that is no time.
+  const [refusedTimeKey, setRefusedTimeKey] = useState<string | null>(null);
   const barType = cardio ? null : barTypeForExercise(movement.exercise);
   const [plateSetKey, setPlateSetKey] = useState<string | null>(null);
   const plateSetIndex = movement.sets.findIndex((item) => item.key === plateSetKey);
@@ -3091,6 +3117,7 @@ function MovementCard({
    * Once it is green, it finishes the exercise too, as the header tick does.
    */
   function collapseFromFooter() {
+    if (showUnreadableTime(cardRef.current)) return;
     if (footerFinishes) onExerciseComplete(true);
     setExpanded(false);
     window.requestAnimationFrame(() =>
@@ -3190,6 +3217,8 @@ function MovementCard({
    * The tick logs an open set and folds it away; on a folded logged set it unticks and opens it.
    */
   function checkSet(item: DraftSet, index: number) {
+    if (showUnreadableTime(setGridRef.current?.querySelector(`[data-set-key="${item.key}"]`)))
+      return;
     const finishingEdit = item.completed && isSetOpen(item);
     if (item.completed) setOpenOverride(item.key, null);
     if (finishingEdit) {
@@ -3553,14 +3582,37 @@ function MovementCard({
     );
   }
 
+  function refuseTime(setKey: string, refused: boolean) {
+    setRefusedTimeKey((current) => (refused ? setKey : current === setKey ? null : current));
+  }
+
+  /** What is wrong with a set's entry, tied to the field it belongs to. */
+  function entryProblem(item: DraftSet, text: string | null) {
+    const id = `set-entry-error-${item.key}`;
+    return {
+      invalid: text ? { 'aria-invalid': true, 'aria-describedby': id } : {},
+      message: text && (
+        <p id={id} className="set-entry-error" role="alert">
+          {text}
+        </p>
+      ),
+    };
+  }
+
   function renderSetEditor(item: DraftSet, index: number) {
     const suggested = item.fromPrevious ? ', suggested value' : '';
     const missingEntry =
       emptySetKey === item.key && !hasRecordedPerformance(movement.exercise.kind, item);
-    const entryErrorId = `set-entry-error-${item.key}`;
-    const entryInvalid = missingEntry
-      ? { 'aria-invalid': true, 'aria-describedby': entryErrorId }
-      : {};
+    const { invalid: entryInvalid, message: entryError } = entryProblem(
+      item,
+      refusedTimeKey === item.key
+        ? UNREADABLE_TIME
+        : !missingEntry
+          ? null
+          : cardio
+            ? 'Enter a time, distance or another measurement to log this set.'
+            : 'Enter reps to log this set.',
+    );
     return (
       <div className={`set-editor ${item.completed ? 'completed' : ''}`}>
         {renderSetTypeButton(item, index)}
@@ -3571,6 +3623,7 @@ function MovementCard({
             <CardioTimeInput
               seconds={item.duration_seconds}
               onSecondsChange={(duration_seconds) => onUpdateSet(item.key, { duration_seconds })}
+              onRefused={(refused) => refuseTime(item.key, refused)}
               {...entryInvalid}
             />
             <input
@@ -3618,13 +3671,7 @@ function MovementCard({
         {renderRowCompleteButton(item, index)}
         {renderCompletedSetActions(item, index)}
         <div className="set-editor-extras">
-          {missingEntry && (
-            <p id={entryErrorId} className="set-entry-error" role="alert">
-              {cardio
-                ? 'Enter a time, distance or another measurement to log this set.'
-                : 'Enter reps to log this set.'}
-            </p>
-          )}
+          {entryError}
           {!cardio && (extraRepsTracked || hasExtraReps(item)) && (
             <div className="set-editor-metrics set-editor-extra-reps">
               {EXTRA_REP_KINDS.map(({ field, label }) => (
@@ -3653,6 +3700,7 @@ function MovementCard({
               item={item}
               onUpdate={(update) => onUpdateSet(item.key, update)}
               timeProps={entryInvalid}
+              onTimeRefused={(refused) => refuseTime(item.key, refused)}
               effort={renderEffort(item)}
             />
           )}
@@ -3724,12 +3772,19 @@ function MovementCard({
   }
 
   function renderCardioEntry(item: DraftSet) {
+    const { invalid, message } = entryProblem(
+      item,
+      refusedTimeKey === item.key ? UNREADABLE_TIME : null,
+    );
     return (
       <div className="cardio-entry-row" data-set-key={item.key}>
         <CardioEntryForm
           exercise={movement.exercise}
           item={item}
           onUpdate={(update) => onUpdateSet(item.key, update)}
+          timeProps={invalid}
+          onTimeRefused={(refused) => refuseTime(item.key, refused)}
+          problem={message}
           effort={renderEffort(item)}
           notes={movement.notes}
           onNotesChange={onNotesChange}
@@ -3821,6 +3876,7 @@ function MovementCard({
             aria-pressed={movement.isComplete}
             onClick={() => {
               const next = !movement.isComplete;
+              if (next && showUnreadableTime(cardRef.current)) return;
               onExerciseComplete(next);
               closeMovementMenu();
             }}

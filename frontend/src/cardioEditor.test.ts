@@ -97,6 +97,7 @@ it('lists a folded set in the order of its fields, with less of it beside streng
     '158 bpm',
     '1% incline',
     '16 km/h',
+    '70 spm',
   ]);
   expect(cardioSetFacts(running, values, false)).toEqual(['7:30', '2 km', '1% incline', '16 km/h']);
   expect(cardioSetFacts({ name: 'Stair Climber' }, values, false).at(-1)).toBe('70 spm');
@@ -141,16 +142,34 @@ describe('the time field', () => {
     ['7.', 420],
     [' 45 ', 2700],
     ['1:05:00', 3900],
-    ['7:', undefined],
-    ['7:75', undefined],
-    ['.', undefined],
-    ['-5', undefined],
-    ['abc', undefined],
+    ['90:00', 5400],
+    [':30', 30],
+    // Nothing but seconds, so there is only one way to read it.
+    ['0:90', 90],
+    ['0:05', 5],
   ])('reads "%s" as %s', (text, seconds) => {
     expect(cardioTimeSeconds(text)).toBe(seconds);
   });
-});
 
+  it.each([
+    '7:',
+    '7:3',
+    '7:75',
+    '1:60:00',
+    '1:5:00',
+    '1:05:60',
+    '1:05:0',
+    '1:05:00:00',
+    '1.5:00',
+    '.',
+    ':',
+    '-5',
+    'abc',
+    '1h 5',
+  ])('does not read "%s", instead of guessing', (text) => {
+    expect(cardioTimeSeconds(text)).toBeUndefined();
+  });
+});
 describe("a session's length", () => {
   const session = { duration_minutes: 45, start_time: null, end_time: null };
   const ride = cardio(set({ duration_seconds: 2700 }));

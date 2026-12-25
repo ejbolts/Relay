@@ -1,4 +1,4 @@
-import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { numberOrNull } from './appShared';
 import {
   cardioSetFields,
@@ -12,34 +12,53 @@ import type { CardioScreenshotScan, Exercise, WorkoutSetInput } from './types';
 
 type SetUpdate = Partial<WorkoutSetInput>;
 
-/** A set's time. The text being typed stays as it is until the field is left. */
+/**
+ * A set's time. The text being typed stays as it is until the field is left. Text that can't be read
+ * changes nothing: the set keeps the time it had, the text stays, and `onRefused` says so.
+ */
 export function CardioTimeInput({
   seconds,
   onSecondsChange,
+  onRefused,
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & {
   seconds: number | null;
   onSecondsChange: (seconds: number | null) => void;
+  /** Called with true when the field is left with text that is no time, with false once it is gone. */
+  onRefused: (refused: boolean) => void;
 }) {
-  const [draft, setDraft] = useState<{ text: string; seconds: number | null } | null>(null);
+  const [draft, setDraft] = useState<{
+    text: string;
+    seconds: number | null;
+    /** The time before anything was typed. */
+    before: number | null;
+  } | null>(null);
+  // A value from elsewhere, such as a screenshot, replaces the text that was typed.
+  const typing = draft && draft.seconds === seconds ? draft : null;
+  const unreadable = typing !== null && cardioTimeSeconds(typing.text) === undefined;
+  const refusedRef = useRef(onRefused);
+  refusedRef.current = onRefused;
+  // Corrected, replaced by a screenshot or gone with its set: nothing is wrong any more.
+  useEffect(() => (unreadable ? () => refusedRef.current(false) : undefined), [unreadable]);
   return (
     <input
       aria-label="Duration minutes"
       {...props}
       data-set-field="duration"
+      data-unreadable={unreadable || undefined}
       type="text"
       inputMode="decimal"
-      // A value from elsewhere, such as a screenshot, replaces the text that was typed.
-      value={draft && draft.seconds === seconds ? draft.text : cardioTimeText(seconds)}
+      value={typing ? typing.text : cardioTimeText(seconds)}
       onChange={(event) => {
         const text = event.target.value;
-        if (!/^[\d:.,]*$/.test(text)) return;
+        const before = typing ? typing.before : seconds;
         const typed = cardioTimeSeconds(text);
-        const next = typed === undefined ? seconds : typed;
-        setDraft({ text, seconds: next });
+        const next = typed === undefined ? before : typed;
+        setDraft({ text, seconds: next, before });
+        onRefused(false);
         if (next !== seconds) onSecondsChange(next);
       }}
-      onBlur={() => setDraft(null)}
+      onBlur={() => (unreadable ? onRefused(true) : setDraft(null))}
     />
   );
 }
@@ -75,6 +94,7 @@ export function CardioSetFields({
   onUpdate,
   besideRow = false,
   timeProps,
+  onTimeRefused = () => {},
   effort,
 }: {
   exercise: Exercise;
@@ -82,6 +102,7 @@ export function CardioSetFields({
   onUpdate: (update: SetUpdate) => void;
   besideRow?: boolean;
   timeProps?: InputHTMLAttributes<HTMLInputElement>;
+  onTimeRefused?: (refused: boolean) => void;
   /** The RPE field, which every kind of set has. */
   effort?: ReactNode;
 }) {
@@ -101,6 +122,7 @@ export function CardioSetFields({
             <CardioTimeInput
               seconds={item.duration_seconds}
               onSecondsChange={(duration_seconds) => onUpdate({ duration_seconds })}
+              onRefused={onTimeRefused}
               {...timeProps}
             />
           ) : (
@@ -123,6 +145,9 @@ export function CardioEntryForm({
   exercise,
   item,
   onUpdate,
+  timeProps,
+  onTimeRefused,
+  problem,
   effort,
   notes,
   onNotesChange,
@@ -131,6 +156,10 @@ export function CardioEntryForm({
   exercise: Exercise;
   item: WorkoutSetInput;
   onUpdate: (update: SetUpdate) => void;
+  timeProps: InputHTMLAttributes<HTMLInputElement>;
+  onTimeRefused: (refused: boolean) => void;
+  /** What is wrong with the time, right above it. */
+  problem: ReactNode;
   effort: ReactNode;
   /** The session's note, which the cardio form and the history show. */
   notes: string;
@@ -141,7 +170,15 @@ export function CardioEntryForm({
   const [setNoteShown] = useState(Boolean(item.notes));
   return (
     <div className="cardio-entry">
-      <CardioSetFields exercise={exercise} item={item} onUpdate={onUpdate} effort={effort} />
+      {problem}
+      <CardioSetFields
+        exercise={exercise}
+        item={item}
+        onUpdate={onUpdate}
+        timeProps={timeProps}
+        onTimeRefused={onTimeRefused}
+        effort={effort}
+      />
       {onNotesChange && (
         <textarea
           className="set-editor-note"

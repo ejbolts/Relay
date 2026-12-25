@@ -128,14 +128,15 @@ export function cardioSetFields(
 }
 
 /**
- * A set's measurements as its folded row lists them. In a cardio session calories and heart rate
- * follow the time and distance; beside strength training the row keeps to time, distance and pace.
+ * A set's measurements as its folded row lists them: all of them in a cardio session. Beside
+ * strength training the row keeps to time, distance and pace.
  */
 export function cardioSetFacts(
   exercise: Pick<Exercise, 'name'>,
   item: Pick<WorkoutSetInput, CardioSetFieldKey>,
   cardioOnly: boolean,
 ): string[] {
+  const stairs = isStairClimber(exercise.name);
   const fact = (value: number | null | undefined, unit: string) =>
     value == null ? null : `${value}${unit}`;
   return [
@@ -144,9 +145,8 @@ export function cardioSetFacts(
     cardioOnly ? fact(item.calories_kcal, ' kcal') : null,
     cardioOnly ? fact(item.average_heart_rate_bpm, ' bpm') : null,
     fact(item.incline_percent, '% incline'),
-    isStairClimber(exercise.name)
-      ? fact(item.steps_per_minute, ' spm')
-      : fact(item.speed_kph, ' km/h'),
+    cardioOnly || !stairs ? fact(item.speed_kph, ' km/h') : null,
+    cardioOnly || stairs ? fact(item.steps_per_minute, ' spm') : null,
   ].filter((value) => value !== null);
 }
 
@@ -176,14 +176,15 @@ export function cardioTimeText(seconds: number | null): string {
 }
 
 /**
- * The seconds a typed time stands for: "45" and "7.5" are minutes, "7:30" and "1:05:00" a clock
- * time. Null for an empty field, undefined for text that is no time (yet).
+ * The seconds a typed time stands for: "45" and "7.5" are minutes, "7:30", ":30" and "1:05:00" a
+ * clock time, and "0:90" can only be 90 seconds. Null for an empty field, undefined for text that
+ * is no time (yet): "7:3", "7:75" and "1:60:00" could each mean two things, so none is guessed.
  */
 export function cardioTimeSeconds(text: string): number | null | undefined {
   const value = text.trim().replace(',', '.');
   if (value === '') return null;
   if (/^(\d+\.?\d*|\.\d+)$/.test(value)) return Math.round(Number(value) * 60);
-  if (!/^\d+(:[0-5]?\d){1,2}$/.test(value)) return undefined;
+  if (!/^(\d*:[0-5]\d|0*:\d\d|\d+:[0-5]\d:[0-5]\d)$/.test(value)) return undefined;
   return value.split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0);
 }
 
