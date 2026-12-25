@@ -55,7 +55,6 @@ _Relay was called Gym Logger before version 1.0._
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
-- **Swap exercise:** Equally good swaps now start with the simplest one, the lift that works the fewest other muscles.
 
 ## 1.4.0
 
