@@ -780,16 +780,16 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Done when:** Those steps end in a workout that can be finished with every set, on both devices, online and offline.
 - **Status:** Pull request open: [#753](https://github.com/ejbolts/Relay/pull/753).
 
-### E8. Exercise pages free their memory
+### E8. A long session no longer fills the memory
 
-- **Change:** Leaving an exercise's page frees what it held.
-- **Why:** With five years of training, every visit leaves about 0.1 MB behind until the app is closed or reloaded: 60 visits
-  took memory from 18.1 to 23.6 MB. It was the only thing that kept growing in a check of a long session (tabs, live and
-  past workouts, Social, Body, settings). The released app has this too.
-- **Plan:** Two functions of the exercise page are made again on every drawing and hold on to each other. One of them reads the
-  newest version instead. App only, a few lines.
-- **Done when:** The same 60 visits end where they started, and Hide still uses the newest list.
-- **Status:** Building.
+- **Change:** Relay frees the workouts and records it no longer needs, however long it stays open.
+- **Why:** With five years of training, 12 rounds of finishing a workout and then looking at a lift, cardio, the history, Social
+  and Body took memory from 22 to 84 MB; 21 times Hide and Undo took it from 20 to 78. It comes from one place, the exercise
+  page. The released app has this too. A first check, which repeated one action at a time, had only seen 0.1 MB a visit.
+- **Plan:** Functions of that page are made again at different times and keep each other's old data in an endless chain. They
+  are made once instead and look up the newest data when they are used. App only.
+- **Done when:** The same rounds level off, a test counts that old data is gone, and Hide acts on the exercise that is open.
+- **Status:** Pull request open: [#756](https://github.com/ejbolts/Relay/pull/756).
 
 ### E9. A late workout paused past midnight keeps its times
 
