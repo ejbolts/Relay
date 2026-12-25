@@ -38,7 +38,6 @@ _Relay was called Gym Logger before version 1.0._
 - **Borders:** Epic and higher borders glow and sparkle more clearly.
 - **Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.
 - **Animations:** Reduce animations is gone from Settings. Relay follows your device's own setting.
-- **Swap exercise:** Equally good swaps now start with the simplest one, the lift that works the fewest other muscles.
 - **Neck exercises:** Neck curls, side curls and extensions have their own icons, and every exercise icon is centred.
 - **Battery and data:** Relay checks for updates less often while it sits open; changes still arrive at once.
 - **Collection:** Borders and badges load in the background and open straight away, even offline, and Pinned 2/4 shows how many badge slots you've used.
@@ -56,6 +55,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
+- **Swap exercise:** Equally good swaps now start with the simplest one, the lift that works the fewest other muscles.
 
 ## 1.4.0
 
