@@ -2097,10 +2097,12 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   outline-offset: 2px;
 }
 
-/* Today has an outline or ring of its own; this one goes around it. */
+/* Today always has an outline, so a second line inside it tells the two apart. Further out it
+   would be cut off in the first and last column. */
 .calendar-panel .calendar-day.today:focus-visible {
   outline: 2px solid var(--p-focus-ring);
-  outline-offset: 4px;
+  outline-offset: 2px;
+  box-shadow: inset 0 0 0 2px var(--p-focus-ring);
 }
 
 /* Keeps a day the keyboard moves to clear of the tab bar. */
