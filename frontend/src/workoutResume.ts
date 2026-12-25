@@ -50,22 +50,18 @@ export function liveWorkoutTimes(
   startedAt = finishedAt,
 ): { start: string; end: string } | null {
   if (durationMinutes <= 0 || durationMinutes >= 1440) return null;
-  const minuteOfDay = (time: Date) => time.getHours() * 60 + time.getMinutes();
   const isOwnDay = (time: Date) =>
     workoutDate === undefined || localDateOf(time.toISOString()) === workoutDate;
-  let start = minuteOfDay(new Date(finishedAt)) - durationMinutes;
-  const counted = new Date(finishedAt - durationMinutes * 60_000);
-  if (!isOwnDay(counted)) {
+  let started = new Date(finishedAt - durationMinutes * 60_000);
+  if (!isOwnDay(started)) {
     const timer = new Date(startedAt);
-    if (timer >= counted || !isOwnDay(timer)) return null;
-    start = minuteOfDay(timer);
+    if (timer >= started || !isOwnDay(timer)) return null;
+    started = timer;
   }
+  const start = started.getHours() * 60 + started.getMinutes();
   const clock = (minutes: number) =>
     `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-  return {
-    start: clock((start + 1440) % 1440),
-    end: clock((start + durationMinutes + 1440) % 1440),
-  };
+  return { start: clock(start), end: clock((start + durationMinutes) % 1440) };
 }
 
 export function completedWorkoutDurationMinutes(

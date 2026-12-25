@@ -290,8 +290,8 @@ export function finishedWorkoutInput(
     workout_type_id: state.customTypeId,
     notes: state.notes.trim() || null,
     duration_minutes: durationMinutes,
-    // A new live workout records when it started and ended, if that was on its own day; edits
-    // keep their own times.
+    // A new live workout records its times if it started on its own day (see `liveWorkoutTimes`);
+    // edits keep their own.
     start_time: editing && startTime && endTime ? startTime : (liveTimes?.start ?? null),
     end_time:
       editing && startTime && endTime

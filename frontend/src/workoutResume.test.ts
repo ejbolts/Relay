@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   canResumeWorkout,
   clockTimedWorkout,
@@ -121,6 +121,20 @@ describe('live workout clock times', () => {
     expect(liveWorkoutTimes(on(27, 0, 50), 30, '2026-11-26', on(27, 0, 5))).toBeNull();
     expect(liveWorkoutTimes(on(27, 0, 20), 30, '2026-11-27', on(27, 0, 10))).toBeNull();
     expect(liveWorkoutTimes(on(27, 0, 50), 30, '2026-11-20', on(26, 23, 0))).toBeNull();
+  });
+
+  it('goes by the real start on the night the clocks change', () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    try {
+      // 23:30 to 03:10 is 160 minutes this night: the clocks skip the hour from two to three.
+      const finished = new Date(2026, 2, 8, 3, 10).getTime();
+      expect(liveWorkoutTimes(finished, 160, '2026-03-07')).toEqual({
+        start: '23:30',
+        end: '02:10',
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('leaves out a full day, which the times would read as zero', () => {
