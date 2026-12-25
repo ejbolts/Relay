@@ -14,7 +14,8 @@ from .account_limits import limit_save_rate
 from .accounts import no_store
 from .auth import CurrentUser, get_current_user
 from .client_versions import ClientVersion, preserve_day_types, preserve_rep_ranges
-from .database import get_db
+from .database import begin_write, get_db
+from .errors import not_in_library
 from .exercise_merge import exercise_aliases
 from .models import Exercise, ExerciseMuscleContribution, UserSetting, WorkoutType
 from .sharing import viewable_member
@@ -161,8 +162,14 @@ def validate_content(db: Session, user_id: str, content: RoutineInput) -> None:
             for type_id in day_types
         ):
             raise HTTPException(422, "Choose an active workout type for every workout day.")
-        if any(movement.exercise_id not in ids for movement in day.movements):
-            raise HTTPException(422, "Choose exercises from your own library.")
+    lost = [
+        f"day {day_number}, exercise {number}"
+        for day_number, day in enumerate(content.days, 1)
+        for number, movement in enumerate(day.movements, 1)
+        if movement.exercise_id not in ids
+    ]
+    if lost:
+        raise not_in_library(lost)
 
 
 def split_steps(content: RoutineInput) -> list[dict]:
@@ -183,6 +190,8 @@ def save_routine(
     routine_id: str | None = None,
     schedule: RoutineSchedule | None = None,
 ) -> RoutineRead:
+    """Check and save a split. The caller holds the write lock (`begin_write`), so that no
+    exercise it names is merged away or removed with an undone import before it is written."""
     if routine_id is None:
         if len(routine_rows(db, user_id)) >= MAX_ROUTINES:
             raise HTTPException(422, "You can save up to 20 splits.")
@@ -259,6 +268,7 @@ def profile_routines(user_id: str, db: Db, user: CurrentUser):
 @router.post("", response_model=RoutineRead, status_code=201)
 def create_routine(payload: RoutineSaveInput, db: Db, user: CurrentUser):
     content = RoutineInput.model_validate(payload.model_dump(exclude={"schedule"}))
+    begin_write(db)
     return save_routine(db, user.id, content, schedule=payload.schedule)
 
 
@@ -306,6 +316,8 @@ def capture_split(db: Db, user: CurrentUser):
                 else [],
             )
         )
+    # Only now: reading a long history takes too long to keep other saves waiting for it.
+    begin_write(db)
     return save_routine(db, user.id, RoutineInput(name=split.name, days=days))
 
 
@@ -317,6 +329,7 @@ def update_routine(
     user: CurrentUser,
     client_version: ClientVersion = None,
 ):
+    begin_write(db)
     stored = usable_content(db, user.id, routine_id)
     for day, saved_day in zip(payload.days, stored.days, strict=False):
         preserve_rep_ranges(day.movements, saved_day.movements, client_version)
@@ -327,6 +340,7 @@ def update_routine(
 
 @router.delete("/{routine_id}", status_code=204)
 def delete_routine(routine_id: str, db: Db, user: CurrentUser):
+    begin_write(db)
     routine_content(db, user.id, routine_id)
     db.delete(db.get(UserSetting, (user.id, PREFIX + routine_id)))
     split = saved_training_split(db, user.id)
@@ -348,6 +362,7 @@ def use_routine(
     user: CurrentUser,
     on_date: date | None = None,
 ):
+    begin_write(db)
     content = usable_content(db, user.id, routine_id)
     validate_content(db, user.id, content)
     split = TrainingSplit(
@@ -365,6 +380,8 @@ def use_routine(
 
 @router.post("/profile/{user_id}/{routine_id}/copy", response_model=RoutineRead, status_code=201)
 def copy_routine(user_id: str, routine_id: str, db: Db, user: CurrentUser):
+    # The lock first: by the time it is free, they may no longer share the split with you.
+    begin_write(db)
     viewable_member(db, user, user_id)
     source = (
         legacy_plan(db, user_id)

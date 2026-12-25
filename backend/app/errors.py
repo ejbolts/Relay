@@ -121,3 +121,13 @@ def database_busy() -> HTTPException:
     )
     error.headers = {"Retry-After": "5"}
     return error
+
+
+def not_in_library(places: Sequence[str]) -> HTTPException:
+    """A plan names exercises the account does not have, such as one that another device removed
+    by undoing its import. Only the app still knows their names, so this says where they stand."""
+    return HTTPException(
+        422,
+        f"No longer in your library: {'; '.join(places)}. "
+        "Choose another exercise there or remove it.",
+    )

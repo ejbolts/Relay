@@ -148,6 +148,16 @@ def database_is_busy(error: Exception) -> bool:
     )
 
 
+def begin_write(db: Session) -> None:
+    """Start this session's write before reading what it depends on, after any save under way.
+
+    A save that first checks something, such as that a split's exercises exist, could otherwise
+    write it after another device's save took that away. Every other save waits until this one
+    commits or is refused, so read whatever is slow and need not be exact before calling this.
+    """
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+
+
 def begin_write_now(db: Session) -> bool:
     """Start this session's write, or answer False at once while another save is under way.
 

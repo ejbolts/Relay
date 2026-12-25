@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from .account_limits import limit_save_rate
 from .auth import CurrentUser
-from .database import get_db
+from .database import begin_write, get_db
 from .machine_photos import canonical_photo
 from .models import Exercise, MachinePhoto
 from .training_metrics import get_setting, set_setting
@@ -90,6 +90,8 @@ def save_machine_settings(
     user: CurrentUser,
     machine_photo_id: str | None = None,
 ) -> MachineSettings:
+    # The exercise may not be merged away or removed with an undone import before this is saved.
+    begin_write(db)
     key = settings_key(db, user.id, exercise_id, machine_photo_id)
     set_setting(db, user.id, key, payload.model_dump_json())
     db.commit()
