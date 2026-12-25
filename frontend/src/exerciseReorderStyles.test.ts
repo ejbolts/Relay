@@ -15,10 +15,10 @@ beforeAll(async () => {
 }, 60_000);
 
 /** The value a rule gives a property, or an empty string without one. */
-function value(selector: string, property: string): string {
-  const start = css.indexOf(`${selector}{`) + selector.length + 1;
+function value(selector: string, property: string, sheet = css): string {
+  const start = sheet.indexOf(`${selector}{`) + selector.length + 1;
   expect(start).toBeGreaterThan(selector.length);
-  const declarations = css.slice(start, css.indexOf('}', start)).split(';');
+  const declarations = sheet.slice(start, sheet.indexOf('}', start)).split(';');
   return (
     declarations
       .map((declaration) => declaration.split(/:(.*)/))
@@ -26,18 +26,24 @@ function value(selector: string, property: string): string {
   );
 }
 
+const number = (...from: Parameters<typeof value>) => parseFloat(value(...from));
+
 it("keeps the list to the sheet's width, so a long name can't push the handles off screen", () => {
   expect(value('.exercise-reorder-list', 'grid-template-columns')).toBe('minmax(0,1fr)');
   expect(value('.exercise-reorder-name', 'min-width')).toBe('0');
 });
 
-it('gives a long name two lines without making its row higher than the others', () => {
-  const name = (property: string) => value('.exercise-reorder-name', property);
-  expect(name('white-space')).toBe('');
-  expect(name('-webkit-line-clamp')).toBe('2');
-  // A drag counts places in rows of one height, which the handle sets.
-  const lines = 2 * parseFloat(name('font-size')) * parseFloat(name('line-height'));
-  expect(lines).toBeLessThanOrEqual(
-    parseFloat(value('.exercise-reorder-row>.exercise-reorder-handle', 'height')),
-  );
+it('wraps a long name without making its row higher than the others', () => {
+  // A drag counts places in rows of one height.
+  expect(value('.exercise-reorder-name', 'white-space')).toBe('');
+  const line =
+    number('.exercise-reorder-name', 'font-size') * number('.exercise-reorder-name', 'line-height');
+  const largeText = css.slice(css.indexOf('@container'));
+  for (const [sheet, lines] of [
+    [css, 2],
+    [largeText, 3],
+  ] as const) {
+    expect(number('.exercise-reorder-name', '-webkit-line-clamp', sheet)).toBe(lines);
+    expect(lines * line).toBeLessThanOrEqual(number('.exercise-reorder-row', 'min-height', sheet));
+  }
 });
