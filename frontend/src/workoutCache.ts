@@ -1,13 +1,6 @@
 import { captureAccountCacheScope, type AccountCacheScope } from './accountCacheScope';
 import { offerSavedAnswer } from './confirmedAnswers';
-import {
-  clearOffline,
-  confirmOffline,
-  deleteOffline,
-  readOffline,
-  writeOffline,
-  type SavedCopy,
-} from './offlineStore';
+import { clearOffline, deleteOffline, readOffline, writeOffline } from './offlineStore';
 import type { DashboardData, TrackedWorkout } from './types';
 
 export const WORKOUT_CACHE_KEY = 'workouts-v2';
@@ -24,7 +17,7 @@ export interface CachedWorkoutSnapshot {
 
 let legacyRemoved = false;
 
-async function readAccountCopy<T>(key: string): Promise<SavedCopy<T> | null> {
+async function readAccountValue<T>(key: string): Promise<T | null> {
   const scope = captureAccountCacheScope();
   const owner = scope.owner;
   if (!owner) return null;
@@ -32,7 +25,7 @@ async function readAccountCopy<T>(key: string): Promise<SavedCopy<T> | null> {
   if (!saved || !scope.isCurrent()) return null;
   // A copy shown first: a "not modified" answer for it hands back this same object.
   offerSavedAnswer(key, owner, saved.tag, saved.value);
-  return saved;
+  return saved.value;
 }
 
 async function writeAccountValue(
@@ -60,14 +53,9 @@ function isWorkoutSnapshot(value: unknown): value is CachedWorkoutSnapshot {
   );
 }
 
-/** The saved workouts, with when the server was asked for them. */
-export async function readWorkoutCopy(): Promise<SavedCopy<CachedWorkoutSnapshot> | null> {
-  const copy = await readAccountCopy<CachedWorkoutSnapshot>(WORKOUT_CACHE_KEY);
-  return copy && isWorkoutSnapshot(copy.value) ? copy : null;
-}
-
 export async function readWorkoutCache(): Promise<CachedWorkoutSnapshot | null> {
-  return (await readWorkoutCopy())?.value ?? null;
+  const cached = await readAccountValue<unknown>(WORKOUT_CACHE_KEY);
+  return isWorkoutSnapshot(cached) ? cached : null;
 }
 
 export async function writeWorkoutCache(
@@ -79,14 +67,8 @@ export async function writeWorkoutCache(
   return writeAccountValue(WORKOUT_CACHE_KEY, snapshot, scope, savedAt);
 }
 
-/** Notes that the server, asked at `savedAt`, was still at the snapshot's revision. */
-export async function confirmWorkoutCache(savedAt: number, scope: AccountCacheScope) {
-  if (scope.owner && scope.isCurrent())
-    await confirmOffline(WORKOUT_CACHE_KEY, scope.owner, savedAt);
-}
-
 export async function readDashboardCache(): Promise<DashboardData | null> {
-  return (await readAccountCopy<DashboardData>(DASHBOARD_CACHE_KEY))?.value ?? null;
+  return readAccountValue<DashboardData>(DASHBOARD_CACHE_KEY);
 }
 
 export async function writeDashboardCache(

@@ -45,7 +45,6 @@ import { PageHeader } from './TodayScreen';
 import { dayMonth, groupByYear, shortDate, weeklyBestPoints } from './trainingSummary';
 import { localDate } from './utils';
 import { LiftLeaderboardCard } from './lazyScreens';
-import { changeSavedExercise } from './savedCopyChange';
 import { savedExerciseChange, type SavedExerciseChange } from './savedExercise';
 import { useToast } from './Toast';
 import { useLatestFreshStart, useTrainingBlocks } from './trainingBlocksContext';
@@ -227,12 +226,10 @@ export function ProgressScreen({
     (targetId: string) => setMergeRequest({ sourceId: exerciseId, targetId }),
     [exerciseId],
   );
-  /** Shows a changed or merged exercise at once, here and in this device's copies. */
-  async function showSavedExercise(exercise: Exercise, mergedId?: string) {
-    const change = savedExerciseChange(exercise, mergedId);
-    onExerciseSaved?.(change);
-    await changeSavedExercise(change);
-    await onExercisesMerged?.();
+  /** Shows a changed or merged exercise at once, before the lists are read again. */
+  function showSavedExercise(exercise: Exercise, mergedId?: string) {
+    onExerciseSaved?.(savedExerciseChange(exercise, mergedId));
+    void onExercisesMerged?.();
   }
   const [editOpen, setEditOpen] = useState(false);
   const openSelectedEdit = useCallback(() => setEditOpen(true), []);
@@ -645,12 +642,12 @@ export function ProgressScreen({
           initialSourceId={mergeRequest.sourceId}
           initialTargetId={mergeRequest.targetId}
           onClose={() => setMergeRequest(null)}
-          onChanged={(exercise) => void showSavedExercise(exercise)}
+          onChanged={(exercise) => showSavedExercise(exercise)}
           onMerged={(sourceId, target) => {
             setMergeRequest(null);
             showToast('Exercises merged');
             setExerciseId(target.id);
-            void showSavedExercise(target, sourceId);
+            showSavedExercise(target, sourceId);
           }}
         />
       )}
@@ -662,7 +659,7 @@ export function ProgressScreen({
           onSaved={(exercise) => {
             setEditOpen(false);
             showToast('Exercise updated');
-            void showSavedExercise(exercise);
+            showSavedExercise(exercise);
           }}
         />
       )}

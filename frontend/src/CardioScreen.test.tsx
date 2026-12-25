@@ -696,6 +696,30 @@ describe('a cardio exercise’s page', () => {
     expect(rows()).toHaveLength(all - 1);
     expect(container.textContent).not.toContain('47 min');
   });
+  it('keeps an edited session when a read asked for before the save answers after it', async () => {
+    vi.spyOn(api, 'updateCardio').mockResolvedValue(session({ duration_minutes: 47 }));
+    await show({ view: 'machine', machine: cycling, dataRevision: 'edit-held' });
+    const minutes = () => container.querySelector('.cardio-history-row')!.textContent;
+    // A new revision asks again, as when the app has just been opened on a slow line.
+    let answer!: (value: CardioOverview) => void;
+    vi.mocked(api.cardioOverview).mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    // Everything that is read again after the save is slow too.
+    const onDataChange = () => new Promise<void>(() => undefined);
+    await show({
+      view: 'machine',
+      machine: cycling,
+      dataRevision: 'edit-held-2',
+      onDataChange,
+    });
+    const early = answer;
+    await click(named('Edit'));
+    await click(named('Save changes'));
+    expect(minutes()).toContain('47 min');
+    await act(async () => early(overview));
+    expect(minutes()).toContain('47 min');
+  });
   it('separates history days while keeping sessions on the same day together', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({
       ...overview,

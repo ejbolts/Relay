@@ -53,7 +53,6 @@ import { PaginationControls } from './PaginationControls';
 import { Icon } from './Icon';
 import { WorkoutShareCard } from './lazyScreens';
 import { useWorkoutShareReminder } from './useWorkoutShareReminder';
-import { changeSavedCopy } from './savedCopyChange';
 import { useToast } from './Toast';
 import { cardioWorkoutForSharing } from './workoutCard';
 import { weekStartDayFrom } from './trainingSummary';
@@ -395,16 +394,12 @@ export function CardioScreen({
     onClose?.();
   }
   /**
-   * Shows a change the server confirmed at once, here and in this device's copy, where a slow
-   * connection would show the sessions from before it. The goals follow with the server's answer.
+   * Shows a change the server confirmed at once. The goals follow with the server's answer. A read
+   * already under way was asked for before the change, so its answer is not shown any more.
    */
-  async function showSessions(change: (sessions: CardioSession[]) => CardioSession[]) {
-    const changed = (current: CardioOverview) => ({
-      ...current,
-      sessions: change(current.sessions),
-    });
-    setOverview((current) => current && changed(current));
-    await changeSavedCopy('response:/api/cardio', changed);
+  function showSessions(change: (sessions: CardioSession[]) => CardioSession[]) {
+    ++loadRequestRef.current;
+    setOverview((current) => current && { ...current, sessions: change(current.sessions) });
   }
   const showSession = (saved: CardioSession) =>
     showSessions((sessions) => sessions.map((item) => (item.id === saved.id ? saved : item)));
@@ -429,7 +424,7 @@ export function CardioScreen({
       setEditingId(null);
       if (formOpen) onClose?.();
       invalidateRevisionCache('cardio-overview');
-      await showSession(saved);
+      showSession(saved);
       void readAgain();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save cardio.');
@@ -449,7 +444,7 @@ export function CardioScreen({
         deletion.kind === 'workout'
           ? session.source_workout_id === deletion.id
           : session.id === deletion.id;
-      await showSessions((sessions) => sessions.filter((session) => !removed(session)));
+      showSessions((sessions) => sessions.filter((session) => !removed(session)));
       void readAgain();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not delete cardio.');
@@ -489,7 +484,7 @@ export function CardioScreen({
       session={metricSession}
       onClose={() => setMetricSession(null)}
       onSave={async (metrics) => {
-        await showSession(await api.updateCardioMetrics(metricSession.id, metrics));
+        showSession(await api.updateCardioMetrics(metricSession.id, metrics));
         void readAgain();
       }}
     />

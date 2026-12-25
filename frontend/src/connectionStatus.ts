@@ -117,7 +117,7 @@ export function reportConnectionFailure(problem: ServerProblem = 'unreachable'):
 }
 
 /** A slow answer may mean the connection has gone; check quietly, without telling anyone yet. */
-export function verifyConnection(): void {
+function verifyConnection(): void {
   monitor.verifyConnection();
 }
 

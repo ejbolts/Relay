@@ -1,17 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { api, OLDER_COPY_AFTER_MS, SAVED_COPY_AFTER_MS } from './api';
+import { api, SAVED_COPY_AFTER_MS } from './api';
 import { forgetAnswers } from './confirmedAnswers';
-import {
-  isSavedCopy,
-  isUsingSavedData,
-  resetConnectionStatus,
-  setConnectionCheck,
-} from './connectionStatus';
+import { isSavedCopy, resetConnectionStatus, setConnectionCheck } from './connectionStatus';
 import { LAST_USER_KEY } from './deviceAccount';
 import { clearOffline, readOffline, replaceOfflineBackend } from './offlineStore';
-import { changeSavedExercise } from './savedCopyChange';
-import { savedExerciseChange } from './savedExercise';
 import type { Exercise, TrackedWorkout } from './types';
 import { readWorkoutCache } from './workoutCache';
 
@@ -34,7 +27,7 @@ let holding: boolean;
 function respond(path: string, init?: RequestInit): Response {
   const json = (body: unknown, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), { headers });
-  if (init?.method === 'PATCH') return json(server.exercises[0]);
+  if (init?.method === 'PATCH' || path.endsWith('/merge')) return json(server.exercises[0]);
   if (init?.method) return json({});
   if (path.startsWith('/api/workouts/revision')) return json({ revision: server.revision });
   if (path.startsWith('/api/workouts/snapshot'))
@@ -56,8 +49,6 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     );
   return respond(path, init);
 });
-const asked = (path: string) =>
-  fetchMock.mock.calls.filter(([url]) => String(url).startsWith(path)).length;
 /** Moves the clock on, and lets reads and writes of the copies on this device finish. */
 const pass = async (ms: number) => {
   await vi.advanceTimersByTimeAsync(ms);
@@ -122,96 +113,41 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('waits for the server after a save, instead of answering from the copy from before it', async () => {
-  await renameExercise();
-  await pass(1000);
-  holding = true;
-  const read = watch(api.listExercises());
-  await pass(SAVED_COPY_AFTER_MS + 6000);
-  expect(read.value).toBeUndefined();
-  held[0].answer();
-  await pass(0);
-  expect(read.value).toEqual(after);
-  expect(isSavedCopy(read.value)).toBe(false);
-  // Asked for once: waiting longer never downloads anything twice.
-  expect(asked('/api/exercises')).toBe(3);
-});
-
-it('answers from the copy in the end, so a line that hangs never loads for ever', async () => {
+it('shows what was saved on a slow line, after no more than the usual wait', async () => {
   await renameExercise();
   await pass(1000);
   holding = true;
   const read = watch(api.listExercises());
   await pass(SAVED_COPY_AFTER_MS);
-  expect(read.value).toBeUndefined();
-  await pass(OLDER_COPY_AFTER_MS - SAVED_COPY_AFTER_MS);
-  expect(read.value).toEqual(before);
+  expect(read.value).toEqual(after);
+  // Still this device's copy, so the server's own answer is asked for again.
   expect(isSavedCopy(read.value)).toBe(true);
 });
 
-it('opens the copy at once without a connection, or when the server cannot be reached', async () => {
-  await renameExercise();
+it('opens every other copy as fast as before the save when the server stops answering', async () => {
+  await api.updateTrainingPreferences({} as never);
   await pass(1000);
   holding = true;
   const read = watch(api.listExercises());
-  await pass(100);
-  held[0].lose();
-  await pass(0);
+  await pass(SAVED_COPY_AFTER_MS);
   expect(read.value).toEqual(before);
+  // Later reads use their copy at once, until something answers.
+  const next = watch(api.listExercises());
+  await pass(0);
+  expect(next.value).toEqual(before);
+});
 
+it('has the save in the copy that opens without a connection', async () => {
+  await renameExercise();
+  await pass(0);
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   const offline = watch(api.listExercises());
   await pass(0);
-  expect(offline.value).toEqual(before);
+  expect(offline.value).toEqual(after);
   vi.restoreAllMocks();
 });
 
-it('does not take the older copy at once while saved data is on screen', async () => {
-  await renameExercise();
-  await pass(1000);
-  // Another read had to use its copy meanwhile.
-  holding = true;
-  const first = watch(api.listExercises());
-  await pass(100);
-  held.pop()!.lose();
-  await pass(0);
-  expect(first.value).toEqual(before);
-  expect(isUsingSavedData()).toBe(true);
-  const read = watch(api.listExercises());
-  await pass(SAVED_COPY_AFTER_MS);
-  expect(read.value).toBeUndefined();
-  held.pop()!.answer();
-  await pass(0);
-  expect(read.value).toEqual(after);
-});
-
-it('uses the copy after a few seconds again once the server was asked since the save', async () => {
-  await renameExercise();
-  await pass(1000);
-  await api.listExercises();
-  await pass(1000);
-  holding = true;
-  const read = watch(api.listExercises());
-  await pass(SAVED_COPY_AFTER_MS);
-  expect(read.value).toEqual(after);
-});
-
-it('counts a "not modified" answer as asked, although nothing is downloaded or saved again', async () => {
-  etag = 'W/"one"';
-  await api.listExercises();
-  await pass(1000);
-  // A change that leaves the exercises as they are.
-  await api.updateTrainingPreferences({} as never);
-  await pass(1000);
-  await api.listExercises();
-  await pass(1000);
-  holding = true;
-  const read = watch(api.listExercises());
-  await pass(SAVED_COPY_AFTER_MS);
-  expect(read.value).toEqual(before);
-});
-
-it('does not trust an answer asked for before the save, although it came after it', async () => {
+it('puts the save into an answer that was asked for before it', async () => {
   holding = true;
   const early = watch(api.listExercises());
   await pass(500);
@@ -220,76 +156,47 @@ it('does not trust an answer asked for before the save, although it came after i
   await pass(500);
   held.shift()!.answer();
   await pass(0);
-  expect(early.value).toEqual(before);
-  const read = watch(api.listExercises());
-  await pass(SAVED_COPY_AFTER_MS);
-  expect(read.value).toBeUndefined();
+  expect(early.value).toEqual(after);
+  expect((await readOffline(EXERCISES, ACCOUNT))?.value).toEqual(after);
 });
 
-it('does not count a live workout’s draft as a save', async () => {
-  await api.syncActiveWorkout({} as never);
+it('leaves an answer that was asked for after the save as it is', async () => {
+  await renameExercise();
   await pass(1000);
-  holding = true;
-  const read = watch(api.listExercises());
-  await pass(SAVED_COPY_AFTER_MS);
-  expect(read.value).toEqual(before);
+  // Another device renamed it again.
+  server.exercises = [{ id: 'bench', name: 'Flat bench' }] as Exercise[];
+  expect(await api.listExercises()).toEqual(server.exercises);
+  await pass(0);
+  expect((await readOffline(EXERCISES, ACCOUNT))?.value).toEqual(server.exercises);
 });
 
-it('keeps the workouts from before a save back too, also at a revision asked for before it', async () => {
-  await api.listWorkouts('2026-10-01');
-  await pass(1000);
-  const { revision } = await api.workoutRevision();
-  await pass(1000);
-  await api.deleteWorkout('one');
-  server = { ...server, revision: 'rev-2', workouts: [] };
-  await pass(1000);
-  // A read that still goes by the earlier revision does not make the copy any newer.
-  await api.listWorkouts('2026-10-01', revision);
-  await pass(1000);
-  holding = true;
-  const read = watch(api.listWorkouts('2026-10-01'));
-  await pass(SAVED_COPY_AFTER_MS + 1000);
-  expect(read.value).toBeUndefined();
-  for (let i = 0; i < 2; i++) {
-    held.pop()!.answer();
-    await pass(0);
-  }
-  expect(read.value).toEqual([]);
-});
-
-it('uses the workouts again after a few seconds once the server confirmed their revision', async () => {
-  await api.listWorkouts('2026-10-01');
-  await pass(1000);
-  await api.updateTrainingPreferences({} as never);
-  await pass(1000);
-  const { revision } = await api.workoutRevision();
-  await api.listWorkouts('2026-10-01', revision);
-  await pass(1000);
-  holding = true;
-  const read = watch(api.listWorkouts('2026-10-01'));
-  await pass(SAVED_COPY_AFTER_MS);
-  expect(read.value).toEqual([session]);
-});
-
-it('puts a merged exercise into the copies, which stay as old as they were', async () => {
+it('puts a merged exercise into the saved exercises and workouts', async () => {
   const old = { id: 'old', name: 'Old press' } as Exercise;
   server.exercises = [...before, old];
   server.workouts = [{ ...session, movements: [{ id: 'm', exercise: old, sets: [] }] }];
   await api.listExercises();
   await api.listWorkouts('2026-10-01');
   await pass(1000);
+  server.exercises = before;
   await api.mergeExercise('old', 'bench');
-  await changeSavedExercise(savedExerciseChange(after[0], 'old'));
-  holding = true;
-  const read = watch(api.listExercises());
-  await pass(SAVED_COPY_AFTER_MS);
-  // Not the server's answer, so the read still waits for that.
-  expect(read.value).toBeUndefined();
-  held.pop()!.lose();
   await pass(0);
-  expect(read.value).toEqual(after);
+  expect((await readOffline(EXERCISES, ACCOUNT))?.value).toEqual(before);
   const saved = (await readWorkoutCache())?.workouts as TrackedWorkout[];
-  expect(saved[0].movements[0].exercise).toEqual(after[0]);
+  expect(saved[0].movements[0].exercise).toEqual(before[0]);
+});
+
+it('keeps two saves that follow each other at once', async () => {
+  const squat = { id: 'squat', name: 'Squat' } as Exercise;
+  server.exercises = [...before, squat];
+  await api.listExercises();
+  await pass(1000);
+  server.exercises = [after[0], squat];
+  await api.updateExercise('bench', {} as never);
+  server.exercises = [{ ...squat, name: 'Back squat' }];
+  await api.updateExercise('squat', {} as never);
+  await pass(0);
+  const saved = await readOffline<Exercise[]>(EXERCISES, ACCOUNT);
+  expect(saved?.value.map(({ name }) => name)).toEqual(['Bench press', 'Back squat']);
 });
 
 it('keeps the answer that was asked for last, in whatever order the answers come', async () => {
@@ -317,16 +224,12 @@ it('keeps the answer that was asked for last, in whatever order the answers come
   expect((await readOffline(EXERCISES, ACCOUNT))?.value).toHaveLength(2);
 });
 
-it('leaves a newer copy alone when a change here is put into an older one', async () => {
-  const old = { id: 'old', name: 'Old press' } as Exercise;
-  server.exercises = [...before, old];
-  await api.listExercises();
-  await pass(1000);
-  // The server's own answer lands while the change is being put into the copy it replaces.
-  const changing = changeSavedExercise(savedExerciseChange(before[0], 'old'));
+it('leaves a newer answer alone when a save is put into an older copy', async () => {
+  // The server's own answer lands while the save is being put into the copy it replaces.
+  await renameExercise();
+  vi.setSystemTime(Date.now() + 1);
   server.exercises = [...after, { id: 'squat', name: 'Squat' } as Exercise];
   await api.listExercises();
-  await changing;
   await pass(0);
   expect((await readOffline<Exercise[]>(EXERCISES, ACCOUNT))?.value.map(({ id }) => id)).toEqual([
     'bench',

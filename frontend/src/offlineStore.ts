@@ -8,9 +8,7 @@
  * account change) also discards the key.
  */
 
-import { isReadTag, sameReadTag, type ReadTag } from './conditionalReads';
-import { isFromBeforeLastSave } from './lastSave';
-import { isFromBeforeSave } from './savedCopyAge';
+import { isReadTag, type ReadTag } from './conditionalReads';
 
 const DATABASE_NAME = 'gym-video-logger-cache';
 const DATABASE_VERSION = 1;
@@ -31,7 +29,7 @@ export interface OfflineBackend {
 interface StoredRecord {
   format: typeof RECORD_FORMAT;
   owner: string;
-  /** When the server was asked for this answer, or last confirmed it. */
+  /** When the server was asked for this answer, or a change saved here was put into it. */
   savedAt: number;
   compressed: boolean;
   /** Legacy records without encryption metadata are refused on read. */
@@ -47,7 +45,7 @@ interface StoredRecord {
 
 export interface SavedCopy<T> {
   value: T;
-  /** When the server was asked for it, or last confirmed it: nothing saved since is in it. */
+  /** When the server was asked for it, or a change saved here was put into it. */
   savedAt: number;
   /** The server's label for this copy, when it is exactly a server answer that had one. */
   tag?: ReadTag;
@@ -336,11 +334,13 @@ export async function writeOffline(
       );
     }
     if (started !== generation || !isCurrent()) throw new Error('The signed-in account changed.');
-    // Answers can come in another order than they were asked for: the later question wins.
+    // Answers can come in another order than they were asked for: the later question wins. A copy
+    // from the future means that the device's clock was put back, so it is replaced.
     const isNewer = (kept: unknown) =>
       isStoredRecord(kept) &&
       kept.owner === owner &&
-      isFromBeforeSave(savedAt, kept.savedAt, Date.now());
+      savedAt < kept.savedAt &&
+      kept.savedAt <= Date.now();
     if (backend.update) await backend.update(key, (kept) => (isNewer(kept) ? null : record));
     else await backend.put(key, record);
   } catch (reason) {
@@ -429,32 +429,6 @@ export async function peekOffline<T>(key: string, owner: string): Promise<Peeked
     };
   } catch {
     return null;
-  }
-}
-
-/**
- * Notes that the server, asked at `savedAt`, confirmed the copy saved for `owner`: the one it
- * labelled `tag`, or any when there is no label to compare. Only a copy from before the last
- * save made here needs it, so an ordinary "not modified" writes nothing.
- */
-export async function confirmOffline(
-  key: string,
-  owner: string,
-  savedAt: number,
-  tag?: ReadTag,
-): Promise<void> {
-  try {
-    await backend.update?.(key, (record) =>
-      isStoredRecord(record) &&
-      record.owner === owner &&
-      record.savedAt < savedAt &&
-      isFromBeforeLastSave(record.savedAt) &&
-      (!tag || sameReadTag(record.tag, tag))
-        ? { ...record, savedAt }
-        : null,
-    );
-  } catch {
-    // The copy only counts as older than it is.
   }
 }
 
