@@ -668,6 +668,11 @@ scans of one code, two arrivals for the last place or one account joining two se
 decided one at a time; any refusal rolls the claim back. An unknown, used, expired or malformed
 code (whatever its length) says only that it has expired.
 
+**Joining over an unfinished edit.** On the web a session opens in place of whatever is on screen.
+While the editor of a saved workout holds changes, being saved or not, the join goes through but
+the session waits (`trainJoinWaiting` in `App.tsx`): it opens once the edit is saved or discarded,
+and a save that fails or asks something shows the editor again.
+
 **Partner writes.** Each member keeps their own live draft (`active_workout_sync`). A partner's
 edit, `PUT /api/train-together/members/{user_id}/workout` with `{revision, base, draft}`, runs
 the same `change_draft` three-way merge on the owner's row that another of the owner's devices
@@ -680,7 +685,8 @@ movement is and may not bring in a machine photo the workout does not already us
 must carry `completed` and `notes`, as the owner's apps require. The server refuses a change
 without a `base` or `draft`, with `replace` or `autoSave`, to any other field, or for another
 workout session (`422 train_change_not_allowed`). A merge that would leave the same exercise in
-the workout twice answers `conflict: true` with the stored copy. Every read and write checks
+the workout twice answers `conflict: true` with the stored copy. A request without an answer may
+have arrived, so the app repeats it as it was before it sends anything corrected since. Every read and write checks
 again that both accounts are active members of the same session and still friends, including
 after the write and before the answer: if access ended meanwhile, the answer is `404` with no
 draft. A session read that finds a member the caller is no longer friends with ends the

@@ -256,145 +256,153 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('joining Train together while a saved workout is being corrected', () => {
-  it('keeps the editor when the save then fails, and opens the session once it is saved', async () => {
-    liveWorkout();
-    const first = deferred<TrackedWorkout>();
-    const save = vi.spyOn(api, 'updateWorkout').mockReturnValueOnce(first.promise);
-    await openEditor();
-    await typeCorrection();
-    await act(async () => saveButton()!.click());
-    await openLink();
+// Each opens the whole app, which takes a busy machine more than the usual five seconds.
+describe(
+  'joining Train together while a saved workout is being corrected',
+  { timeout: 20_000 },
+  () => {
+    it('keeps the editor when the save then fails, and opens the session once it is saved', async () => {
+      liveWorkout();
+      const first = deferred<TrackedWorkout>();
+      const save = vi.spyOn(api, 'updateWorkout').mockReturnValueOnce(first.promise);
+      await openEditor();
+      await typeCorrection();
+      await act(async () => saveButton()!.click());
+      await openLink();
 
-    expect(api.trainTogether.join).toHaveBeenCalledOnce();
-    expect(document.body.textContent).toContain(
-      'Training with Sam. The session opens once your changes are saved.',
-    );
-    expect(saveButton()?.textContent).toBe('Saving…');
-    expect(liveOpen()).toBe(false);
+      expect(api.trainTogether.join).toHaveBeenCalledOnce();
+      expect(document.body.textContent).toContain(
+        'Training with Sam as soon as your changes are saved.',
+      );
+      expect(saveButton()?.textContent).toBe('Saving…');
+      expect(liveOpen()).toBe(false);
 
-    await act(async () => first.reject(new TypeError('Failed to fetch')));
-    await settle();
-    expect(notes().value).toBe('Corrected');
-    expect(host.querySelector('.logger-screen')?.textContent).toContain('Failed to fetch');
+      await act(async () => first.reject(new TypeError('Failed to fetch')));
+      await settle();
+      expect(notes().value).toBe('Corrected');
+      expect(host.querySelector('.logger-screen')?.textContent).toContain('Failed to fetch');
+      expect(document.body.textContent).toContain(
+        'Save or discard your changes to train with Sam.',
+      );
 
-    save.mockResolvedValueOnce({ ...SAVED, notes: 'Corrected', revision: 4 });
-    await act(async () => saveButton()!.click());
-    await settle();
-    expect(save.mock.calls[1][1].notes).toBe('Corrected');
-    expect(saveButton()).toBeNull();
-    // The live workout stays open; before, the finished save stepped back out of it.
-    expect(liveOpen()).toBe(true);
-  });
+      save.mockResolvedValueOnce({ ...SAVED, notes: 'Corrected', revision: 4 });
+      await act(async () => saveButton()!.click());
+      await settle();
+      expect(save.mock.calls[1][1].notes).toBe('Corrected');
+      expect(saveButton()).toBeNull();
+      // The live workout stays open; before, the finished save stepped back out of it.
+      expect(liveOpen()).toBe(true);
+    });
 
-  it('comes back to the editor when they had left it before the save failed', async () => {
-    liveWorkout();
-    const first = deferred<TrackedWorkout>();
-    vi.spyOn(api, 'updateWorkout').mockReturnValueOnce(first.promise);
-    await openEditor();
-    await typeCorrection();
-    await act(async () => saveButton()!.click());
-    await act(async () => window.history.back());
-    await settle();
-    expect(window.location.hash).toBe('#training');
-    await scanCode();
-    expect(window.location.hash).toBe('#training');
+    it('comes back to the editor when they had left it before the save failed', async () => {
+      liveWorkout();
+      const first = deferred<TrackedWorkout>();
+      vi.spyOn(api, 'updateWorkout').mockReturnValueOnce(first.promise);
+      await openEditor();
+      await typeCorrection();
+      await act(async () => saveButton()!.click());
+      await act(async () => window.history.back());
+      await settle();
+      expect(window.location.hash).toBe('#training');
+      await scanCode();
+      expect(window.location.hash).toBe('#training');
 
-    await act(async () => first.reject(new ApiError('Too many sets.', 'request_failed', 422)));
-    await settle();
-    expect(window.location.hash).toBe('#log');
-    expect(notes().value).toBe('Corrected');
-    expect(host.querySelector('.logger-screen')?.textContent).toContain('Too many sets.');
-  });
+      await act(async () => first.reject(new ApiError('Too many sets.', 'request_failed', 422)));
+      await settle();
+      expect(window.location.hash).toBe('#log');
+      expect(notes().value).toBe('Corrected');
+      expect(host.querySelector('.logger-screen')?.textContent).toContain('Too many sets.');
+    });
 
-  it('shows the editor again when the save had failed before they joined', async () => {
-    const save = vi.spyOn(api, 'updateWorkout');
-    const first = deferred<TrackedWorkout>();
-    save.mockReturnValueOnce(first.promise);
-    await openEditor();
-    await typeCorrection();
-    await act(async () => saveButton()!.click());
-    await act(async () => window.history.back());
-    await settle();
-    await act(async () => first.reject(new TypeError('Failed to fetch')));
-    await settle();
-    expect(window.location.hash).toBe('#training');
+    it('shows the editor again when the save had failed before they joined', async () => {
+      const save = vi.spyOn(api, 'updateWorkout');
+      const first = deferred<TrackedWorkout>();
+      save.mockReturnValueOnce(first.promise);
+      await openEditor();
+      await typeCorrection();
+      await act(async () => saveButton()!.click());
+      await act(async () => window.history.back());
+      await settle();
+      await act(async () => first.reject(new TypeError('Failed to fetch')));
+      await settle();
+      expect(window.location.hash).toBe('#training');
 
-    await scanCode();
-    expect(window.location.hash).toBe('#log');
-    expect(notes().value).toBe('Corrected');
-    expect(startSheet()).toBeNull();
+      await scanCode();
+      expect(window.location.hash).toBe('#log');
+      expect(notes().value).toBe('Corrected');
+      expect(startSheet()).toBeNull();
 
-    // Without a workout running, the partner's start sheet follows the save.
-    save.mockResolvedValueOnce({ ...SAVED, revision: 4 });
-    await act(async () => saveButton()!.click());
-    await settle();
-    expect(saveButton()).toBeNull();
-    expect(startSheet()).not.toBeNull();
-  });
+      // Without a workout running, the partner's start sheet follows the save.
+      save.mockResolvedValueOnce({ ...SAVED, revision: 4 });
+      await act(async () => saveButton()!.click());
+      await settle();
+      expect(saveButton()).toBeNull();
+      expect(startSheet()).not.toBeNull();
+    });
 
-  it('joins from a link over changes that are not being saved, and waits for them', async () => {
-    liveWorkout();
-    await openEditor();
-    await typeCorrection();
-    await openLink();
-    expect(api.trainTogether.join).toHaveBeenCalledOnce();
-    expect(discardDialog()).toBeNull();
-    expect(document.body.textContent).toContain(
-      'The session opens once you save or discard your changes.',
-    );
-    expect(notes().value).toBe('Corrected');
+    it('joins from a link over changes that are not being saved, and waits for them', async () => {
+      liveWorkout();
+      await openEditor();
+      await typeCorrection();
+      await openLink();
+      expect(api.trainTogether.join).toHaveBeenCalledOnce();
+      expect(discardDialog()).toBeNull();
+      expect(document.body.textContent).toContain(
+        'Save or discard your changes to train with Sam.',
+      );
+      expect(notes().value).toBe('Corrected');
 
-    await act(async () => window.history.back());
-    await settle();
-    await act(async () => button('Discard', discardDialog()!)!.click());
-    await settle();
-    expect(saveButton()).toBeNull();
-    expect(liveOpen()).toBe(true);
-  });
+      await act(async () => window.history.back());
+      await settle();
+      await act(async () => button('Discard', discardDialog()!)!.click());
+      await settle();
+      expect(saveButton()).toBeNull();
+      expect(liveOpen()).toBe(true);
+    });
 
-  it('goes back to where the editor was opened when the session ended meanwhile', async () => {
-    liveWorkout();
-    const first = deferred<TrackedWorkout>();
-    vi.spyOn(api, 'updateWorkout').mockReturnValueOnce(first.promise);
-    await openEditor();
-    await typeCorrection();
-    await act(async () => saveButton()!.click());
-    await openLink();
-    vi.mocked(api.trainTogether.read).mockResolvedValue({
-      session: null,
-      ended: { session_id: 'sess-1', reason: 'left', by_user_id: 'u-sam', by_name: 'Sam' },
-    } as never);
-    await act(async () => window.dispatchEvent(new Event('online')));
-    await settle();
-    await act(async () => first.resolve({ ...SAVED, revision: 4 }));
-    await vi.waitFor(() => expect(window.location.hash).toBe('#training'));
-    expect(saveButton()).toBeNull();
-  });
+    it('goes back to where the editor was opened when the session ended meanwhile', async () => {
+      liveWorkout();
+      const first = deferred<TrackedWorkout>();
+      vi.spyOn(api, 'updateWorkout').mockReturnValueOnce(first.promise);
+      await openEditor();
+      await typeCorrection();
+      await act(async () => saveButton()!.click());
+      await openLink();
+      vi.mocked(api.trainTogether.read).mockResolvedValue({
+        session: null,
+        ended: { session_id: 'sess-1', reason: 'left', by_user_id: 'u-sam', by_name: 'Sam' },
+      } as never);
+      await act(async () => window.dispatchEvent(new Event('online')));
+      await settle();
+      await act(async () => first.resolve({ ...SAVED, revision: 4 }));
+      await vi.waitFor(() => expect(window.location.hash).toBe('#training'));
+      expect(saveButton()).toBeNull();
+    });
 
-  it('leaves the editor alone when joining is refused', async () => {
-    liveWorkout();
-    vi.mocked(api.trainTogether.join).mockRejectedValueOnce(
-      new ApiError('This code has expired. Ask for a new one.', TRAIN_ERRORS.inviteExpired, 404),
-    );
-    const first = deferred<TrackedWorkout>();
-    vi.spyOn(api, 'updateWorkout').mockReturnValueOnce(first.promise);
-    await openEditor();
-    await typeCorrection();
-    await act(async () => saveButton()!.click());
-    await openLink();
-    expect(document.body.textContent).toContain('This code has expired');
-    expect(saveButton()?.textContent).toBe('Saving…');
-    await act(async () => first.resolve({ ...SAVED, revision: 4 }));
-    await vi.waitFor(() => expect(window.location.hash).toBe('#training'));
-  });
+    it('leaves the editor alone when joining is refused', async () => {
+      liveWorkout();
+      vi.mocked(api.trainTogether.join).mockRejectedValueOnce(
+        new ApiError('This code has expired. Ask for a new one.', TRAIN_ERRORS.inviteExpired, 404),
+      );
+      const first = deferred<TrackedWorkout>();
+      vi.spyOn(api, 'updateWorkout').mockReturnValueOnce(first.promise);
+      await openEditor();
+      await typeCorrection();
+      await act(async () => saveButton()!.click());
+      await openLink();
+      await vi.waitFor(() => expect(document.body.textContent).toContain('This code has expired'));
+      expect(saveButton()?.textContent).toBe('Saving…');
+      await act(async () => first.resolve({ ...SAVED, revision: 4 }));
+      await vi.waitFor(() => expect(window.location.hash).toBe('#training'));
+    });
 
-  it('opens the session at once when nothing was changed in the editor', async () => {
-    liveWorkout();
-    await openEditor();
-    await openLink();
-    expect(saveButton()).toBeNull();
-    expect(liveOpen()).toBe(true);
-    expect(document.body.textContent).not.toContain('The session opens');
-  });
-});
+    it('opens the session at once when nothing was changed in the editor', async () => {
+      liveWorkout();
+      await openEditor();
+      await openLink();
+      expect(saveButton()).toBeNull();
+      expect(liveOpen()).toBe(true);
+      expect(document.body.textContent).not.toContain('your changes');
+    });
+  },
+);

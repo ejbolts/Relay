@@ -784,6 +784,8 @@ function AppContent() {
   const [trainJoinWaiting, setTrainJoinWaiting] = useState(false);
   const trainJoinWaitingRef = useRef(trainJoinWaiting);
   trainJoinWaitingRef.current = trainJoinWaiting;
+  const trainSessionRef = useRef(trainTogether.session);
+  trainSessionRef.current = trainTogether.session;
   const trainMountedRef = useRef(true);
   const trainUserIdRef = useRef<string | null>(user?.id ?? null);
   trainUserIdRef.current = user?.id ?? null;
@@ -793,6 +795,12 @@ function AppContent() {
   const lastPartnerFocusIdRef = useRef<string | null>(null);
   const prevActivePartnerIdRef = useRef<string | null>(null);
   const trainActionToastOpenRef = useRef(false);
+  /** Says what a joined session waits for: the save on its way, or the person's own choice. */
+  const showTrainJoinWaits = (session: TrainSession | null, saving: boolean) =>
+    showToast({
+      message: joinWaitsForEditNotice(sessionPartners(session).map(memberName), saving),
+      duration: 'important',
+    });
   const completeTrainJoin = ({ session }: TrainTogetherRead) => {
     const saving = editingWorkoutSavingRef.current;
     if (!saving && !unsavedEditRef.current) {
@@ -801,10 +809,7 @@ function AppContent() {
     }
     // Opening the session closes the editor, and would drop what was typed there.
     setTrainJoinWaiting(true);
-    showToast({
-      message: joinWaitsForEditNotice(sessionPartners(session).map(memberName), saving),
-      duration: 'important',
-    });
+    showTrainJoinWaits(session, saving);
     // A save that failed after they left the editor: its changes and the error are shown again.
     if (!saving) setTab('log');
   };
@@ -1747,6 +1752,12 @@ function AppContent() {
         (unsavedEditRef.current || editingWorkoutSavingRef.current) &&
         captureTrainInvite()
       ) {
+        // Steps back over the link's own entry, marked as the editor's until that has happened.
+        window.history.replaceState(
+          createAppHistoryState('log', historyIndexRef.current),
+          '',
+          '#log',
+        );
         window.history.back();
         setTrainInviteTick((tick) => tick + 1);
         return;
@@ -1829,6 +1840,7 @@ function AppContent() {
         // They may have left while the server was looking. Shown before the editor takes focus.
         // A session that waits for this edit needs it finished, so its editor comes back too.
         flushSync(() => setTab('log'));
+        if (trainJoinWaitingRef.current) showTrainJoinWaits(trainSessionRef.current, false);
         throw error;
       }
       if (currentTabRef.current !== 'log')

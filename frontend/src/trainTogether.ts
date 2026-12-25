@@ -701,8 +701,9 @@ export function partnerChangeRefusedNotice(message: string | undefined): string 
  * `saving` when their save is on its way.
  */
 export function joinWaitsForEditNotice(names: string[], saving: boolean): string {
-  const wait = saving ? 'once your changes are saved' : 'once you save or discard your changes';
-  return `Training with ${nameList(names)}. The session opens ${wait}.`;
+  return saving
+    ? `Training with ${nameList(names)} as soon as your changes are saved.`
+    : `Save or discard your changes to train with ${nameList(names)}.`;
 }
 
 export const leaveFailedNotice = 'Couldn\u2019t leave the session. Try again.';
