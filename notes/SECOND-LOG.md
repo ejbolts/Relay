@@ -52,3 +52,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 09:47 E5 reviewed: merge after fixes (skip link skips nothing on 4 kinds of pages; week strip focus off screen; tests). e5-calendar resumed. For the lead when E5 opens: #678's wrap-screens.mjs:184,185,307-309 needs aria-label*=
 - 09:57 #722 now af6dcb50 (my 09cd686b in it plus one commit of the lead: read numbered after the revision answered). #739 now a48be051. E1's builder pushed d46f9617 to #746 (a .slice() line, against the conflict with E4). E4 now stacked on #746, e81a40f5 + merges; rev-ranking checks the part since its review
 - 10:00 #707: bcb4531b checked by me (61 server, 52 web, red without) and sent to the lead with the sentences to replace. 10:00 limits 61 % / 8 %. Running: rev-save (E2), rev-ranking (E4 part 2), e5-calendar, e1-order (E6); one place free: #730 at 10:15
+- 10:00 Lead takes 726-1 and 741-1 itself, ASTRA.md updated. #730 mine from 10:15

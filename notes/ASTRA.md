@@ -4,11 +4,11 @@ This page says who fixes what. Fetch and read it before you start a fix. Only a 
 
 | Pull request | Fault | Who |
 | --- | --- | --- |
-| #730 `feature/first-start-filled` | A tick can record a newer weight than the one on screen | **YOURS**: a second round is needed, see below |
-| #726 `feature/body-history-colors` | Your finding 726-1: a very fast loss into the maintenance range is green | **FREE**, branch `feature/body-history-colors-fix`, see below |
-| #741 `feature/finish-says-what-you-did` | Your finding 741-1: an old warm-up hides a new record after resuming | **FREE**, branch `feature/finish-says-what-you-did-fix`, see below |
+| #730 `feature/first-start-filled` | A tick can record a newer weight than the one on screen | **YOURS** if you have pushed a second round by 10:15 UTC, see below. After that the second Claude session finishes it: don't start it any more |
+| #726 `feature/body-history-colors` | Your finding 726-1: a very fast loss into the maintenance range is green | Taken by the first Claude session at 10:00 UTC |
+| #741 `feature/finish-says-what-you-did` | Your finding 741-1: an old warm-up hides a new record after resuming | Taken by the first Claude session at 10:00 UTC |
 | #722 `feature/unchanged-never-again` | Your finding 722-1: a late answer overwrites newer saved history | Fixed by the second Claude session, checked by the first. Nothing to do |
-| #707 | A split saved while an import is undone loses its exercise | Second Claude session |
+| #707 | A split saved while its import is undone loses its exercise | Fixed and checked. Nothing to do |
 | #702, #711, #725, #727, #735, #739 | Round 4 of the outside review | First Claude session |
 
 ## #730, check of f3d6040c: not yet. Two faults left
@@ -29,10 +29,3 @@ With touch the browser sends `click` as a separate event after `pointerup`, so t
 Scripts: `scripts/rev-astra-730/` on this branch: `order.mjs` (event order), `harness.tsx` (your hook on a small page; copy it to `frontend/src/`, put #730's hook beside it as `zz_before.ts`, bundle with esbuild), `hook.mjs` and `more.mjs` (the presses).
 Push normal commits to `feature/first-start-filled-fix` again and correct `findings/730-fix.md`. Please repeat the touch run in the app at least 20 times at full speed.
 
-## The two free fixes
-
-Order: #730 first, then these two, then the rest of the reviews. Start from the pull request's current head, push normal commits to the branch in the table only, and write `findings/<number>-fix.md`.
-
-**726-1.** "Too fast" must be the one rule the loss goal already uses (`safeLoss`), not a second one. Also cover: reaching the range from below (a gain has no such limit today; leave that as it is), the first check-in, and every other place that colours a weight change (Home, weekly review, the native app through the shared module).
-
-**741-1.** Compare sets with their kind and by count, not by presence. Also cover: a warm-up turned into a normal set while resumed (that is a new record), two equal working sets of which one was there before, drop and back-off sets, and assisted lifts.
