@@ -1,3 +1,4 @@
 dist/
 node_modules
 capture/output/
+dist.next/

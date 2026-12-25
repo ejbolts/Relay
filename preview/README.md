@@ -44,6 +44,8 @@ preview/capture/run.sh replay.py regular /tmp/answers.json /tmp/log.json # the s
 node preview/check/compare.mjs regular /tmp/answers.json /tmp/log.json   # every answer, side by side
 ```
 
+`compare.mjs` then opens the account again, as a reload does, and checks that the changes give the same answers.
+
 `refresh.sh` runs these three for every account. Give `replay.py` and `compare.mjs` no log to compare the unchanged account. Accounts: `new`, `regular`, `heavy`, `edge`.
 
 Every answer should agree. The comparison leaves out what each side makes for itself (ids, addresses of pictures, the order of splits, which are listed by id) and runs without the sample administrator, who is not in the preview.

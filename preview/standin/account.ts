@@ -203,6 +203,11 @@ export class Account {
     return answer;
   }
 
+  /** Whether saved writes are applied again: they were accepted when they were made. */
+  get replaying() {
+    return this.reuse !== null;
+  }
+
   /** Applies the saved writes to the captured data. */
   replay(apply: (write: Write) => void) {
     for (const write of stored.read<Write[]>(LOG_KEY(this.id), [])) {
@@ -224,6 +229,7 @@ export class Account {
   /** The workout in progress is saved every few seconds, so only its latest state is kept. */
   saveDraft(state: Row) {
     this.db.active_workout = state;
+    if (this.replaying) return;
     stored.set(DRAFT_KEY(this.id), JSON.stringify(state));
     clock.leave();
   }

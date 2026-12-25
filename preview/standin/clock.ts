@@ -1,6 +1,7 @@
 /**
  * The preview's clock. It starts on the day the sample members were made, so their last workouts
- * read "yesterday", and runs while the page is open: coming back a day later finds the same day.
+ * read "yesterday", and runs while the page is used: coming back a day later finds the same day,
+ * also when the phone or computer slept with the page open.
  * Only "now" is moved; timers keep their own time.
  */
 import { stored } from './storage';
@@ -34,11 +35,23 @@ export function movedHere(json: string): string {
     .replace(/(At": ?)(\d{13})\b/g, (_, name, time) => name + (Number(time) + by));
 }
 
+/** A rest timer goes on behind a locked screen. After this long away, the clock waits. */
+const PAUSE = 30 * 60_000;
 let shift = 0;
+/** When the page was last in front, by the real clock. */
+let seen = realNow();
 /** Set while saved writes are applied again, so each lands at the time it was first made. */
 let replayAt: number | null = null;
 
-export const now = () => replayAt ?? realNow() + shift;
+export const now = () => replayAt ?? Math.min(realNow(), seen + PAUSE) + shift;
+
+/** Goes on from where a long time away stopped the clock, so it never jumps nor turns back. */
+function beat() {
+  if (document.hidden) return;
+  const real = realNow();
+  shift -= Math.max(0, real - seen - PAUSE);
+  seen = real;
+}
 
 export function at<T>(time: number, run: () => T): T {
   const before = replayAt;
@@ -59,7 +72,11 @@ export function installClock(fresh: boolean) {
   shift = (left > START - 86_400_000 ? left : startInstant()) - realNow();
   leave();
   window.addEventListener('pagehide', leave);
-  document.addEventListener('visibilitychange', leave);
+  document.addEventListener('visibilitychange', () => {
+    beat();
+    leave();
+  });
+  window.setInterval(beat, 60_000);
   const Shifted = new Proxy(RealDate, {
     construct(target, values, newTarget) {
       return Reflect.construct(target, values.length ? values : [now()], newTarget);

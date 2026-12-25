@@ -43,6 +43,8 @@ export function changeLive(account: Account, change: Row): Row {
  */
 export function finishLive(account: Account, body: Row, session: string | null, content: string, saved: string | null) {
   if (!session) return false;
+  // The live workout of that moment is not kept, only the latest one.
+  if (account.replaying) return saved !== null;
   const open = opened(account, false, new Map(saved === null ? [] : [[session, JSON.stringify(saved)]]));
   const fields = { ...body, active_workout_revision: body.active_workout_revision ?? undefined };
   if (!open.server.finish(session, fields as Parameters<SharedWorkoutServer['finish']>[1], content))

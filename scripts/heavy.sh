@@ -5,11 +5,10 @@
 # first, then take a place. Nested use runs straight through.
 [ -n "${RELAY_HEAVY:-}" ] && exec "$@"
 export RELAY_HEAVY=1
-d=/tmp/relay-review/heavy
+d=/tmp/relay-review/heavy; mkdir -p "$d"
 exec 8>"$d/line.lock"; flock 8
 while :; do
-  slots="5 6 7"; [ "$(date -u +%H%M)" -ge 0312 ] && slots="1 2 3 4 5 6 7"
-  for i in $slots; do
+  for i in $(seq "${RELAY_SLOTS:-7}"); do
     exec 9>"$d/$i.lock"
     if flock -n 9; then exec 8>&-; "$@" 9>&-; exit $?; fi
   done

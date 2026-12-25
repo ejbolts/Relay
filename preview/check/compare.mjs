@@ -83,3 +83,20 @@ for (const [path, server] of Object.entries(answers)) {
 console.log(`${key}: ${agree} of ${Object.keys(answers).length} answers agree`);
 // Anything the README does not list as expected needs a look before the preview is shown.
 process.exitCode = agree === Object.keys(answers).length ? 0 : 1;
+
+// Closed and opened again, the saved changes give the same answers.
+if (log) {
+  const again = open(key);
+  await again.signIn();
+  let kept = 0;
+  const paths = Object.keys(answers).filter((path) => !path.startsWith('WRITE') && path.includes(only));
+  for (const path of paths) {
+    const [before, after] = [await preview.ask('GET', path), await again.ask('GET', path)];
+    const found = [...differences(before.body, after.body)].filter(([at]) => !at.endsWith('.revision') || path === '/api/active-workout');
+    if (!found.length) kept += 1;
+    else console.log(`DIFFERS once reopened ${path}: ${found.length}`);
+    for (const [at, a, b] of found.slice(0, 5)) console.log(`   ${at}  before ${short(a)}  after ${short(b)}`);
+  }
+  console.log(`${key}: ${kept} of ${paths.length} answers agree once reopened`);
+  if (kept < paths.length) process.exitCode = 1;
+}

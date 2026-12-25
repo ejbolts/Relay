@@ -2,30 +2,26 @@
 
 Branch `feature/editing-cardio-shows-cardio`, worktree `/home/user/wt/cardio-editor`, stacked on C8 `feature/one-number-one-meaning` (#733), which brings #695, #724, #727.
 
-**Stopped for the usage limit, 25 Dec 03:30 UTC. Work in progress; all code is committed and pushed (`2e6cd4c9`), no known fault in it.** My servers and jobs are stopped.
+**Ready for review, 25 Dec 06:55 UTC, head `1a4c00c0`, pushed.** PR text: `/tmp/relay-review/pr/cardio-editor.md` ("Merge #733 first"). My servers are stopped, both scratch worktrees removed.
 
-## Done, and the command that proved it (all in `/tmp/relay-review/cardio-editor/` unless named)
-- C8 merged in: its counts stay; the cardio figures replace them only for a session that is all cardio. Typecheck, eslint and prettier clean after the merge; `npm run build` exit 0 (`build.log`).
-- Related tests on the merged code: 29 files, 514 passed (`first.sh`, `vitest-merge2.log`). After that only `mobile/PARITY.md` moved.
-- No conflict with any of the 60 open pull requests: `merge-order.py --only none --pairs feature/editing-cardio-shows-cardio` (`order2.log`).
-- Waiting and refused sessions, watts, METs and climb: `node both.mjs <port>` on mine + #727 + #711. Waiting: no edit button. Refused (422): opens in the live logger with all values, saved after a correction. Untouched, changed and emptied calories leave watts, METs and climb alone.
-- Pictures at 360, 390 and 440, before (C8) and after, looked at: `node media.mjs`. No console errors, no sideways scroll; the mixed workout looks the same as before.
-- Load against C8: before Home +0.2 kB script, +3 kB styles (+0.4 kB compressed); logger +1.2 kB compressed.
+## Proof (scripts in `/tmp/relay-review/cardio-editor/`)
+- **Save proof, untouched:** `run-proof.sh 8397 bulk 0 280` and `run-proof.sh 8396 bulk 180 302`: the values of all 1,125 sample cardio sessions, 0 differences (`p-bulk2.jsonl`, `p-bulk3.jsonl`). `gen 0 80`: 80 of 80 (`p-gen2.jsonl`).
+- **Three things a save changes that are not mine.** Shown on #733's own build with `prove-raw.mjs 8396 gen 9|18|45`: superset ids are renewed, a missing length is filled with the cardio's time (`workoutFinish.ts`, on develop too), a length of 0 becomes unknown (#724).
+- **One field changed:** `edit 0 80`, 80 of 80; I read which paths changed: the field, what the server works out from it, and the three above.
+- **Photo and training partner:** `shared.mjs 8397`, 92 values. **Watts, METs, climb, waiting and refused:** `both.mjs`.
+- **Wrap check** against #733: 100 % at six widths with `--touch`: 0 new, 7 fixed (`wrap-new`). Real 200 %: 17 new, 32 fixed (`wrap200-new`). The 17 are screenshot buttons and "110 kcal" on two lines at 320 px (cut before), and the "Duration hours" label touching the previous-workout arrow by 4 px at 320 px, because the card above it is shorter now.
+- **Tests:** 29 files, 514 passed; after the last commits (styles and one test mock) 4 files, 43 passed. tsc, eslint, build: exit code 0, read directly.
+- **All 62 open branches and C4 (`finish-says-what-you-did`)** merge with mine without a conflict, also all together. That combination failed 5 of my tests: `warn-before-reward-loss` saves risky edits through `updateWorkoutUnlessAwardsLost`, which my mock didn't have. The app was right, the mock now covers both. tsc and the editor's tests pass there.
 
-## Only partly proven
-- **Saving untouched:** 240 of 1,125 sample sessions and 9 generated ones, no difference, on the build of 24 Dec. Since then the merges of #724 and C8 changed the editor's file, so this counts as a first result only. `edit` and `single` have not run on a finished build.
-- **Wrap check at 100 %:** last full run had 3 new entries against #695. "Distance (km)" at 344 px was mine and is fixed; the two screenshot buttons came from another live state and wrap on #695 too, and got less padding. Not run again since.
-- **200 % text: not proven.** My first runs were at normal size (my screen reloads the page and lost the setting), the next ones at 400 % (see below). Fields and buttons were made sturdier for it (`cardioEditor.css`), not measured yet.
-- Dark and 1440x900: not looked at on this build.
+## What a reviewer should attack
+1. `lengthFollowsCardio` in `WorkoutLoggerScreen.tsx`: change the time, then the length by hand, then start and end time, in every order.
+2. A single entry becoming several and back: "Add set" in the ⋮ menu, delete a set, untick, reorder, swap the exercise, add a strength exercise and remove it again.
+3. Emptied fields: `kept` in `cardioSetFields` must keep the box while typing; units and rounding of the typed time (`7:30`, `7.5`, `1:05:00`, nonsense, 0).
+4. The live logger shares `CardioTimeInput` and the row texts: a cardio set in a running workout.
 
-## Next step
-1. `bash up.sh 8397 /home/user/wt/cardio-editor; bash up.sh 8396 /home/user/wt/cardio-editor-try` (C8 at `ee040011`, same editor code as #733). Both start with fresh data, so first `node shots.mjs 8396 x 390x844 one` (it adds the five test sessions); `rest.sh` does that on 8397 itself.
-2. `nohup bash rest.sh > rest.log &`: dark, 1440, wrap check at 100 and 200 %, save proof (`edit`, `gen`, `bulk`).
-3. Fill in `@@PROOF@@` and `@@WRAP@@` in `pr/cardio-editor.md`, look at `wrap200-mine/shots`, stop both servers with `down.sh`, `git worktree remove --force /home/user/wt/cardio-editor-try`.
-
-## For the coordinator
-- **The shared wrap tool's `--text 200` draws about 400 % on phones:** `wrap-check.mjs` sets both the root font size and `text-size-adjust` to 200 %, and they multiply. It is also lost when a screen reloads the page. Fixed in my copy only (`tools/wrap-check.mjs`): root size alone, added again on every load. Other builders' 200 % results may need a second look.
-- On 24 Dec my picture script reached port 8395, by then another builder's, and added five sample workouts to their private copy; I removed exactly those five. `up.sh` now refuses a used port.
+## Not done
+- `prove2.mjs … single` (sessions created by the cardio form itself) didn't run on the final build; `both.mjs` covers one such session with every value.
+- Nothing tried on a real phone.
 
 ## What can be edited today in a cardio-only session (written down before I changed anything)
 - **Per set:** time in minutes, distance, RPE, calories, average heart rate, speed (step rate on a stair climber), incline (only if the name or equipment says treadmill), note, tick, screenshot upload and paste, machine (only with two pinned), order, delete, a new set before, between or after.

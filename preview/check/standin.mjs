@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { build } = createRequire(path.join(root, 'node_modules/vite/package.json'))('esbuild');
 
-globalThis.window ??= { name: '', addEventListener() {} };
+globalThis.window ??= { name: '', addEventListener() {}, setInterval() {} };
 globalThis.document ??= { addEventListener() {} };
 const file = path.join(mkdtempSync(path.join(tmpdir(), 'preview-check-')), 'standin.mjs');
 await build({

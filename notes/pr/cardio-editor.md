@@ -41,11 +41,12 @@ The rule, the order of the fields and the time format are in one shared module, 
 
 ## How it was checked
 
-- **Nothing is lost on saving.** @@PROOF@@
+- **Nothing is lost on saving.** I logged the values of all 1,125 cardio sessions of the sample accounts again as workouts in one sample account, opened and saved each workout in the running app, and compared every value the server returns: no difference. The same for 80 generated workouts with several sets, machines, supersets and odd values, apart from three things the editor did before too: a missing length is filled with the cardio's own time, a length of 0 is saved as unknown (#724), and the server renumbers supersets. In 80 more, one changed field changed only itself and what is worked out from it.
+- **A session with a photo and a training partner** kept both, and all 92 values.
 - **Watts, METs and climb,** which this editor doesn't show, stay as they were: after saving untouched, after changing the calories and after emptying them.
 - **Without signal (#727):** a session still waiting to be sent has no edit button, as before. One the server refused opens through "Review workout" in the live logger with all its values; corrected there, it was saved with watts, METs and climb.
-- **Tests:** 514 related web tests in 29 files pass with #733 merged in, 38 of them new; typecheck, lint and build.
-- **Texts:** @@WRAP@@
+- **Tests:** 514 related web tests in 29 files pass with #733 merged in, 38 of them new; after the last style fixes the 43 for this editor, the styles and the release notes again. Typecheck, lint and build. Merged with all other open branches, the typecheck and the editor's tests pass too.
+- **Texts:** no new wrapping, cut or overlapping text or small tap area at 320, 344, 360, 390, 412 and 440 px; seven old problems are gone. With 200 % text every measurement is readable; at 320 px labels such as "Upload screenshot" take two lines, and the title bar and exercise heading are as crowded as before. Light, dark and 1440 px looked at; no console errors.
 - **Load:** before Home, 0.2 kB more script and 3 kB more styles than #733 (0.4 kB compressed); the logger, loaded when opened, is 1.2 kB larger compressed.
 
 **To try it:** in Training, open a run, tap Edit, change the time to 7:30 and save.

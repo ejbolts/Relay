@@ -1,34 +1,30 @@
-# B10, ticking a set redraws only its exercise (stopped at the usage limit, 25 Dec about 03:25 UTC)
+# B10, ticking a set redraws only its exercise: DROPPED by the agreed rule (25 Dec, 05:36 UTC)
 
-Branch `feature/ticking-one-exercise` (from B2's 754bc55f), pushed, work in progress. Worktree `/home/user/wt/ticking`. My folder `/tmp/relay-review/ticking/` (scripts, logs). No pull request.
+Branch `feature/ticking-one-exercise` (e57f893a, from B2's 754bc55f) stays pushed and is not to be opened. #738's newer commit was not merged in, because the work stopped before that. No pull request, no release line, no PARITY entry.
 
-## Done
-1. **Where the time went on 754bc55f** (`node prof.mjs`, `node wait.mjs`, 4x slowed): the cards were NOT the main cost. Drawing for a tick took about 115 ms; Home, covered by the open workout, was about half of it, the eight cards the rest. The other big part (about 50 ms) is the browser's own restyle and layout, which this branch does not change (about 1,030 elements before and after).
-2. **Home behind the workout is drawn after the tap's answer** (96a901ff, `CachedTabPanel.tsx`, no other open branch touches it).
-3. **Remembered cards** (87bceb65, new `rememberedCard.tsx`, three added lines and one changed in `WorkoutLoggerScreen.tsx`). It compares every prop by value, also props other branches add; `on…` handlers always call the latest; today's date counts too.
-4. **Trial merge** with #712, #730, #727: worktree `/home/user/wt/ticking-trial` (detached, never pushed), no conflict. Every new card prop there is a plain value or an `on…` handler.
+## Why
+The rule: 15 of 18 rounds, or a real tick needs clearly fewer calls, about half. Neither holds.
 
-## Proven, and with what
-- Conflicts: `merge-order.py --only none --pairs feature/ticking-one-exercise`, none with 60 branches.
-- `rememberedCard.test.tsx` 12 of 12; the Home test in `liveWorkoutRedraws.test.tsx` passes and fails without the change (`vt.sh`).
-- App tests `liveExerciseCards.test.tsx`: 4 of 6 passed in the last run. The other two failed on mistakes in the test itself, were corrected in e57f893a and have NOT run since.
-- Types passed for the code in 87bceb65 (`npx tsc -b`), not yet for the corrected tests.
-- **Timing, 18 rounds in turns** (`live8.mjs`, time1.log and time2.log, `pairs.py`): tick 633 to 519 ms (8 of 9) and 662 to 576 ms (6 of 9) = **14 of 18, one short of the agreed 15**. Add set 7 of 18, tap a weight 8 of 18, so nothing to claim there. Typing 23 of 36. Do not repeat this until it passes; the call count below is the other proof the rule allows.
-- **Exact function calls per action** (`calls.mjs`, V8 call counts, independent of how busy the machine is, median of 5, calls-new-tick-invalid.log): adding a set 176,026 to 89,546; typing a digit 185,352 to 92,150.
-- **The tick row of that log is INVALID** (20,571 and 20,964): `sample-new` has empty sets, so the tap opened a set instead of ticking it. The script now checks that sets were really ticked; the run with `sample-regular` was still queued at the stop and was cancelled, so **for the tick itself there is no valid count yet**.
-- Script time inside the wait, one pass (w-1-*.log): typing 115 to 44 ms, wait 152 to 75 ms. The old build's tick pass is missing (its time limit ran out in the queue), so the tick has no old/new pair there.
+| | Before | With B10 | |
+| --- | --- | --- | --- |
+| Tick, timing (18 rounds in turns, 8 exercises, 4x slowed) | 633 / 662 ms | 519 / 576 ms | faster in 14 of 18, one short |
+| **Tick, function calls** (`sample-regular`, 5 of 5 really ticked on both, median) | 356,268 | 319,437 | **10 % fewer** |
+| Add set, calls | 204,955 | 108,790 | 47 % fewer, but faster in only 7 of 18 rounds |
+| Type a digit, calls | 211,074 | 110,707 | 48 % fewer, faster in 23 of 36 |
 
-## Not proven yet
-No test of the trial merge has finished, no comparison of the cards in a real browser, no check of the ordinary workout on the new build.
+Logs in `/tmp/relay-review/ticking/`: time1.log, time2.log, calls.log. The earlier tick row in calls-new-tick-invalid.log is wrong: nothing was ticked there.
+
+**The reason:** a tick changes the counted sets, so the app, the logger and Home really have something new to show. The eight cards are a small part of that. Adding a set and typing change nothing outside the logger, so there the cards are half of the work.
+
+**Diagnosis only, not a proof** (diag.log): calls until the frame with the answer 283,567 to 165,710 at the median, but the single ticks spread from 141,325 to 401,560 before and from 125,161 to 176,466 after. This split was made after the count had failed, so it must not be used to pass the rule.
+
+**Guess, not checked:** the total falls by only 37,000 calls although leaving seven cards alone saves about 96,000 when adding a set. Drawing Home later may cost extra draws of its own.
+
+## State of the code, if someone takes it up again
+- `CachedTabPanel.tsx`: Home behind the workout is drawn after the tap. `rememberedCard.tsx` with four changed lines in `WorkoutLoggerScreen.tsx`: a card is drawn again only when something it shows changed.
+- 27 of 27 tests of the branch pass (t3.log), types pass (tsc2.log, exit 0). Trial merge with #712, #730 and #727: no conflict, 574 of 574 tests in 32 files pass (trial.log).
+- NOT done: the comparison of all cards on both builds in a browser (`same.mjs`, never run), the ordinary workout in a browser, a second device, the merge with b1f03752.
+- A next try should start at what a tick makes the app and Home draw (`node diag.mjs sample-regular 8358 names`), not at the cards.
 
 ## Mistake to know about
-Between 02:08 and 02:13 UTC two profile runs went to the `back-one-place` server on 8361, because mine had failed to start there. `sample-heavy` got two extra plans ("Eight 465806" and "Eight 559190", the second one active) and lost any open workout. Reported to the lead at once; nothing repaired. All scripts now refuse a port that is not mine (`own.py`).
-
-## Left, in this order
-0. **First, because it decides open or drop:** start the servers (2.), then `/tmp/relay-review/heavy.sh taskset -c 2,3 node calls.mjs sample-regular 8357,8358 > calls.log`. It must say "sets really ticked 5 of 5" for both.
-1. Read `t3.log`, `tsc2.log`, `trial.log` in my folder (left on purpose at 03:25: trial running, the other two queued in heavy.sh; wrapper pids 1195, 22016, 22019; they need no server). If they are missing: `bash vt.sh t3.log <files>`, `bash vtt.sh /home/user/wt/ticking-trial trial.log $(cat trial-files.txt)`.
-2. Servers: `bash up.sh 8357 /home/user/wt/quick-logger` (old), `bash up.sh 8358 /home/user/wt/ticking` (new; `frontend/dist` is the build of 87bceb65, only a comment changed since).
-3. `/tmp/relay-review/heavy.sh taskset -c 2,3 node same.mjs sample-regular`: 20 steps on both builds, every card must read the same after each. Never run so far, expect to correct a label or two.
-4. Ordinary workout: `first-start/plain.mjs 8358 sample-blake`.
-5. Logger tests on the branch itself (`base-files.txt`), eslint, prettier.
-6. Decide with the lead by the count: open it or drop it. Then the release line (after "Quicker live workout"), pr/ticking.md, remove the trial worktree.
+On 25 Dec between 02:08 and 02:13 UTC two profile runs went to the `back-one-place` server on port 8361, because mine had failed to start there. `sample-heavy` got two extra plans ("Eight 465806" and "Eight 559190", the second one active) and lost any open workout. Reported to the lead at once; nothing repaired. All my scripts now refuse a port that is not mine (`own.py`).

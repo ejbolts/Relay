@@ -9,22 +9,22 @@ After a workout, the pop-up showed three figures, then grew twice while you were
 Now the pop-up opens complete and keeps its height:
 
 - **What got better:** up to three lifts, then "and 2 more". A record says what it beat: "97.5 kg × 12 · beat 95 kg × 12".
-- **Heaviest yet** is named as news, with an arrow. Only a record has a trophy.
+- **Heaviest yet** is named as news, with an arrow, and only if no set was ever heavier, also no warm-up, drop set or missed target. Only a record has a trophy.
 - **Sets** are the working sets, as in the live header. Warm-ups and cardio are named below: "Plus 2 warm-ups and 1 cardio".
 - **One greeting** at most, in the line over the title: "Your first workout", or "Welcome back" after two weeks.
 - **One more row** at most: compare two machines, set a rep range or, when there is no lift and no tip to show, the next reward from #736. While another finished workout waits to be sent, there is no reward row, because the count would be one behind.
-- **Without signal** it says the same. The server's answer only corrects a line where it stands, for example to "new best", and the row keeps the room it had. If older training isn't on the phone, the line says "best since 2 Oct" and has no trophy.
+- **Without signal** it says the same. The server's answer never adds or moves a line of the open pop-up: it only corrects one where it stands, for example to "new best", and the row keeps the room it had. If older training isn't on the phone, the line says "best since 2 Oct" and has no trophy.
 - **Figures stay whole:** "8,350 kg" and "2 h 22 min" keep one line on narrow phones.
 - **Large text:** at 200 % the figures stand one under the other and the title scrolls away with the rest. Before, words broke in the middle and Share was cut off.
 - A record on a lift without a line still gets the usual celebration message.
-- If you close the pop-up before the workout has synced, the same records are not announced a second time.
+- A record is said once: also when you close the pop-up before the workout has synced, reopen the app in between, or resume the workout and finish it again.
 
 Two things that belong here:
 
 - The phone now compares **normalised machines** as the server does, so the PR badge in a live workout and the saved record agree.
 - A training partner's **missed day** shows its date instead of a running "Live 5:02".
 
-A lighter day, or more help on an assisted lift, gets no line: the pop-up then shows the figures, and the next reward if one is near. It never praises training without rest.
+A lighter day, or more help on an assisted lift, gets no line: the pop-up then shows the figures, and the next reward if one is near. One exception follows the record rule, which compares strength with body weight: 55 kg × 12 at 80 kg can beat 57.5 kg × 12 at 85.7 kg. It says "best for your body weight", not that you lifted more. The pop-up never praises training without rest.
 
 ## Before and after
 
@@ -78,7 +78,8 @@ On the merged code (#720, #733 and #736 included), with sample accounts only:
 
 ## Risks
 
-- **API:** two additions. The exercise list has `machine_factors`, and the read of older bests accepts `normalised=true`. Apps that don't use them get the same answers as before; a test checks this.
+- **API:** four additions. The exercise list has `machine_factors`; the read of older bests accepts `normalised=true`; each best in it has a `machine_factor`; and each exercise in it has `heaviest_weight_kg`. Older apps get the same values as before, plus these fields, which they ignore; a test checks the values.
+- **On the device:** a finished workout that waits to be sent keeps which records its pop-up named, in one optional field. It is never sent. Entries without it are still read, and 1.4.x reads an entry with it.
 - A workout finished just before the update shows its figures without lines, once. Its records come as the usual message.
 - #739 (Home moves on offline) adds one line here, "You can share or resume it once it has synced." Both branches merge without a conflict and were tried together. When the connection returns, its line goes and the sheet gets 39 px lower.
 

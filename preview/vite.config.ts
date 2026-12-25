@@ -9,7 +9,7 @@ import { releaseNotesPlugin, showSplashFirst } from '../frontend/vite.config';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const frontend = resolve(here, '../frontend');
-const out = resolve(here, 'dist');
+const out = resolve(here, process.env.PREVIEW_OUT ?? 'dist');
 
 /** Files of `frontend/public` the app asks for by address. The release videos stay out. */
 const PUBLIC_FILES = [
