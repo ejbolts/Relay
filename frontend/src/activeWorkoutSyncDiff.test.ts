@@ -486,26 +486,43 @@ describe('the question when one device has ended the workout', () => {
       state = (state * 48271) % 2147483647;
       return items[state % items.length];
     };
-    /** One of the many versions two devices can make of the same workout. */
-    const version = (): ActiveWorkoutDraft => {
-      const curl = {
-        ...movement('curl', [b, pick([c, { ...c, reps: 9 }])], pick(['', '', 'Slow'])),
-        machinePhotoIds: pick([[], ['hammer'], ['hammer', 'smith']]),
-        machineSettings: pick([[], [{ name: 'Seat', value: '4' }], [{ name: 'Seat', value: '5' }]]),
-        supersetKey: pick([null, 'pair']),
+    const options = {
+      reps: [8, 9],
+      setNotes: [[], ['Easy'], [null, 'Easy']],
+      note: ['', 'Slow'],
+      pins: [[], ['hammer'], ['hammer', 'smith']],
+      machines: [[], ['hammer', 'hammer'], ['hammer', 'smith']],
+      seat: ['', '4', '5'],
+      superset: [null, 'pair'],
+      order: ['row curl', 'curl row', 'row', 'curl'],
+      name: ['Pull day', 'Pull workout'],
+      notes: ['', 'Tired'],
+      category: ['pull', 'upper'],
+      workoutDate: ['2026-11-19', '2026-11-18'],
+    } as const;
+    type Choices = { [Key in keyof typeof options]: (typeof options)[Key][number] };
+    const fields = Object.keys(options) as (keyof typeof options)[];
+    const choose = (which: typeof fields) =>
+      Object.fromEntries(which.map((field) => [field, pick<unknown>(options[field])]));
+    /** The workout as a device with these choices has it. */
+    const version = ({ order, superset, seat, pins, ...choices }: Choices) => {
+      const machines = pins.length > 1 && !choices.machines.length ? pins : choices.machines;
+      const done = {
+        row: { ...movement('barbell-row', [a]), supersetKey: superset },
+        curl: {
+          ...movement('curl', [b, { ...c, reps: choices.reps }], choices.note),
+          ...{ machinePhotoIds: [...pins], supersetKey: superset },
+          machineSettings: seat ? [{ name: 'Seat', value: seat }] : [],
+        },
       };
-      const { machinePhotoIds: pins } = curl;
-      curl.sets = curl.sets.map((item) => ({
-        ...{ ...item, notes: pick([null, null, 'Easy']) },
-        machine_photo_id: pins.length > 1 ? pick(pins) : pick([null, pins[0] ?? null]),
+      done.curl.sets = done.curl.sets.map((item, at) => ({
+        ...{ ...item, notes: choices.setNotes[at] ?? null },
+        machine_photo_id: pins.find((id) => id === machines[at]) ?? null,
       }));
-      const row = { ...movement('barbell-row', [a]), supersetKey: curl.supersetKey };
-      const order = pick([[row, curl], [row, curl], [curl, row], [row], [curl]]);
       return {
-        ...workout(...order),
-        ...{ name: pick(['Pull day', 'Pull workout']), notes: pick(['', 'Tired']) },
-        ...{ category: pick(['pull', 'upper']), workoutTypeExplicit: true },
-        workoutDate: pick(['2026-11-19', '2026-11-19', '2026-11-18']),
+        ...workout(...order.split(' ').map((key) => done[key as keyof typeof done])),
+        ...{ name: choices.name, notes: choices.notes, workoutTypeExplicit: true },
+        ...{ category: choices.category, workoutDate: choices.workoutDate },
       };
     };
     /** What a person entered in a finished workout. */
@@ -522,7 +539,10 @@ describe('the question when one device has ended the workout', () => {
     };
     let same = 0;
     for (let run = 0; run < 500; run += 1) {
-      const [open, finished] = [version(), version()];
+      const mine = choose(fields) as Choices;
+      const [open, finished] = [mine, { ...mine, ...choose([pick(fields), pick(fields)]) }].map(
+        version,
+      );
       const saved = finishedAndSaved(finished, exerciseOf)!;
       const session = { ...saved, client_session_id: 'one' };
       const texts = () => JSON.stringify([open, finished]);
@@ -536,6 +556,6 @@ describe('the question when one device has ended the workout', () => {
       expect(listed.length === 0, texts()).toBe(equal);
       if (goes) same += 1;
     }
-    expect(same).toBeGreaterThan(0);
+    expect(same).toBeGreaterThan(50);
   });
 });
