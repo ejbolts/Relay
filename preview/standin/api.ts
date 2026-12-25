@@ -2,9 +2,9 @@
 import type { Account, Write } from './account';
 import { auth, changePassword, deleteAccount, nameInUse, session } from './auth';
 import {
+  awardImpact,
   challenge,
   collectionProgress,
-  deleteImpact,
   pin,
   readBadges,
   readBorders,
@@ -14,11 +14,13 @@ import {
 } from './awards';
 import { cardioOverview } from './cardio';
 import { calendarDays, dashboard, muscleVolume, trainingTime } from './dashboard';
-import { NeedsServer, Refusal, type Row, startOfWeek } from './lib';
+import { clone, NeedsServer, Refusal, type Row, startOfWeek } from './lib';
+import { changeLive, readLive } from './live';
 import { blockSummary, exerciseProgress, historyBaselines, libraryProgress, personalRecords } from './records';
+import { searchWorkouts } from './search';
 import { sharing } from './social';
 import { splitRead } from './split';
-import { changeDraft, copyRoutine, lastMachines, machineUsage, readMapping, removeWorkout, routineRead, routinesOf, write } from './training';
+import { copyRoutine, lastMachines, machineUsage, readMapping, removeWorkout, routineRead, routinesOf, updateWorkout, write } from './training';
 import { World } from './world';
 
 export interface Answer {
@@ -177,7 +179,7 @@ export class Api {
   ): Promise<unknown> {
     const { world } = this;
     const [area, id = '', action = ''] = parts;
-    if (area === 'active-workout') return changeDraft(account, body);
+    if (area === 'active-workout') return changeLive(account, body);
     // The phone's own reminders. The app sends them whether or not notifications are on.
     if (area === 'notifications' && /cancel$|^active-workout$/.test(parts[parts.length - 1])) return null;
     if (area === 'notifications' && method === 'DELETE') return null;
@@ -199,6 +201,11 @@ export class Api {
       if (method === 'DELETE' && !id) return (await deleteAccount(world, account.id, body)) ? null : undefined;
       if (method === 'PATCH' && body.display_name != null && nameInUse(world, body.display_name, account.id))
         throw new Refusal(409, 'Another account already uses that name.', 'display_name_taken');
+    }
+    if (method === 'PUT' && area === 'workouts' && query.get('check_awards') === 'true') {
+      const awards = changedAwards(account, id, () => void updateWorkout(account, id, body));
+      if (awards.borders.length || awards.badges.length)
+        throw new Refusal(409, 'These changes would take away a border or badge you have.', 'awards_at_stake', { awards });
     }
     if (this.known(method, parts)) {
       const answer = account.record(method, path, body, () => applyWrite(account, method, path, body));
@@ -229,7 +236,7 @@ export class Api {
     const today = query.get('on_date') ?? account.today();
     switch (area) {
       case 'active-workout':
-        return db.active_workout;
+        return readLive(account);
       case 'app-notices':
         return db.app_notices;
       case 'body-measurements':
@@ -316,6 +323,8 @@ export class Api {
         return (db as unknown as Row).workout_type_colors;
       case 'workout-type-exercises':
         return db.workout_type_exercises.map((row) => routineRead(account, { days: [row] }).days[0]).map(({ workout_type_id, movements }: Row) => ({ workout_type_id, movements }));
+      case 'workout-search':
+        return searchWorkouts(account, query.get('q') ?? '', Number(query.get('page') ?? 1));
       case 'workout-types':
         return db.workout_types;
       case 'workouts':
@@ -342,7 +351,7 @@ export class Api {
       }
       const used = new Set<string>(wanted.flatMap((row) => row.movements.map((item: Row) => item.exercise_id)));
       return {
-        revision: account.revision,
+        revision: query.get('include_revision') === 'false' ? null : account.revision,
         workouts: wanted.map(account.workoutCompact),
         exercises: Object.fromEntries([...used].map((item) => [item, account.exercise(item)])),
       };
@@ -350,20 +359,29 @@ export class Api {
     const workout = rows.find((row) => row.id === id);
     if (!workout) throw new Refusal(404, 'Workout was not found.');
     if (action !== 'border-impact') return account.workoutRead(workout);
-    return deleteImpact(account, (run) => {
-      const { workouts, cardio } = account.db;
-      const changed = account.changed;
-      account.db.workouts = [...workouts];
-      account.changed = true;
-      removeWorkout(account, id);
+    return changedAwards(account, id, () => removeWorkout(account, id));
+  }
+}
+
+/** The awards a change to a workout would take away, with everything put back afterwards. */
+function changedAwards(account: Account, id: string, change: () => void): Row {
+  return awardImpact(account, (run) => {
+    const { db, changed } = account;
+    const { workouts, cardio, active_workout: live } = db;
+    db.workouts = workouts.map((row) => (row.id === id ? clone(row) : row));
+    db.cardio = cardio.map((row) => ({ ...row }));
+    account.changed = true;
+    try {
+      change();
       account.touch();
-      const impact = run();
-      Object.assign(account.db, { workouts, cardio });
+      return run();
+    } finally {
+      Object.assign(db, { workouts, cardio });
+      if (db.active_workout !== live) account.saveDraft(live);
       account.changed = changed;
       account.touch();
-      return impact;
-    });
-  }
+    }
+  });
 }
 
 const exercisesIn = (account: Account, routine: Row): Row[] =>

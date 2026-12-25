@@ -44,6 +44,8 @@ export interface Db {
   awards: Row;
   /** The first day of the week borders count by, once it was fixed. */
   awards_week_start: string | null;
+  /** Awards from before this day are not celebrated: profile_unlocks.py. */
+  celebrations_since: string;
   lifts: string[];
 }
 

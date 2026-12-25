@@ -2,8 +2,9 @@
 import { paceDistances, recordDistance, timeOver } from '../../frontend/src/cardioRecords';
 import {
   bodyweightLookup,
-  carriesBodyweight,
+  countedWeight,
   estimatedMax,
+  loadKind,
   relativeStrength,
   strengthForSize,
 } from '../../frontend/src/relativeStrength';
@@ -71,6 +72,14 @@ export interface RecordEvent {
 }
 
 type Lookup = (day: string, recorded?: number | null) => number | null;
+type LoadedExercise = Parameters<typeof loadKind>[0];
+
+/** What a set's estimates count: its weight, or on an assisted lift the body less the help. */
+function liftedWeight(set: Row, day: string, assisted: boolean, lookup: Lookup): number {
+  if (!assisted) return set.weight_kg ?? 0;
+  const bodyweight = lookup(day, set.bodyweight_kg);
+  return bodyweight === null || set.weight_kg == null ? 0 : Math.max(bodyweight - set.weight_kg, 0);
+}
 
 /** `workouts` oldest first. A first attempt sets each exercise's baseline. */
 export function recordEvents(account: Account, workouts: Row[], lookup: Lookup): RecordEvent[] {
@@ -108,22 +117,23 @@ export function recordEvents(account: Account, workouts: Row[], lookup: Lookup):
       if (exercise.kind !== 'strength') continue;
       let best = strength.get(exercise.id);
       if (!best) strength.set(exercise.id, (best = { relative: -1, estimate: -1 }));
-      const carries = carriesBodyweight(exercise.equipment);
+      const kind = loadKind(exercise as LoadedExercise);
+      const carries = kind !== 'plain';
       for (const set of movement.sets) {
-        if (!isPrEligible(set) || set.weight_kg == null || set.weight_kg < 0 || !(set.reps > 0))
-          continue;
-        const load = set.weight_kg * (factors[exercise.id]?.[set.machine_photo_id] ?? 1);
+        const counted = countedWeight(kind, set.weight_kg);
+        if (counted === null || !isPrEligible(set) || !(set.reps > 0)) continue;
+        const load = counted * (factors[exercise.id]?.[set.machine_photo_id] ?? 1);
         const bodyweight = lookup(workout.workout_date, set.bodyweight_kg);
         const estimate = estimatedMax(load, set.reps);
         const ratio = strengthForSize(load, set.reps, bodyweight, carries);
-        const weight = normalizedWeight(set.weight_kg, unit);
+        const weight = normalizedWeight(set.weight_kg ?? 0, unit);
         const base = { workout, movement, set, paceKm: null, normalizedWeight: weight, bodyweight };
         if (ratio !== null) {
           if (best.relative >= 0 && ratio > best.relative)
             events.push({
               ...base,
               type: 'relative_strength',
-              value: strengthForSize(set.weight_kg, set.reps, bodyweight, carries) ?? 0,
+              value: strengthForSize(counted, set.reps, bodyweight, carries) ?? 0,
               unit: '× BW',
               formula: 'estimated 1RM / bodyweight',
             });
@@ -133,7 +143,7 @@ export function recordEvents(account: Account, workouts: Row[], lookup: Lookup):
             events.push({
               ...base,
               type: 'estimated_1rm',
-              value: normalizedWeight(estimatedMax(set.weight_kg, set.reps) ?? 0, unit),
+              value: normalizedWeight(estimatedMax(counted, set.reps) ?? 0, unit),
               unit,
               formula: 'estimated 1RM',
             });
@@ -262,13 +272,34 @@ class Scope {
   }
 }
 
+/** One exercise in one workout; exercises merged since then can leave it several movements. */
+const sessionRead = ({ workout, movements }: { workout: Row; movements: Row[] }): Row => ({
+  workout_id: workout.id,
+  workout_date: workout.workout_date,
+  workout_name: workout.name,
+  movement_notes: [...new Set(movements.map((item) => item.notes).filter(Boolean))].join('\n') || null,
+  sets: movements.flatMap((item) => item.sets.filter((set: Row) => set.completed)),
+});
+
+/** The last session, the last with a working set, and how many of those the one before it had. */
+function latestSessions(sessions: Array<{ workout: Row; movements: Row[] }>): Row {
+  const working = sessions
+    .map((session) => ({ session, sets: sum(session.movements.map((item) => item.sets.filter((set: Row) => set.completed && !isWarmup(set)).length)) }))
+    .filter(({ sets }) => sets);
+  return {
+    latest: sessions.length ? sessionRead(sessions[0]) : null,
+    latest_working: working.length && working[0].session !== sessions[0] ? sessionRead(working[0].session) : null,
+    working_sets_before: working.length > 1 && working[1].sets > working[0].sets ? working[1].sets : null,
+  };
+}
+
 /** Each exercise's history before a day, for live PR badges and set suggestions. */
 export function historyBaselines(account: Account, before: string): Row[] {
   return account.memo(`baselines:${before}`, () => {
     const lookup = bodyweightLookup(account.db.measurements as never[]);
     const exercises = new Map<
       string,
-      { all: Scope; blocks: Map<string, Scope>; fresh: Map<string, Scope>; latest: Row | null }
+      { all: Scope; blocks: Map<string, Scope>; fresh: Map<string, Scope>; sessions: Array<{ workout: Row; movements: Row[] }>; working: number }
     >();
     for (const workout of account.newestFirst()) {
       if (workout.workout_date >= before) continue;
@@ -281,19 +312,15 @@ export function historyBaselines(account: Account, before: string): Row[] {
         if (!entry)
           exercises.set(
             exercise.id,
-            (entry = { all: new Scope(), blocks: new Map(), fresh: new Map(), latest: null }),
+            (entry = { all: new Scope(), blocks: new Map(), fresh: new Map(), sessions: [], working: 0 }),
           );
-        if (!entry.latest) {
-          const sets = movement.sets.filter((set: Row) => set.completed);
-          if (sets.length)
-            entry.latest = {
-              workout_id: workout.id,
-              workout_date: workout.workout_date,
-              workout_name: workout.name,
-              movement_notes: movement.notes,
-              sets,
-            };
-        }
+        const done = movement.sets.filter((set: Row) => set.completed);
+        const last = entry.sessions[entry.sessions.length - 1];
+        if (done.length && last?.workout === workout) last.movements.push(movement);
+        else if (done.length && entry.working < 2) entry.sessions.push({ workout, movements: [movement] });
+        // Counted once the workout is done with; a second session with a working set ends the search.
+        if (done.length && entry.sessions[entry.sessions.length - 1].workout === workout)
+          entry.working = entry.sessions.filter((item) => item.movements.some((one) => one.sets.some((set: Row) => set.completed && !isWarmup(set)))).length;
         const scoped = (create: boolean) => {
           const scopes = [entry.all];
           for (const [map, key] of [
@@ -308,30 +335,33 @@ export function historyBaselines(account: Account, before: string): Row[] {
           return scopes;
         };
         const distances = exercise.kind === 'cardio' ? paceDistances(exercise.name) : [];
-        const carries = carriesBodyweight(exercise.equipment);
+        const kind = exercise.kind === 'cardio' ? 'plain' : loadKind(exercise as LoadedExercise);
         for (const set of movement.sets) {
           if (exercise.kind === 'cardio') {
             if (set.completed && !isWarmup(set))
               for (const scope of scoped(true)) addCardio((scope.cardio ??= newBests()), set, distances);
             continue;
           }
-          if (exercise.kind !== 'strength' || !isPrEligible(set) || set.weight_kg == null) continue;
-          if (set.weight_kg < 0 || !set.reps) continue;
-          const weight = round(set.weight_kg, 4);
+          if (exercise.kind !== 'strength' || !isPrEligible(set) || !set.reps) continue;
+          const counted = countedWeight(kind, set.weight_kg);
+          if (counted === null) continue;
+          // As logged, so help stays positive; an empty weight reads as 0.
+          const logged = set.weight_kg ?? 0;
+          const weight = round(logged, 4);
           const bodyweight = lookup(workout.workout_date, set.bodyweight_kg);
-          const ratio = relativeStrength(set.weight_kg, bodyweight);
+          const ratio = relativeStrength(logged, bodyweight);
           const best = (value: number | null): Best | null =>
             value === null
               ? null
               : {
                   value,
-                  weight_kg: set.weight_kg,
+                  weight_kg: logged,
                   reps: set.reps,
                   bodyweight_kg: bodyweight,
                   workout_date: workout.workout_date,
                 };
-          const strength = best(strengthForSize(set.weight_kg, set.reps, bodyweight, carries));
-          const estimate = best(estimatedMax(set.weight_kg, set.reps));
+          const strength = best(strengthForSize(counted, set.reps, bodyweight, kind !== 'plain'));
+          const estimate = best(estimatedMax(counted, set.reps));
           for (const scope of scoped(true)) {
             scope.weights.set(weight, Math.max(scope.weights.get(weight) ?? 0, set.reps));
             if (ratio !== null) scope.relative = Math.max(scope.relative ?? 0, ratio);
@@ -346,7 +376,7 @@ export function historyBaselines(account: Account, before: string): Row[] {
     return [...exercises].map(([exercise_id, entry]) => ({
       ...entry.all.read(),
       exercise_id,
-      latest: entry.latest,
+      ...latestSessions(entry.sessions),
       block_bests: [...entry.blocks].map(([block_id, scope]) => ({ ...scope.read(), block_id })),
       fresh_start_bests: [...entry.fresh].map(([start_date, scope]) => ({
         ...scope.read(),
@@ -368,11 +398,14 @@ export function libraryProgress(account: Account, blockId: string | null): Row[]
   return account.memo(`library:${blockId}:${account.today()}`, () => {
     const factors = account.weightFactors();
     const counts = owned(account, blockId);
+    const lookup = bodyweightLookup(account.db.measurements as never[]);
     const sessions = new Map<string, Array<{ day: string; id: string; value: number }>>();
     for (const workout of account.oldestFirst()) {
       if (workout.workout_date > account.today() || !counts(workout.workout_date)) continue;
       for (const movement of workout.movements) {
-        if (account.exercise(movement.exercise_id).kind !== 'strength') continue;
+        const exercise = account.exercise(movement.exercise_id);
+        if (exercise.kind !== 'strength') continue;
+        const assisted = loadKind(exercise as LoadedExercise) === 'help';
         const working = workingSets(movement);
         if (!working.length) continue;
         let value = 0;
@@ -380,7 +413,7 @@ export function libraryProgress(account: Account, blockId: string | null): Row[]
           if (isPrEligible(set))
             value = Math.max(
               value,
-              epley(set.weight_kg ?? 0, set.reps ?? 0) *
+              epley(liftedWeight(set, workout.workout_date, assisted, lookup), set.reps ?? 0) *
                 (factors[movement.exercise_id]?.[set.machine_photo_id] ?? 1),
             );
         const rows = sessions.get(movement.exercise_id) ?? [];
@@ -420,20 +453,17 @@ export function libraryProgress(account: Account, blockId: string | null): Row[]
   });
 }
 
-function progressPoint(day: string, workoutId: string, sets: Row[], lookup: Lookup): Row {
+function progressPoint(day: string, workoutId: string, sets: Row[], lookup: Lookup, assisted: boolean): Row {
   const eligible = sets.filter(isPrEligible);
-  let top: Row = { weight_kg: -1 };
-  for (const set of eligible.length ? eligible : sets)
-    if (
-      (set.weight_kg ?? 0) > (top.weight_kg ?? 0) ||
-      ((set.weight_kg ?? 0) === (top.weight_kg ?? 0) && (set.reps ?? 0) > (top.reps ?? 0)) ||
-      top.weight_kg === -1
-    )
-      top = set;
+  // The best set of an assisted lift is the one with the least help.
+  const height = (set: Row) => (assisted ? -(set.weight_kg ?? Infinity) : (set.weight_kg ?? 0));
+  const top = (eligible.length ? eligible : sets).reduce((best, set) =>
+    height(set) > height(best) || (height(set) === height(best) && (set.reps ?? 0) > (best.reps ?? 0)) ? set : best,
+  );
   let relative: number | null = null;
   let bodyweight: number | null = null;
   for (const set of eligible) {
-    const value = relativeStrength(set.weight_kg, lookup(day, set.bodyweight_kg));
+    const value = relativeStrength(liftedWeight(set, day, assisted, lookup), lookup(day, set.bodyweight_kg));
     if (value !== null && (relative === null || value > relative)) {
       relative = value;
       bodyweight = lookup(day, set.bodyweight_kg);
@@ -447,7 +477,7 @@ function progressPoint(day: string, workoutId: string, sets: Row[], lookup: Look
     best_weight_kg: top.weight_kg ?? 0,
     best_reps: top.reps ?? 0,
     estimated_1rm: round(
-      Math.max(0, ...eligible.map((set) => epley(set.weight_kg ?? 0, set.reps ?? 0))),
+      Math.max(0, ...eligible.map((set) => epley(liftedWeight(set, day, assisted, lookup), set.reps ?? 0))),
       1,
     ),
     volume_kg: round(sum(sets.map(setVolume)), 1),
@@ -460,6 +490,7 @@ export function exerciseProgress(account: Account, id: string, blockId: string |
   if (!exercise) throw new Refusal(404, 'Exercise was not found.');
   const counts = owned(account, blockId);
   const lookup = bodyweightLookup(account.db.measurements as never[]);
+  const assisted = loadKind(exercise as LoadedExercise) === 'help';
   const points: Row[] = [];
   const machines: Row[] = [];
   const workouts = account
@@ -471,11 +502,11 @@ export function exerciseProgress(account: Account, id: string, blockId: string |
       .filter((movement: Row) => movement.exercise_id === id)
       .flatMap(workingSets);
     if (!sets.length) continue;
-    points.push(progressPoint(workout.workout_date, workout.id, sets, lookup));
+    points.push(progressPoint(workout.workout_date, workout.id, sets, lookup, assisted));
     const byMachine = groupBy(sets as Row[], (set) => set.machine_photo_id ?? null);
     for (const [machine, group] of [...byMachine].sort((a, b) => ((a[0] ?? '') < (b[0] ?? '') ? -1 : 1)))
       machines.push({
-        ...progressPoint(workout.workout_date, workout.id, group, lookup),
+        ...progressPoint(workout.workout_date, workout.id, group, lookup, assisted),
         machine_photo_id: machine,
       });
   }
@@ -483,7 +514,9 @@ export function exerciseProgress(account: Account, id: string, blockId: string |
     exercise,
     points,
     machine_points: machines,
-    personal_best_weight_kg: Math.max(0, ...points.map((point) => point.best_weight_kg)),
+    personal_best_weight_kg: points.length
+      ? Math[assisted ? 'min' : 'max'](...points.map((point) => point.best_weight_kg))
+      : 0,
     personal_best_estimated_1rm: Math.max(0, ...points.map((point) => point.estimated_1rm)),
   };
 }

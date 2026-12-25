@@ -15,8 +15,11 @@ async function act(m, p, b = null) {
   const id = answer.body?.id;
   log.push({ m, p, b, i: id ? [id] : [] });
   if (answer.status >= 400) console.log(`${answer.status} ${m} ${p} ${answer.body?.error?.message}`);
+  // As the app does. What an award's day is depends on the workouts there when it is first read.
+  if (m !== 'GET' && /^\/api\/(workouts|cardio|body-measurements|exercises)/.test(p)) await act('GET', '/api/profile/unlocks');
   return answer.body;
 }
+
 const ask = async (path) => (await preview.ask('GET', path)).body;
 
 const exercises = await ask('/api/exercises');
@@ -31,17 +34,18 @@ const workout = (name, date, movements, more = {}) => ({
 });
 const day = '2026-12-23';
 
-// Training
+// Training. No account did these lifts on these days: the server lists two sessions of one day by
+// their random ids, so there would be nothing to compare.
 const push = await act('POST', '/api/workouts', workout('Push', day, [
   movement('Barbell Bench Press', [set(40, 10, { set_type: 'warmup', warmup: true }), set(150, 5), set(120, 8, { rpe: null })]),
   movement('Overhead Press', [set(60, 6)], { superset_key: 'a' }),
   movement('Pull-up', [set(null, 9), set(10, 5)], { superset_key: 'a' }),
 ], { notes: '  Felt good  ' }));
-await act('POST', '/api/workouts', workout('Mixed', '2026-12-20', [
+await act('POST', '/api/workouts', workout('Mixed', '2026-12-19', [
   movement('Deadlift', [set(180, 3)]),
   movement('Running', [set(null, null, { duration_seconds: 1500, distance_km: 5.2, average_heart_rate_bpm: 151, rpe: null })]),
 ], { category: 'full_body', workout_type_id: null }));
-const gone = await act('POST', '/api/workouts', workout('Gone', '2026-12-19', [movement('Back Squat', [set(200, 5)])]));
+const gone = await act('POST', '/api/workouts', workout('Gone', '2026-12-17', [movement('Back Squat', [set(200, 5)])]));
 await act('PUT', `/api/workouts/${push.id}`, {
   ...workout('Push, edited', day, [movement('Barbell Bench Press', [set(152.5, 5), set(120, 8)]), movement('Lateral Raise', [set(12, 15), set(12, 14)])]),
   base_revision: push.revision,
@@ -49,6 +53,48 @@ await act('PUT', `/api/workouts/${push.id}`, {
 await act('DELETE', `/api/workouts/${gone.id}`);
 const old = (await ask('/api/workouts/snapshot')).workouts.filter((row) => row.id !== push.id)[2];
 if (old) await act('DELETE', `/api/workouts/${old.id}`);
+
+// A change that takes awards away asks first, a save of the same is not asked about twice
+const kept = (await ask('/api/workouts/snapshot')).workouts;
+const input = ({ name, workout_date, category, workout_type_id, notes, duration_minutes, start_time, end_time, movements, revision }) => ({
+  name, workout_date, category, workout_type_id, notes, duration_minutes, start_time, end_time, base_revision: revision,
+  movements: movements.map((item) => ({ exercise_id: item.exercise.id, notes: item.notes, machine_photo_ids: item.machine_photos.map((photo) => photo.id), machine_settings: item.machine_settings, superset_key: item.superset_group_id, sets: item.sets })),
+});
+const heavy = kept.map((row) => ({ row, kg: Math.max(0, ...row.movements.flatMap((item) => (item.exercise.name === 'Barbell Bench Press' ? item.sets.map((one) => one.weight_kg ?? 0) : []))) })).sort((a, b) => b.kg - a.kg)[0].row;
+const light = { ...input(heavy), movements: input(heavy).movements.map((item) => ({ ...item, sets: item.sets.map((one) => ({ ...one, weight_kg: one.weight_kg && 5 })) })) };
+await act('PUT', `/api/workouts/${heavy.id}?check_awards=true`, light);
+await act('PUT', `/api/workouts/${heavy.id}?check_awards=true`, { ...input(heavy), notes: 'Only a note' });
+await act('PUT', `/api/workouts/${heavy.id}?check_awards=true`, { ...light, base_revision: heavy.revision });
+await act('PUT', `/api/workouts/${heavy.id}`, { ...light, base_revision: heavy.revision + 1 });
+
+// The live workout: numbered saves, one whose answer was lost, and finishing
+const device = randomUUID(), live = randomUUID(), start = Date.parse('2026-12-23T15:50:00Z');
+const draft = (count, more = {}) => ({
+  version: 1, clientSessionId: live, startedAt: start, updatedAt: start + count * 60000, lastActiveAt: start + count * 60000, name: 'Live', workoutDate: day, category: 'push', workoutTypeId: 'push', notes: '',
+  movements: [{ key: 'a', exerciseId: named('Overhead Press').id, notes: '', machinePhotoIds: [], supersetKey: null, sets: Array.from({ length: count }, (_, index) => ({ key: `s${index}`, ...set(50, 8) })) }], ...more,
+});
+const before = await ask('/api/active-workout');
+if (!before.draft) {
+  const at = before.revision;
+  const numbered = (number) => ({ device, number });
+  await act('PUT', '/api/active-workout', { revision: at, base: null, draft: draft(1), save: numbered(1) });
+  await act('PUT', '/api/active-workout', { revision: at, base: null, draft: draft(1), save: numbered(1) });
+  await act('PUT', '/api/active-workout', { revision: at + 1, base: draft(1), draft: draft(2), save: numbered(2) });
+  await act('PUT', '/api/active-workout', { revision: at + 1, base: draft(1), draft: draft(3), save: numbered(3), unanswered: { saves: [{ ...numbered(2), draft: draft(2) }] } });
+  await act('PUT', '/api/active-workout', { revision: at + 1, base: draft(1), draft: draft(4), save: numbered(4) });
+  const done = workout('Live', day, [movement('Overhead Press', [set(50, 8), set(50, 8), set(50, 8)])], { client_session_id: live, start_time: '15:50', end_time: '16:40' });
+  await act('POST', '/api/workouts', { ...done, active_workout_unanswered: true });
+  await act('POST', '/api/workouts', { ...done, active_workout_revision: at + 1 });
+  await act('POST', '/api/workouts', { ...done, active_workout_revision: at + 3 });
+  await act('POST', '/api/workouts', { ...done, active_workout_revision: at + 3 });
+  await act('POST', '/api/workouts', { ...done, name: 'Another', active_workout_revision: at + 3 });
+  await act('PUT', '/api/active-workout', { revision: at + 4, base: null, draft: draft(5), save: numbered(5) });
+}
+
+// Cardio saved through the workout queue, with what no set has a place for
+const run = (minutes, metrics, more = {}) => workout('Running cardio', '2026-12-21', [{ ...movement('Running', [set(null, null, { duration_seconds: minutes * 60, distance_km: 6.1, average_heart_rate_bpm: 141, calories_kcal: 400, rpe: null })]), notes: 'Along the river', ...(metrics && { cardio_metrics: metrics }) }], { category: 'cardio', workout_type_id: null, start_time: null, end_time: null, duration_minutes: minutes, ...more });
+const queued = await act('POST', '/api/workouts', run(35, { average_power_watts: 210, average_mets: 9.5, elevation_gain_m: 64 }));
+await act('PUT', `/api/workouts/${queued.id}`, { ...run(36, null, { client_session_id: null }), base_revision: queued.revision });
 
 // Cardio
 const cardio = (activity_type, date, minutes, more = {}) => ({
@@ -83,6 +129,11 @@ await act('PATCH', `/api/exercises/${named('Barbell Bench Press').id}/partial-se
 await act('PUT', `/api/exercises/${named('Leg Press').id}/machine-settings`, { settings: [{ name: 'Seat', value: '4' }] });
 await act('POST', '/api/workouts', workout('Pull', '2026-12-16', [{ ...movement('Barbell Row', [set(80, 8)]), exercise_id: custom.id }], { category: 'pull', workout_type_id: 'pull' }));
 await act('POST', `/api/exercises/${custom.id}/merge`, { target_exercise_id: named('Barbell Row').id });
+
+const press = named('Overhead Press');
+const twin = await act('POST', '/api/exercises', { name: 'Strict Press at Home', category: 'push', kind: 'strength', muscle_group: press.muscle_group, equipment: press.equipment, muscle_set_credits: press.muscle_contributions.map((item) => ({ muscle_name: item.muscle_name, sets: item.contribution_factor })) });
+await act('POST', '/api/workouts', workout('Both', '2026-12-13', [movement('Overhead Press', [set(40, 10)], { notes: 'First' }), { ...movement('Overhead Press', [set(42.5, 8)], { notes: 'Then' }), exercise_id: twin.id }]));
+await act('POST', `/api/exercises/${twin.id}/merge`, { target_exercise_id: press.id });
 
 // Settings
 await act('PUT', '/api/training-preferences', { preferred_weight_unit: 'kg', week_start: 'monday', zone2_goal_minutes: 120, weekly_muscle_set_goal: 12, weekly_muscle_set_goals: { Biceps: 8 }, default_rest_seconds: 90, extra_reps_enabled: false });
@@ -136,6 +187,14 @@ if (friends[1]) await act('DELETE', `/api/sharing/friends/${friends[1].profile?.
 const choices = await ask('/api/sharing');
 await act('PUT', '/api/sharing', { ...choices, share_body_weight: true, share_notes: true, pending_requests: undefined });
 await act('PUT', '/api/sharing/lifts', { exercise_ids: [named('Back Squat').id, named('Deadlift').id] });
+
+// The two-step sign-up
+const invite_code = 'RELAY-SAMPLE';
+await act('POST', '/api/auth/signup-check', { invite_code: 'wrong' });
+await act('POST', '/api/auth/signup-check', { invite_code });
+await act('POST', '/api/auth/signup-check', { invite_code, display_name: 'Someone New', username: 'sample-regular' });
+await act('POST', '/api/auth/signup-check', { invite_code, display_name: 'someone  else', username: 'New.Person' });
+await act('POST', '/api/auth/register', { invite_code, display_name: 'Someone New', username: 'sample-heavy', password: 'long-enough-1' });
 
 writeFileSync(file, JSON.stringify(log));
 console.log(`${log.length} changes`);

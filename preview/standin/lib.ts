@@ -36,6 +36,24 @@ export function monthsBefore(day: string, months: number) {
   return first.toISOString().slice(0, 10);
 }
 
+/**
+ * The length of the longest run ending at each of these, oldest first, with at most `missed` left
+ * out in the `span` up to any one of it: runs.py. Ones in a row have numbers in a row.
+ */
+export function runLengths(counted: number[], missed: number, span: number): number[] {
+  let first = 0;
+  return counted.map((number, last) => {
+    const gaps = () => {
+      const since = Math.max(counted[first], number - span + 1);
+      let there = 0;
+      for (let index = last; index >= first && counted[index] >= since; index -= 1) there += 1;
+      return number - since + 1 - there;
+    };
+    while (gaps() > missed) first += 1;
+    return last - first + 1;
+  });
+}
+
 export const minDay = (...days: string[]) => days.reduce((a, b) => (b < a ? b : a));
 export const maxDay = (...days: string[]) => days.reduce((a, b) => (b > a ? b : a));
 

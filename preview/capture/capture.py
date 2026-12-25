@@ -169,7 +169,9 @@ def main() -> None:
 
         catalogue: dict[str, dict] = {}
         shapes: dict[str, dict] = {}
-        members = rows("select id, username, last_active_at from users where not is_admin")
+        members = rows(
+            "select id, username, last_active_at, celebrations_since from users where not is_admin"
+        )
         for member in sorted(members, key=lambda row: row["username"] != "sample-new"):
             client = sign_in(member["username"])
 
@@ -208,6 +210,7 @@ def main() -> None:
                 member["id"],
             )
             owned["awards_week_start"] = fixed[0]["value"] if fixed else None
+            owned["celebrations_since"] = member["celebrations_since"]
             if not catalogue:
                 catalogue = {item["name"]: item for item in owned["exercises"]}
             # Everyone starts with the same exercises, each with their own ids.

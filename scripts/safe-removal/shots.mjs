@@ -41,7 +41,7 @@ for (const name of which.split(',')) {
   await there();
   // The app writes its own draft as the page closes, so the changed one goes in as the next page opens.
   await page.addInitScript(([k, d, stamp]) => { if (sessionStorage.getItem('d21') === stamp || (sessionStorage.getItem('d21') ?? '') > stamp) return; sessionStorage.setItem('d21', stamp); if (d) localStorage.setItem(k, JSON.stringify(d)); else localStorage.removeItem(k); }, [KEY, mine, String(Date.now())]);
-  await page.reload(); await page.waitForTimeout(500); await page.unrouteAll();
+  await page.reload(); await page.waitForTimeout(500); await page.unrouteAll(); await page.waitForTimeout(1500); await page.evaluate(() => window.dispatchEvent(new Event('online')));
   try { await page.locator('.workout-sync-dialog[open]').waitFor({ timeout: 90000 }); } catch (e) { console.log(name, 'NO QUESTION', String(e).slice(0, 80)); await page.screenshot({ path: `${own}/${state}-${name}-none.png` }); continue; }
   await page.waitForTimeout(4000); texts[name] = await dlg(page); console.log(`== ${name}\n${texts[name]}\n`);
   const core = ['360x780', '390x844', '440x956']; const more = ['320x568', '344x882', '375x667', '412x915', '690x829', '1440x900'];

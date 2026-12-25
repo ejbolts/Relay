@@ -2,7 +2,7 @@
 import { bodyweightLookup } from '../../frontend/src/relativeStrength';
 import type { Account } from './account';
 import { cardioSessions, energyPeriods, goalWeeks, zone2Week } from './cardio';
-import { addDays, byText, daysBetween, groupBy, maxDay, minDay, round, type Row, startOfWeek, sum } from './lib';
+import { addDays, byText, daysBetween, groupBy, maxDay, minDay, round, type Row, runLengths, startOfWeek, sum } from './lib';
 import { setVolume, workingSets } from './records';
 import { splitRead, splitRecommendation } from './split';
 
@@ -307,6 +307,25 @@ export function streakOf(days: string[], today: string): number {
   return streak;
 }
 
+/** Weeks trained in a row, with two of any eight off: week_streak.py. */
+export function weekStreak(account: Account, today: string): Row {
+  const start = startOfWeek(today, account.db.preferences.week_start);
+  const days = [
+    ...account.db.workouts.map((row) => row.workout_date as string),
+    ...account.db.cardio.map((row) => row.session_date as string),
+  ].filter((day) => daysBetween(today, day) <= 1);
+  const weeks = [...new Set(days.map((day) => Math.floor(daysBetween(start, day) / 7)))].sort((a, b) => a - b);
+  if (!weeks.length) return { weeks: 0, best: 0, this_week: false };
+  const lengths = runLengths(weeks, 2, 8);
+  const trained = weeks[weeks.length - 1] >= 0;
+  return {
+    // Nothing yet this week: the open streak is the one that training now would carry on.
+    weeks: trained ? lengths[lengths.length - 1] : runLengths([...weeks, 0], 2, 8)[weeks.length] - 1,
+    best: Math.max(...lengths),
+    this_week: weeks.includes(0),
+  };
+}
+
 export const isCardioOnly = (account: Account, workout: Row) =>
   workout.movements.length > 0 &&
   workout.movements.every((movement: Row) => account.exercise(movement.exercise_id).kind === 'cardio');
@@ -341,6 +360,7 @@ export function dashboard(account: Account, today: string, calendarStart: string
       sets_this_week: sets.length,
       volume_this_week_kg: round(sum(sets.map(setVolume)), 1),
       current_streak: streakOf(days, today),
+      week_streak: weekStreak(account, today),
       total_cardio_sessions: cardio.length,
       cardio_minutes_this_week: minutes(week, today),
       cardio_energy_periods: energyPeriods(account, today),

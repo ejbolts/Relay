@@ -19,9 +19,9 @@ node preview/check/serve.mjs 8241
 ## Put other changes under it
 
 1. Merge the branch. Only `preview/` is added here, so conflicts can only come from the branches themselves.
-2. If the backend changed, record the sample data again (below).
-3. Run `preview/build.sh`. Its type check finds shared modules that moved or changed shape.
-4. Run the checks below for each account, and open the screens that changed. The browser console says `Preview: nothing answers …` for a request the stand-in does not know.
+2. Run `preview/refresh.sh`. It records the sample data from the new server, compares the stand-in with that server for each account, and builds `dist`. `refresh.sh --no-record` keeps the data, for a change in the stand-in alone. The build's type check finds shared modules that moved or changed shape.
+3. Where the answers differ, change the stand-in (the table below says where). A new kind of request or change also belongs in `PATHS` of `capture/replay.py` or in `check/changes.mjs`, or nothing compares it.
+4. Open the screens that changed. The browser console says `Preview: nothing answers …` for a request the stand-in does not know.
 
 ## Sample data
 
@@ -44,14 +44,11 @@ preview/capture/run.sh replay.py regular /tmp/answers.json /tmp/log.json # the s
 node preview/check/compare.mjs regular /tmp/answers.json /tmp/log.json   # every answer, side by side
 ```
 
-Give `replay.py` and `compare.mjs` no log to compare the unchanged account. Accounts: `new`, `regular`, `heavy`, `edge`.
+`refresh.sh` runs these three for every account. Give `replay.py` and `compare.mjs` no log to compare the unchanged account. Accounts: `new`, `regular`, `heavy`, `edge`.
 
-Differences that are expected:
+Every answer should agree. The comparison leaves out what each side makes for itself (ids, addresses of pictures, the order of splits, which are listed by id) and runs without the sample administrator, who is not in the preview.
 
-- The sample administrator is not in the preview, so member lists are one shorter.
-- `POST /api/cardio` answers with `intensity` already set. The server sets it a moment later.
-- The server dates an award when it next reads the collection, and the stand-in after every change. After a run of backdated changes their dates can differ.
-- Splits are listed by their random id, on both sides.
+The server dates an award when it next reads the account's awards, and the stand-in after every change. The app reads them after every save, so `changes.mjs` does too; without that, backdated changes give other dates.
 
 ## When API answers change
 
@@ -61,6 +58,8 @@ Differences that are expected:
 | A new request                                      | `read` or `save` in `standin/api.ts`                                   |
 | A request that only the real server can answer     | `NEEDS_SERVER` in `standin/api.ts`, and the list in `shell/index.html` |
 | Workouts, exercises, workout types, splits         | `standin/training.ts`, `standin/split.ts`                              |
+| The live workout and finishing it                  | `standin/live.ts`                                                      |
+| Searching past workouts                            | `standin/search.ts`                                                    |
 | Records and progress                               | `standin/records.ts`                                                   |
 | Home, calendar, weekly review, muscle sets         | `standin/dashboard.ts`                                                 |
 | Cardio, zones                                      | `standin/cardio.ts`                                                    |
@@ -79,4 +78,5 @@ These are different without a notice:
 - Friends never do anything new: nobody answers a comment or accepts a request.
 - Phone alerts can't be turned on: the switch stays off, with the app's own explanation.
 - There is no offline mode and no app update check, as the page may not use a service worker.
+- There is only one device, so a workout changed on another one can't be shown.
 - Its speed is not the app's. Answers come from the page itself, on the same thread as the screens.

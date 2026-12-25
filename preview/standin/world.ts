@@ -1,7 +1,7 @@
 /** Everyone in the preview, and what they share: friends, reactions, comments and new accounts. */
 import { Account, type Bundle, type Write } from './account';
 import * as clock from './clock';
-import { clone, Refusal, type Row } from './lib';
+import { addDays, clone, Refusal, type Row } from './lib';
 import { stored } from './storage';
 
 const WORLD_KEY = 'relay-preview:world';
@@ -93,6 +93,7 @@ export class World {
       bundle.me = { ...bundle.me, ...created.me };
       bundle.last_active_at = null;
       bundle.db.sharing.visibility = 'private';
+      bundle.db.celebrations_since = addDays(created.me.created_at.slice(0, 10), -1);
     }
     const account = new Account(member.key, bundle, this.base);
     account.replay((write) => this.apply(account, write));

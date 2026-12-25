@@ -278,3 +278,15 @@ AFTER THE RESET (00:20): resume in this order: D21 review (fresh) | C8 a5a7 | D1
 00:05 D21 builder on its corrections.
 00:26 RESET. Woke C8 a5a7, D19 a03a (then B2), A5 a8f3, A15 ac95, D11 a532, preview aab6; D21 a510 running. Next: C4, A14, D10+D12, D20, B10, A11, C5.
 00:33 also started: C4 a119 (wt finish-popup), A11 ab42, C5 a5ae, D12+D10 (new), D20 (new), A14 (new). Not started: B10 (after B2), D22 (last).
+00:50 port mix-up 8396: A15's before server was touched by D20's script; both told. D20 uses 8496.
+00:53 D12 built, in review (rv-swaps).
+00:56 D19 second look (a7e5). B2 being built (a03a), has #688 in it. note-anchor for D12 rerunning in background, then commit+push.
+01:06 NO free release-note slots left: new bullets go right after a contained PR's bullet. D12 now contains #694, head be9c09b4. note-anchor.py fixed.
+01:12 #729 = D12 (after #694). Owner note: #676 Olympic lifts lack Forearms + Mid/Upper Back credit.
+01:21 D21 second look (a49d). D22 part 1 started (wt less-before, ports 8397-98).
+01:30 #730 = D19 (after #684).
+01:18 #729 green, #730 checks running. (Times just above were guessed too late; real clock from here.)
+lanes 31117
+memwatch 31119
+01:23 MACHINE REBOOTED at 01:18:30; agents resumed by themselves, files fine; lanes.py/memwatch.sh restarted (pids above).
+01:27 D11 in review (rv-touches, 8384-85). #730 green, 54 PRs.

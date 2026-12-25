@@ -1,9 +1,10 @@
 /** Everything a member saves about their own training, with the server's checks (tracker.py). */
 import { mergeTipStates } from '../../frontend/src/tipSync';
 import { type Account, numberWorkout } from './account';
-import { cardioSessions, syncWorkoutCardio } from './cardio';
+import { cardioSessions, clearEmptiedCardio, syncWorkoutCardio } from './cardio';
 import { muscleCredits } from './dashboard';
-import { addDays, byText, clone, Refusal, round, type Row, startOfWeek, sum } from './lib';
+import { addDays, byText, clone, groupBy, Refusal, round, type Row, startOfWeek, sum } from './lib';
+import { endedBefore, finishLive } from './live';
 import { moveSplit, readRoutineDay, splitRead } from './split';
 
 const invalid = (message: string) =>
@@ -24,17 +25,68 @@ const known = (shape: Row, body: Row) =>
 
 // Workouts
 
+const CHANGED_ELSEWHERE = 'This workout was changed on another device after you opened it here.';
+
+/** Ends a superset with fewer than two exercises left in it. */
+function endLoneSupersets(movements: Row[]) {
+  const groups = groupBy(movements, (movement) => movement.superset_group_id as string | null);
+  for (const movement of movements)
+    if (movement.superset_group_id && groups.get(movement.superset_group_id)!.length < 2)
+      Object.assign(movement, { superset_group_id: null, superset_name: null });
+}
+
+/** Two entries of one strength exercise as one, or null when it can't hold all of both. */
+function together(first: Row, second: Row): Row | null {
+  const photos = [...first.machine_photos, ...second.machine_photos.filter((photo: Row) => !first.machine_photos.some((one: Row) => one.id === photo.id))];
+  const settings = new Map<string, Row>(first.machine_settings.map((item: Row) => [item.name, item]));
+  for (const item of second.machine_settings) {
+    if (settings.has(item.name) && settings.get(item.name)!.value !== item.value) return null;
+    settings.set(item.name, item);
+  }
+  const sets = [...first.sets, ...second.sets];
+  const notes = [...new Set([first.notes, second.notes].filter(Boolean))].join('\n') || null;
+  const [group, other] = [first.superset_group_id, second.superset_group_id];
+  if (
+    (photos.length && sets.some((set) => !set.machine_photo_id)) ||
+    (other && group && other !== group) ||
+    sets.length > 100 ||
+    (notes?.length ?? 0) > 2000 ||
+    photos.length > 20 ||
+    settings.size > 20
+  )
+    return null;
+  return {
+    ...first,
+    sets,
+    notes,
+    machine_photos: photos,
+    machine_settings: [...settings.values()],
+    superset_group_id: group ?? other,
+    superset_name: group ? first.superset_name : second.superset_name,
+  };
+}
+
+/** Gives a workout one entry of each strength exercise, if it can be: repeated_exercises.py. */
+function exercisesOnce(account: Account, movements: Row[]): Row[] {
+  const kept: Row[] = [];
+  const places = new Map<string, number>();
+  for (const movement of movements) {
+    const place = places.get(movement.exercise_id);
+    const cardio = account.exercise(movement.exercise_id).kind === 'cardio';
+    const both = place === undefined || cardio ? null : together(kept[place], movement);
+    if (both) kept[place!] = both;
+    else places.set(movement.exercise_id, kept.push(movement) - 1);
+  }
+  if (kept.length < movements.length) endLoneSupersets(kept);
+  return kept;
+}
+
 function writeWorkout(account: Account, workout: Row, body: Row) {
   const name = text(body.name);
   if (!name) throw invalid('Enter a workout name.');
   if (!body.movements?.length) throw invalid('Add at least one exercise.');
   if (!body.movements.some((movement: Row) => movement.sets.some((set: Row) => set.completed !== false)))
     throw invalid('A workout must contain at least one completed set.');
-  const groups = new Map<string, number>();
-  for (const { superset_key: key } of body.movements) if (key) groups.set(key, (groups.get(key) ?? 0) + 1);
-  if ([...groups.values()].some((count) => count < 2))
-    throw refuse(422, 'A superset must contain at least two exercises.');
-  const keys = [...groups.keys()];
   let duration = body.duration_minutes ?? null;
   if (body.start_time && body.end_time) {
     const seconds = (time: string) =>
@@ -64,15 +116,13 @@ function writeWorkout(account: Account, workout: Row, body: Row) {
         if (!photo) throw refuse(422, 'A pinned machine photo was not found.');
         return machineRead(photo);
       });
-      const group = movement.superset_key ? keys.indexOf(movement.superset_key) : -1;
       return {
         ...clone(shapes.movement),
         exercise_id: exercise.id,
         notes: text(movement.notes),
         machine_settings: movement.machine_settings ?? [],
         machine_photos: photos,
-        superset_group_id: group < 0 ? null : `${workout.id.slice(0, 24)}ffff${String(group).padStart(8, '0')}`,
-        superset_name: group < 0 ? null : `Superset ${group + 1}`,
+        superset_group_id: movement.superset_key ?? null,
         sets: movement.sets.map((set: Row) => {
           const type = set.warmup ? 'warmup' : (set.set_type ?? 'normal');
           return {
@@ -89,20 +139,45 @@ function writeWorkout(account: Account, workout: Row, body: Row) {
       };
     }),
   });
+  endLoneSupersets(workout.movements);
+  workout.movements = exercisesOnce(account, workout.movements);
+  const keys = [...new Set(workout.movements.map((movement: Row) => movement.superset_group_id).filter(Boolean))];
+  for (const movement of workout.movements) {
+    const group = keys.indexOf(movement.superset_group_id);
+    if (group < 0) continue;
+    movement.superset_group_id = `${workout.id.slice(0, 24)}ffff${String(group).padStart(8, '0')}`;
+    movement.superset_name = `Superset ${group + 1}`;
+  }
   numberWorkout(workout);
 }
 
-function endDraft(account: Account, session: string | null, revision: number | null) {
-  const { active_workout: active } = account.db;
-  if (!active.draft) return;
-  if (active.draft.clientSessionId !== session && active.revision !== revision) return;
-  account.saveDraft({ revision: active.revision + 1, draft: null });
+/** What a workout holds, as text: the same for a stored one and a save that would change nothing. */
+function content(workout: Row): string {
+  const { name, workout_date, category, workout_type_id, notes, duration_minutes, start_time, end_time } = workout;
+  const movements = workout.movements.map((movement: Row) => ({
+    exercise: movement.exercise_id,
+    notes: movement.notes,
+    superset: movement.superset_name,
+    photos: movement.machine_photos.map((photo: Row) => photo.id).sort(),
+    settings: movement.machine_settings,
+    sets: movement.sets.map((set: Row) => Object.entries(set).filter(([key]) => key !== 'id').sort((a, b) => byText(a[0], b[0]))),
+  }));
+  return JSON.stringify([name, workout_date, category, workout_type_id, notes, duration_minutes, start_time, end_time, movements]);
 }
+
+/** The metrics of sessions sent by the cardio form, by the exercise's place in the workout. */
+const loggedCardio = (body: Row): Map<number, Row> =>
+  new Map(body.movements.flatMap((movement: Row, index: number) => (movement.cardio_metrics ? [[index, movement.cardio_metrics]] : [])));
 
 function createWorkout(account: Account, body: Row): Row {
   const session = body.client_session_id ?? null;
   const existing = session && account.db.workouts.find((row) => row.client_session_id === session);
-  if (existing) return existing;
+  if (existing) {
+    const again = clone(existing);
+    writeWorkout(account, again, body);
+    finishLive(account, body, session, content(again), content(existing));
+    return existing;
+  }
   const workout: Row = {
     ...clone(account.shapes.workout),
     id: account.newId(),
@@ -115,21 +190,29 @@ function createWorkout(account: Account, body: Row): Row {
     trained_with_count: 0,
   };
   writeWorkout(account, workout, body);
+  finishLive(account, body, session, '', null);
   account.db.workouts.push(workout);
-  syncWorkoutCardio(account, workout);
-  endDraft(account, session, body.active_workout_revision ?? null);
+  syncWorkoutCardio(account, workout, loggedCardio(body));
   return workout;
 }
 
-function updateWorkout(account: Account, id: string, body: Row): Row {
+export function updateWorkout(account: Account, id: string, body: Row): Row {
   const workout = find(account.db.workouts, id, 'Workout');
-  if (body.base_revision != null && body.base_revision !== workout.revision)
-    throw refuse(409, 'This workout was changed on another device. Reload it to see the latest version.', 'workout_conflict');
+  const session = body.active_workout_session_id ?? null;
   const next = clone(workout);
   writeWorkout(account, next, body);
+  const saved = endedBefore(account, body) ? content(workout) : null;
+  if (saved !== null && finishLive(account, body, session, content(next), saved)) return workout;
+  if (body.base_revision != null && body.base_revision !== workout.revision) {
+    const live = account.db.active_workout.draft?.clientSessionId === session;
+    // Refused only when it isn't this same save again, its first answer lost.
+    if (!(live && session) && content(next) === content(workout)) return workout;
+    throw refuse(409, CHANGED_ELSEWHERE, 'workout_conflict');
+  }
+  finishLive(account, body, session, '', null);
+  clearEmptiedCardio(account, workout, body);
   Object.assign(workout, next, { revision: workout.revision + 1 });
-  syncWorkoutCardio(account, workout);
-  endDraft(account, body.active_workout_session_id ?? null, body.active_workout_revision ?? null);
+  syncWorkoutCardio(account, workout, loggedCardio(body));
   return workout;
 }
 
@@ -275,7 +358,8 @@ function createCardio(account: Account, body: Row): Row {
     account.db.workouts.push(workout);
     Object.assign(row, {
       activity_type: exercise.name,
-      intensity: 'Imported from workout',
+      intensity: null,
+      qualifies_zone2: body.zone === 'Zone 2',
       exercise_id: exercise.id,
       source_workout_id: workout.id,
       source_movement_index: 0,
@@ -439,6 +523,10 @@ function updateExercise(account: Account, id: string, body: Row): Row {
     if (!exercise.is_custom) throw refuse(422, 'Only your own exercises can be renamed.');
     if (nameTaken(account, body.name.trim(), id)) throw refuse(409, 'An exercise with that name already exists.');
     exercise.name = body.name.trim();
+    // The server mirrors every workout's cardio again.
+    for (const row of account.db.cardio)
+      if (row.source_workout_id)
+        Object.assign(row, { intensity: 'Imported from workout', activity_type: account.exercise(row.exercise_id).name });
   }
   if ('equipment' in body || body.muscle_set_credits) {
     if (!exercise.is_custom) throw refuse(422, 'Only your own exercises can be changed.');
@@ -469,6 +557,29 @@ function partialSets(account: Account, id: string, body: Row): Row {
   return exercise;
 }
 
+/** A saved plan's exercises after a merge. Two entries with rep ranges of their own stay two. */
+function movePlanned(movements: Row[], id: string, targetId: string, cardio: boolean): Row[] {
+  if (!movements.some((movement) => movement.exercise_id === id)) return movements;
+  const kept: Row[] = [];
+  let first: Row | null = null;
+  for (const movement of movements) {
+    if (movement.exercise_id === id) movement.exercise_id = targetId;
+    if (movement.exercise_id === targetId && !cardio) {
+      if (first) {
+        const ranges = [first, movement].map((item) => item.rep_range).filter(Boolean);
+        const sets: Row[] = [...first.sets, ...movement.sets];
+        if (sets.length <= 50 && ranges.every((item) => JSON.stringify(item) === JSON.stringify(ranges[0]))) {
+          Object.assign(first, { sets, rep_range: ranges[0] ?? null });
+          continue;
+        }
+      }
+      first ??= movement;
+    }
+    kept.push(movement);
+  }
+  return kept;
+}
+
 function mergeExercise(account: Account, id: string, targetId: string): Row {
   const source = find(account.db.exercises, id, 'Exercise');
   const target = find(account.db.exercises, targetId, 'Exercise');
@@ -487,19 +598,20 @@ function mergeExercise(account: Account, id: string, targetId: string): Row {
       .join();
   if (muscles(source) !== muscles(target))
     throw refuse(422, 'Exercises must have the same muscle groups to merge.');
-  if (
-    account.db.workouts.some(
-      ({ movements }) =>
-        movements.some((item: Row) => item.exercise_id === id) &&
-        movements.some((item: Row) => item.exercise_id === targetId),
-    )
-  )
-    throw refuse(409, 'Both exercises are in the same workout, so they cannot be merged.');
-  for (const workout of account.db.workouts)
-    for (const movement of workout.movements) if (movement.exercise_id === id) movement.exercise_id = targetId;
-  for (const routine of account.db.routines)
-    for (const day of routine.days)
-      for (const movement of day.movements) if (movement.exercise_id === id) movement.exercise_id = targetId;
+  const cardio = target.kind === 'cardio';
+  for (const workout of account.db.workouts) {
+    const moved = workout.movements.filter((movement: Row) => movement.exercise_id === id);
+    const both = moved.length && workout.movements.some((movement: Row) => movement.exercise_id === targetId);
+    for (const movement of moved) movement.exercise_id = targetId;
+    if (!both || cardio) continue;
+    // The entries that are left keep their order numbers, so cardio sessions stay with theirs.
+    workout.movements = exercisesOnce(account, workout.movements);
+    const order = workout.movements.map((movement: Row) => movement.order_index);
+    numberWorkout(workout);
+    workout.movements.forEach((movement: Row, index: number) => (movement.order_index = order[index]));
+  }
+  for (const plan of [...account.db.routines.flatMap((routine) => routine.days), ...account.db.workout_type_exercises])
+    plan.movements = movePlanned(plan.movements, id, targetId, cardio);
   target.merged_from_ids = [...(target.merged_from_ids ?? []), id, ...(source.merged_from_ids ?? [])];
   drop(account.db.exercises, source);
   return target;
@@ -947,24 +1059,6 @@ export function write(account: Account, method: string, parts: string[], query: 
     default:
       return undefined;
   }
-}
-
-/** The live workout, kept in step while it is logged: active_workouts.py. */
-export function changeDraft(account: Account, change: Row): Row {
-  const { active_workout: current } = account.db;
-  const remote = current.draft;
-  const conflict = { ...current, conflict: true };
-  if (JSON.stringify(change.draft) === JSON.stringify(remote)) return { ...current, conflict: false };
-  const finished =
-    change.draft && account.db.workouts.some((row) => row.client_session_id === change.draft.clientSessionId);
-  if (finished) return conflict;
-  if (change.base === null) {
-    if (remote !== null || change.revision !== current.revision) return conflict;
-  } else if (!remote || remote.clientSessionId !== change.base.clientSessionId) return conflict;
-  else if (change.draft === null && change.revision !== current.revision) return conflict;
-  else if (change.draft && change.draft.clientSessionId !== remote.clientSessionId && !change.replace) return conflict;
-  account.saveDraft({ revision: current.revision + 1, draft: change.draft });
-  return { ...account.db.active_workout, conflict: false };
 }
 
 export { lastMachines, readMapping };

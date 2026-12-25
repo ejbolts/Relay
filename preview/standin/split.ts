@@ -37,7 +37,8 @@ function logged(account: Account, start: string, end: string): Array<[string, st
 interface Progress {
   step: number;
   nextDate: string;
-  missed: Array<[string, string[]]>;
+  /** Past days whose workout was not done, with the step the split stood on. */
+  missed: Array<[day: string, step: number]>;
 }
 
 /** Replays logged workouts through a split that only advances when its workouts are done. */
@@ -46,7 +47,7 @@ function follow(split: Row, done: Array<[string, string]>, today: string, shifts
   const size = steps.length;
   let index = 0;
   let rested = false;
-  const missed: Array<[string, string[]]> = [];
+  const missed: Progress['missed'] = [];
   const shiftOn = new Map(shifts.map((shift) => [shift.from_date, shift]));
   const arrive = (position: number) => {
     if (!steps[position].length) rested = false;
@@ -72,7 +73,7 @@ function follow(split: Row, done: Array<[string, string]>, today: string, shifts
     }
     if (day < today && !progressed) {
       if (!steps[index].length) index = (index + 1) % size;
-      else if (rested) missed.push([day, steps[index]]);
+      else if (rested) missed.push([day, index]);
       else rested = true;
     }
   }
@@ -93,13 +94,14 @@ export function splitRead(account: Account, today: string): Row | null {
   const shifts = savedShifts(account, split);
   const progress = splitProgress(account, split, today, shifts);
   const since = addDays(today, -LOOKBACK_DAYS);
-  let missed: Array<[string, string[]]> = [];
+  let missed: Progress['missed'] = [];
   if (split.enabled && progress) missed = progress.missed;
   else if (split.enabled) {
     const done = new Set(logged(account, since, today).map((item) => item.join('|')));
     for (let day = maxDay(since, split.start_date); day < today; day = addDays(day, 1)) {
-      const planned = typeIds(split.steps[calendarStep(split, shifts, day)]);
-      if (planned.length && !planned.some((type) => done.has(`${day}|${type}`))) missed.push([day, planned]);
+      const step = calendarStep(split, shifts, day);
+      const planned = typeIds(split.steps[step]);
+      if (planned.length && !planned.some((type) => done.has(`${day}|${type}`))) missed.push([day, step]);
     }
   }
   return {
@@ -109,11 +111,10 @@ export function splitRead(account: Account, today: string): Row | null {
     next_date: progress ? progress.nextDate : null,
     missed_days: missed
       .filter(([day]) => day >= since)
-      .map(([workout_date, types]) => ({
-        workout_date,
-        workout_type_id: types[0],
-        workout_type_ids: types,
-      })),
+      .map(([workout_date, step]) => {
+        const types = typeIds(split.steps[step]);
+        return { workout_date, workout_type_id: types[0], workout_type_ids: types, step };
+      }),
     shift: shifts.length ? { ...shifts[shifts.length - 1], rest_saved: false } : null,
   };
 }
@@ -142,7 +143,8 @@ export function readRoutineDay(account: Account, day: Row): Row {
     extra_workout_types: (day.extra_workout_type_ids ?? []).map((id: string) => types.get(id)).filter(Boolean),
     movements: day.movements.map((movement: Row) => ({
       ...movement,
-      exercise: account.exercise(movement.exercise_id),
+      // Favourites belong to the exercise list, not to a plan someone else can copy.
+      exercise: { ...account.exercise(movement.exercise_id), is_favorite: false },
     })),
   };
 }

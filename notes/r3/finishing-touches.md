@@ -1,24 +1,45 @@
-## STATUS (24 Dec, 22:21 UTC): paused for the usage window. All edits are pushed (`136b6a96`), some checks are left
-Branch `feature/finishing-touches`, folder `/home/user/wt/finishing-touches`, on develop `6b2d36a1`. No pull request opened. PR text (pictures and "How it was checked" still missing): `/tmp/relay-review/pr/finishing-touches.md`. Servers 8389 and 8390 are stopped.
+## STATUS (25 Dec, 01:27 UTC): ready for a reviewer, head `9452a170`
+Branch `feature/finishing-touches`, folder `/home/user/wt/finishing-touches`, on develop `6b2d36a1`, with **#692 merged in**. Pushed, clean. No pull request opened. PR text: `/tmp/relay-review/pr/finishing-touches.md`. No servers running.
 
-**Done**
-- All nine edits, release bullet, PARITY bullet. tsc, eslint and Prettier clean.
-- 62 related frontend test files, run before the last two CSS commits: all pass except 7 tests that wait 1 s for the lazily loaded emoji picker. One of them also fails in the A18 folder, which has none of these changes (machine load 55 to 65).
-- Mobile: typecheck clean, 52 Jest tests related to the settings search and the guides pass.
-- Tab-bar focus, 45 Tab stops at 390x844: base 7 stops under the bar on Home, 4 on Social, 4 on Body; now 0 on each. Training was 0 on the base and was not repeated.
-- Focus after a popup from an exercise's menu, keyboard only (Swap, Group as superset, Reorder, note, then Escape): base nowhere (body) in all four, now on that exercise's menu in all four.
-- Message after "Wear border": seen in the running app, light (sample-regular) and dark (sample-edge). When several are worn or pinned in one go, the last one's message shows. "Badge pinned to your profile" is covered by the unit test, not yet seen in the app.
-- Popups at 320x844, 200 %: titles and labels no longer cut or under the x in weigh-in, new goal, measurements, delete measurements, edit split, react and import review.
+**Why #692 is in it:** with 53 open pull requests every place in the release list is taken, `note-anchor.py` finds none free. The best place without #692 still met #676. After #692's own line there is no conflict. `merge-order.py --only none --pairs feature/finishing-touches` lists no conflicting pair (54 branches). The PARITY line now follows "Guides".
 
-**Found and fixed today**
-- The browser limits a dialog to "100% - 6px - 2em", so with 200 % text it lost a fifth of the phone's width. `popupDialog.css` now caps that, and so do the header of a full-screen popup and its Save button (`pulse.css`), and the base popup width (`styles.css`). The last one is not in the build that was checked.
+**Items** (all under `frontend/src`)
+1. Large text in popups, with both faults the coordinator added ("Edit split" under Save, x over the title): `popupDialog.css`, `styles.css` (base popup width), `pulse.css` (`.overlay-header-save`), `bodyMeasurementHistory.css` (Lose / Gain / Maintain wrap). The browser's own limit "100% - 6px - 2em" took a fifth of a 320 px phone at 200 %; it is capped now.
+2. Cardio metrics: five fixed colours in `styles.css` are theme colours now.
+3. Dark line under an exercise in an opened workout: old rule removed from `styles.css`.
+4. Notification date on its own line: `FollowNotifications.tsx/.css`.
+5. App guide: `appGuideSteps.ts`, same words as the C8 branch.
+6. "Profile name": `ProfileIdentity.tsx`, `settingsSearchIndex.ts`, `SharedProfiles.tsx`.
+7. Message after pinning or wearing: `useToastOnClose.ts`, `UnlockSpotlight.tsx`.
+8. Keyboard focus: `scroll-padding-bottom` in `pulse.css`; `dialogFocus.ts` returns to the menu that opened the popup.
 
-**Left**
-1. New build, then `bash q3.sh` (build, both servers, popups at four sizes, dark and other-size pictures).
-2. Popups at 390x844, 100 %: all eight have the same measurements as on the base (title, buttons, header, footer). Repeat once on the new build, because of the `styles.css` line.
-3. "New goal" still scrolls sideways at 200 % (377 in 254 px; its own Lose / Gain content, not the shared rule): report it, unless it is a line. Notifications was not measured after the fix (the Weekly review popup opened over it).
-4. At 200 % the "Edit split" title stands close to the back button: measure.
-5. See the "Badge pinned" message in the app (a queue whose last item is a badge); wrap check of touched screens; console errors.
-6. Related frontend tests for popups once more, `merge.sh`, final report, stop servers by pid.
+**Measured**
+| Popups, 200 % text | Before | After |
+| --- | --- | --- |
+| 320 px, title under a button | 8 of 8 | 0 |
+| 320 px, main button label cut | 4 | 0 |
+| 320 px, popup scrolls sideways | 6 | 1 (Notifications, its page numbers) |
+| 360 px, "Edit split" under Save | yes | no |
 
-**Next command:** `cd /tmp/relay-review/finishing && bash q3.sh > q3.log 2>&1` (in the background, about 25 minutes)
+- Eight popups at 390x844 and 100 %: title, buttons, header and footer measure the same as on the base.
+- Tab stops under the tab bar (45 presses, 390x844): Home 7, Social 4, Body 4 before, 0 after. Training had 0 before and was not repeated.
+- Menu > Swap / Group as superset / Reorder / note > Escape: focus on nothing before, on the menu after.
+- "Badge pinned to your profile" (light) and "Border on your profile" (light, dark) seen in the app. The message shows when the popup closes, for 3 seconds; after several, only the last one's.
+
+**Checks**
+- tsc, build, Prettier clean; eslint clean on the code (only CSS and notes changed since).
+- Web tests: the related files run twice, plus 197 tests of the touched files after the last code change, all pass. Five tests in FriendsActivity, SharedWorkoutHistory, WorkoutComments, WorkoutReactionControl and WorkoutReactionPeople fail here: they wait 1 s for the lazily loaded emoji picker, at a machine load of 45 to 65. With a 30 s wait (temporary file, removed again) all 66 pass. CI must confirm.
+- Mobile: typecheck clean, 52 related Jest tests pass. No `mobile/` source file changed. (Run before #692 was merged in; #692 changes only PARITY.md there.)
+- Wrapping check, inbox, body, friends: one new place, "commented on" on two lines at 320 px, where the base drew the date over the workout name. Ten Body findings the old baseline did not list at those widths: the base run on the same widths shows no difference, but it did not reach every Body state.
+- Console: no errors, except one 404 for sample-edge that the base has too.
+- Pictures: `/tmp/relay-review/media/finishing-touches/`, light and dark at 390x844; Notifications also 360x780, 440x956, 1440x900; popups at 200 % at 320, 360, 390.
+
+**For the shared tools:** `wrap-screens.mjs` finds the people search by the placeholder "ccount name", which this branch and A17 change. `input[placeholder*="ame or UUID"]` works with old and new.
+
+**What a reviewer should attack**
+- Popups with their own width rule at 200 % (muscle credits, sign-in help, install guide): not changed, not measured.
+- Focus scrolling: tap fields near the bottom of each tab, and with the on-screen keyboard open (not tested on a real phone).
+- Wear a border, then Next through several, then close with x.
+- Notifications at 360 px: rows that shared a line with the date are one line taller. Is that worth it?
+
+**Left out:** "Display name" at sign-up (#677), focus after removing an exercise (#688), sideways scroll of the page numbers in Notifications at 200 % (its own layout).

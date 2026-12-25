@@ -76,6 +76,10 @@ for (const [path, server] of Object.entries(answers)) {
   if (path.startsWith('WRITE') || !path.includes(only)) continue;
   const started = performance.now();
   const here = await preview.ask('GET', path);
+  // In the order of their ids, which each side makes for itself.
+  if (path === '/api/routines') here.body.sort((a, b) => (a.name < b.name ? -1 : 1));
   report(path, server, here, Math.round(performance.now() - started));
 }
 console.log(`${key}: ${agree} of ${Object.keys(answers).length} answers agree`);
+// Anything the README does not list as expected needs a look before the preview is shown.
+process.exitCode = agree === Object.keys(answers).length ? 0 : 1;

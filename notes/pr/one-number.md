@@ -1,11 +1,11 @@
-**Merge #712 first.** This branch contains its commits. Planned as {{plan:C8|C8 in the review's change list}}.
+**Merge #694, #712, #724 and #727 first**, and what #727 needs before it (#679, #680, #698, #699, #717, #726). They are already merged into this branch, so nothing has to be settled by hand; until then their changes show up here too. Planned as {{plan:C8|C8 in the review's change list}}.
 
 ## What changed and why
 
 The same training could show different numbers: 17 sets on Home and 12 on Social, 3 sets in the logger and 2 once you finished, 5 workouts in a block and 3 on Training. Now each word means one thing everywhere.
 
 - **"Workouts"** are workouts with strength work. **"Cardio"** is one session per cardio exercise, also when it was part of a workout. Home, Training, the weekly review, blocks and friends' profiles all count this way.
-- **"Sets" are working sets.** The logger, its finish question, Home's friends card and Train together no longer add in warm-ups or cardio. The finish question names them on their own line.
+- **"Sets" are working sets.** The logger, its finish question, the question about an unfinished workout, Home's friends card and Train together no longer add in warm-ups or cardio. The finish question names them on their own line.
 - **Zone minutes say "–" until you set heart-rate zones,** because they aren't known yet. "Set zones" is right below.
 - **A finished block shows the days its totals cover,** and its planned end as "planned to 20 Dec".
 - **When the exercise list only shows one block, it says so:** "Not in this block", and a "This block" button that brings back all time.
@@ -13,12 +13,47 @@ The same training could show different numbers: 17 sets on Home and 12 on Social
 
 ## Before and after
 
-| Before | After |
+Both sides have the other pull requests above.
+
+| Training, before | After |
 | --- | --- |
-| {{img:/tmp/relay-review/media/one-number/before-training.png|Before: Training says 43 workouts logged}} | {{img:/tmp/relay-review/media/one-number/after-training.png|After: 43 workouts and 18 cardio, as on Home}} |
-| {{img:/tmp/relay-review/media/one-number/before-finish-question.png|Before: 3 of 20 sets ticked, warm-ups included}} | {{img:/tmp/relay-review/media/one-number/after-finish-question.png|After: 2 of 15 working sets ticked, warm-ups on their own line}} |
-| {{img:/tmp/relay-review/media/one-number/before-exercises-in-block.png|Before: exercises outside the block say Not trained}} | {{img:/tmp/relay-review/media/one-number/after-exercises-in-block.png|After: Not in this block, with a This block button}} |
-| {{img:/tmp/relay-review/media/one-number/before-block-summary.png|Before: the block's dates end before its totals do}} | {{img:/tmp/relay-review/media/one-number/after-block-summary.png|After: the dates the totals cover, and the planned end}} |
+| {{img:/tmp/relay-review/media/one-number/training-before-390x844.png|Before at 390 pixels: Training says 43 workouts logged}} | {{img:/tmp/relay-review/media/one-number/training-after-390x844.png|After at 390 pixels: 43 workouts and 18 cardio, as on Home}} |
+
+| Finish with unticked sets, before | After |
+| --- | --- |
+| {{img:/tmp/relay-review/media/one-number/finish-question-before-390x844.png|Before at 390 pixels: 3 of 20 sets ticked, warm-ups included}} | {{img:/tmp/relay-review/media/one-number/finish-question-after-390x844.png|After at 390 pixels: 2 of 15 working sets ticked, warm-ups on their own line}} |
+
+| The exercise list while it shows one block, before | After |
+| --- | --- |
+| {{img:/tmp/relay-review/media/one-number/exercises-in-block-before-390x844.png|Before at 390 pixels: exercises outside the block say Not trained}} | {{img:/tmp/relay-review/media/one-number/exercises-in-block-after-390x844.png|After at 390 pixels: Not in this block, with a This block button}} |
+
+| A finished block's summary, before | After |
+| --- | --- |
+| {{img:/tmp/relay-review/media/one-number/block-summary-before-390x844.png|Before at 390 pixels: the dates end before the totals do}} | {{img:/tmp/relay-review/media/one-number/block-summary-after-390x844.png|After at 390 pixels: the dates the totals cover, and the planned end}} |
+
+<details><summary>The same at 360 and 440 pixels</summary>
+
+| Training, before | After |
+| --- | --- |
+| {{img:/tmp/relay-review/media/one-number/training-before-360x780.png|Before at 360 pixels: Training says 43 workouts logged}} | {{img:/tmp/relay-review/media/one-number/training-after-360x780.png|After at 360 pixels: 43 workouts and 18 cardio, as on Home}} |
+| {{img:/tmp/relay-review/media/one-number/training-before-440x956.png|Before at 440 pixels: Training says 43 workouts logged}} | {{img:/tmp/relay-review/media/one-number/training-after-440x956.png|After at 440 pixels: 43 workouts and 18 cardio, as on Home}} |
+
+| Finish with unticked sets, before | After |
+| --- | --- |
+| {{img:/tmp/relay-review/media/one-number/finish-question-before-360x780.png|Before at 360 pixels: 3 of 20 sets ticked, warm-ups included}} | {{img:/tmp/relay-review/media/one-number/finish-question-after-360x780.png|After at 360 pixels: 2 of 15 working sets ticked, warm-ups on their own line}} |
+| {{img:/tmp/relay-review/media/one-number/finish-question-before-440x956.png|Before at 440 pixels: 3 of 20 sets ticked, warm-ups included}} | {{img:/tmp/relay-review/media/one-number/finish-question-after-440x956.png|After at 440 pixels: 2 of 15 working sets ticked, warm-ups on their own line}} |
+
+| The exercise list while it shows one block, before | After |
+| --- | --- |
+| {{img:/tmp/relay-review/media/one-number/exercises-in-block-before-360x780.png|Before at 360 pixels: exercises outside the block say Not trained}} | {{img:/tmp/relay-review/media/one-number/exercises-in-block-after-360x780.png|After at 360 pixels: Not in this block, with a This block button}} |
+| {{img:/tmp/relay-review/media/one-number/exercises-in-block-before-440x956.png|Before at 440 pixels: exercises outside the block say Not trained}} | {{img:/tmp/relay-review/media/one-number/exercises-in-block-after-440x956.png|After at 440 pixels: Not in this block, with a This block button}} |
+
+| A finished block's summary, before | After |
+| --- | --- |
+| {{img:/tmp/relay-review/media/one-number/block-summary-before-360x780.png|Before at 360 pixels: the dates end before the totals do}} | {{img:/tmp/relay-review/media/one-number/block-summary-after-360x780.png|After at 360 pixels: the dates the totals cover, and the planned end}} |
+| {{img:/tmp/relay-review/media/one-number/block-summary-before-440x956.png|Before at 440 pixels: the dates end before the totals do}} | {{img:/tmp/relay-review/media/one-number/block-summary-after-440x956.png|After at 440 pixels: the dates the totals cover, and the planned end}} |
+
+</details>
 
 ## How it was checked
 

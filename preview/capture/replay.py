@@ -9,6 +9,7 @@ the answers are those for the untouched sample. check/compare.mjs reads the resu
 from __future__ import annotations
 
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -28,6 +29,8 @@ PATHS = """
 /api/calendar?start=2026-12-01&end=2026-12-31
 /api/dashboard?on_date={day} /api/exercise-history-baselines?before=2026-12-01
 /api/muscle-volume /api/sharing/profiles/{me}
+/api/workout-search?q=bench&page=1 /api/workout-search?q=Military%20press&page=1
+/api/workout-search?q=felt&page=1 /api/workout-search?q=push&page=2 /api/workout-search?q=x&page=1
 """.split()
 
 
@@ -43,7 +46,14 @@ def main() -> None:
     writes = json.loads(Path(log[0]).read_text()) if log else []
     ids: dict[str, str] = {}
     answers: dict[str, object] = {}
-    with sample_server() as (sign_in, _):
+    with sample_server() as (sign_in, folder):
+        from app.main import app
+
+        # The preview has no administrator, so nobody finds one here either.
+        with sqlite3.connect(folder / "relay.db") as db:
+            db.execute("update users set disabled_at = created_at where is_admin")
+        # A minute's worth of changes is made in seconds.
+        app.state.save_rate_limiter.allow = lambda *_: True
         client = sign_in(ACCOUNTS.get(account, f"sample-{account}"))
         me = client.get("/api/auth/me").json()["id"]
         for number, item in enumerate(writes):
@@ -63,7 +73,11 @@ def main() -> None:
         wanted += [f"/api/exercises/{item['id']}/machine-settings" for item in exercises[:1]]
         for path in wanted:
             answer = client.get(path)
-            answers[path] = {"status": answer.status_code, "body": answer.json()}
+            body = answer.json()
+            if path == "/api/routines":
+                # In the order of their ids, which each side makes for itself.
+                body.sort(key=lambda item: item["name"])
+            answers[path] = {"status": answer.status_code, "body": body}
     Path(out).write_text(json.dumps({"ids": ids, "answers": answers}))
     print(f"{len(writes)} changes, {len(wanted)} answers")
 

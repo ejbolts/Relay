@@ -15,6 +15,8 @@ def put(anchor):
         j=next((k for k,l in enumerate(L) if l.startswith(pre+anchor)),None)
         if j is None: return False
         L.insert(j+1,line); open(f'{w}/{p}','w').write('\n'.join(L))
+    try: json.load(open(f'{w}/{F[1][0]}'))
+    except ValueError: return False  # after the last bullet the comma is missing
     return True
 head=g('rev-parse','HEAD').stdout.strip()
 for a in n:
@@ -23,3 +25,7 @@ for a in n:
     bad=[h for h in heads if any(p in g('merge-tree','--write-tree','--name-only',c,'origin/'+h).stdout.split('\n\n')[0] for p,_ in F)]
     print(a,len(bad),bad[:3],flush=True)
     if not bad: print('FREE',a); break
+else:
+    for p,_ in F: open(f'{w}/{p}','w').write('\n'.join(orig[p]))
+    g('reset','-q',F[0][0],F[1][0])
+    print('NO FREE PLACE: nothing changed. Put the bullet directly after the bullet of a pull request your branch contains (both files), then check with merge-order.py --pairs.')

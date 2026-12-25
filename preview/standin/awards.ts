@@ -2,7 +2,7 @@
 import type { Account } from './account';
 import { cardioSessions, isOnFoot } from './cardio';
 import { muscleCredits } from './dashboard';
-import { addDays, byText, daysBetween, groupBy, minDay, Refusal, type Row, startOfWeek, sum, weekday } from './lib';
+import { addDays, byText, daysBetween, groupBy, maxDay, minDay, Refusal, round, type Row, runLengths, startOfWeek, sum, weekday } from './lib';
 import { allRecords } from './records';
 
 const KG_TO_LB = 2.2046226218;
@@ -13,13 +13,15 @@ type Target = number | [number, number];
 const steps = (metric: string, key: string, targets: Target[]): Array<[string, string, Target]> =>
   targets.map((target, index) => [`${key}-${index + 1}`, metric, target]);
 const BORDERS: Array<[key: string, metric: string, target: Target]> = [
-  ['seven-straight', 'log_streak', 7],
-  ['locked-in', 'log_streak', 30],
-  ['hundred-days', 'log_streak', 100],
+  ['seven-straight', 'logged_21_days', 7],
+  ['locked-in', 'logged_90_days', 30],
+  ['hundred-days', 'logged_200_days', 100],
   ['first-steps', 'workouts', 5],
   ['regular', 'workouts', 50],
   ['centurion', 'workouts', 100],
   ['veteran', 'workouts', 250],
+  ['old-guard', 'workouts', 500],
+  ['living-legend', 'workouts', 1000],
   ['monday-club', 'monday_streak', 12],
   ['dawn-patrol', 'early_starts', 25],
   ['night-shift', 'late_starts', 25],
@@ -28,8 +30,13 @@ const BORDERS: Array<[key: string, metric: string, target: Target]> = [
   ['iron-habit', 'week_streak', 16],
   ['iron-legion', 'legion_weeks', 26],
   ['four-seasons', 'months_trained', 12],
+  ['eight-seasons', 'months_in_all', 24],
+  ['twelve-seasons', 'months_in_all', 36],
+  ['twenty-seasons', 'months_in_all', 60],
   ['whale-lifter', 'tonnes', 200],
   ['million-kilo', 'tonnes', 1000],
+  ['moonshot', 'tonnes', 3000],
+  ['iron-lady', 'tonnes', 7300],
   ['on-the-clock', 'training_hours', 25],
   ['hundred-hours', 'training_hours', 100],
   ['clockwork', 'training_hours', 300],
@@ -95,7 +102,6 @@ const REGIONS = [
   words('shoulders,shoulder,delts,delt,deltoids,front delts,side delts,rear deltoids,rear delts'),
   words('arms,arm,biceps,bicep,triceps,tricep,forearms,forearm,chest / triceps'),
 ];
-const WEEK_DAYS: Record<string, number> = { week_streak: 4, legion_weeks: 5 };
 const CLIMB_DAYS: Record<string, number> = { climb_45_m: 45, climb_180_m: 180 };
 
 interface History {
@@ -211,41 +217,140 @@ function history(account: Account): History {
   });
 }
 
-function streak(days: Iterable<string>, unit: string, step: number, since: string): Row {
-  const read: Row = {
+/** What some borders count in a row, and how much of it they let someone miss: runs.py. */
+interface RunRule {
+  unit: 'Mondays' | 'weeks' | 'months';
+  /** Training days that make one count. */
+  days: number;
+  missed: number;
+  span: number;
+}
+const WEEKS_OFF = { missed: 2, span: 8 };
+const RUNS: Record<string, RunRule> = {
+  monday_streak: { unit: 'Mondays', days: 1, ...WEEKS_OFF },
+  week_streak: { unit: 'weeks', days: 4, ...WEEKS_OFF },
+  legion_weeks: { unit: 'weeks', days: 5, ...WEEKS_OFF },
+  months_trained: { unit: 'months', days: 4, missed: 2, span: 12 },
+};
+/** Days logged inside a window of this many. */
+const WINDOWS: Record<string, number> = { logged_21_days: 21, logged_90_days: 90, logged_200_days: 200 };
+/** These first asked for their number without a miss; who met that keeps the day it gave. */
+const FIRST_RULES = new Set([
+  'seven-straight',
+  'locked-in',
+  'hundred-days',
+  'monday-club',
+  'iron-habit',
+  'iron-legion',
+  'four-seasons',
+]);
+
+const month = (day: string) => day.slice(0, 7);
+const runNumber = (unit: RunRule['unit'], day: string) =>
+  unit === 'months'
+    ? Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1
+    : Math.floor(daysBetween('1970-01-01', day) / 7);
+
+/** The first day of the week or month (or the Monday) this many after the one from `first`. */
+function runDay(unit: RunRule['unit'], first: string, count: number): string {
+  if (unit !== 'months') return addDays(first, 7 * count);
+  const number = runNumber(unit, first) + count;
+  return `${Math.floor(number / 12)}-${String((number % 12) + 1).padStart(2, '0')}-01`;
+}
+
+/** Each Monday, week or month trained enough, by its first day, with the day that did it. */
+function countedDays(days: string[], rule: RunRule, week: (day: string) => string): Map<string, string> {
+  const counted = new Map<string, string>();
+  const trained = new Map<string, number>();
+  for (const day of days) {
+    if (rule.unit === 'Mondays' && weekday(day)) continue;
+    const first = rule.unit === 'weeks' ? week(day) : rule.unit === 'months' ? `${month(day)}-01` : day;
+    trained.set(first, (trained.get(first) ?? 0) + 1);
+    if (trained.get(first) === rule.days) counted.set(first, day);
+  }
+  return counted;
+}
+
+const noStreak = (unit: string): Row => ({
+  unit,
+  current: 0,
+  current_start: null,
+  current_end: null,
+  best: 0,
+  best_start: null,
+  best_end: null,
+  active: false,
+  broken_on: null,
+});
+
+/** The latest and the longest run of these Mondays, weeks or months. */
+function runDetails(counted: string[], rule: RunRule, through: string, week: (day: string) => string): Row {
+  const { unit, missed, span } = rule;
+  const read = noStreak(unit);
+  if (!counted.length) return read;
+  const numbers = counted.map((first) => runNumber(unit, first));
+  // The next one that can still count: this week or month, or the first Monday from today.
+  const upcoming = runNumber(
     unit,
-    current: 0,
-    current_start: null,
-    current_end: null,
-    best: 0,
-    best_start: null,
-    best_end: null,
-    active: false,
-    broken_on: null,
-  };
-  let start = '';
-  let end = '';
-  let length = 0;
-  const close = () => {
-    if (!length) return;
-    Object.assign(read, { current: length, current_start: start, current_end: end });
-    if (length >= read.best) Object.assign(read, { best: length, best_start: start, best_end: end });
-  };
-  for (const day of [...new Set(days)].sort()) {
-    if (length && daysBetween(end, day) !== step) {
-      close();
-      length = 0;
-    }
-    if (!length) start = day;
-    length += 1;
-    end = day;
+    unit === 'Mondays' ? addDays(through, (7 - weekday(through)) % 7) : unit === 'weeks' ? week(through) : through,
+  );
+  const lengths = runLengths(numbers, missed, span);
+  const lastDay = (first: string) =>
+    unit === 'Mondays' ? first : minDay(addDays(runDay(unit, first, 1), -1), through);
+  const end = counted.length - 1;
+  read.best = Math.max(...lengths);
+  const last = lengths.lastIndexOf(read.best);
+  read.best_start = counted[last - read.best + 1];
+  read.best_end = lastDay(counted[last]);
+  read.current = lengths[end];
+  read.active = true;
+  if (upcoming > numbers[end]) {
+    // The run that counting the next one would carry on.
+    const open = runLengths([...numbers, upcoming], missed, span)[end + 1] - 1;
+    read.active = open > 0;
+    read.current = open || lengths[end];
   }
-  close();
-  if (read.current_end) {
-    read.active = read.current_end >= since;
-    if (!read.active) read.broken_on = addDays(read.current_end, step);
-  }
+  read.current_start = counted[counted.length - read.current];
+  read.current_end = lastDay(counted[end]);
+  if (!read.active) read.broken_on = runDay(unit, counted[end], missed + 1);
   return read;
+}
+
+/** The days logged in the `span` days up to `through`, and the most in any such window. */
+function windowDetails(logged: string[], span: number, through: string): Row {
+  const read = noStreak('days');
+  let first = 0;
+  logged.forEach((day, last) => {
+    while (daysBetween(logged[first], day) >= span) first += 1;
+    if (last - first + 1 >= read.best)
+      Object.assign(read, { best: last - first + 1, best_start: logged[first], best_end: day });
+  });
+  const recent = logged.filter((day) => day > addDays(through, -span));
+  if (recent.length)
+    Object.assign(read, {
+      current: recent.length,
+      current_start: recent[0],
+      current_end: recent[recent.length - 1],
+      active: true,
+    });
+  return read;
+}
+
+/** The day a border's first rule was met, its number in a row without a miss, if it ever was. */
+function firstRuleDay(account: Account, border: Row): string | null {
+  const measure = MEASURES.get(border.key);
+  if (!measure || !FIRST_RULES.has(border.key)) return null;
+  const { workouts, cardio, weighIns, week } = history(account);
+  const days = workouts.map((row) => row.workout_date as string);
+  const rule = RUNS[measure.metric];
+  const all = rule ? days : [...days, ...cardio.map((row) => row.session_date as string), ...weighIns];
+  const sorted = [...new Set(all)].sort();
+  const counted = rule ? countedDays(sorted, rule, week) : new Map(sorted.map((day) => [day, day]));
+  const numbers = [...counted.keys()].map((day) =>
+    rule ? runNumber(rule.unit, day) : daysBetween('1970-01-01', day),
+  );
+  const at = runLengths(numbers, 0, 2).findIndex((length) => length >= (measure.target as number));
+  return at < 0 ? null : [...counted.values()][at];
 }
 
 interface Stats {
@@ -260,7 +365,6 @@ const tally = (keys: Iterable<string>) => {
   return counts;
 };
 const most = (values: Iterable<number>) => Math.max(0, ...values);
-const month = (day: string) => day.slice(0, 7);
 
 function statsOn(account: Account, through: string): Stats {
   return account.memo(`award-stats:${through}`, () => {
@@ -317,16 +421,6 @@ function statsOn(account: Account, through: string): Stats {
         since = row.day;
       }
     }
-    const months = [...tally(days.map(month))]
-      .filter(([, count]) => count >= 4)
-      .map(([key]) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5)))
-      .sort((a, b) => a - b);
-    let monthRun = 0;
-    let bestMonths = 0;
-    months.forEach((index, position) => {
-      monthRun = months[position - 1] === index - 1 ? monthRun + 1 : 1;
-      bestMonths = Math.max(bestMonths, monthRun);
-    });
     const routines = done
       .map((row) => [
         ...new Set(
@@ -341,29 +435,14 @@ function statsOn(account: Account, through: string): Stats {
       .filter((row) => row.km >= 5)
       .map((row) => Math.ceil((row.seconds * 5) / row.km - 1e-9))
       .filter((seconds) => seconds >= 750);
-    let monday = addDays(through, -weekday(through));
-    if (monday === through) monday = addDays(monday, -7);
+    const logged = [
+      ...new Set([...days, ...moved.map((row) => row.session_date as string), ...weighIns.filter((day) => day <= through)]),
+    ].sort();
+    const inRow = Object.entries(RUNS).map(([metric, rule]) => ({ metric, rule, counted: [...countedDays(days, rule, week).keys()] }));
     const streaks: Record<string, Row> = {
-      log_streak: streak(
-        [...days, ...moved.map((row) => row.session_date), ...weighIns.filter((day) => day <= through)],
-        'days',
-        1,
-        addDays(through, -1),
-      ),
-      monday_streak: streak(days.filter((day) => weekday(day) === 0), 'Mondays', 7, monday),
+      ...Object.fromEntries(Object.entries(WINDOWS).map(([metric, span]) => [metric, windowDetails(logged, span, through)])),
+      ...Object.fromEntries(inRow.map(({ metric, rule, counted: firsts }) => [metric, runDetails(firsts, rule, through, week)])),
     };
-    const perWeek = tally(days.map(week));
-    for (const [metric, needed] of Object.entries(WEEK_DAYS)) {
-      const weeks = streak(
-        [...perWeek].filter(([, count]) => count >= needed).map(([key]) => key),
-        'weeks',
-        7,
-        addDays(week(through), -7),
-      );
-      for (const edge of ['current_end', 'best_end'])
-        if (weeks[edge]) weeks[edge] = minDay(addDays(weeks[edge], 6), through);
-      streaks[metric] = weeks;
-    }
     const ratio = totalRatio(account, lifted);
     return {
       streaks,
@@ -373,10 +452,10 @@ function statsOn(account: Account, through: string): Stats {
         ...Object.fromEntries(Object.entries(streaks).map(([metric, item]) => [metric, item.best])),
         early_starts: starts.filter((time) => time >= '04:00' && time < '07:00').length,
         late_starts: starts.filter((time) => time >= '21:00' || time < '04:00').length,
-        months_trained: bestMonths,
+        months_in_all: inRow.find((item) => item.metric === 'months_trained')!.counted.length,
         same_workout: most(tally(routines).values()),
         balanced_weeks: [...regions.values()].filter((seen) => seen.size === REGIONS.length).length,
-        tonnes: sum(working.map((row) => row.weight * row.reps)) / 1000,
+        tonnes: round(sum(working.map((row) => row.weight * row.reps)), 3) / 1000,
         training_hours:
           sum(
             account
@@ -601,7 +680,7 @@ function borderSource(account: Account, border: Row, day: string): string | null
   if (measure) {
     const { metric } = measure;
     const target = targetFor(measure.target, account.me.sex)!;
-    if (metric === 'total_ratio') return only(lifted.filter((set) => set.lift).map((set) => set.workout));
+    if (metric === 'total_ratio') return only(lifted.filter((set) => set.lift && set.lift !== 'press').map((set) => set.workout));
     if (metric in LIFT_TEXT)
       return only(
         lifted
@@ -656,6 +735,8 @@ const capturedDay = (account: Account, border: Row): string | null =>
 
 /** The first day the history supports a border it now grants. */
 function firstDay(account: Account, border: Row, today: string): string {
+  const first = firstRuleDay(account, border);
+  if (first) return first;
   const { workouts, cardio, weighIns, sets } = history(account);
   const days = [
     ...new Set<string>([
@@ -894,7 +975,7 @@ export function readUnlocks(account: Account): Row {
       !awards.met[`${item.kind}:${item.key}`] &&
       (item.kind === 'border' ? borders.get(item.key)?.unlocked : badges.get(item.key)?.earned_on),
   );
-  const since = addDays(account.today(), -30);
+  const since = maxDay(account.db.celebrations_since, addDays(account.today(), -30));
   const fresh = Object.entries(awards.met as Record<string, string>)
     .filter(([id, day]) => !seen.has(id) && day >= since)
     .map(([id, day]) => {
@@ -1001,11 +1082,11 @@ export function collectionProgress(account: Account, start: string, end: string)
 
 const pick = ({ key, name, family, tier }: Row) => ({ key, name, family, tier });
 
-/** The awards deleting a workout would take away, for the delete confirmation. */
-export function deleteImpact(account: Account, without: (run: () => Row) => Row): Row {
+/** The awards a change to a workout would take away. `changed` makes it, runs its argument and undoes it. */
+export function awardImpact(account: Account, changed: (run: () => Row) => Row): Row {
   const before = readBorders(account).borders.filter((item: Row) => item.unlocked);
   const beforeBadges = readBadges(account).badges.filter((item: Row) => item.earned_on);
-  return without(() => {
+  return changed(() => {
     const after = new Set(readBorders(account).borders.filter((item: Row) => item.unlocked).map((item: Row) => item.key));
     const left = new Set(readBadges(account).badges.filter((item: Row) => item.earned_on).map((item: Row) => item.key));
     return {

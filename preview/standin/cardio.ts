@@ -267,10 +267,51 @@ export function cardioOverview(account: Account): Row {
   }));
 }
 
+const TYPED = ['calories_kcal', 'average_heart_rate_bpm', 'average_power_watts', 'average_mets', 'elevation_gain_m'];
+const doneSeconds = (movement: Row) =>
+  sum(movement.sets.filter((set: Row) => set.completed).map((set: Row) => set.duration_seconds ?? 0));
+
+/**
+ * What was typed on a workout's sessions, by the place of the entry that goes on with it: the one
+ * of its own time and distance, and otherwise the next one left.
+ */
+function typedMetrics(account: Account, sessions: Row[], movements: Row[]): Map<number, Row> {
+  const left = [...sessions].sort((a, b) => (a.source_movement_index ?? 0) - (b.source_movement_index ?? 0));
+  const found = new Map<number, Row>();
+  const entries = movements.filter(
+    (movement) => account.exercise(movement.exercise_id).kind === 'cardio' && doneSeconds(movement) >= 60,
+  );
+  for (const alike of [true, false])
+    for (const movement of entries) {
+      if (found.has(movement.order_index)) continue;
+      const minutes = Math.floor(doneSeconds(movement) / 60);
+      const km = round(sum(movement.sets.filter((set: Row) => set.completed).map((set: Row) => set.distance_km ?? 0)), 2);
+      const at = left.findIndex(
+        (item) =>
+          item.exercise_id === movement.exercise_id &&
+          (!alike || (item.duration_minutes === minutes && round(item.distance_km ?? 0, 2) === km)),
+      );
+      if (at >= 0) found.set(movement.order_index, left.splice(at, 1)[0]);
+    }
+  return found;
+}
+
+/** Before a save replaces the sets: calories and heart rate a session has from them are cleared. */
+export function clearEmptiedCardio(account: Account, workout: Row, body: Row) {
+  const sent = new Set(body.movements.flatMap((movement: Row) => movement.sets.flatMap(Object.keys)));
+  for (const session of account.db.cardio) {
+    if (session.source_workout_id !== workout.id) continue;
+    const movement = workout.movements.find((item: Row) => item.order_index === session.source_movement_index);
+    for (const metric of ['calories_kcal', 'average_heart_rate_bpm'])
+      if (sent.has(metric) && movement?.sets.some((set: Row) => set.completed && set[metric] != null)) session[metric] = null;
+  }
+}
+
 /** Mirrors a workout's cardio movements into the cardio list, as every save does. */
-export function syncWorkoutCardio(account: Account, workout: Row) {
+export function syncWorkoutCardio(account: Account, workout: Row, logged = new Map<number, Row>()) {
   const { db } = account;
   const existing = db.cardio.filter((item) => item.source_workout_id === workout.id);
+  const typed = typedMetrics(account, existing, workout.movements);
   const kept: Row[] = [];
   for (const movement of workout.movements) {
     const exercise = account.exercise(movement.exercise_id);
@@ -279,7 +320,7 @@ export function syncWorkoutCardio(account: Account, workout: Row) {
     const seconds = (rows: Row[]) => sum(rows.map((set) => set.duration_seconds ?? 0));
     const minutes = Math.floor(seconds(done) / 60);
     if (minutes < 1) continue;
-    const manual = existing.find((item) => item.exercise_id === exercise.id) ?? {};
+    const manual = typed.get(movement.order_index) ?? logged.get(movement.order_index) ?? {};
     const average = (field: string, places: number) => {
       const rows = done.filter((set: Row) => set[field] != null);
       if (!rows.length) return null;
@@ -297,13 +338,11 @@ export function syncWorkoutCardio(account: Account, workout: Row) {
     };
     const before = existing.find((item) => item.source_movement_index === movement.order_index);
     kept.push({
-      average_power_watts: null,
-      average_mets: null,
-      elevation_gain_m: null,
+      ...account.shapes.cardio,
       qualifies_zone2: false,
       zone: null,
-      ...account.shapes.cardio,
       ...before,
+      ...Object.fromEntries(TYPED.map((name) => [name, manual[name] ?? null])),
       id: before?.id ?? account.newId(),
       created_at: before?.created_at ?? account.timestamp(),
       updated_at: account.timestamp(),

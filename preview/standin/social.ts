@@ -3,7 +3,7 @@ import { REACTIONS, reactionKey } from '../../frontend/src/friendFeedData';
 import { type Account, makeId } from './account';
 import { readBorders } from './awards';
 import { cardioSessions, goalWeeks, zone2Week } from './cardio';
-import { calendarDays, isCardioOnly, streakOf, trainingTime } from './dashboard';
+import { calendarDays, isCardioOnly, streakOf, trainingTime, weekStreak } from './dashboard';
 import { addDays, byText, monthsBefore, Refusal, round, type Row, startOfWeek } from './lib';
 import { allRecords, isPrEligible } from './records';
 import { splitRead } from './split';
@@ -205,6 +205,7 @@ function consistency(account: Account): Row {
   return {
     heatmap: calendarDays(account, null, null).map((day) => ({ ...day, workouts: [] })),
     current_streak: streakOf(days, today),
+    week_streak: weekStreak(account, today),
     training_days: days.filter((day) => day >= first).length,
     workout_types: account.db.workout_types,
     training_split: split && { ...split, routine_id: null },

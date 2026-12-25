@@ -7,3 +7,4 @@
 - Never bring the "- 2.5 / + 2.5" buttons back. No `mobile/` source file may change, only `mobile/PARITY.md` and expected values in mobile tests that a shared rule changes.
 - Popups must be readable at a glance: short sentences, the consequence of each button in a few words.
 - At most about 60 tool calls until your first hand-back; use small scripts that do several steps in one call.
+- **Release note lines (01:05):** every free place between develop's bullets is taken by an open pull request. Don't search with note-anchor.py any more (slow, and it finds nothing). Put your bullet **directly after the bullet of a pull request your branch already contains** (docs/RELEASE-NOTES.md and frontend/release.json, mind the comma), and check that release.json still parses. That merges without a conflict once the other one is in.

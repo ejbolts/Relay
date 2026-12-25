@@ -1,12 +1,8 @@
-> **Safe stop, 22:20 UTC.** Head **b204efca**, pushed, working tree clean. Nothing of mine is running.
-> **Done:** must-fix (an exercise waits, rows and line together, while one of its fields has the focus; it follows once left; a tap is finished first) and should-fix
-> (`refillStart` no longer changes an entry; a StrictMode test runs every update twice). New: `useExerciseInHand.ts`. 22 new tests in the branch; 288 related tests pass
-> (`AppExerciseSwap` "asks every time" only with a longer limit, as before). Types, lint, build pass. No conflict with any open branch except the three old ones.
-> Browser, 390x844, list held until released: old build 70 -> 6170; new build weight empty -> 70, weight 50 -> 70, left alone -> 61x9 61x8 61x7 with "stay at 61 kg", tick from the field logs 50x9.
-> **Left:** in the browser: reps typed, reps left alone, on to the other field; then plan swapped and removed elsewhere, saved machine, deload, 360 and 440 px, dark. Then the ordinary start, discard and finish again.
-> The checks script is written but has never run. In several runs the app waited for the held list before opening the logger (known, not D19's code); `again.sh` retries.
-> **Next command:** `bash /tmp/relay-review/first-start/serve.sh 8419 /home/user/wt/first-start; touch /tmp/relay-review/first-start/new.done; nohup bash /tmp/relay-review/first-start/new2.sh &`
-> (results in `first-start/m?.log`, `c-*.log`). The built app in `frontend/dist` is ecb344f7 or b204efca; they differ only in the place of one line.
+> **Finished, 25 Dec 01:00 UTC.** Head **b204efca**, pushed, no code change since the safe stop. Ready for the second look.
+> **Browser, fresh build:** reps typed (12 stays 12), reps left alone, on to the other field, plan swapped and removed elsewhere, saved machine, deload, 360 px, 440 px dark: all as wanted. Ordinary start, tick, discard, finish: fine.
+> **Start waits for the whole slow answer** only when the device has no saved copy of the workouts (its first full opening never finished). List held 25 s: without a copy 12 of 12 starts waited 24 to 33 s; with a copy 0 of 12 (2.4 to 6.7 s, load about 45).
+> In 16 earlier runs where the copy was not looked at, 1 waited 23.7 s. Cause, read in the code: `preferServer` in `api.ts` has nothing to answer with, and `startWhenHomeConfirmed` in `App.tsx` waits for all opening reads. Not fixed: it would mean starting without any history.
+> Scripts: `/tmp/relay-review/first-start/{focus,checks,starts,starts2,plain}.mjs`; results `m?.log`, `c-*.log`, `w?.log`.
 
 # D19: the first start on a new device is filled in
 

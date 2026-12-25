@@ -34,9 +34,11 @@ const saved = async () => { const l = await (await c.get('/api/workouts?since=' 
 for (const hang of [true, false]) { const name = 'ended';
   await reset(+port); const start = START(); const browser = await chromium.launch(); const r = await go({ port: +port, browser }); const { page } = r; page.setDefaultTimeout(45000);
   await put(start); await page.reload(); await page.waitForFunction(([k, s]) => localStorage.getItem(k)?.includes(s), [KEY, start.clientSessionId]); await page.waitForTimeout(2500); await clearDialogs(page, 800);
-  await page.evaluate(() => (location.hash = '#log')); await page.waitForTimeout(2500); await clearDialogs(page, 500);
+  await page.route(/\/api\/active-workout/, (route) => route.abort('internetdisconnected'));
+  const mine = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY); mine.movements[0].sets.push(set(82.5, 6)); await put(null);
+  await page.addInitScript(([k, d]) => { if (sessionStorage.getItem('d21')) return; sessionStorage.setItem('d21', '1'); localStorage.setItem(k, JSON.stringify(d)); }, [KEY, mine]);
+  await page.evaluate(() => (location.hash = '#log')); await page.reload(); await page.waitForTimeout(2500); await clearDialogs(page, 500);
   if (hang) await page.route(/\/api\/workouts(\/revision|\?|$)/, () => undefined); // never answered
-  await page.route(/\/api\/active-workout/, (route) => route.abort('internetdisconnected')); await put(null);
   const click = (t) => page.evaluate((x) => { const b = [...document.querySelectorAll('button')].filter((y) => y.offsetParent && y.textContent.trim() === x).at(-1); b?.click(); return Boolean(b); }, t);
   await page.unroute(/\/api\/active-workout/); const opened = await click('Finish workout') || await click('Finish'); await page.waitForTimeout(600); const from = Date.now(); const pressed = await click('Finish workout') || await click('Finish');
   let question = null, message = null; while (Date.now() - from < 12000 && !(question && message)) { const now = await page.evaluate(() => [Boolean(document.querySelector('.workout-sync-dialog[open]')), document.body.innerText.includes('Resolve the workout sync conflict')]); if (now[0]) question ??= Date.now() - from; if (now[1]) message ??= Date.now() - from; await page.waitForTimeout(50); }
