@@ -431,7 +431,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** One shared rule picks the nearest reward for turning up, never a heavier lift, and only if it is within reach.
   It reads the copy the app already keeps. The strength standard is explained inside the collection.
 - **Done when:** New, Regular and Heavy each see something true and useful.
-- **Status:** Corrected after its review, being checked.
+- **Status:** Pull request open: [#736](https://github.com/ejbolts/Relay/pull/736).
 
 ### C6. An Autumn season and seven levels for long-time members
 
@@ -688,4 +688,4 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** A first rehearsal with 51 pull requests together: opening Home takes as long as before, but a first visit on a poor connection takes 7.6 s instead of 7.2, because 304 KB instead of 281 arrive before Home. No single pull request shows it.
 - **Plan:** The text of "What's new" (8.5 KB more in the first file), the rules for finishing a workout and for logging cardio, and the questions about lost rewards and unusual weigh-ins move into parts that load later. Each fix goes into the pull request it belongs to.
 - **Done when:** With everything together, no more arrives before Home than today, give or take 5 KB, and the first visit on a poor connection is no slower.
-- **Status:** Being built, first part.
+- **Status:** Built; one browser check and the 4G timing are still open.
