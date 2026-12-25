@@ -2,13 +2,13 @@ import { MAX_INACTIVE_WORKOUT_MS } from './activeWorkoutTimeout';
 import { isStoredSetLogged } from './workoutAutoSave';
 import { validStoredPause } from './workoutPause';
 import type {
-  ExerciseCreateInput,
   MachineSetting,
   RepRange,
   TrackedWorkout,
   WorkoutCategory,
   WorkoutInput,
   WorkoutSetInput,
+  ExerciseCreateInput,
 } from './types';
 
 export const ACTIVE_WORKOUT_DRAFT_KEY = 'gym-video-logger.active-workout.v1';
