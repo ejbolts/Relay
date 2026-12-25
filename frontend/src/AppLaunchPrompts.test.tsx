@@ -7,8 +7,10 @@ import { App } from './App';
 import { api } from './api';
 import { announcedVersion } from './releaseMetadata';
 import { UserContext, type UserSession } from './userContext';
+import { localDateOf } from './utils';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
 import type { DashboardData, User } from './types';
+import { reviewCardioWeek, reviewSet, reviewWorkout } from './weeklyReviewFixtures';
 
 // A silent patch keeps announcing the release whose notes it ships.
 const announced = announcedVersion(metadata);
@@ -166,3 +168,38 @@ it('skips What’s new for an account created after the release', async () => {
   await until(() => homeGuide() !== null);
   expect(whatsNew()).toBeNull();
 }, 30_000);
+
+it.each([
+  ['opens the weekly review once Home has all its figures', true],
+  ['keeps the weekly review back while a part of Home could not be loaded', false],
+])(
+  '%s',
+  async (_name, loaded) => {
+    const day = (daysAgo: number) => {
+      const date = new Date();
+      date.setDate(date.getDate() - ((date.getDay() + 6) % 7) - daysAgo);
+      return localDateOf(date.toISOString());
+    };
+    vi.mocked(api.getAppNotices).mockResolvedValue({
+      release_seen: announced,
+      weekly_review_seen: null,
+    });
+    vi.mocked(api.dashboard).mockResolvedValue({
+      recommendation: null,
+      weekly_sets: { week_start: day(0), week_end: day(-6), muscle_groups: [] },
+      cardio_weeks: [reviewCardioWeek(day(0), 0, {}), reviewCardioWeek(day(7), 0, {})],
+    } as unknown as DashboardData);
+    vi.mocked(api.listWorkouts).mockResolvedValue([
+      reviewWorkout('last', day(6), [reviewSet(100, 5)]),
+    ]);
+    if (!loaded) vi.mocked(api.listPersonalRecords).mockRejectedValue(new Error('No answer'));
+    // Only the review is waiting.
+    window.localStorage.removeItem('gym-logger-home-screen-guide:user-1');
+    await mount();
+    const review = () => document.querySelector('dialog.weekly-review-popup');
+    if (loaded) await until(() => review() !== null);
+    else await settle(2500);
+    expect(review() !== null).toBe(loaded);
+  },
+  30_000,
+);

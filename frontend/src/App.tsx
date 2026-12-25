@@ -2393,6 +2393,7 @@ function AppContent() {
     release: announcement.requested || (turn === 'release' && announcement.open),
     releaseHeld: false,
   });
+  const restAlertReminderOpen = turn === 'rest-alerts';
   const homeGuideShown =
     prompt === null &&
     (homeScreenGuide.requested || (turn === 'home-guide' && homeScreenGuide.open));
@@ -2779,7 +2780,7 @@ function AppContent() {
             onDismiss={() => setCompletionRecords([])}
           />
         )}
-        {turn === 'rest-alerts' && <RestAlertReminder onClose={closeRestAlertReminder} />}
+        {restAlertReminderOpen && <RestAlertReminder onClose={closeRestAlertReminder} />}
         {tipBlocksOpen && (
           <TrainingBlockDialog
             start="new"
