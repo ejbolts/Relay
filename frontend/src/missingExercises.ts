@@ -102,9 +102,15 @@ export async function findMissingExercises(
     if (!wanted || replacements.has(wanted.id)) continue;
     let found = sameExercise(wanted, exercises);
     if (!found) {
-      const { id: _id, ...input } = wanted;
       try {
-        found = await server.create(input);
+        found = await server.create({
+          name: wanted.name,
+          category: wanted.category,
+          kind: wanted.kind,
+          muscle_group: wanted.muscle_group,
+          equipment: wanted.equipment,
+          muscle_set_credits: wanted.muscle_set_credits,
+        });
         exercises = [...exercises, found];
       } catch (reason) {
         // Another tab, or an attempt whose answer was lost, may have made it.
