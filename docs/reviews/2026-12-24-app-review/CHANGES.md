@@ -174,7 +174,7 @@ another one to merge first.
 - **Why:** Three different corners, text sizes and spacings for the same thing.
 - **Plan:** One small stylesheet. Same items, same order.
 - **Done when:** The three menus match in both themes and every row is 44 px high.
-- **Status:** Planned. After A3 and A4.
+- **Status:** Being built.
 
 ### A15. Editing cardio shows cardio
 
@@ -420,7 +420,7 @@ training, "regular" the one with a year. They show the difference between two ve
   by the server only where they differ. "102.5 kg x 5 · beat 100 kg x 5". "Heaviest yet" is information, not a record.
 - **Done when:** The fullest case is readable at 320 px, nothing jumps when the server answers, and phone and server agree
   in tests, including machine adjustment.
-- **Status:** Planned. After the workout-data fixes (A).
+- **Status:** Being built.
 
 ### C5. Your next reward, and a kinder first look
 
@@ -431,7 +431,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** One shared rule picks the nearest reward for turning up, never a heavier lift, and only if it is within reach.
   It reads the copy the app already keeps. The strength standard is explained inside the collection.
 - **Done when:** New, Regular and Heavy each see something true and useful.
-- **Status:** Planned. After C2.
+- **Status:** Being built.
 
 ### C6. An Autumn season and seven levels for long-time members
 
@@ -591,7 +591,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Without a connection it still says "Up next" with a Start button for the same workout, and Share and Resume are grey without a reason.
 - **Plan:** Use what the phone already knows, and one line for the reason.
 - **Done when:** Finished offline, Home shows the day as done.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### D11. Finishing touches
 
@@ -607,7 +607,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** With the 60 new exercises of #676, Clean and Jerk is the second-best swap for a Romanian Deadlift, because extra muscles cost nothing and ties go by name.
 - **Plan:** Order only; the match itself stays.
 - **Done when:** For the lifts affected, the simple swaps come first.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### D13. The exercise list no longer reads a long history set by set
 
@@ -672,7 +672,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** If that save fails, or asks a question, the corrections are gone without a word. The stored workout is safe.
 - **Plan:** Joining waits for the answer, or the editor stays open behind it.
 - **Done when:** Joining at any moment of a slow, refused or lost save keeps every typed number.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### D21. The question about two devices says what each has
 
