@@ -672,7 +672,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** If that save fails, or asks a question, the corrections are gone without a word. The stored workout is safe.
 - **Plan:** Joining waits for the answer, or the editor stays open behind it.
 - **Done when:** Joining at any moment of a slow, refused or lost save keeps every typed number.
-- **Status:** Being built.
+- **Status:** In review.
 
 ### D21. The question about two devices says what each has
 
