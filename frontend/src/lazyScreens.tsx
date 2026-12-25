@@ -234,13 +234,15 @@ export const UnlockCelebrations = lazyComponent(
   () => import('./UnlockSpotlight').then((module) => module.UnlockCelebrations),
   { needed: ({ ready }) => ready, soon: true },
 );
-// What's new brings the earlier releases' notes with it.
+// What's new brings its text with it: this release's notes and the earlier ones.
 export const ReleaseAnnouncement = lazyComponent(
   () =>
     Promise.all([import('./ReleaseAnnouncement'), import('./bundledReleaseHistory')]).then(
-      ([{ ReleaseAnnouncement: Announcement }, { bundledHistory }]) =>
-        function ReleaseAnnouncementWithHistory(props: ComponentProps<typeof Announcement>) {
-          return <Announcement history={bundledHistory} {...props} />;
+      ([{ ReleaseAnnouncement: Announcement }, { bundledRelease, bundledHistory }]) =>
+        function BundledReleaseAnnouncement(
+          props: Omit<ComponentProps<typeof Announcement>, 'release' | 'history'>,
+        ) {
+          return <Announcement release={bundledRelease} history={bundledHistory} {...props} />;
         },
     ),
   dialog(),

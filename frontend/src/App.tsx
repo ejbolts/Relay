@@ -2522,7 +2522,6 @@ function AppContent() {
         />
         {prompt === 'release' && (
           <ReleaseAnnouncement
-            release={announcement.release}
             updateCheck={<AppUpdateCheck {...updateCheck} inDialog />}
             onClose={announcement.dismiss}
           />

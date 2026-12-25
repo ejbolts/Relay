@@ -6,7 +6,7 @@ import { api } from './api';
 import { publishAdminRequestsChanged } from './presence';
 import { notifyNotificationsChanged } from './notificationEvents';
 import metadata from '../release.json';
-import { ReleaseAnnouncement } from './ReleaseAnnouncement';
+import { ReleaseAnnouncement } from './lazyScreens';
 import { ReleaseAnnouncementContext } from './releaseAnnouncementContext';
 import { rememberRelease } from './releaseAnnouncements';
 import { useReleaseAnnouncement } from './useReleaseAnnouncement';
@@ -203,9 +203,7 @@ function ReleaseInbox({
   const announcement = useReleaseAnnouncement(userId);
   return (
     <ReleaseAnnouncementContext.Provider value={announcement}>
-      {announcement.open && (
-        <ReleaseAnnouncement release={announcement.release} onClose={announcement.dismiss} />
-      )}
+      {announcement.open && <ReleaseAnnouncement onClose={announcement.dismiss} />}
       <FollowNotifications active />
       {secondHeader && <FollowNotifications active={false} />}
     </ReleaseAnnouncementContext.Provider>
