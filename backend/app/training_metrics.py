@@ -710,8 +710,9 @@ def rebuild_personal_records(
 ) -> None:
     """Rebuild one user's derived milestone rows after any of their workout mutations.
 
-    A change to workouts alone passes ``exercise_ids``: every exercise in them, before and after.
-    An exercise's records follow from its own sets in order, so no other exercise's can change.
+    A change to workouts or machine photos alone passes ``exercise_ids``: every exercise in them,
+    before and after. An exercise's records follow from its own sets in order, so no other
+    exercise's can change.
 
     The history is replayed as rows (``replay_workouts``) and the records written in one
     statement: building an ORM object for every set and every record was most of the time a
@@ -902,56 +903,51 @@ def _pr(
     )
 
 
-def bodyweight_reach(db: Session, user_id: str, day: date) -> tuple[date | None, date | None]:
-    """The user's weigh-ins either side of ``day`` (None when there is none).
-
-    Training dated strictly between them is all a weigh-in on ``day`` can change: dated
-    lookups (``BodyweightHistory.on``) reach from ``day`` to the next weigh-in, and cardio
-    estimates dated before the first weigh-in use the first one.
-    """
+def exercises_using_weigh_in(db: Session, user_id: str, day: date) -> set[str]:
+    """The exercises whose sets are compared with a weigh-in on ``day``: those trained from that
+    day until the next weigh-in (see ``BodyweightHistory.on``)."""
     dates = BodyMeasurement.measurement_date
-    mine = BodyMeasurement.user_id == user_id
-    return (
-        db.scalar(select(func.max(dates)).where(mine, dates < day)),
-        db.scalar(select(func.min(dates)).where(mine, dates > day)),
+    next_weigh_in = db.scalar(
+        select(func.min(dates)).where(BodyMeasurement.user_id == user_id, dates > day)
     )
+    reached = [TrainingWorkout.user_id == user_id, TrainingWorkout.workout_date >= day]
+    if next_weigh_in is not None:
+        reached.append(TrainingWorkout.workout_date < next_weigh_in)
+    trained = select(WorkoutMovement.exercise_id).join(
+        TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id
+    )
+    return set(db.scalars(trained.where(*reached).distinct()))
 
 
 def refresh_records_after_weigh_in(db: Session, user_id: str, day: date) -> bool:
     """Bring the stored records in line with a weigh-in on ``day`` saved, changed or deleted
     (and flushed), as ``rebuild_personal_records`` would; returns whether any changed.
 
-    Only training between the weigh-ins either side can read a different bodyweight, and only
-    records after the previous weigh-in can follow from it, so the rest is left alone.
+    Only the exercises compared with that weigh-in are replayed. That holds for every kind of
+    lift, since all of them read the bodyweight of the day they were done.
     """
-    after, before = bodyweight_reach(db, user_id, day)
-    reached = [TrainingWorkout.user_id == user_id]
-    if after is not None:
-        reached.append(TrainingWorkout.workout_date > after)
-    if before is not None:
-        reached.append(TrainingWorkout.workout_date < before)
-    if db.scalar(select(TrainingWorkout.id).where(*reached).limit(1)) is None:
-        return False
-    return refresh_personal_records(db, user_id, after)
+    exercise_ids = exercises_using_weigh_in(db, user_id, day)
+    return bool(exercise_ids) and refresh_personal_records(db, user_id, exercise_ids, day)
 
 
-def refresh_personal_records(db: Session, user_id: str, after: date | None = None) -> bool:
-    """Make the stored records achieved after ``after`` (all, when None) what
-    ``rebuild_personal_records`` would store, deleting and adding only rows that differ, and
-    return whether any did.
+def refresh_personal_records(
+    db: Session, user_id: str, exercise_ids: Collection[str], since: date
+) -> bool:
+    """Make these exercises' stored records from ``since`` on what ``rebuild_personal_records``
+    would store, deleting and adding only rows that differ, and return whether any did.
 
-    Replays the history as rows (``replay_workouts``), so it is for changes that leave the
-    workouts as they are, such as weigh-ins; unchanged records keep their rows.
+    Replays the exercises' history as rows (``replay_workouts``), so it is for changes that leave
+    the workouts as they are, such as weigh-ins; unchanged records keep their rows.
     """
     unit = preferred_weight_unit(db, user_id)
     bodyweights = BodyweightHistory(db, user_id)
     factors = normalising_factors(db, user_id)
     wanted: Counter[tuple] = Counter()
     for event in personal_record_events(
-        replay_workouts(db, user_id, date.min), bodyweights, factors
+        replay_workouts(db, user_id, date.min, exercise_ids=exercise_ids), bodyweights, factors
     ):
         achieved = event.workout.workout_date
-        if after is not None and achieved <= after:
+        if achieved < since:
             continue
         reading = record_reading(event, unit, bodyweights.on(achieved, event.item.bodyweight_kg))
         wanted[
@@ -967,9 +963,6 @@ def refresh_personal_records(db: Session, user_id: str, after: date | None = Non
                 reading.formula,
             )
         ] += 1
-    stored = [PersonalRecord.user_id == user_id]
-    if after is not None:
-        stored.append(PersonalRecord.achieved_date > after)
     stale = []
     for row in db.execute(
         select(
@@ -983,7 +976,11 @@ def refresh_personal_records(db: Session, user_id: str, after: date | None = Non
             PersonalRecord.unit,
             PersonalRecord.normalized_weight,
             PersonalRecord.formula,
-        ).where(*stored)
+        ).where(
+            PersonalRecord.user_id == user_id,
+            PersonalRecord.exercise_id.in_(exercise_ids),
+            PersonalRecord.achieved_date >= since,
+        )
     ):
         key = tuple(row[1:])
         if wanted[key] > 0:
