@@ -418,9 +418,17 @@ export interface TrainingSplit {
   rest_saved?: boolean;
   next_date?: string | null;
   /** Past days whose planned workout was not done, from the server's replay (last year only). */
-  missed_days?: { workout_date: string; workout_type_id: string; workout_type_ids?: string[] }[];
+  missed_days?: SplitMissedDay[];
   /** The latest skip: from this date the split stands at this step. */
   shift?: SplitShift | null;
+}
+
+export interface SplitMissedDay {
+  workout_date: string;
+  workout_type_id: string;
+  workout_type_ids?: string[];
+  /** The split day it was; missing from servers before 1.5.0. */
+  step?: number | null;
 }
 
 export interface SplitShift {
@@ -1108,9 +1116,12 @@ export interface ProfileUnlocks {
   unlocks: ProfileUnlock[];
 }
 
-/** A streak border's runs: the latest one and the longest, in days, Mondays or weeks. */
+/**
+ * A streak border's runs: the latest one and the longest, in Mondays, weeks or months, with room
+ * for some time off. In days, the days logged in the border's window up to today, and in its best.
+ */
 export interface BorderStreak {
-  /** "days", "Mondays" or "weeks"; an unknown unit is shown as sent. */
+  /** "days", "Mondays", "weeks" or "months"; an unknown unit is shown as sent. */
   unit: string;
   /** Length of the latest run, 0 if none. */
   current: number;
@@ -1118,7 +1129,7 @@ export interface BorderStreak {
   current_end?: string | null;
   /** The latest run can still be continued. */
   active: boolean;
-  /** When the latest run is over: the first day, Monday or week that was missed. */
+  /** When the latest run is over: the first day of the Monday, week or month whose miss ended it. */
   broken_on?: string | null;
   best: number;
   best_start?: string | null;

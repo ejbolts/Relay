@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   canResumeWorkout,
+  clockTimedWorkout,
+  usesLiveClock,
   liveWorkoutTimes,
   cardioAdjustedEndTime,
   completedCardioDurationSeconds,
@@ -94,6 +96,47 @@ describe('live workout clock times', () => {
     expect(liveWorkoutTimes(finished, 20, '2026-11-27')).toEqual({ start: '00:00', end: '00:20' });
   });
 
+  it('leaves out times of another day than the workout is dated', () => {
+    const wednesday = new Date(2026, 10, 25, 17, 9).getTime();
+    expect(liveWorkoutTimes(wednesday, 45, '2026-11-23')).toBeNull();
+    // Started at 00:20 for the evening before: 00:20 would read as that day's early morning.
+    const night = new Date(2026, 10, 27, 0, 50).getTime();
+    expect(liveWorkoutTimes(night, 30, '2026-11-26')).toBeNull();
+  });
+
+  it('keeps the start of the timer when a break moves the counted start past midnight', () => {
+    const on = (day: number, hour: number, minute: number) =>
+      new Date(2026, 10, day, hour, minute).getTime();
+    // On from 23:00 to 01:30, with an hour's break: 90 minutes back from 01:30 is midnight.
+    expect(liveWorkoutTimes(on(27, 1, 30), 90, '2026-11-26', on(26, 23, 0))).toEqual({
+      start: '23:00',
+      end: '00:30',
+    });
+    // Counted back, it still starts that evening: it ends when it was finished, as always.
+    expect(liveWorkoutTimes(on(27, 0, 30), 60, '2026-11-26', on(26, 23, 0))).toEqual({
+      start: '23:30',
+      end: '00:30',
+    });
+    // The timer has to start on the workout's own day, before the time counted back.
+    expect(liveWorkoutTimes(on(27, 0, 50), 30, '2026-11-26', on(27, 0, 5))).toBeNull();
+    expect(liveWorkoutTimes(on(27, 0, 20), 30, '2026-11-27', on(27, 0, 10))).toBeNull();
+    expect(liveWorkoutTimes(on(27, 0, 50), 30, '2026-11-20', on(26, 23, 0))).toBeNull();
+  });
+
+  it('goes by the real start on the night the clocks change', () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    try {
+      // 23:30 to 03:10 is 160 minutes this night: the clocks skip the hour from two to three.
+      const finished = new Date(2026, 2, 8, 3, 10).getTime();
+      expect(liveWorkoutTimes(finished, 160, '2026-03-07')).toEqual({
+        start: '23:30',
+        end: '02:10',
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('leaves out a full day, which the times would read as zero', () => {
     expect(liveWorkoutTimes(new Date(2026, 10, 19, 9, 0).getTime(), 1440)).toBeNull();
   });
@@ -131,5 +174,35 @@ describe('which saved workouts offer Resume', () => {
       updated_at: at(19, 23, 50).toISOString(),
     };
     expect(canResumeWorkout(resumed, at(20, 2).getTime())).toBe(true);
+  });
+});
+
+describe('a workout the live clock did not time', () => {
+  const at = (day: number, hour: number, minute = 0) =>
+    new Date(2026, 10, day, hour, minute).getTime();
+
+  it('is one dated before the day it was started, except just after midnight', () => {
+    expect(clockTimedWorkout(at(25, 17), '2026-11-25')).toBe(true);
+    expect(clockTimedWorkout(at(25, 17), '2026-11-23')).toBe(false);
+    // A coming day's workout done today was still timed as it was trained.
+    expect(clockTimedWorkout(at(25, 17), '2026-11-26')).toBe(true);
+    // Started a few hours after midnight, it can belong to the evening before.
+    expect(clockTimedWorkout(at(25, 0, 20), '2026-11-24')).toBe(true);
+    expect(clockTimedWorkout(at(25, 5, 59), '2026-11-24')).toBe(true);
+    expect(clockTimedWorkout(at(25, 6), '2026-11-24')).toBe(false);
+    expect(clockTimedWorkout(at(25, 0, 20), '2026-11-23')).toBe(false);
+  });
+
+  it('counts the clock once the time is set', () => {
+    const missed = {
+      startedAt: at(25, 17),
+      workoutDate: '2026-11-23',
+      durationOverrideMinutes: null,
+      pause: { pausedMs: 0, pausedAt: null },
+    };
+    expect(usesLiveClock(missed)).toBe(false);
+    expect(usesLiveClock({ ...missed, durationOverrideMinutes: 45 })).toBe(true);
+    // The app corrects the clock instead of setting a fixed time.
+    expect(usesLiveClock({ ...missed, pause: { ...missed.pause, adjustedMs: 60_000 } })).toBe(true);
   });
 });

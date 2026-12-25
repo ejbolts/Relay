@@ -76,6 +76,11 @@ export interface PendingWorkoutSave {
   finishedAt: number;
   workoutId: string | null;
   payload: WorkoutInput;
+  /**
+   * Only in storage: the payload's minutes are a stand-in and the duration is not known. See
+   * finishedWorkoutQueue.ts, which takes them off again when it reads the entry.
+   */
+  durationUnknown?: true;
 }
 
 function isPendingSave(value: unknown, draft: Record<string, unknown>): boolean {

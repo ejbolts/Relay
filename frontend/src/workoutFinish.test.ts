@@ -284,6 +284,48 @@ describe('saved times after correcting the live clock', () => {
     });
   });
 
+  it('saves the duration but no clock times for a workout logged on another day', () => {
+    // Yesterday's evening typed in this morning: 08:40 is when it was typed, not when it was done.
+    const typedAt = new Date(2026, 10, 23, 8, 35).getTime();
+    for (const workoutDate of ['2026-11-22', '2026-11-24']) {
+      const other = state({ startedAt: typedAt, workoutDate, durationOverrideMinutes: 50 });
+      expect(saved(other, typedAt + minutes(5))).toEqual({
+        start_time: null,
+        end_time: null,
+        duration_minutes: 50,
+      });
+    }
+  });
+
+  it('keeps the start of a workout that ran past midnight', () => {
+    const lateStart = new Date(2026, 10, 22, 23, 0).getTime();
+    const late = state({ startedAt: lateStart });
+    expect(saved(late, lateStart + minutes(80))).toEqual({
+      start_time: '23:00',
+      end_time: '00:20',
+      duration_minutes: 80,
+    });
+    // Paused for 65 minutes: counted back from 00:50, its 45 minutes would begin on the 23rd.
+    const paused = { ...late, pause: { pausedMs: minutes(65), pausedAt: null } };
+    expect(saved(paused, lateStart + minutes(110))).toEqual({
+      start_time: '23:00',
+      end_time: '23:45',
+      duration_minutes: 45,
+    });
+    // Finished the next morning, with the forgotten night taken off its clock.
+    const morning = lateStart + minutes(540);
+    expect(saved(corrected(late, morning, 45), morning)).toEqual({
+      start_time: '23:00',
+      end_time: '23:45',
+      duration_minutes: 45,
+    });
+    expect(saved({ ...late, durationOverrideMinutes: 45 }, morning)).toEqual({
+      start_time: '23:00',
+      end_time: '23:45',
+      duration_minutes: 45,
+    });
+  });
+
   it('counts the minutes already saved when a resumed workout is corrected', () => {
     // 40 minutes were saved; resumed at 09:00, and at 09:10 the whole workout is set to 60.
     const resumed = state({ resumedWorkoutId: 'saved', previousDurationMinutes: 40 });
@@ -295,5 +337,48 @@ describe('saved times after correcting the live clock', () => {
       end_time: null,
       duration_minutes: 70,
     });
+  });
+});
+
+describe('finishing a workout logged after its day', () => {
+  it('saves a workout logged after its day without a time, unless one is set', () => {
+    const save = (values: Partial<WorkoutFinishState>, minutes = 2) => {
+      const finishing = state({ workoutDate: '2026-11-20', ...values });
+      const check = checkWorkoutFinish(finishing, undefined, startedAt + minutes * 60_000);
+      if (check.kind !== 'ready') throw new Error('not ready');
+      const { workout_date, duration_minutes, start_time, end_time } = finishedWorkoutInput(
+        finishing,
+        check,
+      );
+      return { workout_date, duration_minutes, start_time, end_time };
+    };
+    const untimed = { workout_date: '2026-11-20', start_time: null, end_time: null };
+    expect(save({})).toEqual({ ...untimed, duration_minutes: null });
+    // A form left open for more than a day is not a workout of more than a day.
+    expect(save({}, 30 * 60)).toEqual({ ...untimed, duration_minutes: null });
+    expect(save({ durationOverrideMinutes: 45 })).toEqual({ ...untimed, duration_minutes: 45 });
+    const cardio = [movement(row, [set({ duration_seconds: 20 * 60, completed: true })])];
+    expect(save({ movements: cardio })).toEqual({ ...untimed, duration_minutes: 20 });
+    // Resumed from the finish popup: what was saved stays, and typing adds nothing.
+    const resumed = { resumedWorkoutId: 'saved' };
+    expect(save(resumed)).toEqual({ ...untimed, duration_minutes: null });
+    expect(save({ ...resumed, previousDurationMinutes: 45 })).toEqual({
+      ...untimed,
+      duration_minutes: 45,
+    });
+    // Started just after midnight, it can belong to the evening before and was timed.
+    const lateStart = new Date(2026, 10, 21, 0, 20).getTime();
+    const late = state({ workoutDate: '2026-11-20', startedAt: lateStart });
+    const check = checkWorkoutFinish(late, undefined, lateStart + 40 * 60_000);
+    expect(check).toMatchObject({ kind: 'ready', durationMinutes: 40 });
+    if (check.kind !== 'ready') throw new Error('not ready');
+    expect(finishedWorkoutInput(late, check)).toMatchObject({ start_time: null, end_time: null });
+  });
+
+  it('keeps an unknown duration unknown when the saved workout is edited', () => {
+    const editing = state({ editing: true, baseRevision: 3, workoutDate: '2026-11-20' });
+    const check = checkWorkoutFinish(editing);
+    if (check.kind !== 'ready') throw new Error('not ready');
+    expect(finishedWorkoutInput(editing, check).duration_minutes).toBeNull();
   });
 });

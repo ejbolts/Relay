@@ -4,6 +4,7 @@ import { PopupDialog } from './PopupDialog';
 /** Asks what to do with a workout left running, instead of saving it unasked. */
 export function InactiveWorkoutDialog({
   name,
+  dateLabel,
   startedAt,
   endedAt,
   loggedSets,
@@ -15,6 +16,8 @@ export function InactiveWorkoutDialog({
   onClose,
 }: {
   name: string;
+  /** The day it is saved on, when that is not the day it was started. */
+  dateLabel?: string;
   startedAt: number;
   /** Its last activity, which Save records as the end. */
   endedAt: number;
@@ -53,7 +56,10 @@ export function InactiveWorkoutDialog({
       }
     >
       <p>
-        <strong>{name}</strong>
+        <strong>
+          {name}
+          {dateLabel && ` · ${dateLabel}`}
+        </strong>
         <span>
           Started {times.started} · ended&nbsp;{times.ended} · {loggedSets}&nbsp;
           {loggedSets === 1 ? 'set' : 'sets'}&nbsp;logged

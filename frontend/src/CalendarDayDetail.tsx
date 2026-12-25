@@ -59,8 +59,10 @@ export function CalendarDayDetail({
                 <span>
                   <strong>{workout.name}</strong>
                   <small>
-                    {effectiveWorkoutType(workout, types).name} ·{' '}
-                    {formatMinutesDuration(workout.duration_minutes)}
+                    {effectiveWorkoutType(workout, types).name}
+                    {workout.duration_minutes
+                      ? ` · ${formatMinutesDuration(workout.duration_minutes)}`
+                      : null}
                     {sharedBodyweight(workout.exercises) !== null &&
                       ` · at ${formatWeight(sharedBodyweight(workout.exercises)!, weightUnit)} BW`}
                   </small>

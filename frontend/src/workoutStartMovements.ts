@@ -1,3 +1,4 @@
+import { loadKind } from './relativeStrength';
 import { historyOnMachine, recentExerciseHistory, withSuggestedSets } from './exerciseHistory';
 import { withLastSessionReps, withLastSessionValues } from './lastSessionSet';
 import { progressionTarget, progressionWeightKg } from './repProgression';
@@ -228,7 +229,9 @@ export function templateDraftMovements(
   context: TemplateMovementContext,
 ): WorkoutDraftMovement[] {
   return items.map(({ exercise, plannedSets, repRange }) => {
-    const ranged = repRange && plannedSets && exercise.kind !== 'cardio';
+    // A lift that logs help gets no weight to try (see progressionTarget).
+    const ranged =
+      repRange && plannedSets && exercise.kind !== 'cardio' && loadKind(exercise) !== 'help';
     const lastSession =
       plannedSets && exercise.kind === 'strength' ? latestSessionOf(exercise.id, context) : [];
     // A planned range suggests its target weight for working sets the plan left blank.

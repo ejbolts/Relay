@@ -1,5 +1,6 @@
 import type { Exercise, TrackedWorkout, WorkoutSetInput } from './types';
 import { localDateOf, workoutDurationMinutes } from './utils';
+import type { WorkoutPause } from './workoutPause';
 
 /** Only logged cardio contributes; suggested and unticked sets remain planned time. */
 export function completedCardioDurationSeconds(
@@ -34,24 +35,33 @@ export function cardioAdjustedEndTime(start: string, end: string, cardioSeconds:
  * never the end into the future. The server derives the duration from the two times, so this
  * keeps it equal to the logged duration. None for a full day, whose times would read as zero.
  *
- * The server reads the times as starting on `workoutDate`. A workout dated the day it finished
- * whose start would fall before that day's midnight (a timer started at 00:10 and corrected to
- * begin at 23:45) would read as the next night, so it saves no clock times, as a resumed workout
- * doesn't; its date and duration stay as they are.
+ * The server reads the times as starting on `workoutDate`, so a workout that started on another
+ * day saves none, as a resumed workout doesn't: one dated the day it finished whose corrected
+ * timer began before that midnight, one started at 00:20 for the evening before, or one logged
+ * days after it was trained. Its date and duration stay as they are.
+ *
+ * Paused or removed time can also move the start of an evening workout past midnight. Its timer
+ * did start on its day, so it keeps that start (`startedAt`) and ends its duration after it.
  */
 export function liveWorkoutTimes(
   finishedAt: number,
   durationMinutes: number,
   workoutDate?: string,
+  startedAt = finishedAt,
 ): { start: string; end: string } | null {
   if (durationMinutes <= 0 || durationMinutes >= 1440) return null;
-  const finished = new Date(finishedAt);
-  const endMinutes = finished.getHours() * 60 + finished.getMinutes();
-  if (endMinutes < durationMinutes && workoutDate === localDateOf(finished.toISOString()))
-    return null;
+  const isOwnDay = (time: Date) =>
+    workoutDate === undefined || localDateOf(time.toISOString()) === workoutDate;
+  let started = new Date(finishedAt - durationMinutes * 60_000);
+  if (!isOwnDay(started)) {
+    const timer = new Date(startedAt);
+    if (timer >= started || !isOwnDay(timer)) return null;
+    started = timer;
+  }
+  const start = started.getHours() * 60 + started.getMinutes();
   const clock = (minutes: number) =>
     `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-  return { start: clock((endMinutes - durationMinutes + 1440) % 1440), end: clock(endMinutes) };
+  return { start: clock(start), end: clock((start + durationMinutes) % 1440) };
 }
 
 export function completedWorkoutDurationMinutes(
@@ -72,6 +82,32 @@ export function completedWorkoutDurationMinutes(
 
 /** How long after midnight a late session can still be resumed. */
 export const RESUME_LATE_WORKOUT_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Whether the live clock timed the workout. One started after its day is only being logged, and
+ * the time spent typing it in says nothing about how long it took. A few hours past midnight
+ * still belong to the evening before.
+ */
+export function clockTimedWorkout(startedAt: number, workoutDate: string): boolean {
+  return workoutDate >= localDateOf(new Date(startedAt - RESUME_LATE_WORKOUT_MS).toISOString());
+}
+
+/**
+ * Whether a live workout's running clock counts towards its duration. In a workout logged after
+ * its day it doesn't, until the person sets the time.
+ */
+export function usesLiveClock(workout: {
+  startedAt: number;
+  workoutDate: string;
+  durationOverrideMinutes: number | null;
+  pause: WorkoutPause;
+}): boolean {
+  return (
+    workout.durationOverrideMinutes !== null ||
+    workout.pause.adjustedMs !== undefined ||
+    clockTimedWorkout(workout.startedAt, workout.workoutDate)
+  );
+}
 
 /**
  * Resume continues a session, so it is offered for workouts from today, and for a few hours

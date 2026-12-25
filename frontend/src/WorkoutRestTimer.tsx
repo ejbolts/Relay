@@ -50,6 +50,7 @@ export function WorkoutHeaderMeta({
   onTogglePause,
   onEditTime,
 }: {
+  /** A fixed time. Without it or a live clock, a time can still be added. */
   durationLabel?: string;
   liveClock?: LiveWorkoutClock;
   paused?: boolean;
@@ -62,15 +63,19 @@ export function WorkoutHeaderMeta({
     ? paused
       ? formatSeconds(liveSeconds)
       : `Live ${formatSeconds(liveSeconds)}`
-    : (durationLabel ?? '');
+    : (durationLabel ?? (onEditTime ? 'Add time' : ''));
   const label = `${paused ? 'Resume' : 'Pause'} workout`;
   return (
-    <span className={`workout-header-meta${paused ? ' is-paused' : ''}`}>
+    <span
+      className={`workout-header-meta${paused ? ' is-paused' : liveClock ? '' : ' is-untimed'}`}
+    >
       {onEditTime ? (
         <button
           type="button"
           className="workout-header-duration workout-header-time-button"
-          aria-label={`Correct workout time, ${resolvedLabel}`}
+          aria-label={
+            liveClock || durationLabel ? `Correct workout time, ${resolvedLabel}` : undefined
+          }
           onClick={onEditTime}
         >
           {resolvedLabel}

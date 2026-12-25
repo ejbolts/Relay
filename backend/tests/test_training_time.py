@@ -106,6 +106,7 @@ def test_training_time_excludes_sample_workouts(client):
 
     with SessionLocal() as db:
         assert seed_sample_workouts(db, client.user["id"]) > 0
+        db.commit()
     assert client.get("/api/workouts").json()
 
     assert client.get("/api/training-time").json()["total_minutes"] == 0

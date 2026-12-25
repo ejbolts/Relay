@@ -32,9 +32,11 @@ export function PendingWorkoutSaveCard({
       <div className="pending-workout-heading">
         <Icon name="check" />
         <strong>Workout finished</strong>
-        <time className="num" dateTime={`PT${completion.payload.duration_minutes}M`}>
-          {completion.payload.duration_minutes} min
-        </time>
+        {completion.payload.duration_minutes !== null && (
+          <time className="num" dateTime={`PT${completion.payload.duration_minutes}M`}>
+            {completion.payload.duration_minutes} min
+          </time>
+        )}
       </div>
       <span>{completion.payload.name}</span>
       <div className="pending-workout-actions">

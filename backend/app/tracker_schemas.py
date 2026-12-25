@@ -18,6 +18,7 @@ from pydantic import (
 from .cardio_zones import CardioGoalWeek, CardioPreferences
 from .exercise_aliases import alternative_exercise_names
 from .machine_settings import MachineSetting, NumericMachineSetting
+from .member_day import member_today
 from .models import (
     ExerciseKind,
     MuscleRole,
@@ -115,7 +116,7 @@ class ExerciseRead(BaseModel):
     @computed_field
     @property
     def partial_sets_enabled(self) -> bool:
-        return partial_sets_enabled_on(self, date.today())
+        return partial_sets_enabled_on(self, member_today())
 
     @computed_field
     @property
@@ -1063,6 +1064,8 @@ class SplitMissedDay(BaseModel):
     workout_type_id: str
     # Every type the missed day planned, ``workout_type_id`` first.
     workout_type_ids: list[str] = Field(default_factory=list)
+    # The split day it was, so an app can offer that day's own exercises. Added in 1.5.0.
+    step: int | None = None
 
 
 class SplitShift(BaseModel):

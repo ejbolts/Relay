@@ -73,7 +73,8 @@ export function LiveWorkoutHeader({
   onEditSplit?: () => void;
   /** Set up split while there isn't one, as on Home. */
   splitLabel?: string;
-  onTogglePause: () => void;
+  /** Left out while no clock runs, as in a workout logged after its day. */
+  onTogglePause?: () => void;
   /** Throwing the workout away sits last in the menu, away from the everyday actions. */
   onDiscard: () => void;
   discardLabel?: string;
@@ -182,11 +183,15 @@ export function LiveWorkoutHeader({
       : []),
     ...(onEditSplit ? [{ label: splitLabel, icon: 'calendar' as const, run: onEditSplit }] : []),
     { label: 'Add note', icon: 'comment', run: onAddNote },
-    {
-      label: paused ? 'Resume workout' : 'Pause workout',
-      icon: paused ? 'play' : 'pause',
-      run: onTogglePause,
-    },
+    ...(onTogglePause
+      ? [
+          {
+            label: paused ? 'Resume workout' : 'Pause workout',
+            icon: paused ? ('play' as const) : ('pause' as const),
+            run: onTogglePause,
+          },
+        ]
+      : []),
     ...(onLeaveTrainTogether
       ? [
           {
