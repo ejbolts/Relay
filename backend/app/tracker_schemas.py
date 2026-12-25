@@ -1258,7 +1258,12 @@ class CsvImportSessionRead(BaseModel):
     name: str
     exercises: list[str]
     sets: int
+    # Skipped: the account has it already, the member deleted it after an earlier import, or it
+    # looks like one the account has and the member leaves it out.
     duplicate: bool
+    deleted: bool = False
+    # Same day and sets as an imported workout, under another exercise. Added unless left out.
+    similar: bool = False
 
 
 class ImportExerciseMatch(BaseModel):
@@ -1295,6 +1300,10 @@ class CsvImportPreviewRead(BaseModel):
     sessions: list[CsvImportSessionRead]
     workouts_to_create: int
     workouts_to_skip: int
+    # Sessions the member deleted since an earlier import, whether or not they are brought back.
+    workouts_deleted: int = 0
+    # Sessions that look like ones the account has, whether or not they are left out.
+    workouts_similar: int = 0
     sets_to_import: int
     new_exercises: list[str]
     warnings: list[str]

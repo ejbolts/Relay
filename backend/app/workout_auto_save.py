@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from .active_workouts import AUTO_SAVE_SETTING, auto_save_minutes
 from .auth import as_utc
 from .config import Settings
+from .database import database_is_busy
 from .models import ActiveWorkoutSync, LiveWorkout, TrainingWorkout, User, UserSetting
 from .presence import hub
 from .tracker import insert_workout, load_workout, replace_workout
@@ -138,8 +139,12 @@ def save_due_workouts(
                 db.rollback()
                 logger.info("Auto-save left a workout for its owner: %s", error)
                 _forget(db, user_id, revision)
-            except Exception:
+            except Exception as error:
                 db.rollback()
+                if database_is_busy(error):
+                    # A long import is saving: the next check tries this workout again.
+                    logger.info("Auto-save is waiting for the database")
+                    continue
                 logger.exception("Could not auto-save a workout")
                 _forget(db, user_id, revision)
     return saved

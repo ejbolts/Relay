@@ -22,6 +22,7 @@ import {
   splitDayTotal,
   splitDayTypes,
   splitEditorStart,
+  splitLostExercisesError,
   splitOpensInUse,
   splitPreviewDayLabel,
   splitSavedMessage,
@@ -29,6 +30,7 @@ import {
   splitsActiveFirst,
   splitTypeNameError,
   swapPlannedExercise,
+  typeLostExercisesError,
   withSplitDayExtraType,
   withSplitDayType,
   withSplitProgress,
@@ -155,6 +157,22 @@ describe('saving a split', () => {
   it('refuses a new type name that is already used, removed types included', () => {
     expect(splitTypeNameError(' push ', DEFAULT_WORKOUT_TYPES)).toMatch(/already exists/);
     expect(splitTypeNameError('Arms', DEFAULT_WORKOUT_TYPES)).toBeNull();
+  });
+
+  it('says where exercises are that left the library, merged ones not among them', () => {
+    const plan = (...ids: string[]) => ids.map((id) => newRoutineMovement(exercise({ id })));
+    const library = [exercise({ merged_from_ids: ['old bench'] }), run];
+    const days = [day('push', plan('gone', 'old bench')), day(null), day('pull', plan('run', 'x'))];
+    expect(splitLostExercisesError(days, library)).toBe(
+      'No longer in your library: day 1, exercise 1; day 3, exercise 2. ' +
+        'Choose another exercise there or remove it.',
+    );
+    expect(typeLostExercisesError(plan('bench', 'gone'), library)).toBe(
+      'No longer in your library: exercise 2. Choose another exercise there or remove it.',
+    );
+    expect(splitLostExercisesError([day('push')], library)).toBeNull();
+    // Not loaded yet, which says nothing about the exercises.
+    expect(splitLostExercisesError(days, [])).toBeNull();
   });
 });
 
