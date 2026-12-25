@@ -97,6 +97,7 @@ import { ImportHistoryPrompt } from './lazyScreens';
 import { BackgroundActivityBar } from './BackgroundActivityBar';
 import { CachedTabPanel } from './CachedTabPanel';
 import { usePrefetchScreens } from './screenPrefetch';
+import { onPopupsClosed, popupOpen } from './popupsClosed';
 import { showFirstDashboard } from './firstHome';
 import { EdgeSwipeBack } from './EdgeSwipeBack';
 import { closeTopOverlay, overlayOpen, overlaysChanged, watchOverlays } from './overlayBack';
@@ -199,6 +200,7 @@ import {
   writeFinishSummary,
   type FinishSummary,
 } from './finishSummary';
+import type { SaveHold, SplitDraft } from './RoutinePanel';
 import type { LiveWorkoutSummary } from './liveWorkoutSummary';
 import { type LeaveGuard } from './WorkoutEditGuard';
 import type { ShowExerciseRef } from './ProgressScreen';
@@ -580,10 +582,19 @@ function AppContent() {
   const workoutEditGuardRef = useRef<LeaveGuard | null>(null);
   /** Set by the open split editor, which closes with its page: asks before another screen opens. */
   const splitEditGuardRef = useRef<LeaveGuard | null>(null);
+  const splitSaveHoldRef = useRef<SaveHold | null>(null);
+  /** Opens a screen nobody tapped for just now. A split being saved is stored first. */
+  const openUninvited = (open: () => void) => {
+    if (splitSaveHoldRef.current) splitSaveHoldRef.current(open);
+    else open();
+  };
   const [resumingWorkoutId, setResumingWorkoutId] = useState<string | null>(() => {
     const draft = readActiveWorkoutDraft();
     return draft?.pendingSave ? null : (draft?.resumingWorkoutId ?? null);
   });
+  /** A popup over a saved workout's editor: closing the editor would lose what was typed there. */
+  const popupOverEdit = () =>
+    workoutEditGuardRef.current !== null && currentTabRef.current === 'log' && popupOpen();
   const [activeWorkoutStartedAt, setActiveWorkoutStartedAt] = useState<number | null>(() => {
     const draft = readActiveWorkoutDraft();
     return draft?.pendingSave ? null : (draft?.startedAt ?? null);
@@ -625,6 +636,8 @@ function AppContent() {
   const [splitDestination, setSplitDestination] = useState<{
     routineId?: string;
     edit?: boolean;
+    draft?: SplitDraft;
+    opened?: number;
   }>({});
   // The type chosen from the Start menu's Cardio option, before any exercise is added.
   const [workoutStartCategory, setWorkoutStartCategory] = useState<WorkoutCategory | null>(null);
@@ -705,6 +718,10 @@ function AppContent() {
       : undefined;
   // Finished workouts wait in their own queue, so only saving an edit stops a new workout.
   const workoutSaveBlocked = editingWorkoutSaving;
+  /** A start that takes the place of a saved workout's editor once that has nothing left to do. */
+  const [heldStart, setHeldStart] = useState<{ run: () => void } | null>(null);
+  const heldStartRef = useRef(heldStart);
+  heldStartRef.current = heldStart;
   // Finished workouts show straight away from this device's copy while they sync. One the server
   // refused waits for review instead, so it is not presented as saved.
   const finishedPreviews = useMemo(
@@ -844,7 +861,7 @@ function AppContent() {
       Boolean(currentDraft && !currentDraft.pendingSave);
     if (hasLiveWorkout) {
       setEditingWorkout(null);
-      resumeLiveWorkout();
+      openUninvited(resumeLiveWorkout);
     } else if (joinedPartners.length > 0) {
       const withWorkout = joinedPartners.find((p) => p.workout !== null) ?? joinedPartners[0];
       setTrainStartPartnerId(withWorkout.user_id);
@@ -904,7 +921,8 @@ function AppContent() {
   }, [workoutSync.conflict]);
   useEffect(() => {
     // A URL (including an old phone notification) is navigation, never a Start action.
-    if (tab !== 'log' || editingWorkout || activeWorkoutStartedAt !== null) return;
+    if (tab !== 'log' || editingWorkout || activeWorkoutStartedAt !== null || heldStartRef.current)
+      return;
     navigationActionRef.current = 'replace';
     setTabState('dashboard');
   }, [activeWorkoutStartedAt, editingWorkout, tab]);
@@ -1997,7 +2015,8 @@ function AppContent() {
     setWorkouts((current) => upsertWorkoutByRecency(current, saved));
     // A queued save may finish after the user has opened another workout for editing.
     if (wasEditing) {
-      leaveWorkoutEditor();
+      // A start that waited for this save opens in the editor's place.
+      if (!heldStartRef.current) leaveWorkoutEditor();
       setEditingWorkout(null);
       // A deletion still waiting for its Undo goes through, so the two toasts never overlap.
       workoutDeletion.flush();
@@ -2132,7 +2151,14 @@ function AppContent() {
     category: WorkoutCategory | null = null,
     startType: WorkoutType | null = null,
   ) {
-    if (workoutSaveBlocked) return;
+    // It takes the place of a saved workout being edited, perhaps behind another screen.
+    const again = () =>
+      startWorkoutRef.current(workoutDate, replaceActiveWorkout, template, category, startType);
+    if (workoutSaveBlocked || popupOverEdit()) {
+      setHeldStart({ run: again });
+      return;
+    }
+    if (editingWorkout && workoutEditGuardRef.current?.(again)) return;
     if (replaceActiveWorkout) clearActiveWorkoutDraft();
     const storedDraft = replaceActiveWorkout ? null : readActiveWorkoutDraft();
     const freshStart = !storedDraft && activeWorkoutStartedAt === null;
@@ -2152,6 +2178,27 @@ function AppContent() {
 
   const startWorkoutRef = useRef(startWorkout);
   startWorkoutRef.current = startWorkout;
+  useEffect(() => {
+    if (!heldStart || workoutSaveBlocked) return;
+    const start = () => {
+      setHeldStart(null);
+      openUninvited(heldStart.run);
+    };
+    if (popupOverEdit()) return onPopupsClosed(start);
+    start();
+  }, [heldStart, workoutSaveBlocked]);
+  useLayoutEffect(
+    () => () => {
+      // Someone who goes elsewhere while an editor is being saved stays there: a start chosen
+      // before that no longer opens. Checked before the editor's page is taken down.
+      const saving = editingWorkoutSavingRef.current || splitSaveHoldRef.current;
+      if (!saving && !heldStartRef.current) return;
+      waitingStartRef.current?.finish();
+      waitingStartRef.current = null;
+      setHeldStart(null);
+    },
+    [tab],
+  );
   /** Starts cardio from the saved cardio exercises, or else from the most recent cardio workout. */
   const startCardioRef = useRef(() => {});
   startCardioRef.current = () => {
@@ -2191,6 +2238,8 @@ function AppContent() {
     if (!homeConfirmed) return;
     const waiting = waitingStartRef.current;
     waitingStartRef.current = null;
+    // It was chosen a while ago, so by now a split may be being saved.
+    if (waiting) waiting.run = openUninvited.bind(null, waiting.run);
     waiting?.finish();
     waiting?.run();
   }, [homeConfirmed]);
@@ -2326,6 +2375,37 @@ function AppContent() {
     setSplitDestination({ routineId });
     setTab('split');
   }
+
+  /** A split's save failed after they had left its editor, which opens again as it was typed. */
+  function offerSplitDraft(draft: SplitDraft) {
+    // Someone else may have signed in since.
+    if (!trainMountedRef.current || trainUserIdRef.current !== user?.id) return;
+    const { edit } = splitDestination;
+    const open = () => {
+      setSplitDestination(({ opened = 0 }) => ({ edit, draft, opened: opened + 1 }));
+      setTab('split');
+    };
+    showToast({
+      message: "Your split wasn't saved.",
+      variant: 'error',
+      action: {
+        label: 'Edit split',
+        run: () => {
+          dismissToast();
+          // Another split may be open there by now, with changes of its own.
+          if (!splitEditGuardRef.current?.(open)) open();
+        },
+      },
+    });
+  }
+
+  useEffect(() => {
+    // Back and Forward then open the split as it is stored.
+    if (tab !== 'split')
+      setSplitDestination((current) =>
+        current.draft ? { ...current, draft: undefined } : current,
+      );
+  }, [tab]);
 
   function openSplitSchedule() {
     setSplitDestination({});
@@ -3431,13 +3511,18 @@ function AppContent() {
           )}
           {!loading && tab === 'split' && (
             <TrainingSplitEditor
+              key={splitDestination.opened}
               initialRoutineId={splitDestination.routineId}
               editActive={splitDestination.edit}
               leaveGuard={splitEditGuardRef}
-              onEditedActive={(message) => {
+              saveHold={splitSaveHoldRef}
+              draft={splitDestination.draft}
+              onSaveLost={offerSplitDraft}
+              onEditedActive={(message, next) => {
                 if (message) showToast(message);
+                if (next) next();
                 // A save that finishes after moving on leaves the screen now open alone.
-                if (currentTabRef.current === 'split') navigateBack();
+                else if (currentTabRef.current === 'split') navigateBack();
               }}
               onSaved={async () => {
                 await refreshData({ silent: true, activityLabel: null });
