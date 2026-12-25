@@ -1108,9 +1108,12 @@ export interface ProfileUnlocks {
   unlocks: ProfileUnlock[];
 }
 
-/** A streak border's runs: the latest one and the longest, in days, Mondays or weeks. */
+/**
+ * A streak border's runs: the latest one and the longest, in Mondays, weeks or months, with room
+ * for some time off. In days, the days logged in the border's window up to today, and in its best.
+ */
 export interface BorderStreak {
-  /** "days", "Mondays" or "weeks"; an unknown unit is shown as sent. */
+  /** "days", "Mondays", "weeks" or "months"; an unknown unit is shown as sent. */
   unit: string;
   /** Length of the latest run, 0 if none. */
   current: number;
@@ -1118,7 +1121,7 @@ export interface BorderStreak {
   current_end?: string | null;
   /** The latest run can still be continued. */
   active: boolean;
-  /** When the latest run is over: the first day, Monday or week that was missed. */
+  /** When the latest run is over: the first day of the Monday, week or month whose miss ended it. */
   broken_on?: string | null;
   best: number;
   best_start?: string | null;
@@ -1500,7 +1503,10 @@ export interface FriendConnections {
   blocked: SharingConnection[];
 }
 
-/** A member's best set of one lift: the working set with their highest estimated one-rep max. */
+/**
+ * A member's best set of one lift: the working set with their highest estimated one-rep max, or on
+ * an assisted lift the one with the least help.
+ */
 export interface LiftBest {
   /** The member's own exercise. */
   exercise_id: string;
@@ -1510,6 +1516,8 @@ export interface LiftBest {
   achieved_date: string;
   /** The member normalises this exercise's machines, so the weights are its reference machine's. */
   normalised: boolean;
+  /** The weight is help: less is better, and the estimate says nothing. Absent on older servers. */
+  assisted?: boolean;
 }
 
 /** One of your strength exercises, with each member's best when they have logged it. */

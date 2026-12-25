@@ -123,6 +123,9 @@ const tile = (name: string) =>
     (item) => item.querySelector('.border-tile-name')?.textContent === name,
   )!;
 const preview = () => dialog().querySelector('.border-preview-copy')!;
+/** The requirement as it reads: its numbers are held to their units by no-break spaces. */
+const requirement = () =>
+  preview().querySelector('.border-preview-requirement')!.textContent!.replaceAll('\u00a0', ' ');
 const press = (element: Element) =>
   act(async () => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 
@@ -203,7 +206,7 @@ describe('ProfileBorderPicker', () => {
     expect(tile('First Steps').getAttribute('aria-label')).toBe('First Steps, unlocked');
     expect(tile('Centurion').getAttribute('aria-label')).toBe('Centurion, locked');
     expect(tile('Centurion').querySelector('.profile-border-art')).not.toBeNull();
-    expect(preview().textContent).toContain('Log 5 workouts');
+    expect(requirement()).toBe('Log 5 workouts');
     expect(preview().querySelector('.border-wear')?.textContent).toBe('Wear border');
     // An earned border is previewed at full strength.
     expect(dialog().querySelector('.border-preview-avatar.is-locked')).toBeNull();
@@ -212,7 +215,7 @@ describe('ProfileBorderPicker', () => {
   it('shows progress for a locked border instead of a way to wear it', async () => {
     await open();
     await press(tile('Centurion'));
-    expect(preview().textContent).toContain('Log 100 workouts');
+    expect(requirement()).toBe('Log 100 workouts');
     expect(preview().querySelector('.border-wear')).toBeNull();
     const bar = preview().querySelector('[role=progressbar]')!;
     expect(bar.getAttribute('aria-valuetext')).toBe('29 / 100 workouts');
@@ -255,7 +258,7 @@ describe('ProfileBorderPicker', () => {
   it('sends a strength border without a sex to the profile editor', async () => {
     await open();
     await press(tile('Bench Club'));
-    expect(preview().textContent).toContain('Bench press 100 kg (men) or 50 kg (women)');
+    expect(requirement()).toBe('Bench press 100 kg (men) or 50 kg (women)');
     expect(preview().querySelector('[role=progressbar]')).toBeNull();
     await press(
       [...preview().querySelectorAll('button')].find(
@@ -354,7 +357,7 @@ describe('tiered borders', () => {
 
     await press(tierButtons()[2]);
     expect(preview().textContent).toContain('Deadlift Club III');
-    expect(preview().textContent).toContain('Deadlift 220 kg');
+    expect(requirement()).toBe('Deadlift 220 kg');
     expect(preview().querySelector('[role=progressbar]')?.getAttribute('aria-valuetext')).toBe(
       '185 / 220 kg',
     );

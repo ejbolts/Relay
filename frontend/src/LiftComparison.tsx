@@ -5,12 +5,21 @@ import {
   useState,
   type CSSProperties,
   type Dispatch,
+  type ReactNode,
   type SetStateAction,
 } from 'react';
 import { api } from './api';
 import { rankExerciseSearchMatches } from './exerciseSearch';
 import { FuzzyHighlightedText } from './FuzzyHighlightedText';
 import { Icon } from './Icon';
+import { headToHeadScore, leaderOf, liftBarShare, liftRowSummary } from './liftComparisonDisplay';
+import { liftRankingName, liftRankingRowLabel } from './liftRanking';
+import {
+  formatLiftBestSet as bestSet,
+  formatLiftEstimate,
+  liftBestApprox,
+  liftMeasure,
+} from './liftWeightDisplay';
 import { useFlipAnimation, useHeightAnimation } from './motionHooks';
 import { PaginationControls } from './PaginationControls';
 import { PopupDialog } from './PopupDialog';
@@ -33,30 +42,16 @@ type Member = Pick<
   SharedProfileSummary,
   'id' | 'display_name' | 'profile_photo_url' | 'profile_border'
 >;
-type Leader = 'you' | 'them' | 'level';
 
-/** Who leads a lift both members have logged. */
-function leaderOf(lift: LiftComparison): Leader | null {
-  if (!lift.yours || !lift.theirs) return null;
-  if (lift.yours.estimated_1rm === lift.theirs.estimated_1rm) return 'level';
-  return lift.yours.estimated_1rm > lift.theirs.estimated_1rm ? 'you' : 'them';
-}
-
-/** Normalised machine weights are approximate, as they are on the progress screen. */
-function approx(best: LiftBest): string {
-  return best.normalised ? '≈ ' : '';
-}
-
-function estimate(best: LiftBest, unit: WeightUnit): string {
-  return `${approx(best)}${formatWeight(best.estimated_1rm, unit, 1)}`;
-}
-
-function bestSet(best: LiftBest, unit: WeightUnit): string {
-  return `${approx(best)}${formatWeight(best.weight_kg, unit)} × ${best.reps}`;
-}
-
-function count(lifts: number): string {
-  return `${lifts} ${lifts === 1 ? 'lift' : 'lifts'}`;
+/** The figure a lift is compared on. An assisted lift's "help" goes under its weight (see the CSS). */
+function estimate(best: LiftBest, unit: WeightUnit): ReactNode {
+  if (!best.assisted || !best.weight_kg) return formatLiftEstimate(best, unit);
+  return (
+    <>
+      {liftBestApprox(best)}
+      {formatWeight(best.weight_kg, unit)} <small>help</small>
+    </>
+  );
 }
 
 /**
@@ -119,23 +114,15 @@ export function HeadToHeadCard({
   if (failed && !lifts) return null;
   const byId = new Map((lifts ?? []).map((lift) => [lift.exercise_id, lift]));
   const chosen = shownIds.flatMap((id) => byId.get(id) ?? []);
-  const leaders = chosen.map(leaderOf);
-  const yours = leaders.filter((leader) => leader === 'you').length;
-  const theirs = leaders.filter((leader) => leader === 'them').length;
-  const level = leaders.filter((leader) => leader === 'level').length;
-  const score = [
-    `You lead ${count(yours)}`,
-    `${member.display_name} leads ${count(theirs)}`,
-    level ? `${count(level)} level` : null,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const { yours, theirs, scored, label: score } = headToHeadScore(chosen, member.display_name);
 
   return (
     <section ref={card} className="pulse-card shared-card head-to-head" aria-labelledby={titleId}>
       <header className="pulse-card-header">
         <h2 id={titleId}>Head to head</h2>
-        {chosen.length > 0 && <span>All-time est. 1RM</span>}
+        {chosen.length > 0 && (
+          <span>{liftMeasure(chosen.flatMap((lift) => [lift.yours, lift.theirs]))}</span>
+        )}
       </header>
       {chosen.length === 0 && (
         // What the card will look like, until lifts are chosen.
@@ -165,7 +152,7 @@ export function HeadToHeadCard({
           </div>
         </div>
       )}
-      {yours + theirs + level > 0 && (
+      {scored > 0 && (
         <p className="head-to-head-score" aria-label={score} data-flip-key="score">
           <span className={`head-to-head-side${yours > theirs ? ' ahead' : ''}`} aria-hidden="true">
             {user && <ProfileAvatar className="profile-avatar" user={user} />}
@@ -188,12 +175,7 @@ export function HeadToHeadCard({
       {chosen.length > 0 && (
         <ul className="head-to-head-lifts">
           {chosen.map((lift) => {
-            const share =
-              lift.yours && lift.theirs
-                ? (lift.yours.estimated_1rm /
-                    (lift.yours.estimated_1rm + lift.theirs.estimated_1rm)) *
-                  100
-                : null;
+            const share = liftBarShare(lift);
             const content = (
               <>
                 <span className="head-to-head-values">
@@ -211,7 +193,7 @@ export function HeadToHeadCard({
                 </span>
               </>
             );
-            const summary = `${lift.name}: you ${lift.yours ? estimate(lift.yours, unit) : 'no sets yet'}, ${member.display_name} ${lift.theirs ? estimate(lift.theirs, unit) : 'no sets yet'}`;
+            const summary = liftRowSummary(lift, member.display_name, unit);
             const theirExercise = lift.theirs?.exercise_id;
             const arrival = fresh.indexOf(lift.exercise_id);
             return (
@@ -509,11 +491,11 @@ export function LiftLeaderboardCard({
     <section className="pulse-card lift-leaderboard" aria-labelledby={titleId}>
       <header className="pulse-card-header">
         <h2 id={titleId}>Friends</h2>
-        <span>All-time est. 1RM</span>
+        <span>{liftMeasure(entries.map((entry) => entry.best))}</span>
       </header>
       <ol>
         {entries.map((entry, index) => {
-          const name = entry.is_you ? 'You' : entry.member.display_name;
+          const label = liftRankingRowLabel(entry, index + 1, unit, !!onOpenMember);
           const content = (
             <>
               <span className="lift-leaderboard-rank num" aria-hidden="true">
@@ -521,7 +503,7 @@ export function LiftLeaderboardCard({
               </span>
               <ProfileAvatar className="profile-avatar" user={{ ...entry.member, username: '' }} />
               <span className="lift-leaderboard-name">
-                <strong>{name}</strong>
+                <strong>{liftRankingName(entry)}</strong>
                 <small className="num">{bestSet(entry.best, unit)}</small>
               </span>
               <b className="num">{estimate(entry.best, unit)}</b>
@@ -531,17 +513,11 @@ export function LiftLeaderboardCard({
           return (
             <li key={entry.member.id} className={entry.is_you ? 'is-you' : undefined}>
               {!entry.is_you && onOpenMember ? (
-                <button
-                  type="button"
-                  aria-label={`${index + 1}. ${name}, ${estimate(entry.best, unit)}. Open profile`}
-                  onClick={() => onOpenMember(entry.member)}
-                >
+                <button type="button" aria-label={label} onClick={() => onOpenMember(entry.member)}>
                   {content}
                 </button>
               ) : (
-                <div aria-label={`${index + 1}. ${name}, ${estimate(entry.best, unit)}`}>
-                  {content}
-                </div>
+                <div aria-label={label}>{content}</div>
               )}
             </li>
           );

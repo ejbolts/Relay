@@ -246,6 +246,44 @@ describe('buildFinishSummary', () => {
     ).toEqual([]);
   });
 
+  it('takes the least help as the top set of an assisted lift', () => {
+    const pullUp = exercise('assisted', 'Assisted Pull-up');
+    const past = (id: string, date: string, ...sets: [number, number][]) =>
+      saved(id, date, [{ exercise: pullUp, sets }]);
+    const plateaus = (sets: [number, number][], ...before: TrackedWorkout[]) =>
+      buildFinishSummary(
+        finished([{ exercise: pullUp, sets: sets.map(([kg, reps]) => set(kg, reps)) }]),
+        [...exercises, pullUp],
+        before,
+        1,
+      ).plateaus;
+    // The first set is the same every time, with the most help; the best one gets better.
+    const better = [past('a', '2026-11-13', [40, 10], [20, 7])] as const;
+    expect(
+      plateaus(
+        [
+          [40, 10],
+          [20, 8],
+        ],
+        ...better,
+        past('b', '2026-11-10', [40, 10], [20, 6]),
+      ),
+    ).toEqual([]);
+    const stuck = [
+      past('a', '2026-11-13', [30, 9], [0, 5]),
+      past('b', '2026-11-10', [40, 10], [0, 5]),
+    ] as const;
+    expect(
+      plateaus(
+        [
+          [20, 8],
+          [0, 5],
+        ],
+        ...stuck,
+      ),
+    ).toEqual([{ exerciseId: 'assisted', exerciseName: 'Assisted Pull-up', weightKg: 0, reps: 5 }]);
+  });
+
   it('does not treat a resumed workout, or this workout once saved, as its own past', () => {
     const today = finished([{ exercise: extension, sets: [set(72.5, 12)] }]);
     const itself = {

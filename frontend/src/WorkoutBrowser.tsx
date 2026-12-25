@@ -4,6 +4,7 @@ import { api } from './api';
 import { Icon } from './Icon';
 import { motionReduced } from './motion';
 import type { TrackedWorkout } from './types';
+import { oldestFirst } from './workoutOrder';
 
 export interface WorkoutNavigation {
   previous: () => void;
@@ -14,12 +15,7 @@ export interface WorkoutNavigation {
 }
 
 function chronologicalWorkouts(workouts: TrackedWorkout[]): TrackedWorkout[] {
-  return [...new Map(workouts.map((workout) => [workout.id, workout])).values()].sort(
-    (a, b) =>
-      a.workout_date.localeCompare(b.workout_date) ||
-      a.created_at.localeCompare(b.created_at) ||
-      a.id.localeCompare(b.id),
-  );
+  return oldestFirst(new Map(workouts.map((workout) => [workout.id, workout])).values());
 }
 
 /** Keep the original logger mounted, including its unsaved edits and running timers. */

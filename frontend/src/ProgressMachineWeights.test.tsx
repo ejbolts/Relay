@@ -624,3 +624,30 @@ describe('the Machine option on an exercise’s progress', () => {
     expect(document.querySelector('.machine-sheet-add')).not.toBeNull();
   });
 });
+
+it('says no help needed as the best of an assisted lift, as the friends’ ranking does', async () => {
+  const help = (day: number, kg: number, reps: number, logged = true) => ({
+    ...session(`h${day}`, day, null, kg),
+    best_reps: reps,
+    relative_strength: logged ? 1 - kg / 80 : null,
+  });
+  const points = [help(1, 20, 8), help(8, 0, 5), help(15, 0, 12, false)];
+  vi.mocked(api.exerciseProgress).mockResolvedValue({
+    ...progress,
+    exercise: { ...press, name: 'Assisted Pull-up' },
+    points,
+    machine_points: points,
+  });
+  await remount(<Screen />);
+  await click(button('Top set'));
+  const tile = host.querySelector('.stat-grid > div')!;
+  expect(tile.querySelector('span')?.textContent).toBe('Least help');
+  expect(tile.querySelector('b')?.textContent).toBe('No help × 5');
+  expect(hero()).toBe('0kg');
+  expect(host.querySelector('.progress-delta')?.textContent).toContain('−20 kg (−100.0%)');
+  expect(host.querySelector('.progress-delta')?.classList).toContain('up');
+  // The empty weight of the 15th has nothing to show under Top set.
+  expect(
+    [...host.querySelectorAll('.progress-sessions li b')].map((item) => item.textContent),
+  ).toEqual(['–', '0', '20']);
+});

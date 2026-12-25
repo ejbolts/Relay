@@ -158,6 +158,34 @@ describe('exerciseProgressView', () => {
     expect([...view.recordIds]).toEqual(['10', '17']);
   });
 
+  it('takes the least help as the best set of an assisted lift, in every view', () => {
+    const assisted = { ...progress, exercise: { name: 'Assisted Dip', equipment: 'Machine' } };
+    const helped = { ...assisted, machine_points: sessions } as unknown as ExerciseProgress;
+    const view = exerciseProgressView(helped, off, 'all', records);
+    expect(view.leastHelp).toBe(true);
+    expect(view.heaviest?.workout_id).toBe('17');
+    // In the Hammer's weights the Cybex's 150 kg is 120 kg, the least; one machine marks each new
+    // least help.
+    const normalised = exerciseProgressView(helped, { ...off, enabled: true }, 'all', records);
+    expect(normalised.heaviest?.workout_id).toBe('10');
+    expect([...normalised.recordIds]).toEqual(['10']);
+    expect(exerciseProgressView(progress, off, 'all', records).leastHelp).toBe(false);
+    // Needing none any more is the least there is, in every view too.
+    const unaided = { ...session('24', 'cybex', 0), relative_strength: 1 };
+    const freed = {
+      ...helped,
+      points: [...sessions, unaided],
+      machine_points: [...sessions, unaided],
+    } as unknown as ExerciseProgress;
+    for (const [mapping, shown] of [
+      [off, 'all'],
+      [{ ...off, enabled: true }, 'all'],
+      [off, 'cybex'],
+    ] as const) {
+      expect(exerciseProgressView(freed, mapping, shown, records).heaviest?.workout_id).toBe('24');
+    }
+  });
+
   it('shows one machine as logged, and falls back to all without its sessions', () => {
     const cybex = exerciseProgressView(progress, off, 'cybex', records);
     expect(cybex.points.map((point) => point.workout_id)).toEqual(['10']);

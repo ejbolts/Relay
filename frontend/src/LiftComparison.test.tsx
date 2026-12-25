@@ -481,6 +481,69 @@ it('ranks you among friends and opens a friend’s profile', async () => {
   expect(onOpenMember).toHaveBeenCalledWith(expect.objectContaining({ id: 'sam' }));
 });
 
+/** A best on an assisted lift: its estimate is of the help, so no card may show it. */
+function helped(weight_kg: number, reps: number, exercise_id = 'exercise'): LiftBest {
+  return { ...best(weight_kg * (1 + reps / 30), exercise_id), weight_kg, reps, assisted: true };
+}
+
+it('says an assisted lift’s ranking is of help, not of a one-rep max', async () => {
+  vi.spyOn(api.sharing, 'liftLeaderboard').mockResolvedValue({
+    entries: [
+      { ...ranking('sam', 'Sam', 0), best: helped(0, 5) },
+      { ...ranking('me', 'Owner', 0), best: helped(20, 8) },
+      { ...ranking('alex', 'Alex', 0), best: { ...helped(40, 8), normalised: true } },
+    ],
+  });
+  await render(<LiftLeaderboardCard exerciseId="pull-up" onOpenMember={() => undefined} />);
+
+  expect(host.querySelector('.pulse-card-header span')?.textContent).toBe('Least help');
+  expect(text('.lift-leaderboard li > * > b', host)).toEqual([
+    'No help',
+    '20 kg help',
+    '≈ 40 kg help',
+  ]);
+  expect(text('.lift-leaderboard-name small', host)).toEqual(['5 reps', '8 reps', '8 reps']);
+  expect(
+    [...host.querySelectorAll('.lift-leaderboard li > *')].map((row) => row.ariaLabel),
+  ).toEqual([
+    '1. Sam, 5 reps with no help. Open profile',
+    '2. You, 8 reps with 20 kg help',
+    '3. Alex, 8 reps with ≈ 40 kg help. Open profile',
+  ]);
+});
+
+it('compares help on an assisted lift, with less of it leading', async () => {
+  const pullUp = {
+    ...lift('Assisted Pull-up', null, null),
+    yours: helped(20, 8),
+    theirs: helped(40, 10, 'theirs-pull-up'),
+  };
+  vi.spyOn(api.sharing, 'lifts').mockResolvedValue(comparisons([...LIFTS, pullUp]));
+  await render(<HeadToHeadCard member={sam} active />);
+  const sheet = await openPicker();
+  expect(text('.lift-picker-best', option(sheet, 'Assisted Pull-up'))).toEqual([
+    'You: 20 kg help',
+    'Sam: S40 kg help',
+  ]);
+  await click(option(sheet, 'Assisted Pull-up'));
+  await click(sheet.querySelector('.popup-dialog-close'));
+
+  const row = host.querySelector('.head-to-head-lifts li')!;
+  expect(host.querySelector('.pulse-card-header span')?.textContent).toBe('Least help');
+  expect(row.getAttribute('data-leader')).toBe('you');
+  expect(text('b', row)).toEqual(['20 kg help', '40 kg help']);
+  expect(text('.head-to-head-sets small', row)).toEqual(['8 reps', '10 reps']);
+  expect(
+    parseFloat(row.querySelector<HTMLElement>('.head-to-head-bar i')!.style.width),
+  ).toBeCloseTo((40 / 60) * 100);
+  expect(row.querySelector('div, button')!.ariaLabel).toBe(
+    'Assisted Pull-up: you 8 reps with 20 kg help, Sam 10 reps with 40 kg help',
+  );
+  // Beside a lift that is compared on its estimate, the heading fits both.
+  await choose('Bench');
+  expect(host.querySelector('.pulse-card-header span')?.textContent).toBe('All-time best');
+});
+
 it('drops the previous lift’s ranking while another lift loads, and hides when empty', async () => {
   let answer: (value: { entries: LiftRanking[] }) => void = () => undefined;
   const board = vi

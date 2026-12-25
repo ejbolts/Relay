@@ -16,6 +16,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 
 from .image_workers import run_image_task
+from .member_day import member_today
 
 MAX_SCREENSHOT_BYTES = 15 * 1024 * 1024
 MAX_SCREENSHOT_PIXELS = 50_000_000
@@ -380,7 +381,7 @@ def parse_cardio_ocr(lines: list[OcrLine], today: date | None = None) -> dict[st
     if elevation is not None and re.search(r"(?:ft|feet)\b", elevation_raw, re.I):
         elevation *= 0.3048
     parsed = {
-        "session_date": _workout_date(lines, today or date.today()),
+        "session_date": _workout_date(lines, today or member_today()),
         "activity_type": _activity_type(lines),
         "duration_minutes": _in_range(_duration_minutes(lines), 1, 1_440),
         "calories_kcal": _in_range(

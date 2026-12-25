@@ -94,6 +94,14 @@ describe('live workout clock times', () => {
     expect(liveWorkoutTimes(finished, 20, '2026-11-27')).toEqual({ start: '00:00', end: '00:20' });
   });
 
+  it('leaves out times of another day than the workout is dated', () => {
+    const wednesday = new Date(2026, 10, 25, 17, 9).getTime();
+    expect(liveWorkoutTimes(wednesday, 45, '2026-11-23')).toBeNull();
+    // Started at 00:20 for the evening before: 00:20 would read as that day's early morning.
+    const night = new Date(2026, 10, 27, 0, 50).getTime();
+    expect(liveWorkoutTimes(night, 30, '2026-11-26')).toBeNull();
+  });
+
   it('leaves out a full day, which the times would read as zero', () => {
     expect(liveWorkoutTimes(new Date(2026, 10, 19, 9, 0).getTime(), 1440)).toBeNull();
   });

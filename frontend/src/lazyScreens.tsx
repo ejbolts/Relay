@@ -175,6 +175,12 @@ export const TrainTogetherPartnerView = lazyComponent(
   panel,
 );
 
+// Asked when saving changes to a workout would cost a border or badge.
+export const BorderLossDialog = lazyComponent(
+  () => import('./BorderLossDialog').then((module) => module.BorderLossDialog),
+  { failed: (props) => <DialogLoadFailed onClose={props.onCancel} /> },
+);
+
 // Exercises, training blocks and settings.
 export const ExerciseEditDialog = lazyComponent(
   () => import('./ExerciseEditDialog').then((module) => module.ExerciseEditDialog),

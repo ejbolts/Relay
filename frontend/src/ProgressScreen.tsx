@@ -33,7 +33,15 @@ import { ExerciseEditDialog } from './lazyScreens';
 import { type ExerciseLibraryState } from './useExerciseLibrary';
 import { ExerciseSessionSheet } from './ExerciseSessionSheet';
 import { ProgressExerciseSearch } from './ProgressExerciseSearch';
-import { PROGRESS_METRICS, progressPointsForChart, type ProgressMetric } from './progressChart';
+import {
+  bestSetLabel,
+  hasProgressValue,
+  lowerIsBetter,
+  PROGRESS_METRICS,
+  progressPointsForChart,
+  weeklyProgressPoints,
+  type ProgressMetric,
+} from './progressChart';
 import { useSlidingIndicator } from './motionHooks';
 import { PaginationControls } from './PaginationControls';
 import { Icon } from './Icon';
@@ -42,7 +50,7 @@ import type { MachineFilter } from './MachineHistoryFilter';
 import { SavedMachineSheet } from './MachineSheet';
 import { TrendChart, type TrendPoint } from './PulseCharts';
 import { PageHeader } from './TodayScreen';
-import { dayMonth, groupByYear, shortDate, weeklyBestPoints } from './trainingSummary';
+import { dayMonth, groupByYear, shortDate } from './trainingSummary';
 import { localDate } from './utils';
 import { LiftLeaderboardCard } from './lazyScreens';
 import { useToast } from './Toast';
@@ -444,6 +452,7 @@ export function ProgressScreen({
     points: viewPoints,
     defaultView,
     approx,
+    leastHelp,
     heaviest: heaviestSetPoint,
     bestEstimate: estimatedOneRepMaxPoint,
     bestVolume: volumePoint,
@@ -478,7 +487,10 @@ export function ProgressScreen({
     },
     [zoomKey, blockId, chooseRange, viewDates],
   );
-  const metricInfo = PROGRESS_METRICS.find((item) => item.value === metric)!;
+  const chosenMetric = PROGRESS_METRICS.find((item) => item.value === metric)!;
+  // On a lift that logs help, less weight is the better set.
+  const lowest = progress !== null && lowerIsBetter(progress.exercise, metric);
+  const metricInfo = lowest ? { ...chosenMetric, series: 'Least help' } : chosenMetric;
   // Until a range is chosen, the graph opens at the latest fresh start when that is more recent;
   // a chosen training block shows its own dates.
   const rangeStart = dateRangeForDates(viewDates, chartRange).start_date;
@@ -499,8 +511,8 @@ export function ProgressScreen({
   const freshStartLine = freshStartMarker(freshStart, undefined, block);
   const weekly = !browseFirst && metric !== 'volume_kg' && chartRange !== '1m';
   const charted = useMemo(
-    () => (weekly ? weeklyBestPoints(allSessions, (point) => point[metric]) : allSessions),
-    [weekly, allSessions, metric],
+    () => (weekly ? weeklyProgressPoints(allSessions, metric, lowest) : allSessions),
+    [weekly, allSessions, metric, lowest],
   );
   const latestPoint = inRange.at(-1) ?? null;
   const firstPoint = inRange[0] ?? null;
@@ -508,6 +520,7 @@ export function ProgressScreen({
     latestPoint && firstPoint && latestPoint !== firstPoint
       ? latestPoint[metric] - firstPoint[metric]
       : null;
+  const improvement = lowest && change !== null ? -change : change;
   const changePercent =
     change !== null && firstPoint && firstPoint[metric] > 0
       ? (change / firstPoint[metric]) * 100
@@ -867,11 +880,13 @@ export function ProgressScreen({
                       <p className="progress-hero-caption">
                         {latestPoint
                           ? `${metricInfo.series}${referenceMachine ? ` in ${referenceMachine.caption} weights` : ''} · latest session ${shortDate(latestPoint.workout_date)}`
-                          : 'No sessions in this range'}
+                          : leastHelp && metric === 'estimated_1rm' && !allSessions.length
+                            ? 'Needs a bodyweight check-in on Body'
+                            : 'No sessions in this range'}
                       </p>
                       {change !== null && firstPoint && (
                         <p
-                          className={`progress-delta ${change > 0 ? 'up' : change < 0 ? 'down' : ''}`}
+                          className={`progress-delta ${improvement! > 0 ? 'up' : improvement! < 0 ? 'down' : ''}`}
                         >
                           <Icon name={change >= 0 ? 'up' : 'down'} />
                           {change >= 0 ? '+' : '−'}
@@ -898,13 +913,14 @@ export function ProgressScreen({
                         label={`${progress.exercise.name} ${metricInfo.series}${weekly ? ', best per week' : ''}`}
                         seriesLabel={
                           weekly
-                            ? `Best ${metric === 'estimated_1rm' ? 'est. 1RM' : 'top weight'} that week`
+                            ? `${lowest ? 'Least help' : `Best ${metric === 'estimated_1rm' ? 'est. 1RM' : 'top weight'}`} that week`
                             : metricInfo.series
                         }
                         unit={weightUnit}
                         height={200}
                         fillHeight={expanded}
                         markRecords={metric !== 'volume_kg'}
+                        recordDirection={lowest ? 'down' : 'up'}
                         formatValue={formatMetric}
                         viewStart={shownFrom}
                         zoom={chartZoom}
@@ -927,10 +943,10 @@ export function ProgressScreen({
                 <div>
                   <section className="stat-grid" aria-label="Personal bests">
                     <div>
-                      <span>Heaviest set</span>
+                      <span>{leastHelp ? 'Least help' : 'Heaviest set'}</span>
                       <b className="num">
                         {heaviestSetPoint
-                          ? `${approx}${formatWeight(heaviestSetPoint.best_weight_kg, weightUnit)} × ${heaviestSetPoint.best_reps}`
+                          ? bestSetLabel(heaviestSetPoint, leastHelp, approx, weightUnit)
                           : '–'}
                       </b>
                       <small>
@@ -942,8 +958,9 @@ export function ProgressScreen({
                     <div>
                       <span>Best est. 1RM</span>
                       <b className="num">
-                        {approx}
-                        {formatWeight(bestEstimatedOneRepMax, weightUnit, 1)}
+                        {leastHelp && !bestEstimatedOneRepMax
+                          ? '–'
+                          : `${approx}${formatWeight(bestEstimatedOneRepMax, weightUnit, 1)}`}
                       </b>
                       <small>
                         {estimatedOneRepMaxPoint
@@ -1043,8 +1060,9 @@ export function ProgressScreen({
                                   {point.best_rpe !== null && <small> @{point.best_rpe}</small>}
                                 </span>
                                 <b className="num">
-                                  {approx}
-                                  {formatMetricKg(point[metric])}
+                                  {leastHelp && !hasProgressValue(point, metric)
+                                    ? '–'
+                                    : `${approx}${formatMetricKg(point[metric])}`}
                                 </b>
                                 <Icon name="chevron-right" />
                               </button>

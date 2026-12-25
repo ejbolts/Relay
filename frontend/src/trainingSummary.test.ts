@@ -328,7 +328,7 @@ describe('training summary helpers', () => {
       { workout_date: '2026-10-03', value: 120 },
       { workout_date: '2026-10-05', value: 154 },
     ];
-    expect(weeklyBestPoints(points, (point) => point.value)).toEqual([
+    expect(weeklyBestPoints(points, (point, best) => point.value > best.value)).toEqual([
       { workout_date: '2026-09-30', value: 151 },
       { workout_date: '2026-10-05', value: 154 },
     ]);
@@ -534,5 +534,18 @@ describe('PR counts, workout counts and session list totals', () => {
     expect(topWorkingSet([trackedSet(112.5, 6), madeTarget])?.weight_kg).toBe(125);
     // With nothing else logged, the attempted set still shows.
     expect(topWorkingSet([missed])?.weight_kg).toBe(122.5);
+  });
+
+  it("takes the least help as an assisted lift's latest top set", () => {
+    const pullUp = { ...exercise('pull-up', 'Assisted Pull-up'), equipment: null };
+    const sets = [trackedSet(40, 8), trackedSet(20, 8), trackedSet(55, 8)];
+    const saved = workout('w', '2026-10-28', 'pull', [{ exercise: pullUp, sets }]);
+    expect(latestTopSets([saved], '2026-10-29').get('pull-up')).toBe(sets[1]);
+  });
+
+  it('takes the set with the least help as the top set of an assisted lift', () => {
+    const sets = [trackedSet(40, 8), trackedSet(20, 6), trackedSet(20, 8), trackedSet(55, 8)];
+    expect(topWorkingSet(sets, 'help')).toBe(sets[2]);
+    expect(topWorkingSet(sets)).toBe(sets[3]);
   });
 });
