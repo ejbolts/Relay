@@ -36,3 +36,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 09:06 E1 reviewed: merge after fixes (typed-in sessions get the typing time as start; release note promises too much). e1-order resumed. Then rev-order rechecks the fix
 - 09:12 E5 built (calendar-keyboard 48f828ea), fresh reviewer rev-calendar running (8451/8452). .venv now ignored in info/exclude. Limits 09:05: 29 % / 4 %. Astra silent since 08:38: owner asked to nudge it or have its fixes done here
 - 09:15 Lead: #739 (7ee8ee2d) has the split's rule in the app too. Decision: E1 leaves the split's order alone; own change feature/split-counts-day-in-order on E1 + #739 (never back). #727 new head 2edf3011 passed to e2-save
+- 09:15 Lead agrees; the split change is E6 in CHANGES.md. Lead checks 722-1 (09cd686b) itself until about 10:00: push nothing to that branch. Send it #707's commit after its review
