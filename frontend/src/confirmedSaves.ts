@@ -112,12 +112,21 @@ function heatmapWithChange(
     workout,
     types,
   );
+  const changed = day.workouts.find(isIt)!;
   const others = day.workouts.filter((item) => !isIt(item));
-  const place = before.workout_date === date ? before.workouts.findIndex(isIt) : others.length;
-  return placeDay(rest, {
-    ...day,
-    workouts: [...others.slice(0, place), ...day.workouts.filter(isIt), ...others.slice(place)],
+  if (before.workout_date !== date) return placeDay(rest, day);
+  // The bodyweight of that day comes from the server and stays the same.
+  const known = before.workouts.find(isIt)!.exercises ?? [];
+  const bodyweight = (name: string) =>
+    known.find((item) => item.exercise_name === name)?.bodyweight_kg ?? null;
+  others.splice(before.workouts.findIndex(isIt), 0, {
+    ...changed,
+    exercises: changed.exercises.map((item) => ({
+      ...item,
+      bodyweight_kg: item.bodyweight_kg ?? bodyweight(item.exercise_name),
+    })),
   });
+  return placeDay(rest, { ...day, workouts: others });
 }
 
 /**

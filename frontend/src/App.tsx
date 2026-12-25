@@ -488,7 +488,7 @@ function AppContent() {
   // Record the visit before rendering the panels, like Training's visited sections. An effect
   // here would render every mounted screen a second time just after the first paint.
   if (!visitedTabs.has(tab)) setVisitedTabs(new Set([...visitedTabs, tab]));
-  const [readDashboard, setDashboard] = useState<DashboardData | null>(null);
+  const [dashboardAsRead, setDashboard] = useState<DashboardData | null>(null);
   const [exerciseCatalogue, setExerciseCatalogue] = useState<{
     exercises: Exercise[];
     loaded: boolean;
@@ -502,12 +502,12 @@ function AppContent() {
       exercises: typeof update === 'function' ? update(current.exercises) : update,
     }));
   };
-  const [readWorkouts, setWorkouts] = useState<TrackedWorkout[]>([]);
+  const [workoutsAsRead, setWorkouts] = useState<TrackedWorkout[]>([]);
   const confirmedSaves = useConfirmedSaves(user?.id ?? null);
   // What was read can be older than a deletion or a change made here.
   const { dashboard, workouts } = useWithConfirmedSaves(
-    readDashboard,
-    readWorkouts,
+    dashboardAsRead,
+    workoutsAsRead,
     confirmedSaves,
     exercises,
   );

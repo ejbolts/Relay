@@ -155,6 +155,20 @@ describe('what was read before a deletion', () => {
       ['2026-11-20', 2, ['Long run', 95], [undefined, undefined]],
       ['2026-11-21', 1, [undefined, undefined]],
     ]);
+    // With the bodyweight only the server knows.
+    const done = {
+      reps: 5,
+      completed: true,
+      warmup: false,
+      set_type: 'normal',
+      bodyweight_kg: null,
+    };
+    const bench = { exercise: { name: 'run', kind: 'strength' }, sets: [done] };
+    Object.assign(read.heatmap[0].workouts[0].exercises[0], { bodyweight_kg: 84 });
+    const heavy = changed({ movements: [bench] as unknown as TrackedWorkout['movements'] });
+    expect(
+      dashboardWithChanges(read, edit(heavy), [], []).heatmap[0].workouts[0].exercises,
+    ).toEqual([{ exercise_name: 'run', set_count: 1, bodyweight_kg: 84 }]);
     // To another day, which can be empty.
     const moved = dashboardWithChanges(read, edit(changed({ workout_date: '2026-11-22' })), [], []);
     expect(names(moved)).toEqual([
