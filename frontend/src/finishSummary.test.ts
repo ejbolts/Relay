@@ -124,6 +124,9 @@ describe('buildFinishSummary', () => {
       durationMinutes: 55,
       // The two working sets, as history and the share card count them.
       sets: 2,
+      // Counted beside them, as in the live header.
+      warmups: 1,
+      cardio: 1,
       volumeKg: 1600,
       previous: null,
       machineChanges: [],

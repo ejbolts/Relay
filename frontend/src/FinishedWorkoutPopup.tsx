@@ -7,7 +7,13 @@ import { formatVolume, shortDate } from './trainingSummary';
 import { formatWeight } from './weightUnits';
 import { useWeightUnit } from './trainingPreferencesContext';
 import { useWorkoutShareReminder } from './useWorkoutShareReminder';
-import { checkedLifts, FINISH_LIFTS_SHOWN, finishLiftText, isRecordLine } from './finishLines';
+import {
+  checkedLifts,
+  FINISH_LIFTS_SHOWN,
+  finishLiftText,
+  finishSetsNote,
+  isRecordLine,
+} from './finishLines';
 import type { FinishSummary } from './finishSummary';
 import './weeklyReview.css';
 import './finishedWorkout.css';
@@ -88,9 +94,12 @@ export function FinishedWorkoutPopup({
             run: () => setRangeOpen(true),
           };
 
-  const previous = summary.previous;
+  const cardioOnly = !summary.sets && Boolean(summary.cardio);
+  const previous = cardioOnly ? null : summary.previous;
   const setChange = previous ? summary.sets - previous.sets : 0;
   const volumeChange = previous ? summary.volumeKg - previous.volumeKg : 0;
+  const compared = setChange !== 0 || volumeChange !== 0 ? previous : null;
+  const setsNote = finishSetsNote(summary);
 
   return (
     <PopupDialog
@@ -122,9 +131,9 @@ export function FinishedWorkoutPopup({
               <dd>{summary.durationMinutes ? minutesLabel(summary.durationMinutes) : '–'}</dd>
             </div>
             <div>
-              <dt>Sets</dt>
+              <dt>{cardioOnly ? 'Cardio' : 'Sets'}</dt>
               <dd>
-                {summary.sets || '–'}
+                {summary.sets || summary.cardio || '–'}
                 <Delta value={setChange} label={String(Math.abs(setChange))} />
               </dd>
             </div>
@@ -136,9 +145,15 @@ export function FinishedWorkoutPopup({
               </dd>
             </div>
           </dl>
-          {previous && (setChange !== 0 || volumeChange !== 0) && (
+          {(setsNote || compared) && (
             <p className="finished-workout-compared">
-              Compared with {shortDate(previous.workoutDate)}
+              {setsNote && <span>{setsNote}</span>}
+              {setsNote && compared && ' · '}
+              {compared && (
+                <span>
+                  {setsNote ? 'compared' : 'Compared'} with {shortDate(compared.workoutDate)}
+                </span>
+              )}
             </p>
           )}
         </div>

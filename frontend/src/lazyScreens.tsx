@@ -7,6 +7,7 @@
  * Each waits for the complete stylesheet in `appStyles.ts` order before rendering.
  */
 import type { ComponentProps } from 'react';
+import { CardioWeekStripCard } from './CardioWeekStripCard';
 import { readFriendConnectionsAhead } from './friendConnections';
 import { lazyComponent, type LazyOptions } from './lazyComponent';
 import { DialogLoadFailed, LoadFailed, ScreenSkeleton } from './lazyFallbacks';
@@ -77,7 +78,7 @@ export const SettingsScreen = lazyComponent(
 );
 export const HistoryScreen = lazyComponent(
   () => import('./HistoryScreen').then((module) => module.HistoryScreen),
-  { ...screen, soon: true },
+  { ...screen, placeholder: () => <ScreenSkeleton screen="training" />, soon: true },
 );
 export const SharedWorkoutHistory = lazyComponent(
   () => import('./HistoryScreen').then((module) => module.SharedWorkoutHistory),
@@ -97,7 +98,7 @@ export const SocialScreen = lazyComponent(
 );
 export const BodyCompositionScreen = lazyComponent(
   () => import('./BodyCompositionScreen').then((module) => module.BodyCompositionScreen),
-  screen,
+  { ...screen, placeholder: () => <ScreenSkeleton screen="body" /> },
 );
 export const ProfileScreen = lazyComponent(
   () => import('./ProfileScreen').then((module) => module.ProfileScreen),
@@ -115,10 +116,15 @@ export const CardioScreen = lazyComponent(
   () => import('./CardioScreen').then((module) => module.CardioScreen),
   screen,
 );
-/** Cardio's week at the top of Sessions: part of that screen, so it has no outline of its own. */
+/** Cardio's week at the top of Sessions: in its place at once for an account known to have one. */
 export const CardioWeekStrip = lazyComponent(
   () => import('./CardioScreen').then((module) => module.CardioScreen),
-  { ...panel, soon: true },
+  {
+    ...panel,
+    placeholder: ({ hasCardio, onLog, onTrend }) =>
+      hasCardio && <CardioWeekStripCard strip={null} onLog={onLog} onTrend={onTrend} />,
+    soon: true,
+  },
 );
 export const LiftLeaderboardCard = lazyComponent(
   () => import('./LiftComparison').then((module) => module.LiftLeaderboardCard),

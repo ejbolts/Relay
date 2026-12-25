@@ -5,6 +5,7 @@ import {
   finishGreeting,
   finishLifts,
   finishLiftText,
+  finishSetsNote,
   finishTip,
   isRecordLine,
   type FinishLift,
@@ -361,6 +362,18 @@ describe('once the server has answered', () => {
     expect(checked.map((item) => item.name)).toEqual(['Bench Press', 'Row']);
     expect(checkedLifts(lines, undefined)).toBe(lines);
   });
+});
+
+it.each([
+  [{ sets: 12 }, null],
+  [{ sets: 12, warmups: 2, cardio: 1 }, 'Plus 2 warm-ups and 1 cardio'],
+  [{ sets: 12, cardio: 1 }, 'Plus 1 cardio'],
+  // The tile counts the cardio itself.
+  [{ sets: 0, cardio: 2 }, null],
+  [{ sets: 0, warmups: 1, cardio: 2 }, 'Plus 1 warm-up'],
+  [{ sets: 0, warmups: 3 }, '3 warm-ups'],
+])('names what is not among the sets: %o', (summary, expected) => {
+  expect(finishSetsNote(summary)).toBe(expected);
 });
 
 describe('the greeting', () => {

@@ -1,4 +1,5 @@
 import { strengthSets } from './trainingSummary';
+import { workoutSetCounts } from './workoutSetCounts';
 import { isCompletedWorkingSet } from './workoutSets';
 import type { FinishNews } from './finishLines';
 import type {
@@ -19,7 +20,10 @@ export interface FinishSummary {
   name: string;
   workoutDate: string;
   durationMinutes: number | null;
+  /** Working sets. Warm-ups and cardio are counted beside them; absent from older summaries. */
   sets: number;
+  warmups?: number;
+  cardio?: number;
   volumeKg: number;
   /** The last session with the same name, for the change in sets and volume. */
   previous: { workoutDate: string; sets: number; volumeKg: number } | null;
@@ -120,6 +124,13 @@ export function buildFinishSummary(
       plateaus.push({ exerciseId: exercise.id, exerciseName: exercise.name, ...top });
   }
 
+  // The counts of the live header and the finish question, so the number stays the same.
+  const counts = workoutSetCounts(
+    payload.movements.map(({ exercise_id, sets }) => ({
+      exercise: { kind: byId.get(exercise_id)?.kind ?? 'strength' },
+      sets,
+    })),
+  );
   return {
     sessionId: payload.client_session_id ?? null,
     workoutId: resumedWorkoutId,
@@ -127,12 +138,9 @@ export function buildFinishSummary(
     name: payload.name,
     workoutDate: payload.workout_date,
     durationMinutes: payload.duration_minutes,
-    // Strength working sets, as history, the share card and the feed count them; warm-ups are
-    // left out as they are from volume.
-    sets: strength.reduce(
-      (total, movement) => total + movement.sets.filter(isCompletedWorkingSet).length,
-      0,
-    ),
+    sets: counts.working.ticked,
+    warmups: counts.warmups.ticked,
+    cardio: counts.cardio.ticked,
     volumeKg: strength.reduce((total, movement) => total + volumeOf(movement.sets), 0),
     previous: sameName
       ? {

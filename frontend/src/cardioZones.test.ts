@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CARDIO_PREFERENCES,
+  cardioGoalStatus,
   cardioZoneNotice,
   invalidZoneFields,
   withZoneMax,
+  zoneMinutes,
   zonesFromMaxHeartRate,
 } from './cardioZones';
 
@@ -34,6 +36,28 @@ describe('cardio zone notification', () => {
     expect(cardioZoneNotice(session('Zone 2', 120), DEFAULT_CARDIO_PREFERENCES)).toBe(
       'Logged as Zone 2. 30 min added to your Zone 2 goal. Set heart-rate zones to classify by heart rate.',
     );
+  });
+});
+
+describe('goal minutes', () => {
+  const goal = (completed: number, zones_set?: boolean) => ({
+    zone: 2,
+    goal_minutes: 150,
+    completed_minutes: completed,
+    remaining_minutes: 150 - completed,
+    complete: false,
+    zones_set,
+  });
+  it('are unknown, not none, until heart-rate zones are set', () => {
+    expect(zoneMinutes(goal(0, false))).toBe('–');
+    expect(cardioGoalStatus([goal(0, false)], 3)).toBe('Set heart-rate zones');
+    // A zone picked by hand counts without them.
+    expect(zoneMinutes(goal(40, false))).toBe('40');
+    expect(cardioGoalStatus([goal(40, false)], 3)).toBe('110 min to go · 3 days left');
+    expect(zoneMinutes(goal(0, true))).toBe('0');
+    // Older servers don't say.
+    expect(zoneMinutes(goal(0))).toBe('0');
+    expect(cardioGoalStatus([goal(0)], 3)).toBe('150 min to go · 3 days left');
   });
 });
 

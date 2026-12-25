@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from .account_limits import limit_save_rate
@@ -23,6 +23,7 @@ from .member_day import member_today
 from .models import TrainingWorkout
 from .read_cache import conditional_read
 from .training_metrics import get_setting, set_setting
+from .training_time import is_cardio_only_workout
 
 KEY = "training_blocks"
 
@@ -70,6 +71,8 @@ class TrainingBlocks(BaseModel):
 
 class TrainingBlockRead(TrainingBlock):
     workout_count: int = 0
+    # Without cardio-only workouts, as every count shown as "workouts"; older apps read the above.
+    strength_workout_count: int = 0
 
 
 class TrainingBlocksRead(BaseModel):
@@ -77,6 +80,7 @@ class TrainingBlocksRead(BaseModel):
 
     blocks: list[TrainingBlockRead]
     earlier_workout_count: int = 0
+    earlier_strength_workout_count: int = 0
     history_start: date | None = None
     fresh_starts: list[date] = Field(default_factory=list)
     body_fresh_starts: list[date] = Field(default_factory=list)
@@ -114,21 +118,33 @@ def fresh_start_on(config: TrainingBlocks, day: date) -> date | None:
 
 def with_counts(db: Session, user_id: str, config: TrainingBlocks) -> TrainingBlocksRead:
     rows = db.execute(
-        select(TrainingWorkout.workout_date, func.count())
+        select(
+            TrainingWorkout.workout_date,
+            func.count(),
+            func.sum(case((is_cardio_only_workout(), 0), else_=1)),
+        )
         .where(TrainingWorkout.user_id == user_id)
         .group_by(TrainingWorkout.workout_date)
     ).all()
     starts = [block.start_date for block in config.blocks]
     counts = [0] * (len(starts) + 1)  # Index 0 holds workouts before the first block.
-    for day, count in rows:
-        counts[bisect_right(starts, day)] += count
+    strength = [0] * (len(starts) + 1)
+    for day, count, strength_count in rows:
+        index = bisect_right(starts, day)
+        counts[index] += count
+        strength[index] += strength_count
     return TrainingBlocksRead(
         blocks=[
-            TrainingBlockRead(**block.model_dump(), workout_count=counts[index + 1])
+            TrainingBlockRead(
+                **block.model_dump(),
+                workout_count=counts[index + 1],
+                strength_workout_count=strength[index + 1],
+            )
             for index, block in enumerate(config.blocks)
         ],
         earlier_workout_count=counts[0],
-        history_start=min((day for day, _ in rows), default=None),
+        earlier_strength_workout_count=strength[0],
+        history_start=min((day for day, *_ in rows), default=None),
         fresh_starts=config.fresh_starts,
         body_fresh_starts=config.body_fresh_starts,
     )

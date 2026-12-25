@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { api } from './api';
 import { useToast } from './Toast';
 import { useTrainingPreferences } from './trainingPreferencesContext';
@@ -15,7 +15,10 @@ export function DefaultRestSetting() {
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const helpId = useId();
   const seconds = shared.preferences?.default_rest_seconds ?? null;
+  // The rest timer above can read On while nothing starts it, so None says what it does.
+  const explainsNone = shared.preferences !== null && seconds === null;
 
   async function change(value: number | null) {
     if (!shared.preferences) return;
@@ -43,9 +46,15 @@ export function DefaultRestSetting() {
   return (
     <>
       <label className="notification-setting-row default-rest-setting">
-        <strong>Default rest</strong>
+        <span>
+          <strong>Default rest</strong>
+          {explainsNone && (
+            <small id={helpId}>The timer only starts after sets that have their own rest.</small>
+          )}
+        </span>
         <select
           aria-label="Default rest"
+          aria-describedby={explainsNone ? helpId : undefined}
           value={seconds ?? ''}
           disabled={saving || !shared.preferences}
           onChange={(event) =>

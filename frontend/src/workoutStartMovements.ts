@@ -1,7 +1,7 @@
 import { loadKind } from './relativeStrength';
 import { historyOnMachine, recentExerciseHistory, withSuggestedSets } from './exerciseHistory';
-import { withLastSessionReps, withLastSessionValues } from './lastSessionSet';
-import { progressionTarget, progressionWeightKg } from './repProgression';
+import { withLastSessionReps, withLastSessionValues, withTargetWeight } from './lastSessionSet';
+import { progressionTarget, type ProgressionTarget } from './repProgression';
 import { setKindOf } from './setFieldValues';
 import type { SessionTemplate } from './trainingSummary';
 import type {
@@ -14,16 +14,25 @@ import type {
 } from './types';
 import type { WeightUnit } from './weightUnits';
 import type { WorkoutDraftMovement, WorkoutDraftSet } from './workoutMovements';
-import { createSuggestedWorkoutSet, createWorkoutSet, latestExerciseSets } from './workoutSets';
+import {
+  createSuggestedWorkoutSet,
+  createWorkoutSet,
+  latestExerciseSets,
+  withSuggestedValues,
+  type SuggestedValues,
+} from './workoutSets';
 
 // How a live workout's exercises and sets are pre-filled: from a plan, the last session or
 // nothing. Plain functions with no React or browser APIs: the web logger and the native app
 // (mobile/) both use them. `newKey` makes each row's key (crypto.randomUUID on the web).
 
-/** A blank set, copying `previous` when there is one, as Add set does. */
+/**
+ * A blank set, copying `previous` when there is one, as Add set does. The copy counts as suggested
+ * what `previous` was, so changing `previous` still reaches it.
+ */
 export function emptyDraftSet(
   kind: Exercise['kind'],
-  previous: WorkoutSetInput | undefined,
+  previous: (WorkoutSetInput & { suggested?: SuggestedValues }) | undefined,
   defaultRest: number | null,
   key: string,
 ): WorkoutDraftSet {
@@ -32,6 +41,7 @@ export function emptyDraftSet(
     ...createWorkoutSet(kind, previous, previous === undefined, defaultRest),
     restRevealed: true,
     ...(previous && { fromPrevious: true }),
+    ...(previous?.suggested && { suggested: previous.suggested }),
   };
 }
 
@@ -170,7 +180,7 @@ function templateMovement(
   exercise: Exercise,
   plannedSets: SessionTemplate['exercises'][number]['plannedSets'],
   repRange: RepRange | undefined,
-  targetWeight: number | null,
+  target: ProgressionTarget | null,
   lastSession: TrackedSet[],
   context: TemplateMovementContext,
 ): WorkoutDraftMovement {
@@ -191,18 +201,19 @@ function templateMovement(
           withLastSessionValues(
             withLastSessionWarmups(
               exercise.kind,
-              plannedSets.map((set) => ({
-                ...createWorkoutSet(exercise.kind),
-                ...set,
-                ...(targetWeight !== null &&
-                  set.weight_kg == null &&
-                  set.set_type !== 'warmup' && { weight_kg: targetWeight }),
-                key: newKey(),
-                warmup: set.set_type === 'warmup',
-                completed: false,
-                fromPrevious: true,
-                restRevealed: false,
-              })),
+              withTargetWeight(
+                plannedSets.map((set) => ({
+                  ...createWorkoutSet(exercise.kind),
+                  ...set,
+                  key: newKey(),
+                  warmup: set.set_type === 'warmup',
+                  completed: false,
+                  fromPrevious: true,
+                  restRevealed: false,
+                })),
+                lastSession,
+                target,
+              ),
               lastSession,
               newKey,
             ),
@@ -210,7 +221,7 @@ function templateMovement(
             exercise.kind === 'strength' ? defaultRest : null,
           ),
           lastSession,
-        )
+        ).map((row) => withSuggestedValues(exercise.kind, row))
       : suggestedSetsFromHistory(
           workouts,
           exercise,
@@ -234,10 +245,8 @@ export function templateDraftMovements(
       repRange && plannedSets && exercise.kind !== 'cardio' && loadKind(exercise) !== 'help';
     const lastSession =
       plannedSets && exercise.kind === 'strength' ? latestSessionOf(exercise.id, context) : [];
-    // A planned range suggests its target weight for working sets the plan left blank.
-    const targetWeight = ranged
-      ? progressionWeightKg(progressionTarget(repRange, lastSession, context.weightUnit))
-      : null;
-    return templateMovement(exercise, plannedSets, repRange, targetWeight, lastSession, context);
+    // A planned range suggests its target weight for the top sets the plan left blank.
+    const target = ranged ? progressionTarget(repRange, lastSession, context.weightUnit) : null;
+    return templateMovement(exercise, plannedSets, repRange, target, lastSession, context);
   });
 }

@@ -8,6 +8,7 @@ import {
   type AuthFormValues,
   type AuthMode,
 } from './authRules';
+import { UNREACHABLE_TEXT } from './requestErrors';
 import type { AuthConfig, User } from './types';
 
 export {
@@ -34,7 +35,7 @@ export function isNetworkFailure(reason: unknown): boolean {
 /** Friendly, specific copy for each error code the auth and profile endpoints can return. */
 export function authErrorMessage(reason: unknown): string {
   if (isNetworkFailure(reason)) {
-    return 'Cannot reach the server. Check your connection and try again.';
+    return UNREACHABLE_TEXT;
   }
   if (reason instanceof ApiError) return authErrorText(reason);
   return reason instanceof Error ? reason.message : 'Something went wrong. Try again.';

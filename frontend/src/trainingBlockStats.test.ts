@@ -45,15 +45,43 @@ describe('a block summary', () => {
     });
   });
 
+  it('counts workouts without cardio-only ones, as Training does', () => {
+    const tile = (now: BlockStats, before: BlockStats | null) => summaryTiles(now, before, 'kg')[2];
+    const now = { ...stats(900, 1, 5), strength_workout_count: 3 };
+    expect(tile(now, { ...stats(900, 1, 4), strength_workout_count: 4 })).toEqual({
+      label: 'Workouts',
+      value: '3',
+      change: { direction: 'down', text: '1 less' },
+    });
+  });
+
   it('describes its dates and whether it is over', () => {
     const planned = block('b', '2026-09-07', { planned_end_date: '2026-11-01' });
-    expect(summaryRange(planned, TODAY)).toBe('7 Sep – 1 Nov 2026 · 8 weeks');
+    expect(summaryRange(planned, '2026-10-20')).toBe('7 Sep – 1 Nov 2026 · 8 weeks');
     expect(summaryKicker(planned, TODAY)).toBe('Block complete');
     expect(summaryKicker({ ...planned, deload: true }, TODAY)).toBe('Deload complete');
     expect(summaryKicker(block('now', '2026-11-02'), TODAY)).toBe('Current block');
     expect(summaryKicker(block('old', '2026-01-05', { end_date: '2026-03-02' }), TODAY)).toBe(
       'Block complete',
     );
+  });
+});
+
+describe("a block's dates", () => {
+  const range = (extra: Partial<TrainingBlock>, today = TODAY) =>
+    summaryRange(block('b', '2026-09-07', { planned_end_date: '2026-11-01', ...extra }), today);
+
+  it('are the days its totals cover, with the plan beside them once the two differ', () => {
+    // Its totals run on until the next block starts.
+    expect(range({}, '2026-11-01')).toBe('7 Sep – 1 Nov 2026 · 8 weeks');
+    expect(range({})).toMatch(/^7 Sep – Today · planned to 1 Nov$/);
+    expect(range({ end_date: '2026-11-02' })).toBe('7 Sep – 1 Nov 2026 · 8 weeks');
+    expect(range({ end_date: '2026-11-09' })).toBe('7 Sep – 8 Nov 2026 · planned to 1 Nov');
+    expect(range({ end_date: '2026-10-19' })).toBe('7 Sep – 18 Oct 2026 · planned to 1 Nov');
+  });
+
+  it('give the plan its year when it fell in another one', () => {
+    expect(range({ end_date: '2027-01-11' }, '2027-02-01')).toContain('· planned to 1 Nov 2026');
   });
 });
 

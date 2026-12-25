@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { BodyCompositionScreen } from './App';
 import { TrainingPreferencesContext } from './trainingPreferencesContext';
-import type { BodyMeasurement, BodyWeightGoal } from './types';
+import type { BodyMeasurement, BodyWeightGoal, User } from './types';
+import { UserContext, type UserSession } from './userContext';
 import type { WeightUnit } from './weightUnits';
 import type { BodyTrendStatistic } from './bodyTrend';
 
@@ -60,30 +61,34 @@ async function render(
   goals: BodyWeightGoal[],
   unit: WeightUnit = 'kg',
   statistic: BodyTrendStatistic = 'average',
+  sex: 'male' | 'female' | null = null,
 ) {
   vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue(goals);
+  const user = { id: 'sample-body', display_name: 'Lifter', sex } as User;
   await act(async () =>
     root.render(
-      <TrainingPreferencesContext.Provider
-        value={{
-          preferences: {
-            preferred_weight_unit: unit,
-            week_start: 'monday',
-            zone2_goal_minutes: 150,
-            weekly_muscle_set_goal: 10,
-          },
-          error: null,
-          applySaved: vi.fn(),
-        }}
-      >
-        <BodyCompositionScreen
-          measurements={measurements}
-          onSave={vi.fn()}
-          onDelete={vi.fn()}
-          onDataChange={vi.fn()}
-          trendPreference={{ duration: '30d', statistic }}
-        />
-      </TrainingPreferencesContext.Provider>,
+      <UserContext.Provider value={{ user } as UserSession}>
+        <TrainingPreferencesContext.Provider
+          value={{
+            preferences: {
+              preferred_weight_unit: unit,
+              week_start: 'monday',
+              zone2_goal_minutes: 150,
+              weekly_muscle_set_goal: 10,
+            },
+            error: null,
+            applySaved: vi.fn(),
+          }}
+        >
+          <BodyCompositionScreen
+            measurements={measurements}
+            onSave={vi.fn()}
+            onDelete={vi.fn()}
+            onDataChange={vi.fn()}
+            trendPreference={{ duration: '30d', statistic }}
+          />
+        </TrainingPreferencesContext.Provider>
+      </UserContext.Provider>,
     ),
   );
 }
@@ -109,7 +114,7 @@ describe('Body history goal-aware arrows', () => {
     { target: 90, statuses: ['unfavorable', 'favorable'], goalWord: 'gain' },
   ])(
     'renders daily and grouped directions for a weight-$goalWord goal',
-    async ({ target, statuses, goalWord }) => {
+    async ({ target, statuses }) => {
       await render(
         [
           measurement('2026-08-03', 80),
@@ -124,7 +129,9 @@ describe('Body history goal-aware arrows', () => {
         expect(rows()).toHaveLength(3);
         expect(arrow(rows()[0])?.classList.contains(statuses[0])).toBe(true);
         expect(arrow(rows()[0])?.getAttribute('aria-label')).toContain('Weight decreased');
-        expect(arrow(rows()[0])?.getAttribute('aria-label')).toContain(`weight-${goalWord} goal`);
+        // Only a change towards the goal is judged in words.
+        const judged = arrow(rows()[0])?.getAttribute('aria-label')?.includes('goal');
+        expect(judged).toBe(statuses[0] === 'favorable');
         expect(arrow(rows()[1])?.classList.contains(statuses[1])).toBe(true);
         expect(arrow(rows()[1])?.getAttribute('aria-label')).toContain('Weight increased');
         expect(arrow(rows()[2])).toBeNull();
@@ -137,7 +144,7 @@ describe('Body history goal-aware arrows', () => {
       Array.from({ length: 10 }, (_, index) =>
         measurement(`2026-${String(10 - index).padStart(2, '0')}-15`, 80 + index / 10),
       ),
-      [goal(90, 75)],
+      [goal(82, 75)],
       'lb',
     );
     expect(rows()[0].querySelector('.body-history-weight')?.textContent).toContain('176.4 lb');
@@ -244,8 +251,9 @@ describe('Body history goal-aware arrows', () => {
       'Weight decreased by 0.4 kg since previous check-in; closer to maintenance weight',
     );
     expect(arrow(rows()[1])?.classList.contains('unfavorable')).toBe(true);
-    expect(arrow(rows()[1])?.getAttribute('aria-label')).toContain(
-      'further from maintenance weight',
+    // Away from the goal: the number, without a judgement.
+    expect(arrow(rows()[1])?.getAttribute('aria-label')).toBe(
+      'Weight increased by 0.6 kg since previous check-in',
     );
   });
 
@@ -299,6 +307,42 @@ describe('Body history goal-aware arrows', () => {
     expect(arrow(rows()[1])?.getAttribute('aria-label')).toBe(
       'Weight decreased by 3.9 kg since previous month with check-ins',
     );
+  });
+
+  it('shows a loss to a low weight in grey, by the sex of the account', async () => {
+    const checkIns = [measurement('2026-10-08', 57), measurement('2026-10-01', 58)];
+    for (const sex of ['male', 'female'] as const) {
+      await render(checkIns, [goal(66, 52)], 'kg', 'average', sex);
+      for (const tab of ['Daily', 'Avg Week']) {
+        await selectTab(tab);
+        const change = arrow(rows()[0])!;
+        expect(change.classList.contains('favorable')).toBe(sex === 'female');
+        expect(/weight-loss goal/.test(change.getAttribute('aria-label')!)).toBe(sex === 'female');
+      }
+    }
+  });
+
+  it('names the year of older rows only, and says once that body fat is an estimate', async () => {
+    const year = new Date().getFullYear();
+    const checkIns = [
+      { ...measurement(`${year}-01-06`, 84), body_fat_pct: 18 },
+      { ...measurement(`${year - 1}-12-30`, 84.4), body_fat_pct: 18.4 },
+      measurement(`${year - 1}-11-02`, 85),
+    ];
+    await render(checkIns, []);
+    const years = () =>
+      rows().map((row) => row.querySelector('.body-history-date small')?.textContent ?? null);
+    expect(years()).toEqual([null, `${year - 1}`, `${year - 1}`]);
+    expect(container.textContent?.match(/estimate/g)).toHaveLength(1);
+    // The heading is only drawn, so each row names its number for a screen reader.
+    const fat = () => rows().map((row) => row.querySelector('.body-history-fat')?.textContent);
+    expect(fat()).toEqual(['18% body fat', '18.4% body fat', '–No body fat']);
+
+    await selectTab('Avg Monthly');
+    expect(years()).toEqual([null, `${year - 1}`, `${year - 1}`]);
+
+    await render([measurement(`${year}-01-06`, 84)], []);
+    expect(container.textContent).not.toContain('estimate');
   });
 
   it('converts the amount to pounds and never shows a zero change beside an arrow', async () => {

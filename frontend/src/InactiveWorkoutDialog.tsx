@@ -7,7 +7,7 @@ export function InactiveWorkoutDialog({
   dateLabel,
   startedAt,
   endedAt,
-  loggedSets,
+  logged,
   resuming,
   saving,
   onSave,
@@ -21,7 +21,8 @@ export function InactiveWorkoutDialog({
   startedAt: number;
   /** Its last activity, which Save records as the end. */
   endedAt: number;
-  loggedSets: number;
+  /** "3 sets", as the workout's header counts them. */
+  logged: string;
   resuming: boolean;
   saving: boolean;
   onSave: () => void;
@@ -61,8 +62,8 @@ export function InactiveWorkoutDialog({
           {dateLabel && ` · ${dateLabel}`}
         </strong>
         <span>
-          Started {times.started} · ended&nbsp;{times.ended} · {loggedSets}&nbsp;
-          {loggedSets === 1 ? 'set' : 'sets'}&nbsp;logged
+          Started {times.started} · ended&nbsp;{times.ended} · {logged.replace(' ', '\u00a0')}
+          &nbsp;logged
         </span>
       </p>
     </PopupDialog>

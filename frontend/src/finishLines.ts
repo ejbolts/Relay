@@ -16,6 +16,7 @@ import type {
 } from './types';
 import { formatWeight, type WeightUnit } from './weightUnits';
 import type { WorkoutDraftMovement } from './workoutMovements';
+import { loggedSetsLabel, warmupsLabel } from './workoutSetCounts';
 import {
   isStrengthPrEligible,
   prWeight,
@@ -398,6 +399,21 @@ export function checkedLifts(lifts: FinishLift[], records?: SavedRecord[]): Fini
 
 /** Whether a line has a trophy: a record against all of the history it is about. */
 export const isRecordLine = (lift: FinishLift) => lift.kind === 'record' && lift.scope !== 'since';
+
+/** What was logged besides the sets shown: "Plus 2 warm-ups and 1 cardio". */
+export function finishSetsNote({
+  sets,
+  warmups = 0,
+  cardio = 0,
+}: Pick<FinishSummary, 'sets' | 'warmups' | 'cardio'>): string | null {
+  const others = [
+    warmups ? warmupsLabel(warmups) : null,
+    // Without sets, the tile counts the cardio.
+    sets && cardio ? loggedSetsLabel(0, cardio) : null,
+  ].filter(Boolean);
+  if (!others.length) return null;
+  return `${sets || cardio ? 'Plus ' : ''}${others.join(' and ')}`;
+}
 
 const joined = (text: string) => text.replaceAll(' ', '\u00a0');
 

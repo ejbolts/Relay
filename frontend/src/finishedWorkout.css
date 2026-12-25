@@ -43,6 +43,11 @@
   font-size: 0.75rem;
 }
 
+/* Two short facts on one line, or one under the other. */
+.finished-workout-compared > span {
+  display: inline-block;
+}
+
 .finished-workout-links {
   display: flex;
   flex-wrap: wrap;

@@ -309,6 +309,17 @@ describe('the lifts that got better', () => {
   });
 });
 
+it('counts working sets, and names warm-ups and cardio beside them', async () => {
+  const note = () => popup().querySelector('.finished-workout-compared')?.textContent;
+  const tile = () => popup().querySelectorAll('.weekly-review-stats > div')[1].textContent;
+  await render({ ...summary, warmups: 2, cardio: 1 });
+  expect(note()).toBe('Plus 2 warm-ups and 1 cardio · compared with Fri 13 Nov');
+  // Cardio alone is no set, and no fewer sets than last time.
+  await render({ ...summary, sets: 0, cardio: 1, volumeKg: 0 });
+  expect(tile()).toBe('Cardio1');
+  expect(note()).toBeUndefined();
+});
+
 it('opens a summary kept by an earlier release', async () => {
   await render({
     ...summary,

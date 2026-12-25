@@ -206,6 +206,8 @@ def test_imported_share_of_each_total(client):
     profile = client.get(f"/api/sharing/profiles/{client.user['id']}").json()
     assert (profile["workout_count"], profile["imported_workout_count"]) == (3, 2)
     assert (profile["recent_workout_count"], profile["imported_recent_workout_count"]) == (2, 1)
+    assert profile["recent_strength_workout_count"] == 2
+    assert profile["imported_recent_strength_workout_count"] == 1
     # Past year leaves out nothing here; deleting an imported workout drops it from both.
     assert profile["training_time_past_year"]["imported_workout_count"] == 2
     oldest = min(client.get("/api/workouts").json(), key=lambda item: item["workout_date"])
