@@ -90,7 +90,7 @@ export function upNextDone({
 }
 
 /** What Home's card says under a done workout while the next one is not known yet. */
-export const NEXT_AFTER_SYNC = 'Your next workout shows here once this one has synced.';
+export const NEXT_AFTER_SYNC = 'Your next workout shows once this syncs.';
 
 /** The line above a done workout's name: "Done today", "Done yesterday" or "Done Mon 21 Dec". */
 export function upNextDoneLabel({ date }: UpNextDone, today: string): string {

@@ -212,7 +212,7 @@ it('shows a day finished without signal as done, also after opening the app agai
     await open();
     expect(card().textContent).toContain('Done today');
     expect(card().textContent).toContain('Upper body day');
-    expect(card().textContent).toContain('Your next workout shows here once this one has synced.');
+    expect(card().textContent).toContain('Your next workout shows once this syncs.');
     expect(card().textContent).not.toContain('Skip');
     expect(
       [...card().querySelectorAll('.next-session-actions button')].map((item) => item.textContent),

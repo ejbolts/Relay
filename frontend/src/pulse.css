@@ -727,6 +727,7 @@ button.pulse-card:hover {
 /* A day that is done has one quieter button, across the whole row. */
 .next-session-actions .next-session-another {
   flex: 1 1 auto;
+  border-radius: 14px;
 }
 
 .next-session-actions .next-session-another:focus-visible {

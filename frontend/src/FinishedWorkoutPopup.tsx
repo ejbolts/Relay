@@ -236,7 +236,7 @@ export function FinishedWorkoutPopup({
         </div>
         {waiting && offline && (
           <p className="finished-workout-compared">
-            You can {shareReminder ? 'share or resume' : 'resume'} this workout once it has synced.
+            You can {shareReminder ? 'share or resume' : 'resume'} it once it has synced.
           </p>
         )}
       </div>

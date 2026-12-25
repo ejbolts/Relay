@@ -283,7 +283,7 @@ it('says why Share and Resume are off while the workout waits without a connecti
   await render(summary, { waiting: true });
   expect(byText('Share', popup()).disabled).toBe(true);
   expect(byText('Resume workout', popup()).disabled).toBe(true);
-  expect(reason()).toBe('You can share or resume this workout once it has synced.');
+  expect(reason()).toBe('You can share or resume it once it has synced.');
 
   await render(summary, { onShare: vi.fn(), onResume: vi.fn() });
   expect(reason()).toBeUndefined();
@@ -293,5 +293,5 @@ it('names only Resume when the share reminder is off', async () => {
   window.localStorage.setItem(workoutShareReminderKey(null), storedWorkoutShareReminder(false));
   connection.phase = 'offline';
   await render(summary, { waiting: true });
-  expect(popup().textContent).toContain('You can resume this workout once it has synced.');
+  expect(popup().textContent).toContain('You can resume it once it has synced.');
 });
