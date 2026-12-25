@@ -296,7 +296,7 @@ export function LiveWorkoutHeader({
         <div
           ref={menu}
           id={menuId}
-          className="live-workout-menu"
+          className="app-menu live-workout-menu"
           role="menu"
           aria-label={view === 'types' ? 'Workout type' : 'Workout options'}
           onKeyDown={(event) => {
@@ -366,7 +366,11 @@ export function LiveWorkoutHeader({
                   (action.value ? `${action.label}: ${action.value}` : action.label)
                 }
                 className={
-                  action.danger ? 'danger' : action.opensList ? 'live-workout-menu-type' : undefined
+                  action.danger
+                    ? 'is-danger'
+                    : action.opensList
+                      ? 'live-workout-menu-type'
+                      : undefined
                 }
                 disabled={action.disabled}
                 onClick={() => {

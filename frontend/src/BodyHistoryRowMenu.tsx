@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { leavesMenu } from './menuDismiss';
+import { showWholeMenu } from './menuInView';
 import { useBackLayer } from './overlayBack';
 import './bodyMeasurementHistory.css';
 
@@ -20,8 +21,10 @@ export function BodyHistoryRowMenu({
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDetailsElement>(null);
 
+  const showWhole = () => showWholeMenu(root.current?.querySelector('.app-menu'));
   useEffect(() => {
     if (!open) return;
+    showWhole();
     const outside = (event: Event) => {
       if (leavesMenu(root.current, event)) setOpen(false);
     };
@@ -52,7 +55,7 @@ export function BodyHistoryRowMenu({
       <summary aria-label={label}>⋮</summary>
       {/* Rendered only while open, so a Delete left waiting for confirmation starts over. */}
       {open && (
-        <div className="body-history-actions">
+        <div className="app-menu body-history-actions">
           <button
             type="button"
             onClick={() => {
@@ -65,7 +68,10 @@ export function BodyHistoryRowMenu({
           <InlineConfirmButton
             label="Delete"
             confirmLabel="Delete check-in"
-            className="body-row-menu-delete"
+            className="is-danger"
+            size="default"
+            // The question is taller than the item it replaces.
+            onConfirmingChange={() => requestAnimationFrame(showWhole)}
             onConfirm={async () => {
               await onDelete();
               setOpen(false);

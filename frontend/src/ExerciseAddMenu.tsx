@@ -72,7 +72,13 @@ export function ExerciseAddMenu({ actions }: { actions: ExerciseAddAction[] }) {
         <Icon name="plus" />
       </button>
       {open && (
-        <span ref={menu} id={menuId} className="exercise-options-menu" role="menu" aria-label="Add">
+        <span
+          ref={menu}
+          id={menuId}
+          className="app-menu exercise-options-menu"
+          role="menu"
+          aria-label="Add"
+        >
           {actions.map((action) => (
             <button
               key={action.label}

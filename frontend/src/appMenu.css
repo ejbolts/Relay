@@ -1,0 +1,108 @@
+/*
+ * The look shared by every menu that opens from a button: an exercise's and a check-in's ⋮, the
+ * workout's and a friend's ···, a set's type, Add and Export. Each menu's own stylesheet only says
+ * where it opens and how wide it is.
+ */
+.app-menu {
+  border: 1px solid var(--p-line-strong);
+  border-radius: 0.875rem;
+  padding: 0.375rem;
+  background: var(--p-surface-2);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  scroll-margin-block: 0.75rem;
+  animation: menu-pop 140ms var(--ease-out) backwards;
+}
+
+:root[data-colour-mode='light'] .app-menu {
+  box-shadow: 0 12px 32px rgb(16 24 32 / 20%);
+}
+
+/* Clear of the rest timer at the foot of a workout. */
+.logger-screen:is(.has-rest-pill, .has-rest-notch) .app-menu {
+  scroll-margin-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+/* Opening it moves it a little way out of its button. Upwards for a menu that sets --menu-from. */
+@keyframes menu-pop {
+  from {
+    opacity: 0;
+    transform: translateY(var(--menu-from, -0.25rem));
+  }
+}
+
+/* A <details> keeps its menu while closed, so the movement is taken off for the next opening. */
+details:not([open]) > .app-menu {
+  animation: none;
+}
+
+.app-menu button:where(:not(.pulse-button)) {
+  position: relative;
+  width: 100%;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: transparent;
+  color: var(--p-ink);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.25;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.app-menu button:where(:not(.pulse-button)):is(:hover, :focus-visible, :active) {
+  background: var(--p-surface-3);
+}
+
+.app-menu button:disabled {
+  opacity: 0.5;
+}
+
+.app-menu [aria-checked='true'] {
+  background: var(--p-surface-3);
+  font-weight: 600;
+}
+
+.app-menu button > span[aria-hidden='true']:first-child:not([class]) {
+  width: 1.125rem;
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--p-accent-text);
+  font-size: 1.05rem;
+}
+
+.app-menu button .pulse-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  color: var(--p-accent-text);
+}
+
+/* An item that is on for this exercise, such as its superset. */
+.app-menu .active {
+  color: var(--p-accent-text);
+}
+
+/* Removing or discarding is red, and a line keeps it apart from the everyday items above it. */
+.app-menu .is-danger,
+.app-menu .is-danger .pulse-icon {
+  color: var(--p-danger);
+}
+
+.app-menu :not(.is-danger) + .is-danger {
+  margin-top: 0.8125rem;
+}
+
+.app-menu :not(.is-danger) + .is-danger::before {
+  position: absolute;
+  top: -0.4375rem;
+  right: 0.25rem;
+  left: 0.25rem;
+  border-top: 1px solid var(--p-line-strong);
+  content: '';
+}

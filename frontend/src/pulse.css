@@ -67,6 +67,8 @@
   --p-deemph: #353b41;
   --p-radius: 20px;
   --p-tab-bar-height: calc(4.25rem + env(safe-area-inset-bottom));
+  /* A control reached with the keyboard scrolls clear of the tab bar. */
+  scroll-padding-bottom: var(--p-tab-bar-height);
   font-feature-settings: 'cv11', 'ss03';
 }
 
@@ -2444,7 +2446,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   margin-top: 0.875rem;
 }
 
-.history-screen .workout-actions button:where(:not(.pulse-button)) {
+.history-screen .workout-actions button:where(:not(.pulse-button, [role='menuitem'])) {
   min-height: 2.5rem;
   flex: 1;
   border: 1px solid var(--p-line-strong);
@@ -4424,34 +4426,9 @@ html.edge-swipe-ready .edge-swipe-indicator {
   z-index: 95;
   top: calc(100% + 0.375rem);
   left: 0.25rem;
-  width: 11rem;
-  display: grid;
-  gap: 0.125rem;
-  border: 1px solid var(--p-line-strong);
-  border-radius: 14px;
-  padding: 0.25rem;
-  background: var(--p-surface-2);
-  box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
-  transform-origin: top left;
-}
-
-.logger-screen .set-type-menu button {
-  min-height: 2.5rem;
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  border: 0;
-  border-radius: 10px;
-  padding: 0 0.5rem;
-  background: transparent;
-  color: var(--p-ink);
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-align: left;
-}
-
-.logger-screen .set-type-menu button[aria-checked='true'] {
-  background: var(--p-surface-3);
+  width: max-content;
+  min-width: 11rem;
+  max-width: calc(100vw - 2rem);
 }
 
 .logger-screen .set-type-menu .set-number-cell {
@@ -5571,17 +5548,6 @@ html {
 
 .popup-dialog[open] {
   animation: pop-in 260ms var(--ease-out) backwards;
-}
-
-@keyframes menu-pop {
-  from {
-    opacity: 0;
-    transform: translate3d(0, -0.25rem, 0) scale(0.94);
-  }
-}
-
-.logger-screen .set-type-menu {
-  animation: menu-pop 180ms var(--ease-out) backwards;
 }
 
 /* Press feedback */

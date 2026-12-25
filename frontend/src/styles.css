@@ -4459,15 +4459,6 @@ html.edge-swipe-active .edge-swipe-indicator {
     padding-right: 0.75rem;
     padding-left: 0.75rem;
   }
-
-  .movement-overflow-menu {
-    position: absolute;
-    top: 2.7rem;
-    right: 0;
-    bottom: auto;
-    left: auto;
-    width: min(17rem, calc(100vw - 1.5rem));
-  }
 }
 
 @media (max-width: 390px) {
@@ -6150,71 +6141,7 @@ body,
   z-index: 80;
   top: calc(100% + 0.3rem);
   right: 0;
-  width: min(17.5rem, calc(100vw - 2rem));
-  overflow: hidden;
-  border: 1px solid #343a3d;
-  border-radius: 5px;
-  background: #202224;
-  box-shadow: 0 18px 50px rgb(0 0 0 / 55%);
-}
-
-.movement-overflow-menu button {
-  width: 100%;
-  min-height: 2.9rem;
-  display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.55rem;
-  border: 0;
-  border-bottom: 1px solid #343a3d;
-  border-radius: 0;
-  padding: 0.65rem 0.85rem;
-  background: transparent;
-  color: #dedbd8;
-  font-size: 0.74rem;
-  font-weight: 500;
-  text-align: left;
-}
-
-.movement-overflow-menu button:last-child {
-  border-bottom: 0;
-}
-
-.movement-overflow-menu button:hover,
-.movement-overflow-menu button:focus-visible {
-  background: #282c2e;
-  outline: none;
-}
-
-.movement-overflow-menu button > span {
-  color: #e6e3df;
-  font-size: 1.05rem;
-  text-align: center;
-}
-
-.movement-overflow-menu button > span > .pulse-icon {
-  display: block;
-  width: 1.1rem;
-  height: 1.1rem;
-  margin: 0 auto;
-}
-
-.movement-overflow-menu button > span > .trash-can-icon {
-  margin: 0 auto;
-}
-
-.movement-overflow-menu button.active,
-.movement-overflow-menu button.active > span {
-  color: var(--accent-dark);
-}
-
-.movement-overflow-menu button:disabled {
-  color: #676c6d;
-}
-
-.movement-overflow-menu .movement-menu-danger,
-.movement-overflow-menu .movement-menu-danger > span {
-  color: var(--p-danger);
+  width: min(17rem, calc(100vw - 2rem));
 }
 
 .set-grid {
@@ -6468,15 +6395,6 @@ body,
   .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .movement-overflow-menu {
-    position: fixed;
-    top: auto;
-    right: 1rem;
-    bottom: calc(5.6rem + env(safe-area-inset-bottom));
-    left: 1rem;
-    width: auto;
-  }
 }
 
 /* Keep the final reference-match rules last in the cascade. */
@@ -6516,15 +6434,6 @@ body,
   .content-page {
     padding-right: 0.75rem;
     padding-left: 0.75rem;
-  }
-
-  .movement-overflow-menu {
-    position: absolute;
-    top: 2.7rem;
-    right: 0;
-    bottom: auto;
-    left: auto;
-    width: min(17rem, calc(100vw - 1.5rem));
   }
 }
 

@@ -104,6 +104,7 @@ import { applyWorkoutTypeSwap, workoutTypeChange, type WorkoutTypeOffer } from '
 import { loadSplitRoutine } from './splitRoutineRequest';
 import { useDetailsMenu } from './menuDismiss';
 import { motionReduced } from './motion';
+import { showWholeMenu } from './menuInView';
 import {
   RPE_OPTIONS,
   SET_KINDS,
@@ -3046,6 +3047,7 @@ function MovementCard({
       if (event.key === 'Escape') closeMenus();
     };
 
+    showWholeMenu(setGridRef.current?.querySelector('.set-type-menu'));
     document.addEventListener('pointerdown', closeOutside);
     document.addEventListener('keydown', closeOnEscape);
     return () => {
@@ -3294,7 +3296,11 @@ function MovementCard({
           {setNumbers[index]}
         </button>
         {menuOpen && (
-          <span className="set-type-menu" role="menu" aria-label={`Type for ${names[index]}`}>
+          <span
+            className="app-menu set-type-menu"
+            role="menu"
+            aria-label={`Type for ${names[index]}`}
+          >
             {SET_KINDS.map((option) => (
               <button
                 key={option.kind}
@@ -3769,7 +3775,7 @@ function MovementCard({
           </button>
           <details className="movement-overflow" ref={movementMenuRef}>
             <summary aria-label={`Actions for ${movement.exercise.name}`}>⋮</summary>
-            <div className="movement-overflow-menu">
+            <div className="app-menu movement-overflow-menu">
               <button
                 type="button"
                 onClick={() => {
@@ -3865,14 +3871,14 @@ function MovementCard({
               </button>
               <button
                 type="button"
-                className="movement-menu-danger"
+                className="is-danger"
                 onClick={() => {
                   onRemove();
                   closeMovementMenu();
                 }}
               >
                 <span aria-hidden="true">
-                  <i className="trash-can-icon" />
+                  <Icon name="trash" />
                 </span>
                 Remove exercise
               </button>

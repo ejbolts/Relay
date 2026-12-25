@@ -106,6 +106,7 @@ import './styles.css';
 import './pulse.css';
 import './buttons.css';
 import './popupDialog.css';
+import './appMenu.css';
 import './lightMode.css';
 import './workoutSetColours.css';
 import './auth.css';

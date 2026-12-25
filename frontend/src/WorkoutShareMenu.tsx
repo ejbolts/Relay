@@ -112,7 +112,7 @@ export function WorkoutShareMenu({
           <span
             ref={menu}
             id={menuId}
-            className="workout-share-options"
+            className="app-menu workout-share-options"
             role="menu"
             aria-label="Export workout"
           >

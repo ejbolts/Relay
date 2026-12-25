@@ -3,6 +3,7 @@ import { ExerciseIcon } from './ExerciseIcon';
 import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
 import { Icon } from './Icon';
 import { leavesMenu } from './menuDismiss';
+import { showWholeMenu } from './menuInView';
 import { useBackLayer } from './overlayBack';
 import { RoutineExerciseSearch } from './RoutineExerciseSearch';
 import { REP_RANGE_PRESETS, repRangeFromKey, repRangeKey, repRangeLabel } from './repProgression';
@@ -226,6 +227,7 @@ function PlannedExerciseMenu({
       setOpen(false);
       root.current?.querySelector('summary')?.focus();
     };
+    showWholeMenu(root.current?.querySelector('.app-menu'));
     document.addEventListener('pointerdown', outside);
     document.addEventListener('focusin', outside);
     document.addEventListener('keydown', escape);
@@ -254,7 +256,7 @@ function PlannedExerciseMenu({
         ⋮
       </summary>
       {open && (
-        <div className="movement-overflow-menu">
+        <div className="app-menu movement-overflow-menu">
           <button
             type="button"
             aria-label={`Move ${name} earlier on ${target}`}
@@ -277,9 +279,9 @@ function PlannedExerciseMenu({
             </span>
             Move later
           </button>
-          <button type="button" className="movement-menu-danger" onClick={choose(onRemove)}>
+          <button type="button" className="is-danger" onClick={choose(onRemove)}>
             <span aria-hidden="true">
-              <i className="trash-can-icon" />
+              <Icon name="trash" />
             </span>
             Remove exercise
           </button>
