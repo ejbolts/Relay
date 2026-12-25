@@ -107,7 +107,7 @@ from .relative_strength import (
     relative_strength,
     strength_for_size,
 )
-from .repeated_exercises import join_rules, own_cardio_metrics, with_exercises_once
+from .repeated_exercises import entries_before, join_rules, with_exercises_once
 from .tracker_csv import (
     CsvImportError,
     ImportPlan,
@@ -911,6 +911,32 @@ def replace_workout_contents(
         workout.movements.append(movement)
 
 
+def move_cardio_sessions(
+    db: Session, workout: TrainingWorkout, places: dict[int, int | None]
+) -> None:
+    """Take a workout's sessions along to the new places of their exercises.
+
+    ``places`` has the new place of each exercise by the old one, or None if it is gone.
+    """
+    if all(old == new for old, new in places.items()):
+        return
+    sessions = db.scalars(
+        select(CardioSession).where(CardioSession.source_workout_id == workout.id)
+    )
+    moved = []
+    for session in sessions:
+        place = places.get(session.source_movement_index)
+        if place is None:
+            db.delete(session)
+        elif place != session.source_movement_index:
+            # Off every place first, as two sessions can change places.
+            session.source_movement_index = -1 - place
+            moved.append(session)
+    db.flush()
+    for session in moved:
+        session.source_movement_index = -1 - session.source_movement_index
+
+
 def sync_workout_cardio_sessions(
     db: Session,
     workout: TrainingWorkout,
@@ -936,7 +962,19 @@ def sync_workout_cardio_sessions(
         if not has_cardio_movement and not existing:
             return
     imported_indexes: set[int] = set()
-    saved_metrics = own_cardio_metrics(existing.values(), workout.movements)
+    # What was typed on each session; the workout's sets may not have it.
+    saved_metrics = {
+        place: {
+            session.source_exercise_id: {
+                "calories_kcal": session.calories_kcal,
+                "average_heart_rate_bpm": session.average_heart_rate_bpm,
+                "average_power_watts": session.average_power_watts,
+                "average_mets": session.average_mets,
+                "elevation_gain_m": session.elevation_gain_m,
+            }
+        }
+        for place, session in existing.items()
+    }
     for movement in workout.movements:
         if movement.exercise.kind != ExerciseKind.CARDIO:
             continue
@@ -3742,7 +3780,11 @@ def replace_workout(
     payload = exercises_once(db, settings, user.id, payload)
     check_workout_size(payload, load_account_limits(db, settings), user, existing=workout)
     replaced = exercise_ids_in(workout)
+    places: dict[int, int | None] = {movement.order_index: None for movement in workout.movements}
+    for place, movement in entries_before(workout.movements, payload.movements).items():
+        places[movement.order_index] = place
     replace_workout_contents(db, user.id, workout, payload)
+    move_cardio_sessions(db, workout, places)
     finish_shared_draft(
         db,
         user.id,

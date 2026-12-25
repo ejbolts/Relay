@@ -549,3 +549,20 @@ def test_a_plan_keeps_two_that_differ(client, cardio):
     assert [item["exercise_id"] for item in after["movements"]] == [target["id"]] * 2
     for old, new in zip(before["movements"], after["movements"], strict=True):
         assert (new["sets"], new["rep_range"]) == (old["sets"], old["rep_range"])
+
+
+def test_correcting_first_run_to_same_length_keeps_each_runs_metrics(client):
+    source, target, saved = cardio_workout(
+        client,
+        {"sets": cardio(20, 4), "notes": "Easy"},
+        {"sets": cardio(30, 5), "notes": "Hard"},
+    )
+    type_on_sessions(saved, {"calories_kcal": 200}, {"calories_kcal": 300})
+    assert merge(client, source, target).status_code == 200
+    assert cardio_rows(saved, "calories_kcal") == [(20, 200), (30, 300)]
+    data = edited(read(client, saved))
+    data["movements"][0]["sets"] = cardio(30, 5)
+    response = client.put(f"/api/workouts/{saved['id']}", json=data)
+    assert response.status_code == 200, response.text
+    assert [movement["notes"] for movement in response.json()["movements"]] == ["Easy", "Hard"]
+    assert cardio_rows(saved, "calories_kcal") == [(30, 200), (30, 300)]

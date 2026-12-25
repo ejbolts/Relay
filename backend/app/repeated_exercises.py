@@ -12,10 +12,15 @@ the workout can be saved like that:
   and don't save the workout until every set has one when there are several;
 - a machine setting with two values, or two supersets with other exercises;
 - more sets, or longer notes, than an exercise may have.
+
+A save names the exercise of each entry but not the entry. ``entries_before`` finds out which one
+it was, so that what hangs on it goes on with it.
 """
 
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from itertools import combinations, permutations
+from math import perm
 from typing import Any, NamedTuple
 
 from sqlalchemy import select
@@ -23,7 +28,7 @@ from sqlalchemy.orm import Session, aliased, selectinload
 
 from .account_limits import load_account_limits
 from .config import Settings
-from .models import CardioSession, Exercise, ExerciseKind, SupersetGroup, WorkoutMovement
+from .models import Exercise, ExerciseKind, SupersetGroup, WorkoutMovement
 from .tracker_schemas import (
     RoutineMovement,
     TrainingWorkoutCreate,
@@ -42,15 +47,8 @@ NOTE_CHARACTERS = _longest(WorkoutMovementCreate, "notes")
 MACHINE_PHOTOS = _longest(WorkoutMovementCreate, "machine_photo_ids")
 MACHINE_SETTINGS = _longest(WorkoutMovementCreate, "machine_settings")
 PLANNED_SETS = _longest(RoutineMovement, "sets")
-
-# Typed on a cardio session; the workout's sets may not have them.
-CARDIO_METRICS = (
-    "calories_kcal",
-    "average_heart_rate_bpm",
-    "average_power_watts",
-    "average_mets",
-    "elevation_gain_m",
-)
+# What a save changed in six entries of one exercise can be read in 720 ways.
+MOST_READINGS = 1_000
 
 
 class JoinRules(NamedTuple):
@@ -275,35 +273,109 @@ def _join(db: Session, first: WorkoutMovement, other: WorkoutMovement, both: _En
     db.delete(other)
 
 
-def own_cardio_metrics(
-    sessions: Iterable[CardioSession], movements: Sequence[WorkoutMovement]
-) -> dict[int, dict[str, dict[str, float | None]]]:
-    """What was typed on a workout's cardio sessions, by the place of the entry that goes on
-    with it and then by exercise.
+class _Content(NamedTuple):
+    """An entry as an app sends it, to be found again in the next save."""
 
-    An entry goes on with its exercise's session wherever the exercise was moved to. After a
-    merge an exercise can be there twice. Each entry then goes on with the session of its own
-    time and distance, and otherwise with the next one left, so none gets the other's numbers.
+    sets: tuple[tuple[Any, ...], ...]
+    # Every value in the sets with the place of its field.
+    values: frozenset[tuple[int, Any]]
+    notes: str | None
+    machine_settings: frozenset[tuple[str, str]]
+
+
+def _content(
+    movement: WorkoutMovement | WorkoutMovementCreate,
+    machines: Sequence[str],
+    machine_settings: Iterable[tuple[str, str]],
+    fields: Sequence[str],
+) -> _Content:
+    # Apps give a set without a machine the only one its exercise has.
+    only = {"machine_photo_id": machines[0]} if len(machines) == 1 else {}
+    sets = tuple(
+        tuple(
+            only.get(field) if (value := getattr(item, field)) is None else value
+            for field in fields
+        )
+        for item in movement.sets
+    )
+    values = frozenset(value for item in sets for value in enumerate(item))
+    return _Content(sets, values, movement.notes, frozenset(machine_settings))
+
+
+def entries_before(
+    stored: Sequence[WorkoutMovement], sent: Sequence[WorkoutMovementCreate]
+) -> dict[int, WorkoutMovement]:
+    """The stored entry that each entry of a save goes on with, by the place in the save.
+
+    An exercise that is there once is the same wherever it was moved to. Those of an exercise
+    that is there twice are told apart by ``_same_entries``.
     """
-    left: dict[str | None, list[tuple[int, float, dict[str, float | None]]]] = defaultdict(list)
-    for session in sorted(sessions, key=lambda item: item.source_movement_index or 0):
-        metrics = {name: getattr(session, name) for name in CARDIO_METRICS}
-        length = (session.duration_minutes, round(session.distance_km or 0, 2))
-        left[session.source_exercise_id].append((*length, metrics))
-    entries = []
-    for movement in movements:
-        done = [item for item in movement.sets if item.completed]
-        minutes = sum(item.duration_seconds or 0 for item in done) // 60
-        if movement.exercise.kind == ExerciseKind.CARDIO and minutes:
-            entries.append((movement, (minutes, round(sum(i.distance_km or 0 for i in done), 2))))
-    found: dict[int, dict[str, dict[str, float | None]]] = {}
-    for same_length in (True, False):
-        for movement, length in entries:
-            if movement.order_index in found:
-                continue
-            for item in left[movement.exercise_id]:
-                if not same_length or item[:2] == length:
-                    left[movement.exercise_id].remove(item)
-                    found[movement.order_index] = {movement.exercise_id: item[2]}
-                    break
-    return found
+    # An older app leaves out what it doesn't know, which then is no difference.
+    fields = sorted({name for item in sent for row in item.sets for name in row.model_fields_set})
+    before: dict[str, list[tuple[WorkoutMovement, _Content]]] = defaultdict(list)
+    after: dict[str, list[tuple[int, _Content]]] = defaultdict(list)
+    for movement in stored:
+        machines = [photo.id for photo in movement.machine_photos]
+        settings = ((item["name"], item["value"]) for item in movement.machine_settings or [])
+        content = _content(movement, machines, settings, fields)
+        before[movement.exercise_id].append((movement, content))
+    for place, movement in enumerate(sent):
+        settings = ((item.name, item.value) for item in movement.machine_settings)
+        content = _content(movement, movement.machine_photo_ids, settings, fields)
+        after[movement.exercise_id].append((place, content))
+    return {
+        after[exercise_id][new][0]: before[exercise_id][old][0]
+        for exercise_id in after.keys() & before.keys()
+        for old, new in _same_entries(
+            [content for _, content in before[exercise_id]],
+            [content for _, content in after[exercise_id]],
+        )
+    }
+
+
+def _same_entries(before: Sequence[_Content], after: Sequence[_Content]) -> list[tuple[int, int]]:
+    """The places before and after a save of the same entry, for the entries of one exercise.
+
+    Of all ways to read what was changed, it is the one that keeps, in this order:
+
+    1. the most entries exactly as they were (sets, notes and machine settings), so one that
+       didn't change is never taken for another that was corrected to be like it;
+    2. the most notes, and then the most entries with all their sets;
+    3. the old order;
+    4. the most single values, such as a time or a distance.
+    """
+    if len(before) > len(after):
+        return [(old, new) for new, old in _same_entries(after, before)]
+    # Nearly always every entry, or all but one, is where it was.
+    start = 0
+    while start < len(before) and before[start] == after[start]:
+        start += 1
+    end = 0
+    while end < len(before) - start and before[-1 - end] == after[-1 - end]:
+        end += 1
+    old, new = range(start, len(before) - end), range(start, len(after) - end)
+    untouched = [(place, place) for place in range(start)]
+    untouched += [(len(before) - place, len(after) - place) for place in range(1, end + 1)]
+
+    def kept(places: tuple[int, ...]) -> tuple[int, ...]:
+        pairs = [(before[was], after[now]) for was, now in zip(old, places, strict=True)]
+        return (
+            sum(was == now for was, now in pairs),
+            sum(was.notes is not None and was.notes == now.notes for was, now in pairs),
+            sum(was.sets == now.sets for was, now in pairs),
+            -sum(first > second for first, second in combinations(places, 2)),
+            sum(len(was.values & now.values) for was, now in pairs),
+        )
+
+    if perm(len(new), len(old)) <= MOST_READINGS:
+        return untouched + list(zip(old, max(permutations(new, len(old)), key=kept), strict=True))
+    # Too many to try every way: the unchanged ones in turn, then the others in turn.
+    left, others = list(new), []
+    for was in old:
+        same = next((now for now in left if before[was] == after[now]), None)
+        if same is None:
+            others.append(was)
+        else:
+            left.remove(same)
+            untouched.append((was, same))
+    return untouched + list(zip(others, left, strict=False))
