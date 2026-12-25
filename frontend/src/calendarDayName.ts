@@ -56,5 +56,5 @@ function whatIsOn({
   if (entry)
     return [dayTypes.map((type) => type.name).join(' + '), `View ${calendarDayLabel(entry)}`];
   if (readOnly) return [scheduledNote ?? 'No workouts'];
-  return [scheduledNote, date > today ? 'View plan' : 'Create workout'];
+  return [scheduledNote, scheduledNote || date > today ? 'View plan' : 'Create workout'];
 }

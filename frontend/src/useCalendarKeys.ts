@@ -22,8 +22,8 @@ export function useCalendarKeys({
   today: string;
   selectedDate: string | null;
   weekStartDay: number;
-  /** Called with the day a key moved to, or stayed on at the end of the drawn days. */
-  onMove?: (day: HTMLElement) => void;
+  /** Brings into view the day a key moved to, or stayed on at the end of the drawn days. */
+  onMove: (day: HTMLElement) => void;
 }) {
   // The day last visited or opened, whichever came later.
   const [visited, setVisited] = useState(selectedDate);
@@ -48,7 +48,7 @@ export function useCalendarKeys({
       const day = event.currentTarget.querySelector<HTMLElement>(`[data-date="${next}"]`);
       if (!day) return;
       day.focus({ preventScroll: true });
-      onMove?.(day);
+      onMove(day);
     },
   };
 }

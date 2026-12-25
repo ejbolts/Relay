@@ -2106,7 +2106,8 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 }
 
 /* Keeps a day the keyboard moves to clear of the tab bar. */
-.calendar-panel .calendar-day {
+.calendar-panel .calendar-day,
+.week-strip-day {
   scroll-margin-block: 1rem calc(var(--p-tab-bar-height) + 1rem);
 }
 

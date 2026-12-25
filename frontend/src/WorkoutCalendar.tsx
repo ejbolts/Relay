@@ -642,6 +642,8 @@ export function WeekStrip({
     today: todayKey,
     selectedDate,
     weekStartDay,
+    // Page Down and the down arrow scroll the page here, so the days can be off screen.
+    onMove: (day) => day.scrollIntoView?.({ block: 'nearest' }),
   });
   return (
     <div className="week-strip" role="group" aria-label="This week" {...keys}>

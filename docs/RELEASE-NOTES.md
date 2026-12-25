@@ -56,7 +56,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Set rows:** Every control in a set is bigger and easier to hit, and an accidental second tap no longer unticks a set or ticks another one.
 - **Sets that count:** On a new exercise, the sets you add after the warm-up are working sets, and the first cardio set of a workout can earn records. Finishing with only warm-ups offers to count them, and high reps you usually do are no longer questioned.
 - **Same numbers everywhere:** Workouts, cardio, sets and Zone 2 minutes now match between Home, Training, Social, training blocks and the logger. A finished block shows the dates its totals cover, and the exercise list says when it only shows one block.
-- **Keyboard:** On a computer, the arrow keys, Page Up and Page Down now move through the training calendar, and Skip to content is the first stop of the Tab key on every screen.
+- **Keyboard:** On a computer, the arrow keys, Page Up and Page Down now move through the training calendar, and Skip to content, the first stop of the Tab key, leads past the buttons at the top of a screen.
 - **Exports:** Export one day, one week or longer with a single tap from Settings > Data > Export.
 - **Check-ins:** A body weight far from your last one asks "Is this right?" before it is saved, and the check-in that reaches your weight goal says so. A number you are entering on Home is no longer replaced when Relay updates.
 - **Body history:** Your check-ins have a tidier table, and a weight change is green only when it goes towards your goal, on Body and on Home.

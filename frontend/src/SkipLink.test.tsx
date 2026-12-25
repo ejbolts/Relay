@@ -11,8 +11,8 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   // jsdom lays nothing out, so everything gets a height except what the app would not show.
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    const height = this.closest('[hidden]') ? 0 : this.matches('.sr-only') ? 1 : 40;
-    return { height } as DOMRect;
+    const none = this.closest('[hidden]') || this.matches('.cached-tab-panel');
+    return { height: none ? 0 : this.matches('.sr-only') ? 1 : 40 } as DOMRect;
   });
   host = document.createElement('div');
   document.body.append(host);
@@ -44,6 +44,14 @@ const header = (
     <button>Settings</button>
   </header>
 );
+// Cardio trend, Log cardio, an exercise's page and a workout being edited.
+const backHeader = (
+  <header className="overlay-screen-header">
+    <button>Back</button>
+  </header>
+);
+// The app's stylesheet gives these panels no box of their own.
+const noBox = { display: 'contents' };
 
 it('goes past the header of the screen on show, not of one kept hidden', async () => {
   const focused = await skipOver(
@@ -69,6 +77,36 @@ it('goes past the header of the screen on show, not of one kept hidden', async (
   expect(focused.id).toBe('content');
 });
 
+it('goes past the Back button of a screen opened from another', async () => {
+  const focused = await skipOver(
+    <div className="cached-tab-panel" style={noBox}>
+      <section>
+        {backHeader}
+        <div id="content" />
+      </section>
+    </div>,
+  );
+  expect(focused.id).toBe('content');
+});
+
+it('finds the content of an exercise’s page inside the panel that keeps its place', async () => {
+  const focused = await skipOver(
+    <div className="cached-tab-panel" style={noBox}>
+      <section>
+        {backHeader}
+        <div className="cached-tab-panel" hidden>
+          <div id="sessions" />
+        </div>
+        <div className="cached-tab-panel" style={noBox}>
+          <input hidden />
+          <div id="exercise" />
+        </div>
+      </section>
+    </div>,
+  );
+  expect(focused.id).toBe('exercise');
+});
+
 it('goes into the live workout, not to the screen still showing behind it', async () => {
   const focused = await skipOver(
     <>
@@ -80,7 +118,7 @@ it('goes into the live workout, not to the screen still showing behind it', asyn
       </div>
       <div className="cached-tab-panel">
         <section>
-          <header className="live-workout-header">
+          <header className="overlay-screen-header live-workout-header">
             <button>Minimise workout</button>
           </header>
           <div id="logger" />
@@ -93,12 +131,14 @@ it('goes into the live workout, not to the screen still showing behind it', asyn
 
 it('goes to the top of a screen without a header, or to the page while one is opening', async () => {
   const settings = await skipOver(
-    <div className="cached-tab-panel">
+    <div className="cached-tab-panel" style={noBox}>
       <section id="settings" />
     </div>,
   );
   expect(settings.id).toBe('settings');
   expect((await skipOver(null)).tagName).toBe('MAIN');
+  // The splits are not kept in a panel, and their header is outside the page.
+  expect((await skipOver(<section className="split-manager" />)).tagName).toBe('MAIN');
 });
 
 it('leaves no Tab stop, ring or step for Back behind', async () => {

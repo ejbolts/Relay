@@ -368,7 +368,7 @@ it('outlines split days with nothing logged in the planned workout colour', asyn
   expect(cell('2026-10-28').title).toMatch(/2026: Upper body \+ Lower body planned$/);
   // Dates are written in the reader's locale, so only the plan's wording is checked.
   expect(cell('2026-10-23').getAttribute('aria-label')).toMatch(
-    /2026: Lower body missed\. Create workout$/,
+    /2026: Lower body missed\. View plan$/,
   );
   expect(cell('2026-10-27').title).toMatch(/2026: Lower body planned$/);
   // The logged day keeps its full outline and dot; the plan adds nothing to it.
@@ -665,7 +665,7 @@ it('colours the week strip like the calendar: today’s ring, and days planned o
   expect(look(strip('2026-10-25'))).toMatchObject({ ring: colors.pull, scheduled: true });
   expect(look(strip('2026-10-27')).ring).toBe(dayRing([colors.lower, colors.cardio]));
   expect(look(strip('2026-10-28'))).toEqual({ ring: '', live: '', scheduled: false });
-  expect(strip('2026-10-25').getAttribute('aria-label')).toMatch(/: Pull missed\. Create workout$/);
+  expect(strip('2026-10-25').getAttribute('aria-label')).toMatch(/: Pull missed\. View plan$/);
   expect(strip('2026-10-29').getAttribute('aria-label')).toMatch(/: Push planned\. View plan$/);
 
   // Once logged, today takes the logged type instead of the plan.

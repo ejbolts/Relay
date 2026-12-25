@@ -214,6 +214,24 @@ it('makes this week’s days one Tab stop as well, moving sideways only', async 
   expect(tabStops()).toEqual(['2026-11-01']);
 });
 
+it('brings this week’s days back into view when a key moves over them', async () => {
+  const shown: Array<string | undefined> = [];
+  Element.prototype.scrollIntoView = function (this: HTMLElement) {
+    shown.push(this.dataset.date);
+  };
+  try {
+    await render(
+      <WeekStrip entries={[]} categoryColors={colors} weekStartDay={1} onDayClick={vi.fn()} />,
+    );
+    await visit('2026-10-26');
+    // Page Down leaves the days off screen; Home then stays on Monday, which shows again too.
+    for (const key of ['PageDown', 'ArrowRight', 'Home', 'Home']) await press(key);
+    expect(shown).toEqual(['2026-10-27', '2026-10-26', '2026-10-26']);
+  } finally {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  }
+});
+
 it('names the calendar and its months', async () => {
   await render(calendar());
   const group = host.querySelector('[role="group"]')!;
