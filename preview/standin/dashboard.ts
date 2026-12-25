@@ -179,6 +179,7 @@ export function calendarDays(account: Account, start: string | null, end: string
             .filter(({ sets }: Row) => sets.length)
             .map(({ movement, sets }: Row) => ({
               exercise_name: account.exercise(movement.exercise_id).name,
+              kind: account.exercise(movement.exercise_id).kind,
               set_count: sets.length,
               bodyweight_kg:
                 lookup(item.workout_date) ||
@@ -326,10 +327,6 @@ export function weekStreak(account: Account, today: string): Row {
   };
 }
 
-export const isCardioOnly = (account: Account, workout: Row) =>
-  workout.movements.length > 0 &&
-  workout.movements.every((movement: Row) => account.exercise(movement.exercise_id).kind === 'cardio');
-
 export function dashboard(account: Account, today: string, calendarStart: string | null, compact: boolean): Row {
   return account.memo(`dashboard:${today}:${calendarStart}:${compact}`, () => {
     const { preferences, workouts } = account.db;
@@ -357,6 +354,12 @@ export function dashboard(account: Account, today: string, calendarStart: string
       cardio_goals: weeks[0].goals,
       cardio_weeks: weeks,
       workouts_this_week: thisWeek.length,
+      strength_workouts_this_week: thisWeek.filter((row) => !account.isCardioOnly(row)).length,
+      // Sessions older apps saved without a workout.
+      cardio_dates_without_workout: cardio
+        .filter((item) => !item.source_workout_id)
+        .map((item) => item.session_date as string)
+        .sort(),
       sets_this_week: sets.length,
       volume_this_week_kg: round(sum(sets.map(setVolume)), 1),
       current_streak: streakOf(days, today),
@@ -375,7 +378,7 @@ export function dashboard(account: Account, today: string, calendarStart: string
       recent_workouts: newest.slice(0, 5).map((row) => account.workoutRead(row)),
       history: {
         total_workouts: workouts.length,
-        strength_workouts: workouts.filter((row) => !isCardioOnly(account, row)).length,
+        strength_workouts: workouts.filter((row) => !account.isCardioOnly(row)).length,
         first_workout_date: days.length ? minDay(...days) : null,
         last_workout_date: days.length ? maxDay(...days) : null,
         has_sample_workouts: workouts.some((row) => row.is_sample),

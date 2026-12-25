@@ -3,7 +3,7 @@ import { REACTIONS, reactionKey } from '../../frontend/src/friendFeedData';
 import { type Account, makeId } from './account';
 import { readBorders } from './awards';
 import { cardioSessions, goalWeeks, zone2Week } from './cardio';
-import { calendarDays, isCardioOnly, streakOf, trainingTime, weekStreak } from './dashboard';
+import { calendarDays, streakOf, trainingTime, weekStreak } from './dashboard';
 import { addDays, byText, monthsBefore, Refusal, round, type Row, startOfWeek } from './lib';
 import { allRecords, isPrEligible } from './records';
 import { splitRead } from './split';
@@ -83,10 +83,12 @@ export function reactionsOn(world: World, viewer: string, workoutId: string): Ro
 
 function memberStats(account: Account): Row {
   const workouts = newest(account);
+  const strength = workouts.filter((row) => !account.isCardioOnly(row));
   const cutoff = addDays(account.today(), -RECENT_DAYS);
   return {
     workout_count: workouts.length,
     recent_workout_count: workouts.filter((row) => row.workout_date >= cutoff).length,
+    recent_strength_workout_count: strength.filter((row) => row.workout_date >= cutoff).length,
     last_workout_date: workouts[0]?.workout_date ?? null,
     cardio_count: account.db.cardio.length,
     record_count: new Set(
@@ -94,9 +96,10 @@ function memberStats(account: Account): Row {
         .filter((record) => record.scope === 'all_time' && record.value > 0)
         .map((record) => record.set_id),
     ).size,
-    strength_workout_count: workouts.filter((row) => !isCardioOnly(account, row)).length,
+    strength_workout_count: strength.length,
     imported_workout_count: 0,
     imported_recent_workout_count: 0,
+    imported_recent_strength_workout_count: 0,
   };
 }
 
@@ -272,7 +275,7 @@ function workoutsPage(world: World, viewer: Account, account: Account, query: UR
         row.movements.some((item: Row) => item.machine_photos.some((photo: Row) => photo.id === machine))) &&
       row.workout_date >= (query.get('start_date') ?? '') &&
       row.workout_date <= (query.get('end_date') ?? '9999') &&
-      (!kind || (kind === 'cardio') === isCardioOnly(account, row)),
+      (!kind || (kind === 'cardio') === account.isCardioOnly(row)),
   );
   const page = rows.slice(offset, offset + limit);
   const ids = new Set(page.map((row) => row.id));
@@ -449,6 +452,7 @@ async function friends(world: World, viewer: Account): Promise<Row> {
               }
             : null,
           recent_workout_count: memberStats(friend).recent_workout_count,
+          recent_strength_workout_count: memberStats(friend).recent_strength_workout_count,
           training_dates: [
             ...new Set(workouts.filter((row) => row.workout_date >= since).map((row) => row.workout_date as string)),
           ].sort(),

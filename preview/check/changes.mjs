@@ -96,6 +96,16 @@ const run = (minutes, metrics, more = {}) => workout('Running cardio', '2026-12-
 const queued = await act('POST', '/api/workouts', run(35, { average_power_watts: 210, average_mets: 9.5, elevation_gain_m: 64 }));
 await act('PUT', `/api/workouts/${queued.id}`, { ...run(36, null, { client_session_id: null }), base_revision: queued.revision });
 
+// Sessions go along with their exercise: two runs change places, one is corrected, one goes, another replaces it
+const leg = (minutes, km, metrics, notes = null) => ({ ...movement('Running', [set(null, null, { duration_seconds: minutes * 60, distance_km: km, rpe: null })]), notes, ...(metrics && { cardio_metrics: metrics }) });
+const presses = movement('Overhead Press', [set(40, 10)]);
+const both = (movements, more = {}) => workout('Runs around it', '2026-12-10', movements, { start_time: null, end_time: null, duration_minutes: 80, ...more });
+const around = await act('POST', '/api/workouts', both([leg(30, 6, { average_power_watts: 200, average_mets: 9, elevation_gain_m: 40 }, 'Out'), presses, leg(20, 3.5, { average_power_watts: 180, average_mets: 8, elevation_gain_m: 12 }, 'Back')], { client_session_id: randomUUID() }));
+await act('PUT', `/api/workouts/${around.id}`, both([leg(20, 3.5, null, 'Back'), leg(30, 6, null, 'Out'), presses], { base_revision: around.revision }));
+await act('PUT', `/api/workouts/${around.id}`, both([presses, leg(20, 3.5, null, 'Back'), leg(31, 6.2, null, 'Out')], { base_revision: around.revision + 1 }));
+await act('PUT', `/api/workouts/${around.id}`, both([leg(31, 6.2, null, 'Out'), presses], { base_revision: around.revision + 2 }));
+await act('PUT', `/api/workouts/${around.id}`, both([{ ...leg(31, 6.2, null, 'Out'), exercise_id: named('Cycling').id }, presses, leg(10, 2)], { base_revision: around.revision + 3 }));
+
 // Cardio
 const cardio = (activity_type, date, minutes, more = {}) => ({
   session_date: date, exercise_id: named(activity_type)?.id ?? null, activity_type, duration_minutes: minutes, calories_kcal: null, average_heart_rate_bpm: null,

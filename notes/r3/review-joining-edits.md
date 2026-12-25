@@ -15,3 +15,14 @@
 - Partner sync, tried with a small three-way server: partner's own newer value 10 always kept; partner's own correction back to the start value (8) is overwritten by the repeated 9, same as before the change (Retry and next edit).
 - Delete while waiting: session opens. "finding 4" test passes alone (timeout was load).
 - after the 02:41 restart: base tests (without the fix) and mobile train tests requeued through heavy.sh (base2.log, mob.log)
+
+# Verdict: merge after small fixes (reviewed b787428e, finished after the 02:41 restart)
+**Must fix**
+1. App.tsx:888-895, the wait can stay for ever. Live workout, type 77.5, open link, type 22.5 back, browser Back: Training shows, session never opens, server counts 2 members, nothing said. Fix (tested, 8/8; test fails without): in that effect, with `editingWorkout && trainTogether.session`, call `setEditingWorkout(null)` when `tab !== 'log' && !editingWorkoutSaving && !unsavedEditRef.current`; add `tab`, `editingWorkoutSaving` to the deps. Patch with test: /tmp/relay-review/rv-joining/stuck-wait-fix.patch
+**Should fix**
+2. App.tsx:799, only a 5 s toast says that the session waits for Save or Discard; AGENTS.md wants required instructions beside the action. Show it as a line by Save while `trainJoinWaiting`. Toasts are cut after three lines at 320 px with 200 % text (seen on another toast).
+3. App.tsx:1075 catch: same link again while waiting says "This code has expired. Ask for a new one." though they are in. While waiting, answer `inviteExpired` with `showTrainJoinWaits(...)`.
+4. feature/back-one-place conflicts in App.tsx in three places (navigateBack, restoreNavigation, leaveWorkoutEditor). By hand: tsc passes, 49 of 50 tests. The failure is real: `AppHistory.back()` does nothing while the link's own step back is on its way, so a save finishing then stays on #log. `back()` must go one further when `step.follows` is false. Resolution: merge-back-one-place.patch
+**Optional** the "Save or discard" toast stays over the opened session after Discard; name the partner case below under Risks.
+**Partner fix** newer value from the partner kept. Exception, same before this change: they put it back to the start value themselves, the repeat overwrites that.
+**Not tested** "eight of ten tests fail without the fix" (queue full), slow or failing save in the browser, real iOS, full session, native app by hand, screen reader itself, the related tests of the five clean merges.

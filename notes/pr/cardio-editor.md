@@ -1,0 +1,69 @@
+# Editing cardio shows cardio
+
+**Merge #733 first** (it brings #695, #724, #727 and what they need). It is already merged into this branch, so nothing has to be settled by hand; until then its changes show up here too. No server change, no migration. Planned as {{plan:A15|A15 in the review's change list}}.
+
+## What changed and why
+
+Editing a run opened the strength editor: "Reps 0", "BW kg", "Add set", and calories and heart rate only after a tap on the set.
+
+- **A session that is only cardio now opens on time, distance and calories,** followed by heart rate, speed or step rate, incline, effort and the note, all as labelled fields. Date, times and workout notes come below them.
+- **Time can be typed as `7:30` or `1:05:00`,** or in minutes as before. A time of 7:30 used to show as 8.
+- **Correcting the time corrects the session's length,** as long as the two were the same and the session has no start and end time. A length typed by hand stays.
+- **Several sets or machines** keep one row per set, with all measurements in it, and get their totals on top: time, distance, calories. These rows used to run under the effort and the tick.
+- **A measurement the activity doesn't usually have** gets a field when it holds a value, for example incline on a bike. Before, there was no field to correct it.
+- **"Add set" for a single entry** moved to the exercise's ⋮ menu.
+- A workout with any strength exercise keeps the strength editor and #733's counts.
+
+The rule, the order of the fields and the time format are in one shared module, `cardioEditor.ts`. It is the same editor and the same save.
+
+## Before and after
+
+"Before" has #733.
+
+| | Before | After |
+| --- | --- | --- |
+| One session | {{img:/tmp/relay-review/media/cardio-editor/one-session-before-390x844.png|Before at 390 pixels: date, times, Reps 0, then the set in one cut line}} | {{img:/tmp/relay-review/media/cardio-editor/one-session-after-390x844.png|After at 390 pixels: time, distance, calories, heart rate, speed, incline and effort as fields}} |
+| Three sets | {{img:/tmp/relay-review/media/cardio-editor/three-sets-before-390x844.png|Before at 390 pixels: only time and distance in each row}} | {{img:/tmp/relay-review/media/cardio-editor/three-sets-after-390x844.png|After at 390 pixels: totals on top and all measurements in each row}} |
+| Two machines | {{img:/tmp/relay-review/media/cardio-editor/two-machines-before-390x844.png|Before at 390 pixels: the first machine starts below the middle of the screen}} | {{img:/tmp/relay-review/media/cardio-editor/two-machines-after-390x844.png|After at 390 pixels: totals, then each machine's fields}} |
+| Strength and cardio, unchanged | {{img:/tmp/relay-review/media/cardio-editor/mixed-before-390x844.png|Before at 390 pixels: the strength editor}} | {{img:/tmp/relay-review/media/cardio-editor/mixed-after-390x844.png|After at 390 pixels: the same strength editor}} |
+
+<details><summary>The same at 360 and 440 pixels, and dark</summary>
+
+| | Before | After |
+| --- | --- | --- |
+| One session, 360 | {{img:/tmp/relay-review/media/cardio-editor/one-session-before-360x780.png|Before at 360 pixels}} | {{img:/tmp/relay-review/media/cardio-editor/one-session-after-360x780.png|After at 360 pixels}} |
+| One session, 440 | {{img:/tmp/relay-review/media/cardio-editor/one-session-before-440x956.png|Before at 440 pixels}} | {{img:/tmp/relay-review/media/cardio-editor/one-session-after-440x956.png|After at 440 pixels}} |
+| Three sets, 360 | {{img:/tmp/relay-review/media/cardio-editor/three-sets-before-360x780.png|Before at 360 pixels}} | {{img:/tmp/relay-review/media/cardio-editor/three-sets-after-360x780.png|After at 360 pixels}} |
+| Three sets, 440 | {{img:/tmp/relay-review/media/cardio-editor/three-sets-before-440x956.png|Before at 440 pixels}} | {{img:/tmp/relay-review/media/cardio-editor/three-sets-after-440x956.png|After at 440 pixels}} |
+| Dark | | {{img:/tmp/relay-review/media/cardio-editor/one-session-dark-after-390x844.png|One session in dark at 390 pixels}} |
+
+</details>
+
+## How it was checked
+
+- **Nothing is lost on saving.** @@PROOF@@
+- **Watts, METs and climb,** which this editor doesn't show, stay as they were: after saving untouched, after changing the calories and after emptying them.
+- **Without signal (#727):** a session still waiting to be sent has no edit button, as before. One the server refused opens through "Review workout" in the live logger with all its values; corrected there, it was saved with watts, METs and climb.
+- **Tests:** @@TESTS@@
+- **Texts:** @@WRAP@@
+- **Load:** before Home, 0.2 kB more script and 3 kB more styles than #733 (0.4 kB compressed); the logger, loaded when opened, is 1.2 kB larger compressed.
+
+**To try it:** in Training, open a run, tap Edit, change the time to 7:30 and save.
+
+## Risks
+
+- **The page is longer,** because every value has a labelled field. At 390 px: one session 961 → 1071, two machines 1265 → 1539, three sets 1173 → 1179 px. The measurements start at the top instead of below the middle.
+- A single entry has no tick of its own; the exercise's tick is still there, and a second set brings the rows back.
+- Phone number pads have no ":". 7.5 works there and shows as 7:30.
+- A refused session is still reviewed in the live logger's rows, not in this form.
+- Saving any edited cardio session sets its hidden "intensity" label to "Imported from workout". The server did this before; not changed here.
+
+## Android and iOS
+
+The app still edits cardio in the strength editor's rows. It can take the rule, field order and time format from `cardioEditor.ts`; recorded in `mobile/PARITY.md`. Suggestion, not tested on Android/iOS: a time field with a number pad that offers ":", or separate minutes and seconds.
+
+Platforms: web (mobile gap recorded in mobile/PARITY.md)
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01E9xbzckBUghFQX9mwxBQ5W

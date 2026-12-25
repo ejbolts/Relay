@@ -1,7 +1,9 @@
 # Merging all open pull requests: order, and the local preview branch
 
-**State, 25 Dec, 02:20 UTC.**
-- `tmp/preview` (local, never pushed): develop, `preview/` and the heads of all 54 open pull requests except #678, #729 and #730 included. As merge commits there is no conflict (full guard run, 01:26 UTC).
+**The current state is at the top of /tmp/relay-review/PREVIEW.md (03:25 UTC); below, 03:10 UTC** (machine restarted at 02:41; every heavy step now goes through `heavy.sh`, by `r3/when-free.sh`).
+- `tmp/preview` (local, never pushed): develop, `preview/` and the heads of all open pull requests up to #734 except #678. No conflict as merge commits. `tsc -b` on the head with
+  #714, #715, #718, #719, #731, #732 (2f6d4685), #733 and #734: clean (02:58), so #681 x #732 is settled.
+- The stand-in follows #733 (counts without cardio-only workouts, `zones_set`, `kind` in the calendar) and #718 (a cardio session goes along when its exercise moves: `standin/entries.ts`).
 - **One command from merged branches to a tested dist:** `/tmp/relay-review/r3/mix/all.sh <numbers>` (merge, types, the tests they change or lean on, `preview/refresh.sh`, browser checks).
   `--from tests|refresh|browser` goes on from there. Results: `r3/mix/refresh.log`, `r3/mix/browser-*.log`, pictures in `/tmp/relay-review/preview/shots`.
 - **The stand-in agrees with the real server on every answer** for new, regular, heavy and edge, as recorded and after every kind of change (search, award question, weekly streaks, live-workout

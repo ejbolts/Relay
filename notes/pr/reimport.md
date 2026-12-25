@@ -24,9 +24,11 @@ If you import from Strong, Hevy or a spreadsheet, rename or merge an exercise an
 
 ## Found by a later outside review
 
-If you deleted an imported workout, brought it back with the box, and a newer file then held a second workout with the same day and sets, that second one was left out as "deleted". Now a workout that was brought back counts once: the second one is added, and importing again adds nothing. Undoing the import that brought it back deletes the workout again, and it stays out. Two identical workouts with one deleted still show one as deleted. No migration; workouts brought back before this fix are recognised too.
+Delete an imported workout, bring it back with the box, then import a newer file that also has a second workout with the same day and sets: the second one was left out as "deleted". Now a workout that was brought back counts once, so the second one is added, and importing again adds nothing. Undoing the import that brought it back deletes the workout again, and it stays out. If two such workouts were deleted and one came back, the other stays deleted.
 
-Checked with the reviewer's test and {{TESTS}}.
+Two such workouts also keep their own names now. Before, "Morning" could come in twice and "Evening" not at all.
+
+Checked with the reviewer's test and 35 new ones for all file types, backups, merged exercises and undos in different orders; most of them fail without the fix. No migration. The speed was not measured again: the fix reads the same rows as before, plus the workouts' names.
 
 ## How it was checked
 
@@ -46,6 +48,7 @@ Medium: this decides which sessions are skipped. It never deletes or changes a w
 - Imports from before this release remembered nothing, so workouts corrected or deleted since can come in once more with the next import. The review says so, except in one rare case: the same file is now chosen as another app's.
 - A session changed in the other app after the import comes in as a new workout, as before.
 - Two exercises matched to the same Relay exercise from separate files, with the same day and sets, count as one workout, as before.
+- For one kind of old data Relay can't tell a workout that was brought back from a second one with the same sets. Then it offers the workout once more, and the review says why. No released version saved such data.
 - History that is already doubled is not cleaned up. Undoing the second import in Import history removes it.
 
 ## Android and iOS

@@ -43,11 +43,25 @@ When one device had ended a workout that was still open on another, the question
 - **A lost machine.** If another device finished the workout without the machine you recorded here, the machine went without a question. #719 now keeps this version and asks; this change names the machine and its settings, for example "Leg Press · machine: Leg Press by the window · Seat 4".
 - **Notes only the saved workout had.** For a workout opened again, the question listed only what was missing there. A note written on the other device wasn't listed, and nothing said that finishing here deletes it. Now both directions are compared, for notes and also for the name, single sets, removed exercises, machine, order and supersets. A separate new workout deletes nothing, so its texts are unchanged.
 
-Checked with the reviewer's two tests and eleven new ones (all but two fail without the fix). One compares 500 generated pairs of versions: whenever Relay asks, something is listed, and nothing is listed when nothing differs. In the running app, on two phones: {{M731}}
+Checked with the reviewer's two tests and eleven new ones (all but two fail without the fix). One compares 500 generated pairs of versions: whenever Relay asks, something is listed, and nothing is listed when nothing differs. **Then on two phones in the running app,** with one phone's connection cut while the other finished:
+
+| Case | What happened |
+| --- | --- |
+| A workout opened again, notes written only on the other phone | Both notes were listed as "Only in the saved workout". After "Keep this device" and Finish, Relay asked once more, and the saved workout was replaced, as the question had said |
+| Machine recorded only here, Keep this device | The machine was listed, kept and saved with both sets |
+| Machine recorded only here, Use other device | Closed here, the finished workout unchanged |
+| One phone alone | No question, and the machine was saved |
+
+| 320 px | 390 px |
+| --- | --- |
+| {{img:/tmp/relay-review/media/question-differs/notes-light-after-320x640.png|The question at 320 pixels, with a note that only the saved workout has}} | {{img:/tmp/relay-review/media/question-differs/notes-light-after-390x844.png|The question at 390 pixels, with two notes only the saved workout has and a set only this device has}} |
+
+Nothing runs out sideways at 320, 360, 390 and 440 px. The other pictures above are from before this change.
 
 ## Risks
 
 - On a slow connection the question can come up to 5 seconds later (15 while the app opens). The workout stays on the device meanwhile, and Finish waits for the question too.
+- A machine used for the very first time is listed as "A saved machine", because Relay takes the names from saved workouts here.
 - With two different workouts open, the question is as before.
 - At 320 px and 200 % text the close button covers part of the title, as before; every popup shares that header.
 

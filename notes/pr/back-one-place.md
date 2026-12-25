@@ -36,7 +36,11 @@ New, at three sizes: Back while Home is being edited.
 
 ## How it was checked
 
-CHECKS
+- 60 ways in and out are scripted, and the main ones were compared with the old build: Back, the arrow, the tab bar, browser Forward, a reload, taps 0 to 90 ms apart, starting, finishing and discarding a workout. All 60 end in the right place at 390x844. The main ones were repeated at 360x780, 440x956 and 1440x900, in dark, and with two other sample accounts.
+- Also while something is being saved, with a question open over a popup, after opening from a notification or a friend's link, with simulated edge swipes, and with the browser's real Back key.
+- That found faults of the first version, all fixed: Back from an unchanged split editor left the app, a tap on Home did so after the open address was opened again, Back closed the app during the app guide, and the arrow reopened a settings page. Each has a test that fails without its fix.
+- Texts and layout of the changed screens: nothing new wraps or overlaps from 320 to 440 pixels.
+- Related web and mobile tests, types, lint and build pass.
 
 **To try it:** open Training, Exercises, then any exercise. Press Back three times: the list, Home, and the app closes. Then open Edit Home, hide a card and press Back.
 

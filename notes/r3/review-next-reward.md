@@ -26,3 +26,8 @@
 13. (optional) focus ring on the row is square (no border-radius); before/after pictures of the profile were taken on different data (44 workouts, 25 Dec / 43, 22 Dec).
 14. (ok) Edge at 320: long name, Iron Lady 6,081 / 7,300 t; no animation runs in the row, with or without reduced motion.
 15. The PR text's own simulation shows finding 1: six of the nine rewards named and not earned were Christmas borders.
+16. (ok) Finish online, live: pop-up "Next: Regular 44 / 50", profile straight after: row 44 / 50, tile 44, server 44.
+17. Offline finish: pop-up says 44 / 50, the profile's row says 43 / 50 (its "Workouts" tile also 43) until back online, then 44 within 3 s.
+    Deleting a workout from another client: 43 within 4 s, equal to the server. PR text only says "for a few seconds".
+Not tested: import, own typecheck (waited 20 minutes in the queue, stopped), 2 January in the running app (rule only), real devices.
+Verdict: merge after small fixes (1 must; 7, 17, 12, 2 should).

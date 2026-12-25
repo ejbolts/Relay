@@ -37,7 +37,7 @@ No screen is new. Before, the question said "Ended" on both sides and "Keep this
 
 A phone could lose the machine you recorded. If another device finished the workout with the same weights and reps before the machine arrived there, this phone took its own version for "already saved" and dropped the machine and its settings. Now Relay compares the machine of every set by the same rule as finishing (a single machine on the exercise counts for its sets), then its settings, the date and a chosen type, and asks when one is missing. The same machine recorded in another way, or merged since, doesn't bring up a question.
 
-Checked with the reviewer's test and seven new ones (four fail without the fix, three guard against needless questions), 24,000 generated sequences that now also record machines (no fault; the old rule loses one), and two phones in the running app: {{M719}}
+Checked with the reviewer's test and seven new ones (four fail without the fix, three guard against needless questions) and 24,000 generated sequences that now also record machines: no fault, while the old rule loses a machine. The long run was before the last two small commits (merged machines, settings without a set); the tests and GitHub's checks pass on the final code. It was then tried on two phones in the running app, with #731 included: a machine recorded only here brings up the question, "Keep this device" saves it with both sets, "Use other device" leaves the finished workout as it is, and one phone alone asks nothing.
 
 ## Risks
 

@@ -31,13 +31,13 @@ The layout did not change, so there are no pictures at other sizes.
 - On the final version they ran 135 generated workouts through merges, edits, finishing and a new release, 66 of them with one exercise three times or more. No set, note or machine changed. The order of the sets changed in 3 (see Risks).
 - Old workouts opened and saved in the browser without errors. Finishing a workout was tested on the server, not in the browser.
 - Together with #683 and #711 it merges without conflicts, and their tests pass. That check showed that a merge on another device at the moment you finish could be refused; it is now saved right.
-- 30 new server tests, the related ones, types and lint. One older test changed on purpose: the server no longer refuses a strength exercise sent twice, it joins the two.
+- 30 new server tests in the first version, the related ones, types and lint. One older test changed on purpose: the server no longer refuses a strength exercise sent twice, it joins the two.
 
 ### Found by a later outside review
 
 If you corrected one of two merged runs to the same time and distance as the other, the two swapped their calories. The server told the runs apart by their length, and only after the save. It now compares the save with the stored workout first. Entries that did not change are found first, then those with the same note, the same sets, and last the same place. The same goes for the fields an older app does not know, such as partial reps: they used to stay at a place in the list, and now go along with the exercise.
 
-{{CHECKED}}
+It was checked with the reviewer's test, which first failed with 300 and 200 kcal swapped, and 57 new ones: correcting the first, the second or both, deleting, moving, adding, three runs, several sets, an older app, the same save sent twice, and a merge on another device just before the save. They also pass together with #683, #711 and #727. The new look-up adds about 2.5 ms to a save of 20 exercises.
 
 **To try it:** log a workout with an exercise of your own and Lat Pulldown. Merge yours into Lat Pulldown, then edit and save the workout.
 

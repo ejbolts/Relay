@@ -14,3 +14,4 @@ Before each run against a server check that it is yours: `ps -o args= -p $(lsof 
 
 ## Heavy commands wait in line (25 Dec, 02:42 UTC, after two restarts of the machine under load 60)
 Start every heavy command (tsc, vite build, vitest, jest, pytest longer than some seconds, long browser scripts) as `/tmp/relay-review/heavy.sh <command>`: at most four run at once. Because it may have to wait, run it in the background and wait for its notification. Servers and quick commands go without it. Keep servers to the ones you use right now.
+- heavy.sh is first come first served since 03:05 UTC. Never wrap something that only waits (`when-free.sh`, `lock.py`, a loop for a server) in it: that holds a place while nothing runs. Timing: `lock.py` without heavy.sh. eslint, prettier and single small test files (< 20 s) go without it.

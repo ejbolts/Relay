@@ -1,4 +1,4 @@
-**Merge #727 first.** This branch contains its commits. #724, #716 and #712 touch the same screens: they merge without a conflict, and the tests pass with all of them together. Web only. Planned as {{plan:D10|D10 in the review's change list}}.
+**Merge #727 first.** This branch contains its commits. #724, #716 and #712 touch the same screens: they merge without a conflict, and the closest tests pass with all of them together. Web only. Planned as {{plan:D10|D10 in the review's change list}}.
 
 ## What changed and why
 
@@ -35,13 +35,13 @@ In the running app with the sample accounts, with the connection cut between the
 | Discarded without signal | Up next, as before |
 | Refused by the server | Up next, with the review card |
 | Only cardio logged, a lifting day is next | Up next |
-| {{two}} |
+| First of two workouts waits without signal | Done today, and the second one starts from there |
 | Split by date, finished without signal and after syncing | Done today, until midnight. Before, it offered the same day again |
 
-- **New tests:** the three for Home and the pop-up fail on the old code. The rule has 12 more, with days that have several types and an answer from the server that got lost.
+- **New tests:** five for Home and the pop-up. The three that show the change fail on the old code. The rule has 12 more, with days that have several types and an answer from the server that got lost.
 - 349 related web tests in 16 files, the typecheck, eslint, Prettier and the build.
-- A trial merge with #724, #716, #712 and #720: no conflict, and the tests and the typecheck pass.
-- 16 phone widths from 320 to 440 pixels, and light and dark at 390: {{wrap}}
+- A trial merge with #724, #716, #712 and #720: no conflict, and the closest tests (38) and the typecheck pass.
+- Pictures at 360, 390 and 440 pixels, and Home in dark at 390. The pop-up at 16 widths from 320 to 440: the new line fits on one line from 340. The workout's name in the title takes two lines up to 340; this change doesn't touch the title.
 
 **To try it:** start the workout on Home, switch on flight mode and finish it. Home says "Done today". Switch flight mode off, and the next day of your split appears.
 

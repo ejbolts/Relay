@@ -542,6 +542,7 @@ function blockStats(account: Account, block: Row, lookup: Lookup): Row {
     start_date: block.start_date,
     deload: block.deload,
     workout_count: workouts.length,
+    strength_workout_count: workouts.filter((row) => !account.isCardioOnly(row)).length,
     set_count: sets.length,
     volume_kg: round(sum(sets.map(setVolume)), 1),
     pr_count: records.size,

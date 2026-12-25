@@ -1,4 +1,4 @@
-**Merge #691, #697 and #707 first.** This branch contains their commits. No migration. Planned as [D3 in the review's change list](https://github.com/ejbolts/Relay/blob/65d9f52068e456d293c2a8f1ff9e053b0a8b2a3d/docs/reviews/2026-12-24-app-review/CHANGES.md#d3-a-newer-export-never-doubles-workouts).
+**Merge #691, #697 and #707 first.** This branch contains their commits. No migration. Planned as [D3 in the review's change list](https://github.com/ejbolts/Relay/blob/e8426ef4a2de4290c9f0ace1eb2235d28f2f512c/docs/reviews/2026-12-24-app-review/CHANGES.md#d3-a-newer-export-never-doubles-workouts).
 
 ## What changed and why
 
@@ -12,15 +12,23 @@ If you import from Strong, Hevy or a spreadsheet, rename or merge an exercise an
 
 | Width | Before | After |
 | --- | --- | --- |
-| 390 x 844 | <img width="250" alt="Before: all four sessions are added and the renamed exercise is made anew" src="https://raw.githubusercontent.com/ejbolts/Relay/e3986cdd1ad43466bfeabc2674de25c9f7685ac8/app-review-2026-12-24/reimport/import-review-before-390x844.jpg"> | <img width="250" alt="After: one new session, two skipped, the deleted one stays deleted" src="https://raw.githubusercontent.com/ejbolts/Relay/e3986cdd1ad43466bfeabc2674de25c9f7685ac8/app-review-2026-12-24/reimport/import-review-after-390x844.jpg"> |
+| 390 x 844 | <img width="250" alt="Before: all four sessions are added and the renamed exercise is made anew" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-before-390x844.jpg"> | <img width="250" alt="After: one new session, two skipped, the deleted one stays deleted" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-after-390x844.jpg"> |
 
 | 360 x 780 | 390 x 844 | 440 x 956 |
 | --- | --- | --- |
-| <img width="250" alt="Sessions that look like ones you have, with the box and both warnings, at 360 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/e3986cdd1ad43466bfeabc2674de25c9f7685ac8/app-review-2026-12-24/reimport/import-review-similar-after-360x780.jpg"> | <img width="250" alt="The same review at 390 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/e3986cdd1ad43466bfeabc2674de25c9f7685ac8/app-review-2026-12-24/reimport/import-review-similar-after-390x844.jpg"> | <img width="250" alt="The same review at 440 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/e3986cdd1ad43466bfeabc2674de25c9f7685ac8/app-review-2026-12-24/reimport/import-review-similar-after-440x956.jpg"> |
+| <img width="250" alt="Sessions that look like ones you have, with the box and both warnings, at 360 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-similar-after-360x780.jpg"> | <img width="250" alt="The same review at 390 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-similar-after-390x844.jpg"> | <img width="250" alt="The same review at 440 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-similar-after-440x956.jpg"> |
 
 | Box ticked | Dark theme | Deleted session added again |
 | --- | --- | --- |
-| <img width="250" alt="Six lookalikes left out, the new sessions listed first" src="https://raw.githubusercontent.com/ejbolts/Relay/e3986cdd1ad43466bfeabc2674de25c9f7685ac8/app-review-2026-12-24/reimport/import-review-left-out-after-390x844.jpg"> | <img width="250" alt="The same review in the dark theme" src="https://raw.githubusercontent.com/ejbolts/Relay/e3986cdd1ad43466bfeabc2674de25c9f7685ac8/app-review-2026-12-24/reimport/import-review-left-out-dark-440x956.jpg"> | <img width="250" alt="The deleted session is added again" src="https://raw.githubusercontent.com/ejbolts/Relay/e3986cdd1ad43466bfeabc2674de25c9f7685ac8/app-review-2026-12-24/reimport/import-review-add-again-after-390x844.jpg"> |
+| <img width="250" alt="Six lookalikes left out, the new sessions listed first" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-left-out-after-390x844.jpg"> | <img width="250" alt="The same review in the dark theme" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-left-out-dark-440x956.jpg"> | <img width="250" alt="The deleted session is added again" src="https://raw.githubusercontent.com/ejbolts/Relay/7eeabf1048dbae65f949f131a1888afc45a3dc6d/app-review-2026-12-24/reimport/import-review-add-again-after-390x844.jpg"> |
+
+## Found by a later outside review
+
+Delete an imported workout, bring it back with the box, then import a newer file that also has a second workout with the same day and sets: the second one was left out as "deleted". Now a workout that was brought back counts once, so the second one is added, and importing again adds nothing. Undoing the import that brought it back deletes the workout again, and it stays out. If two such workouts were deleted and one came back, the other stays deleted.
+
+Two such workouts also keep their own names now. Before, "Morning" could come in twice and "Evening" not at all.
+
+Checked with the reviewer's test and 35 new ones for all file types, backups, merged exercises and undos in different orders; most of them fail without the fix. No migration. The speed was not measured again: the fix reads the same rows as before, plus the workouts' names.
 
 ## How it was checked
 
@@ -40,6 +48,7 @@ Medium: this decides which sessions are skipped. It never deletes or changes a w
 - Imports from before this release remembered nothing, so workouts corrected or deleted since can come in once more with the next import. The review says so, except in one rare case: the same file is now chosen as another app's.
 - A session changed in the other app after the import comes in as a new workout, as before.
 - Two exercises matched to the same Relay exercise from separate files, with the same day and sets, count as one workout, as before.
+- For one kind of old data Relay can't tell a workout that was brought back from a second one with the same sets. Then it offers the workout once more, and the review says why. No released version saved such data.
 - History that is already doubled is not cleaned up. Undoing the second import in Import history removes it.
 
 ## Android and iOS

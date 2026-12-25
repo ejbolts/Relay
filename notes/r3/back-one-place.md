@@ -1,12 +1,16 @@
 # A5 · Back goes one place back
 
-Branch `feature/back-one-place`, head a75ca0eb. Stacked on A4 (`feature/back-closes-menus`) and A9 (`feature/keep-unsaved-split`, #702), both merged in. Worktree `/home/user/wt/back-one-place`, ports 8361 (old: A4 + A9) and 8362 (new). Scripts and logs: `/tmp/relay-review/back-one-place/`.
+Branch `feature/back-one-place`, head c5671d0f. Stacked on A4 (`feature/back-closes-menus`) and A9 (`feature/keep-unsaved-split`, #702), both merged in. Worktree `/home/user/wt/back-one-place`, ports 8361 (old: A4 + A9) and 8362 (new). Scripts and logs: `/tmp/relay-review/back-one-place/`.
 
-## STOPPED on 24 Dec, 22:20 UTC (usage limit). Not ready for a reviewer yet
-**Done:** code committed and pushed; cases below run on the old and new build; everything under "Checks" that has no capital placeholder. All my servers, browsers and queues are stopped. `tsc -b` was last run before the last commit; that commit has only lint and 14 unit tests behind it.
-**Open question, first:** A9's `drive.mjs`, third way out ("phone back", editor unchanged), ended with an empty address, so Back may have left the app. It came after the arrow and Escape rounds, each with "Back on the question, then Discard". `o_split_unchanged` (Edit split, Back) passes on its own, so look at the history entries after Back on the question followed by Discard (`stay` in `appHistory.ts`, then `setTab`). It is not known whether this is a fault or the script; on the old build it was not tried today.
-**Left:** 1. settle that, with a test if it is a fault. 2. `npm run build` (the present `dist` is one commit old). 3. Run `queue8.sh`'s cases on a fresh 8362 at 360x780: r_workout, n6, p_finish (p_finish failed there only because an empty workout was running; r_workout read the screen before the workout had loaded, `reload.mjs` shows it is kept on both builds). 4. `layers-a5.mjs 8362` (A4's layers; my copy allows for Back leaving the app). 5. wrap check of settings and exercise against the baseline. 6. "After" pictures again (`media.mjs`), because a settings page now starts at its search field; 390x844 lacks home-edit and training after. 7. Fill in the capital placeholders below, remove the `back-one-place-old` worktree (its `frontend/node_modules` is a link: `rm` it first).
-**Next command:** `cd /tmp/relay-review/back-one-place; TMPDIR=$PWD setsid nohup bash /home/user/Relay/docs/reviews/2026-12-24-app-review/tools/serve.sh 8362 /home/user/wt/back-one-place > srv-8362.log 2>&1 &` (8361 with `/home/user/wt/back-one-place-old`), then `node a9-drive.mjs 8362 after 390x844` and the same on 8361.
+## Status, 25 Dec 03:30 UTC: works on its own, NOT ready for review: it has to contain #735 first
+**Done and pushed (c5671d0f, tree clean):** the split editor fault and three others (below), all cases, pictures, wrap check, PR text. Servers stopped.
+**Left, in this order:**
+1. `git merge origin/feature/joining-keeps-edits` (#735). App.tsx conflicts in `navigateBack`, `restoreNavigation`, `leaveWorkoutEditor`; a resolution is in `/tmp/relay-review/rv-joining/merge-back-one-place.patch` (made on 91f36173 or earlier: keep `closeTopOverlay(stay)`, which puts the entry back before anything closes).
+2. `AppHistory.back()` does nothing while the app's own step (`step.follows` false) is on its way, so a save that finishes then stays on `#log` ("leaves the editor alone when joining is refused" fails). Idea: remember the wish on `step` and go one further once `arrived` has settled; a second tap on the arrow must still count once. Unit test in `appHistory.test.ts` first, red.
+3. In the browser again: joining a friend's workout by link with an unsaved past workout, `save.mjs`, `cases.mjs`, `friend.mjs`, `link.mjs`; then `tsc`, the related tests, a new build.
+4. `merge-order.py --only none --pairs feature/back-one-place` with the pull requests from #729 on; PR text: add #735 to "Merge first".
+**Next command:** `cd /home/user/wt/back-one-place && git fetch origin && git merge origin/feature/joining-keeps-edits`; servers: `bash /tmp/relay-review/back-one-place/restart.sh 8362` (8361 is the old build). Heavy commands through `/tmp/relay-review/heavy.sh`.
+Another builder's script clicked in my old build's `sample-heavy` account from 02:08 to 02:13. No comparison used it: the dark `sample-heavy` run was on the new build only.
 
 ## What is in it
 - `appHistory.ts` (new) keeps the browser's history in order: Home once at the bottom, a tab above it, then what was opened from there. An exercise, a settings page, Edit Home, and a popup or menu open on Home have entries of their own. Going to another tab steps back over the entries above; one step runs at a time, and a tap during the step is put in order when it lands.
@@ -50,24 +54,35 @@ Branch `feature/back-one-place`, head a75ca0eb. Stacked on A4 (`feature/back-clo
 | Profile, Training, Home, Back | Profile | leaves |
 | App guide, Back six times | one page each | one page each |
 
-60 cases on the new build: 59 pass at least once at 390x844 or 360x780, some only on a second run after a time-out or a script fault (`new-390-first-full.txt`, `new-390-rest.txt`, `s-*.txt`); `r_workout` is open, see above. The main cases also pass at 440x956 (sample-edge), 390x844 dark (sample-heavy) and 1440x900.
+All 60 cases pass at 91f36173 at 390x844 (`z-390-a.txt`, `z-390-b.txt`, `z-390-c.txt`; the run was cut in two by a restart of the machine). `p_finish_closed` needs a fresh server, because the day's workout can be finished only once. 17 main cases also pass at 360x780. 11 each at 440x956 (sample-edge), 390x844 dark (sample-heavy) and 1440x900. The last commit changes only what happens when a link or a typed address arrives; on that head the split editor, the app opened on `#training`, a friend's link and the same address opened again were repeated (`y-390.txt`, `link.mjs 8362 address`); the whole set was not.
 
 ## Checks on the final code
-- `tsc -b`, eslint on the changed files, prettier: pass. Full build: pass.
-- 27 related test files: 531 of 532 pass. The one that failed is AppWorkoutRecovery "refreshes from the revision the save reported" (below). After that run one line in `App.tsx` changed (guide); AppBackNavigation, AppLaunchPrompts, appHistory and overlayBack were run again and pass (68 tests).
-- `mobile/`: typecheck passes; 7 related Jest suites, 138 tests pass. No file in `mobile/` changed.
-- The browser's own Back (Alt+Left as a real key in a headed Chromium, `realback.mjs`), because Chromium may skip entries a page adds without a tap: tab, two quick tabs, popup then Back three times, settings page, changed Edit Home, minimised workout and app guide all behave as in the table.
-- A4's `walk.mjs` (start, home, sessions, live menus; Back, Escape, tap outside): all as before. A4LAYERS still to run.
-- A9's `drive.mjs`: arrow and Escape as before; phone Back is the open question above. A9DRIVE
-- WRAP
-- `git merge-tree` with all 44 open pull requests (up to #719): no conflicts.
-- Merged with the local build of all open pull requests at a7fa0636: types pass, 142 tests in 9 files pass.
+- `tsc -b`, eslint on the changed files, prettier and the full build pass.
+- 15 related test files at 91f36173: 433 of 433 pass, all of AppWorkoutRecovery among them. On the head (c5671d0f): AppBackNavigation, AppLaunchPrompts, appHistory, overlayBack, 70 of 70. The other related files ran earlier: 531 of 532 passed in 27 files (the one is explained below).
+- `mobile/`: typecheck passes; 7 related Jest suites, 138 tests pass. No file in `mobile/` changed, and no module it imports has changed since.
+- **While something is being saved** (`save.mjs`, each save held back 3 s). Past workout: Back goes to Training, the save goes through, the next Back is Home. Split and Edit Home: Back waits, then Home shows; the old build leaves the app from Edit Home. Finished workout: Back lands on Home and its summary opens.
+- **A question over a popup** (an exercise's note in the workout): Back asks, Back closes the question, Back asks again, Discard leaves the workout open. Same on both builds.
+- **From a notification** (`link.mjs`, `#log` and `#history` opened through the service worker, from seven places): Back goes to the place before it, Home, then leaves. The address already open, opened again, keeps its place (on c5671d0f).
+- **From a friend's link** (`friend.mjs`): in a new tab Back and the arrow go Home, then leave. In the open app on Training, Back goes to Home and then to Training; the old build does the same.
+- **Twice quickly:** Back twice 60 ms apart, arrow twice at once, tabs 0 to 90 ms apart: each lands in the right place.
+- **Swipes:** A4's `layers.mjs` and `edge.mjs` with simulated touches: an Android swipe, an installed iPhone app's edge swipe, given up half way, diagonal, two fingers, a long press. The first closes the open menu, the next puts the workout away (Android) or changes the page. As on A4, except that Body now goes Home. Chromium only, no phone.
+- **The browser's own Back** (Alt+Left as a real key in a headed Chromium, which may skip entries a page adds without a tap; `realback.mjs`): 8 ways, all as in the table.
+- **Two layers** (`z-layers2.txt`): details with a menu, a popup over details, Back and Escape three times each: one at a time.
+- **A9's four ways out of the split editor** (arrow, Escape, phone Back, all splits): unchanged, changed, Keep editing, Back on the question, Discard: all right (`z-a9.txt`).
+- Wrap check, settings and exercise at 320 to 440: 0 new, 4 fixed.
+- Merge order with the 52 pull requests up to #728, at 00:58: no conflicting pair (`merge-order.txt`). **#735 conflicts** (see Status). `develop`, #685 and #702 have nothing newer.
+- Loads before Home: 273.9 KB before, 276.4 KB now (compressed; App, index and what they import). The history itself has to be there from the start.
 
 **The AppWorkoutRecovery failure is not from this change.** Alone or with its group it passed on both builds in 3 of 3 paired runs, then again in 3 of 3, and in one paired run on the loaded machine it failed on both at the same moment, although it was given 30 seconds. While a save is slow, the app's timed revision check runs in between; the test's stand-in server then still answers "initial" and the app reads once more. That is how I explain it from the code; I did not catch the call order of a failing run.
 
 ## Found and fixed since the pause
 1. With the CSV guide open in Data & connections, the arrow opened that page again at once: Settings asks for it in an effect, and the callback was new on every render. Test in AppLaunchPrompts; it fails on the earlier code.
 2. In the app guide, the second Back on Home left the app with the guide open. A popup that stays open while the screen behind it becomes Home now has its entry too. Test in AppBackNavigation; it fails without the line.
+
+3. **Back from the split editor left the app** (the open question). With nothing changed, Back closes the editor, and closing it steps back itself. The browser had already gone one entry back, so the two steps together left the app: every time, also as the first action. The old build does not do this, so it was mine. The entry is now put back before anything closes (`closeTopOverlay(first)`), which covers every full-screen editor. Test in AppBackNavigation ("shows Home on Back, which closing the editor asks for too"); it fails without the fix.
+4. **Home left the app after the open address was opened again** (Training open, `#training` as a link). The browser puts the same address in place of its entry, the app counted a new one, and Home stepped back too far. The old build did not do this. Test in `appHistory.test.ts`; it fails without the fix.
+
+**Seen, not changed:** a notification tapped while a popup is open on Home only closes the popup; the workout does not open. The old build does the same. Two Backs in the very same instant (one script step) with a menu open in the workout leave the app; 60 ms apart they close the menu and put the workout away.
 
 ## Existing tests changed on purpose
 `AppMachinePhotos`, `AppWorkoutRecovery` and `AppBackNavigation` wait for the arrow's step back. `AppWorkoutRecovery` and `AppTipTargets` expect a settings page's own name. `AppBackNavigation` and `AppWorkoutControls` expect `home: 0` in the entry.
@@ -84,43 +99,9 @@ Branch `feature/back-one-place`, head a75ca0eb. Stacked on A4 (`feature/back-clo
 - Sign out and in as someone else; two browser tabs of the app; an installed app on Android and the iPhone's edge swipe.
 - Discard in the split editor and in a past workout by Back, by Forward and by the tab bar.
 
-## Pictures (`/tmp/relay-review/media/back-one-place/`, 360x780, 390x844, 440x956)
-PICTURES
+## Pictures (`/tmp/relay-review/media/back-one-place/`)
+Looked at, all taken on the final build. `settings-appearance`, `settings-appearance-back`, `training-exercise-back`: before and after at 360x780, 390x844, 440x956. `home-edit-back`: after only, as Back left the app before. All four also in dark at 390x844. The 1440x900 ones are from the build before the last two fixes.
+In the first round one picture still showed Appearance after Back. The reward popup of a fresh account can open over any tab, so I take it that it opened just then and Back closed it. I did not catch it in a log; 9 further runs on the same build went back to Settings.
 
----
 ## PR text
-**Title:** Back goes one place back
-
-### What changed and why
-Back often went somewhere else than where you came from. From Training, Social or Body it closed the app. From an exercise it went to your sessions, not to the list. From a settings page it went to Home. After you put a workout away it opened the workout again.
-
-Now Back goes one place back:
-- from an exercise to the list, or to the workout, record or session you opened it from
-- from a settings page to Settings
-- from any tab to Home, and only then does the app close
-- on Home it closes an open popup or menu first
-
-Leaving Edit Home asks "Discard changes?" when you changed something. Before, Back closed the app and the change was gone.
-
-A settings page now shows its own name at the top, such as "Appearance". It used to say "All settings" on every page. Reloading keeps the exercise or settings page you had open.
-
-### How it was verified and how to try it
-More than 60 ways in and out were tried on the old and the new build: Back, the arrow, the tab bar, browser Forward, a reload, and quick double and triple taps. That was done at 390x844, and the main ones also at 360x780, 440x956 and 1440x900, in dark, and with two other sample accounts. Starting, finishing and discarding a workout were part of it. The browser's own Back key was tried as well. Related web and mobile tests, types, lint and build pass.
-
-Try it: open Training, Exercises, then any exercise. Press Back three times. You see the list, then Home, then the app closes. Then open Edit Home, hide a card and press Back.
-
-### Risks
-This replaces how the web app keeps its place in the browser's history, and every screen uses it. If a step goes missing, Back could need a second press.
-
-Not covered: cardio's own pages, where Back still leaves Training, and an app opened by a link straight on a screen, where Back leaves the app as before.
-
-It builds on #685 and #702. Merge those first.
-
-### Android and iOS
-Suggestion, not tested on Android/iOS: by its source the app already goes from a tab to Home and asks before leaving Edit Home. Try the phone's Back from an exercise opened in a workout and from a settings page.
-
-Platforms: web
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_01E9xbzckBUghFQX9mwxBQ5W
+`/tmp/relay-review/pr/back-one-place.md`, title "Back goes one place back".

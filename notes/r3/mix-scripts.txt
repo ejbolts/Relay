@@ -1,0 +1,774 @@
+######## all.sh
+#!/usr/bin/env bash
+# all.sh <numbers…>: from merged branches to a tested dist. Merges these pull requests into tmp/preview (local), then takes
+# one place of heavy.sh for each of: tests.sh, preview/refresh.sh (record, compare, build), browser.sh.
+#   all.sh --from tests|refresh|browser <numbers…>   goes on from there
+O=/tmp/relay-review/r3/mix; W=/home/user/wt/preview; F=/tmp/relay-review/r3/when-free.sh; from=merge
+[ "$1" = --from ] && { from=$2; shift 2; }
+say() { echo "== $* ($(date -u +%H:%M))"; }
+[ $from = merge ] && { say merge; git -C /home/user/Relay fetch -q origin; /tmp/relay-review/r3/preview-merge.sh "$@" || exit 1; from=tests; }
+[ $from = tests ] && { say types and tests; $F $O/tests.sh "$@" || exit 1; from=refresh; }
+[ $from = refresh ] && { say record, compare, build; $F $W/preview/refresh.sh > $O/refresh.log 2>&1; grep -E 'agree|DIFFERS|^   \.|files,|Problem|differently|rror' $O/refresh.log | cut -c1-200; }
+say browser; $F $O/browser.sh
+######## tests.sh
+#!/usr/bin/env bash
+# tests.sh <numbers…>: on tmp/preview, the types, then the web and server tests these pull requests change or lean on, then the merge guards.
+O=/tmp/relay-review/r3/mix; W=/home/user/wt/preview; F=/tmp/relay-review/r3/when-free.sh
+cd $O && python3 touched.py "$@" > /dev/null; python3 near.py "$@" > near.txt
+# Two branches can merge without a conflict and still not compile: #681 and #732 did.
+(cd $W/frontend && $F node_modules/.bin/tsc -b > $O/types.log 2>&1) || { echo 'TYPES FAIL'; cut -c1-300 $O/types.log | head -20; exit 1; }; echo "types clean ($(date -u +%H:%M))"
+T=$(grep '^backend/' $O/near.txt | tr '\n' ' '); [ -n "$T" ] && (cd $W && $F .venv/bin/python -m pytest -n 2 -q -p no:cacheprovider --basetemp=$O/base --tb=short $T > $O/near-server.log 2>&1; grep -E '^(FAILED|ERROR)|passed|failed' $O/near-server.log | cut -c1-240)
+cd $W/frontend; for g in $(grep '^src/' $O/near.txt | paste -sd, | sed -E 's/(([^,]+,){7}[^,]+),/\1 /g'); do
+  $F node_modules/.bin/vitest run --config $O/relaxed.config.ts --maxWorkers=2 --testTimeout=90000 --hookTimeout=90000 ${g//,/ } > $O/near.log 2>&1
+  grep -E '^ FAIL|^AssertionError|^Error|^ *Tests ' $O/near.log | sort -u | cut -c1-240; done
+echo "guards ($(date -u +%H:%M))"; $F python3 /tmp/relay-review/merge-order.py --no-fetch --only merge 2>&1 | grep -E 'CONFLICT|BROKEN|^->|does not say so' | cut -c1-240
+######## browser.sh
+#!/usr/bin/env bash
+# browser.sh: preview/dist in Chromium, one browser at a time: the framed page on a phone and in a desktop window, the new parts,
+# sign-up, two workouts, what needs the server, and every screen of each account. Logs browser-*.log, pictures preview/shots.
+O=/tmp/relay-review/r3/mix; P=/tmp/relay-review/preview; F=/tmp/relay-review/r3/when-free.sh
+curl -sf -o /dev/null http://127.0.0.1:8241/ || { cd /home/user/wt/preview; setsid nohup node preview/check/serve.mjs 8241 > $O/serve.log 2>&1 & sleep 3; }
+run() { local name=$1; shift; timeout 1500 $F node "$@" > $O/browser-$name.log 2>&1; local c=$?; local bad; bad=$(grep -cE 'FAILED|PAGE ERROR|OUTSIDE|nothing answers|not reached|^ *(warning|error)|TimeoutError' $O/browser-$name.log)
+  echo "$name: exit $c, $bad to look at"; grep -E 'FAILED|PAGE ERROR|OUTSIDE|nothing answers|not reached|TimeoutError' $O/browser-$name.log | sort | uniq -c | cut -c1-200 | head -8; }
+run framed-phone $P/framed.mjs 390x844
+run framed-desk $P/framed.mjs desk
+run new-parts $O/new-parts.mjs 390x844
+run signup $P/signup.mjs
+run workout-regular $P/workout.mjs regular next
+run workout-new $P/workout.mjs new empty
+run cardio-log $O/cardio-log.mjs
+run pictures $P/pictures.mjs
+run needs $P/needs.mjs
+for a in ${TOURS:-new regular edge heavy}; do run tour-$a $P/tour.mjs $a all; done
+######## near.py
+"""near.py <numbers>: the web and server test files that these pull requests change or lean on, one per line (after touched.py)."""
+import json, os, re, sys
+O, W = '/tmp/relay-review/r3/mix/', '/home/user/wt/preview/'
+t = json.load(open(O + 'touched.json')); want = {int(n) for n in sys.argv[1:]}; S = 'frontend/src/'; ALL = set(os.listdir(W + S))
+mine = {f for f, prs in t.items() if want & set(prs)}
+code = {f[len(S):].rsplit('.', 1)[0] for f in mine if f.startswith(S) and '.test.' not in f and f.endswith(('.ts', '.tsx'))}
+for f in sorted(ALL):
+    if '.test.' not in f: continue
+    text = open(W + S + f).read()
+    if S + f in mine or f.split('.test.')[0] in code or any(re.search(rf"from '\./{re.escape(c)}'", text) for c in code - {'types', 'api'}): print('src/' + f)
+for f in sorted(mine):
+    if f.startswith('backend/tests/test_') and os.path.exists(W + f): print(f)
+######## touched.py
+"""touched.py: which open pull request (except #678) changes which file by its own commits; and from that the tests worth running on the mix.
+Writes touched.json, web.txt (six test files a line) and, for the numbers given, server.txt (eight a line)."""
+import collections, json, os, re, subprocess, sys
+R, W, O = '/home/user/Relay', '/home/user/wt/preview/', '/tmp/relay-review/r3/mix/'
+g = lambda *a: subprocess.run(['git', '-C', R, *a], capture_output=True, text=True).stdout.split()
+prs = [l.split() for l in subprocess.run(['gh', 'api', '--paginate', 'repos/ejbolts/relay/pulls?state=open&per_page=100', '--jq', '.[]|"\\(.number) \\(.head.ref)"'], capture_output=True, text=True).stdout.splitlines()]
+prs = sorted((int(n), b) for n, b in prs if n != '678')
+open(O + 'prs.txt', 'w').write('\n'.join(f'{n} {b}' for n, b in prs) + '\n')
+own = {n: set(g('rev-list', '--no-merges', 'origin/' + b, '^origin/develop')) for n, b in prs}
+files = collections.defaultdict(set)
+for n, _ in prs:
+    inner = set().union(*[own[m] for m, _ in prs if m != n and own[m] < own[n]])
+    for c in own[n] - inner:
+        for f in g('diff-tree', '--no-commit-id', '--name-only', '-r', c): files[f].add(n)
+json.dump({f: sorted(v) for f, v in sorted(files.items())}, open(O + 'touched.json', 'w'), indent=0)
+S = 'frontend/src/'
+ALL = set(os.listdir(W + S)); tests = sorted(f for f in ALL if '.test.' in f)
+def deps(f):
+    out = set()
+    for m in re.findall(r"from '\./([\w.]+)'|import\('\./([\w.]+)'\)", open(W + S + f).read()):
+        n = next(x for x in m if x)
+        out |= {n + e for e in ('.ts', '.tsx', '') if n + e in ALL}
+    return out
+pick = {}
+for t in tests:
+    mine = files.get(S + t, set()); base = t.split('.test.')[0]
+    beside = set().union(*[files.get(S + base + e, set()) for e in ('.ts', '.tsx')])
+    near = set().union(set(), *[files.get(S + d, set()) for d in deps(t) if d != 'types.ts'])
+    if len(mine) > 1 or len(beside) > 1: pick[t] = 3 + len(mine | beside)      # the file itself, or what it tests
+    elif mine and near - mine: pick[t] = 2                                     # a test of one that leans on another's code
+picked = sorted(pick, key=lambda t: (-pick[t], t)) + (['appStyles.test.ts'] if 'appStyles.test.ts' not in pick else [])
+line = lambda fs, k: '\n'.join(' '.join(fs[i:i + k]) for i in range(0, len(fs), k)) + '\n'
+open(O + 'web.txt', 'w').write(line(['src/' + t for t in picked], 6))
+want = {int(x) for x in sys.argv[1:]}
+srv = [f for f, v in sorted(files.items()) if re.match(r'backend/tests/test_.*\.py$', f) and os.path.exists(W + f) and (v & want or not want)]
+open(O + 'server.txt', 'w').write(line(srv, 8))
+print(len(prs), 'pull requests;', len(picked), 'web test files;', len(srv), 'server test files')
+######## relaxed.config.ts
+// The frontend's test settings with every short wait 20 times as long: a test that passes this way
+// failed from a busy machine. Used by web.sh for its second try.
+import base from '/home/user/wt/preview/frontend/vite.config';
+import { mergeConfig } from '/home/user/wt/preview/frontend/node_modules/vitest/dist/config.js';
+export default mergeConfig(typeof base === 'function' ? (base as any)({ mode: 'test', command: 'serve' }) : base, {
+  root: '/home/user/wt/preview/frontend', server: { fs: { strict: false } },
+  test: { setupFiles: ['/tmp/relay-review/r3/mix/relaxed.setup.ts'], expect: { poll: { timeout: 20000 } } },
+});
+######## framed.mjs
+######## new-parts.mjs
+// new-parts.mjs [device]: what this round added, by hand-like taps, in app.html
+import { openApp } from '/tmp/relay-review/preview/drive.mjs';
+const [device = '390x844', only] = process.argv.slice(2);
+const { page, shot, close, closePrompts } = await openApp('regular', { device });
+page.setDefaultTimeout(40000);
+page.on('console', (m) => { if (m.type() === 'error' || m.text().startsWith('Preview')) console.log('  ', m.type(), m.text().slice(0, 240)); });
+page.on('pageerror', (e) => console.log('  PAGE ERROR', e.message));
+let n = 0; const snap = (name) => shot(`np-${device}-${String((n += 1)).padStart(2, '0')}-${name}`);
+const api = (path, method = 'GET', body) => page.evaluate(async ([p, m, b]) => (await fetch(p, { method: m, body: b && JSON.stringify(b) })).json().catch(() => null), [path, method, body]);
+const press = async (sel, text, wait = 900) => { const b = text ? page.locator(sel).filter({ hasText: text }) : page.locator(sel); await b.first().waitFor(); await b.first().evaluate((e) => e.click()); await page.waitForTimeout(wait); };
+const dialog = async () => (await page.locator('dialog[open]').last().innerText().catch(() => '')).replace(/\n+/g, ' | ').slice(0, 420);
+const step = async (name, run) => { if (only && !only.split(',').includes(name)) return; try { const out = await run(); await snap(name); console.log(name, '|', out ?? ''); } catch (e) { console.log('FAILED', name, e.message.split('\n')[0]); await snap(`FAILED-${name}`); } await closePrompts(600); };
+const tab = (name) => press('.app-tab', name, 1800);
+await step('streak', async () => { await tab(/Home|Today/); return (await page.locator('body').innerText()).match(/[^\n]*\bweeks?\b[^\n]*/gi)?.slice(0, 4).join(' / '); });
+await step('search', async () => {
+  await tab('Training'); await press('button[aria-label*="earch"]:visible');
+  const field = page.locator('input[aria-label="Search sessions, exercises and notes"]'); const said = [];
+  for (const words of ['bench', 'military', 'zzzz']) { await field.fill(words); await page.waitForTimeout(1500); said.push(`${words}: ${(await page.locator('.session-search-status').allInnerTexts()).join(' ')} ${await page.locator('ul[aria-label="Sessions found"] > li').count()} rows`); if (words === 'bench') await snap('search-bench'); }
+  await field.fill('squat'); await page.waitForTimeout(1500); await page.locator('ul[aria-label="Sessions found"] button').first().evaluate((e) => e.click()); await page.waitForTimeout(1500); return said.join(' / ');
+});
+await step('weigh-in', async () => {
+  await tab('Body'); await press('button:visible', /Weigh in|Log weigh-in|Log weight/); const weight = page.locator('.body-entry-popup input').nth(1); await weight.fill('8.1');
+  await press('button:visible', /^(Save|Update) check-in$/, 1200); const asked = await dialog(); await snap('weigh-in-question');
+  await press('button:visible', /^Change it$/, 700); const kept = await weight.inputValue(); await weight.fill('80.1'); await press('button:visible', /^(Save|Update) check-in$/, 2000);
+  return [asked, `field kept ${kept}`, JSON.stringify((await api('/api/body-measurements'))[0]).slice(0, 120)].join(' || ');
+});
+await step('edit-warning', async () => {
+  // As the shell's list says: earn a border with a 110 kg back squat, then lower that set.
+  const squat = (await api('/api/exercises')).find((x) => x.name === 'Back Squat');
+  const w = await api('/api/workouts', 'POST', { client_session_id: crypto.randomUUID(), name: 'Squat day', workout_date: '2026-12-23', category: 'lower', workout_type_id: 'lower', notes: null, duration_minutes: 40, start_time: '09:00', end_time: '09:40', movements: [{ exercise_id: squat.id, notes: null, machine_photo_ids: [], sets: [{ reps: 5, weight_kg: 110, rpe: null, rest_seconds: 0, duration_seconds: null, distance_km: null, set_type: 'normal', notes: null, completed: true }] }] });
+  await page.reload(); await page.locator('.app-tab').first().waitFor(); await page.waitForTimeout(3500); console.log('  unlocked:', await dialog()); await snap('unlock'); await closePrompts(1500);
+  const kg = async () => (await api('/api/workouts/snapshot')).workouts.find((x) => x.id === w.id).movements[0].sets[0].weight_kg;
+  await tab('Training'); await page.locator('.calendar-day').evaluateAll((all) => all.filter((e) => /\b23\b/.test(e.getAttribute('aria-label')) && /Dec/.test(e.getAttribute('aria-label')))[0]?.click()); await page.waitForTimeout(1500); await snap('day');
+  await press('button:visible', /^Edit workout/, 3000);
+  await press('button[aria-label^="Edit weight for set 1"]:visible', undefined, 500); const field = page.locator('input[aria-label^="Weight"]:visible').first(); await field.fill('60'); await page.waitForTimeout(300);
+  await press('button:visible', /^Save$/, 3000); const asked = await dialog(); await snap('edit-asked'); const during = await kg();
+  const answers = (await page.locator('dialog[open]').last().locator('button:visible').allInnerTexts()).join(', ');
+  await page.locator('dialog[open]').last().locator('button:visible').filter({ hasText: /^(Save anyway|Save|Save changes|Lose)/ }).last().evaluate((e) => e.click()); await page.waitForTimeout(3000);
+  return `${asked} || buttons: ${answers} || stored while asked ${during}, after saving anyway ${await kg()}`;
+});
+await step('cardio', async () => {
+  await press('.app-tab-start'); await press('.start-menu-option', 'Cardio', 2500); await snap('cardio-open'); return (await page.locator('button:visible').allInnerTexts()).filter(Boolean).slice(0, 20).join(', ').replace(/\n/g, ' ');
+});
+await close();
+######## signup.mjs
+######## cardio-log.mjs
+// cardio-log.mjs: Training > Log cardio, saved as a workout with what no set has a place for (#727); then edited
+import { openApp } from '/tmp/relay-review/preview/drive.mjs';
+const { page, shot, close, closePrompts } = await openApp('regular'); page.setDefaultTimeout(40000);
+page.on('pageerror', (e) => console.log('PAGE ERROR', e.message)); page.on('console', (m) => { if (m.text().startsWith('Preview')) console.log(m.text().slice(0, 200)); });
+const api = (path) => page.evaluate(async (p) => (await fetch(p)).json(), path);
+const press = async (sel, text, wait = 1200) => { const b = text ? page.locator(sel).filter({ hasText: text }) : page.locator(sel); await b.first().waitFor(); await b.first().evaluate((e) => e.click()); await page.waitForTimeout(wait); };
+const labels = () => page.locator('.cardio-form :is(input, select, textarea)').evaluateAll((all) => all.map((e) => `${e.tagName}:${(e.labels?.[0]?.innerText ?? e.getAttribute('aria-label') ?? e.placeholder).replace(/\n/g, ' ').slice(0, 30)}`));
+const before = (await api('/api/cardio')).sessions.length;
+await press('.app-tab', 'Training', 2000); await press('button:visible', /Log cardio$/, 2500); console.log(await labels()); await shot('cl-1');
+const field = (name) => page.locator('.cardio-form').getByLabel(name).first();
+for (const [name, value] of [[/minutes|duration/i, '35'], [/watt|power/i, '210'], [/elevation/i, '64']]) { const f = field(name); if (await f.count()) await f.fill(value); else console.log('no field', name); }
+await shot('cl-2'); await press('.cardio-form .primary-action', undefined, 4000); await shot('cl-3');
+const after = (await api('/api/cardio')).sessions; const newest = after.find((x) => x.duration_minutes === 35);
+console.log('sessions', before, '->', after.length, JSON.stringify(newest)?.slice(0, 500)); console.log('alert', await page.locator('[role=alert]:visible, .inline-error:visible').allInnerTexts());
+await page.reload(); await page.locator('.app-tab').first().waitFor(); await page.waitForTimeout(2500); console.log('after a reload', (await api('/api/cardio')).sessions.length); await close();
+######## needs.mjs
+######## ../when-free.sh
+#!/usr/bin/env bash
+# when-free.sh <command…>: take one of the four places of heavy.sh, wait for 3,000 MB, then run it on cores 2-3 with low priority.
+# Inside a script that has a place already (HEAVY_HELD=1) it takes no second one.
+[ -n "$HEAVY_HELD" ] || exec env HEAVY_HELD=1 /tmp/relay-review/heavy.sh "$0" "$@"
+until [ "$(free -m | awk '/Mem:/{print $7}')" -ge 3000 ]; do sleep 5; done
+exec taskset -c 2,3 nice -n 10 "$@"
+######## ../preview-merge.sh
+#!/usr/bin/env bash
+# preview-merge.sh <numbers…>: merge the heads of these pull requests into tmp/preview, one commit each; stops at the first conflict.
+# rr: run git with rerere; its folder is only in the shared repository while git runs, because its presence switches rerere on for every worktree.
+R=/home/user/Relay/.git/rr-cache; K=/tmp/relay-review/r3/rr-cache; W=/home/user/wt/preview; mkdir -p $K
+rr() { mv $K $R; taskset -c 2,3 nice -n 10 git -C $W -c rerere.enabled=true "$@"; local c=$?; mv $R $K; return $c; }
+MSG='
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01E9xbzckBUghFQX9mwxBQ5W'
+if [ "$1" = commit ]; then rr commit -q --no-edit && git -C $W log -1 --format='%h %s'; exit; fi
+for n in "$@"; do
+  ref=$(awk -v n=$n '$1==n{print $2}' /tmp/relay-review/prs.txt); [ "$n" = 676 ] && ref=feature/epic-bell-gy9gat; [ -z "$ref" ] && ref=$(gh api repos/ejbolts/relay/pulls/$n --jq .head.ref)
+  git -C $W merge-base --is-ancestor origin/$ref HEAD && { echo "#$n already in"; continue; }
+  if rr merge -q -m "Merge #$n $ref into tmp/preview$MSG" origin/$ref >/tmp/relay-review/r3/preview-merge.log 2>&1; then echo "#$n merged $(git -C $W rev-parse --short HEAD)"
+  else echo "#$n CONFLICT"; git -C $W status --short | grep -E '^(UU|AA|DU|UD|AU|UA)'; tail -3 /tmp/relay-review/r3/preview-merge.log; exit 1; fi
+done
+######## /tmp/relay-review/preview/after.mjs
+import { readFileSync } from 'node:fs';
+import { open } from '/home/user/wt/preview/preview/check/standin.mjs';
+const [key, log, ...paths] = process.argv.slice(2);
+const p = open(key); const account = await p.signIn();
+const mine = new Map(); const swap = (v) => { let t = JSON.stringify(v); for (const [a, b] of mine) t = t.replaceAll(a, b); return JSON.parse(t); };
+for (const w of JSON.parse(readFileSync(log))) { const r = await p.ask(w.m, swap(w.p), swap(w.b)); if (w.i[0] && r.body?.id) mine.set(w.i[0], r.body.id); }
+for (const path of paths) { const b = (await p.ask('GET', path)).body; console.log(path, path.includes('unlocks') ? JSON.stringify(b.unlocks.map((x) => [x.key, x.unlocked_on])) : JSON.stringify(b).slice(0, 3000)); }
+######## /tmp/relay-review/preview/ask.mjs
+import { readFileSync } from 'node:fs';
+import { open, stored } from '/home/user/wt/preview/preview/check/standin.mjs';
+const [key, log, ...paths] = process.argv.slice(2);
+if (log !== '-') for (const [k, v] of Object.entries(JSON.parse(readFileSync(log)))) if (k.includes(':log:')) stored.set(k, v);
+const p = open(key); await p.signIn();
+for (const path of paths) console.log(path, JSON.stringify((await p.ask('GET', path)).body).slice(0, 1500));
+######## /tmp/relay-review/preview/award.mjs
+import { randomUUID } from 'node:crypto';
+import { open } from '/home/user/wt/preview/preview/check/standin.mjs';
+const set = (weight_kg, reps, more = {}) => ({ reps, weight_kg, rpe: null, rest_seconds: 0, duration_seconds: null, distance_km: null, set_type: 'normal', notes: null, completed: true, ...more });
+for (const [who, name, sets, date] of [['new', 'Pull-up', [set(null, 5)], '2026-12-23'], ['new', 'Running', [set(null, null, { duration_seconds: 1800, distance_km: 5.1 })], '2026-12-23'], ['new', 'Barbell Bench Press', [set(60, 5)], '2026-12-23'], ['regular', 'Back Squat', [set(130, 5)], '2026-12-23'],['heavy', 'Back Squat', [set(330, 5)], '2026-12-23']]) {
+  const p = open(who); await p.signIn(); const ex = (await p.ask('GET', '/api/exercises')).body;
+  const before = (await p.ask('GET', '/api/profile/unlocks')).body.unlocks.map((x) => x.key);
+  const body = (n) => ({ client_session_id: randomUUID(), name: 'T', workout_date: date, category: 'push', workout_type_id: 'push', notes: null, duration_minutes: 40, start_time: '09:00', end_time: '09:40', movements: [{ exercise_id: ex.find((x) => x.name === name).id, notes: null, machine_photo_ids: [], sets }] });
+  let t = performance.now(); await p.ask('POST', '/api/workouts', body()); const took = performance.now() - t;
+  const keys = async () => (await p.ask('GET', '/api/profile/unlocks')).body.unlocks.map((x) => x.key).filter((k) => !before.includes(k));
+  console.log(who, name, Math.round(took), 'ms', await keys());
+  if (who === 'new') { for (let i = 0; i < 4; i += 1) await p.ask('POST', '/api/workouts', body()); console.log('  after five', await keys()); }
+}
+######## /tmp/relay-review/preview/back.mjs
+import { chromium, OUT } from './drive.mjs';
+import { contextOptions } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const browser = await chromium.launch();
+const context = await browser.newContext({ ...contextOptions('390x844'), deviceScaleFactor: 1 });
+const page = await context.newPage(); page.setDefaultTimeout(40000);
+page.on('pageerror', (e) => console.log('    PAGE ERROR', e.message));
+const shell = page.frameLocator('iframe'); const app = shell.frameLocator('iframe');
+const frame = () => page.frames().find((f) => f.url().includes('app.html'));
+const api = (path, m = 'GET', body) => frame().evaluate(async ([p, m, b]) => (await fetch(p, { method: m, body: b && JSON.stringify(b) })).json().catch(() => null), [path, m, body]);
+const ready = async () => { await app.locator('.app-tab').first().waitFor(); await page.waitForTimeout(1500); };
+const state = async () => [(await api('/api/auth/me')).display_name, (await api('/api/body-measurements')).length, new URL(frame().url()).search.slice(0, 40), await shell.locator('[data-account][aria-pressed=true]').first().innerText().then((x) => x.split('\n')[0]).catch(() => '-')];
+const pick = async (key) => { await shell.locator('#handle').click(); await shell.locator(`[data-account="${key}"]`).click(); await page.waitForTimeout(1500); await ready(); };
+await page.goto('http://127.0.0.1:8241/'); await ready();
+await shell.locator('#handle').click(); await shell.locator('#reset').click(); await shell.locator('#reset-yes').click(); await page.waitForTimeout(1500); await ready();
+await api('/api/body-measurements', 'POST', { measurement_date: '2026-12-23', weight_kg: 80.1, body_fat_percent: null, notes: null });
+console.log('after a change', await state());
+await pick('new'); console.log('new', await state());
+await page.evaluate(() => history.back()); await page.waitForTimeout(4000); await ready(); console.log('back once', await state());
+await page.evaluate(() => history.back()); await page.waitForTimeout(4000); await ready().catch(() => console.log('left')); console.log('back twice', page.url(), await state().catch((e) => e.message));
+await pick('regular'); console.log('regular again', await state());
+// Create account, step 2, then back
+await shell.locator('#handle').click(); await shell.locator('[data-account=none]').click(); await app.locator('.auth-card').waitFor();
+await app.locator('button:visible').filter({ hasText: /^Create account$/ }).last().click();
+await app.getByLabel(/invite/i).first().fill('RELAY-SAMPLE'); await app.getByLabel(/name/i).first().fill('Sam Preview');
+await app.locator('button:visible').filter({ hasText: /^(Continue|Next)$/ }).last().click(); await app.locator('input[type=password]:visible').first().waitFor();
+await page.evaluate(() => history.back()); await page.waitForTimeout(1500);
+console.log('back from step 2', (await app.locator('.auth-card').innerText()).replace(/\n+/g, ' | ').slice(0, 160), await app.locator('input:visible').evaluateAll((e) => e.map((x) => x.value)));
+await browser.close();
+######## /tmp/relay-review/preview/cardioday.mjs
+import { chromium, OUT } from './drive.mjs';
+import { contextOptions } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const browser = await chromium.launch();
+const context = await browser.newContext({ ...contextOptions('390x844'), deviceScaleFactor: 1 });
+console.log(JSON.stringify(contextOptions('390x844')).slice(0, 300));
+const page = await context.newPage(); page.setDefaultTimeout(60000);
+await page.goto('http://127.0.0.1:8241/x/y/app.html?as=regular&t=5'); await page.locator('.app-tab').first().waitFor();
+console.log(JSON.stringify(await page.evaluate(async () => {
+  const d = new Date(); const p = (v) => new Date(`${v}T12:00:00`);
+  const a = p('2026-12-23'); const day = a.getDay(); a.setDate(a.getDate() - 2);
+  const s = await (await fetch('/api/cardio')).json();
+  return { now: String(d), day, back: String(a), label: p('2026-12-21').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), week: s.current_week, prev: s.previous_weeks?.slice(-2), first: s.sessions[0].session_date };
+}), null, 1));
+await browser.close();
+######## /tmp/relay-review/preview/changes.mjs
+// node changes.mjs <account> [step,step]: everyday changes through the app's own controls
+import { openApp } from './drive.mjs';
+import { Tour, clearDialogs } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/wrap-screens.mjs';
+const [as = 'regular', only] = process.argv.slice(2);
+const { page, shot, close, context } = await openApp(as);
+page.setDefaultTimeout(20000);
+page.on('console', (m) => { if (m.text().startsWith('Preview')) console.log('   ', m.text().slice(0, 200)); });
+page.on('pageerror', (e) => console.log('    PAGE ERROR', e.message));
+const URL_ = 'http://127.0.0.1:8241/x/y/app.html';
+class T extends Tour { async reload() { await this.page.goto(URL_); await this.page.reload(); await this.page.locator('.app-tab').first().waitFor({ timeout: 40000 }); await clearDialogs(this.page, 900); await this.still(); } }
+const t = new T({ context, page, base: '', account: `sample-${as}`, screen: '', sweep: async () => {} });
+const api = (path) => page.evaluate(async (p) => (await fetch(p)).json(), path);
+const wanted = only?.split(',');
+const say = (...x) => console.log('  ', ...x);
+const toast = () => page.locator('[class*=toast]:visible').allInnerTexts().then((x) => x.join(' / ').replace(/\n/g, ' ').slice(0, 200));
+const text = (sel) => page.locator(sel).first().innerText().then((x) => x.replace(/\n+/g, ' | ').slice(0, 300)).catch(() => 'none');
+async function step(name, work) {
+  if (wanted && !wanted.includes(name)) return;
+  const began = Date.now(); console.log(name);
+  try { await work(async (more = '') => shot(`c-${as}-${name}${more && `-${more}`}`)); } catch (e) { say('FAILED', e.message.split('\n')[0]); await shot(`c-${as}-${name}-FAILED`); }
+  say(`${Math.round((Date.now() - began) / 1000)} s`); await clearDialogs(page, 300); await t.reload().catch((e) => say('reload', e.message.split('\n')[0]));
+}
+const training = async () => { await t.tab('Training'); await t.rest(700); };
+const settings = async (section) => { await t.press('button[aria-label="Settings"]'); await t.rest(300); if (section) { await t.press(page.locator('.settings-category-card:visible').filter({ hasText: section })); await t.rest(500); } };
+
+await step('react', async (snap) => { await t.tab('Social'); await t.rest(900); await snap('before'); const b = page.locator('.friend-react-button:visible').first(); await b.click(); await t.rest(600); await snap('picker'); say(await toast()); const pick = page.locator('.reaction-picker button:visible, .friend-reaction-menu button:visible, [role=menu] button:visible, dialog[open] button:visible'); say('choices', await pick.count()); if (await pick.count()) { await pick.nth(1).click(); await t.rest(700); } await snap('after'); say('reaction count', await text('.discussion-reaction-count')); });
+await step('comment', async (snap) => { await t.tab('Social'); await t.rest(900); await t.press('.discussion-comments-button'); await t.rest(700); const box = page.locator('textarea[placeholder^="Write a"]:visible').first(); await box.fill('Strong session, well done!'); await snap('typed'); await page.locator('button:visible').filter({ hasText: /^Send$/ }).first().click(); await t.rest(900); await snap('sent'); say(await page.locator('.discussion-comments-button').first().innerText()); });
+await step('checkin', async (snap) => { await t.tab('Body'); await t.rest(700); await t.press(/^Log weigh-in$/); await t.rest(500); await snap('form'); const w = page.locator('dialog[open] input:visible').first(); say(await page.locator('dialog[open] input:visible').evaluateAll((e) => e.map((x) => `${x.type}|${x.getAttribute('aria-label') ?? x.labels?.[0]?.innerText}|${x.value}`))); await page.locator('dialog[open] input[inputmode=decimal]:visible, dialog[open] input[type=number]:visible').first().fill('81.4'); await page.locator('dialog[open] button:visible').filter({ hasText: /^(Save|Log|Update)/ }).last().click(); await t.rest(900); await snap('saved'); say(await toast()); });
+await step('goal', async (snap) => { await t.tab('Body'); await t.rest(700); const add = t.find(/^\W*(New goal|Add goal|Set goal|Set a goal)$/); if (!(await add.count())) { say('has a goal'); await t.press('.body-goal-tile button, .body-goal-swipe button'); } else await t.press(add); await t.rest(500); await snap('form'); say(await page.locator('dialog[open] input:visible').evaluateAll((e) => e.map((x) => `${x.type}|${x.getAttribute('aria-label') ?? x.labels?.[0]?.innerText}|${x.value}`))); await page.locator('dialog[open] input[inputmode=decimal]:visible, dialog[open] input[type=number]:visible').last().fill('78'); await page.locator('dialog[open] input[type=date]:visible').last().fill('2027-03-01'); await page.locator('dialog[open] button:visible').filter({ hasText: /^(Save|Set|Add|Update|Start)/ }).last().click(); await t.rest(900); await snap('saved'); say(await toast()); });
+await step('cardio', async (snap) => { await training(); await t.press(/^\W*Log cardio$/); await t.rest(600); await snap('form'); const field = (l) => page.locator(`label:has-text("${l}") input:visible`).first(); await field('Minutes').fill('42'); await field('Distance').fill('6.2'); await page.locator('button:visible').filter({ hasText: /^Add cardio session$/ }).click(); await t.rest(900); await snap('saved'); const all = (await api('/api/cardio')).sessions; say(await toast(), all.length, JSON.stringify(all[0]).slice(0, 200)); });
+await step('edit', async (snap) => { await training(); await t.press(page.locator('.history-card-summary:visible').first()); await t.rest(700); await t.press('.edit-workout-button'); await t.rest(900); await snap('open'); const reps = page.locator('input[aria-label^="Rep"]:visible'); say('reps fields', await reps.count()); if (!(await reps.count())) { await page.locator('button[aria-label^="Edit repetitions"]:visible').first().evaluate((e) => e.click()); await t.rest(300); } await reps.first().fill('13'); await snap('changed'); say(await page.locator('button:visible').allInnerTexts().then((x) => x.filter((y) => /save|update|done/i.test(y)))); await page.locator('button:visible').filter({ hasText: /^(Save|Update|Done)/ }).last().click(); await t.rest(1200); await snap('saved'); say(await toast()); });
+await step('delete', async (snap) => { await training(); const before = (await api('/api/workouts/snapshot')).workouts.length; await t.press(page.locator('.history-card-summary:visible').first()); await t.rest(700); await t.press('.delete-workout'); await t.rest(1200); await snap('ask'); await page.locator('button:visible').filter({ hasText: /^(Confirm delete|Delete workout)$/ }).last().click(); await t.rest(700); await snap('deleted'); say(before, (await api('/api/workouts/snapshot')).workouts.length, await toast()); await page.waitForTimeout(9000); say('later', (await api('/api/workouts/snapshot')).workouts.length); const undo = page.locator('button:visible').filter({ hasText: /^Undo$/ }); if (await undo.count()) { await undo.first().click(); await t.rest(1200); await snap('undone'); say('after undo', (await api('/api/workouts/snapshot')).workouts.length, await toast()); } });
+await step('wear', async (snap) => { await t.press('button[aria-label^="Profile"]'); await t.rest(900); await clearDialogs(page, 250); await t.press(/Collection/); await t.rest(900); await snap('borders'); const tiles = page.locator('dialog[open] .border-group button:visible'); say('tiles', await tiles.count()); for (let i = 0; i < Math.min(12, await tiles.count()); i += 1) { await tiles.nth(i).evaluate((e) => e.click()); await page.waitForTimeout(500); const wear = page.locator('dialog[open] button:visible').filter({ hasText: /^(Wear|Use|Select)/ }); if (await wear.count()) { say('wearing', i, await wear.first().innerText()); await snap('detail'); await wear.first().click(); break; } } await t.rest(900); await snap('worn'); say(await toast(), (await api('/api/profile/borders')).selected); });
+await step('pin', async (snap) => { await t.press('button[aria-label^="Profile"]'); await t.rest(900); await clearDialogs(page, 250); await t.press(/Collection/); await t.rest(700); await t.press(/^Badges/, 'dialog[open]'); await t.rest(500); await snap('badges'); const tiles = page.locator('dialog[open] .border-group button:visible'); for (let i = 0; i < Math.min(14, await tiles.count()); i += 1) { await tiles.nth(i).evaluate((e) => e.click()); await page.waitForTimeout(500); const pin = page.locator('dialog[open] button:visible').filter({ hasText: /^(Pin|Unpin|Remove)/ }); if (await pin.count()) { say(await pin.first().innerText()); await pin.first().click(); break; } } await t.rest(900); await snap('pinned'); say(await toast(), (await api('/api/profile/badges')).pinned); });
+await step('home', async (snap) => { await t.press('button[aria-label="Edit Home layout"]'); await t.rest(600); await snap('editing'); say(await page.locator('main button:visible, .home-layout-editor button:visible').evaluateAll((e) => [...new Set(e.map((x) => (x.getAttribute('aria-label') ?? x.innerText).slice(0, 40)))].slice(0, 30))); const hide = page.locator('button[aria-label^="Hide"]:visible, button[aria-label^="Remove"]:visible'); say('hide', await hide.count()); if (await hide.count()) { await hide.first().evaluate((e) => e.click()); await t.rest(400); } await page.locator('button:visible').filter({ hasText: /^(Save|Done)/ }).or(page.locator('button[aria-label^="Save"]:visible')).first().click(); await t.rest(900); await snap('saved'); say(await toast(), JSON.stringify((await api('/api/home-layout')).hidden)); });
+await step('inbox', async (snap) => { say('badge', await page.locator('button[aria-label^="Notifications"]').first().getAttribute('aria-label')); await t.press('button[aria-label^="Notifications"]'); await t.rest(900); await snap('open'); const read = page.locator('dialog[open] button:visible').filter({ hasText: /ark all|Clear all|read/i }); if (await read.count()) { say(await read.first().innerText()); await read.first().click(); await t.rest(700); } await clearDialogs(page, 300); await snap('after'); say('badge', await page.locator('button[aria-label^="Notifications"]').first().getAttribute('aria-label')); });
+await step('settings', async (snap) => { await settings('Training'); await snap('training'); const unit = page.locator('.content-page button:visible, .content-page [role=radio]:visible, .content-page label:visible').filter({ hasText: /^(lb|Pounds|lbs)/ }); say('unit', await unit.count()); if (await unit.count()) { await unit.first().click(); await t.rest(700); } else { const s = page.locator('select:visible'); await s.nth(0).selectOption({ label: 'Pounds' }); await t.rest(800); await page.waitForTimeout(1500); await t.rest(900); } await snap('changed'); say(await toast(), JSON.stringify(await api('/api/training-preferences')).slice(0, 200)); await t.reload(); await snap('home'); });
+await step('dark', async (snap) => { await settings('Appearance'); await page.locator('button:visible, [role=radio]:visible, label:visible').filter({ hasText: /^Dark$/ }).first().click(); await t.rest(700); await snap(''); });
+await step('split', async (snap) => { await t.press(/^(Edit split|Set up split|Create split|Add a split|Choose a split)$/); await t.rest(900); await snap('open'); const name = page.locator('dialog[open] input[type=text]:visible').first(); if (await name.count()) { say(await name.inputValue()); await name.fill('Winter plan'); } await page.locator('dialog[open] button:visible').filter({ hasText: /^(Save|Create|Done)/ }).last().click(); await t.rest(900); await snap('saved'); say(await toast(), await text('dialog[open]')); });
+await step('skip', async (snap) => { say(await text('.up-next-card, [class*="next-workout"], [class*=up-next]')); await t.press("button[aria-label^=\"Skip\"]"); await t.rest(900); await snap(''); say(await toast(), await text('dialog[open]')); });
+await step('block', async (snap) => { await t.press('.training-block-home'); await t.rest(700); await snap('open'); if (await t.find('.training-block-new').count()) await t.press('.training-block-new'); await t.rest(500); const name = page.locator('dialog[open] input[type=text]:visible, dialog[open] input[placeholder*="inter"]:visible').first(); await name.fill('Winter strength'); await snap('form'); await page.locator('dialog[open] button:visible').filter({ hasText: /^(Start|Save|Create|Add)/ }).last().click(); await t.rest(900); await snap('saved'); say(await toast(), await text('.training-block-home')); });
+await close();
+######## /tmp/relay-review/preview/cpu.mjs
+import { open } from '/home/user/wt/preview/preview/check/standin.mjs';
+const p = open(process.argv[2] ?? 'heavy');
+const cpu = async (name, run) => { const a = process.cpuUsage(); const w = performance.now(); const r = await run(); const b = process.cpuUsage(a); console.log(String(Math.round((b.user + b.system) / 1000)).padStart(6), 'ms cpu', String(Math.round(performance.now() - w)).padStart(6), 'ms wall', name, r?.body ? `${Math.round(JSON.stringify(r.body).length / 1024)} KB` : ''); return r; };
+await cpu('sign in', () => p.signIn());
+for (const path of ['/api/auth/me', '/api/dashboard?on_date=2026-12-23', '/api/workouts/snapshot?compact=1', '/api/workouts/snapshot', '/api/exercises', '/api/progress', '/api/personal-records?include_blocks=true&include_fresh_start=true', '/api/calendar?start=2026-12-01&end=2026-12-31', '/api/cardio', '/api/sharing/feed?limit=5', '/api/sharing/timeline?offset=0&limit=10', '/api/profile/borders', '/api/profile/badges', '/api/profile/unlocks', '/api/sharing/notifications', '/api/body-measurements']) await cpu(path, () => p.ask('GET', path));
+const ex = (await p.ask('GET', '/api/exercises')).body.find((x) => x.name === 'Barbell Bench Press');
+const body = () => ({ client_session_id: crypto.randomUUID(), name: 'T', workout_date: '2026-12-23', category: 'push', workout_type_id: 'push', notes: null, duration_minutes: 40, start_time: '09:00', end_time: '09:40', movements: [{ exercise_id: ex.id, notes: null, machine_photo_ids: [], sets: [{ reps: 5, weight_kg: 60, rpe: null, rest_seconds: 0, duration_seconds: null, distance_km: null, set_type: 'normal', notes: null, completed: true }] }] });
+await cpu('POST workout', () => p.ask('POST', '/api/workouts', body()));
+await cpu('POST workout again', () => p.ask('POST', '/api/workouts', body()));
+for (const path of ['/api/dashboard?on_date=2026-12-23', '/api/workouts/snapshot?compact=1', '/api/personal-records?include_blocks=true&include_fresh_start=true', '/api/profile/unlocks']) await cpu(path, () => p.ask('GET', path));
+await cpu('PUT border', () => p.ask('PUT', '/api/profile/border', { border: null }));
+######## /tmp/relay-review/preview/drive.mjs
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+const require = createRequire('/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs');
+export const { chromium } = require('playwright');
+import { clearDialogs } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/wrap-screens.mjs';
+import { contextOptions } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+export const OUT = '/tmp/relay-review/preview/shots';
+mkdirSync(OUT, { recursive: true });
+let nonce = Date.now();
+/** Opens app.html directly (no shell). */
+export async function openApp(as = 'regular', { device = '390x844', browser: shared, query = '', scale = 1, prompts = false } = {}) {
+  const browser = shared ?? (await chromium.launch());
+  const context = await browser.newContext({ ...contextOptions(device), deviceScaleFactor: scale });
+  const page = await context.newPage();
+  const problems = [];
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) problems.push(`${m.type()}: ${m.text().slice(0, 300)}`); });
+  page.on('pageerror', (e) => problems.push(`page error: ${e.message}\n${(e.stack ?? '').slice(0, 500)}`));
+  page.on('requestfailed', (r) => problems.push(`request failed: ${r.url().slice(0, 200)}`));
+  page.on('response', (r) => { if (r.status() >= 400) problems.push(`${r.status()} ${r.url().slice(0, 200)}`); });
+  await page.goto(`http://127.0.0.1:8241/x/y/app.html?as=${as}&t=${nonce++}${query}`);
+  const shot = (name) => page.screenshot({ path: `${OUT}/${name}.png` });
+  const closePrompts = (wait = 1500) => clearDialogs(page, wait);
+  if (as !== 'none') { await page.locator('.app-tab').first().waitFor({ timeout: 30000 }); 
+    if (!prompts) {
+      await page.evaluate(async () => {
+        const send = (m, p, b) => fetch(p, { method: m, body: JSON.stringify(b) });
+        await send('PUT', '/api/app-notices', { weekly_review_seen: '2026-12-21', release_seen: '99.0.0' });
+        const u = await (await fetch('/api/profile/unlocks')).json();
+        await send('POST', '/api/profile/unlocks/seen', { borders: u.unlocks.filter((x) => x.kind === 'border').map((x) => x.key), badges: u.unlocks.filter((x) => x.kind === 'badge').map((x) => x.key) });
+      });
+      await page.reload(); await page.locator('.app-tab').first().waitFor({ timeout: 30000 }); await closePrompts(1200);
+    }
+  }
+  return { browser, context, page, problems, shot, closePrompts, close: () => (shared ? context.close() : browser.close()) };
+}
+######## /tmp/relay-review/preview/edit.mjs
+import { chromium, OUT } from './drive.mjs';
+import { contextOptions } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const browser = await chromium.launch();
+const context = await browser.newContext({ ...contextOptions('390x844'), deviceScaleFactor: 1 });
+const page = await context.newPage(); page.setDefaultTimeout(60000);
+page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
+await page.goto('http://127.0.0.1:8241/x/y/app.html?as=regular&t=9'); await page.locator('.app-tab').first().waitFor();
+await page.evaluate(async () => { const send = (m, p, b) => fetch(p, { method: m, body: JSON.stringify(b) }); await send('PUT', '/api/app-notices', { weekly_review_seen: '2026-12-21', release_seen: '99.0.0' }); const u = await (await fetch('/api/profile/unlocks')).json(); await send('POST', '/api/profile/unlocks/seen', { borders: u.unlocks.filter((x) => x.kind === 'border').map((x) => x.key), badges: u.unlocks.filter((x) => x.kind === 'badge').map((x) => x.key) }); });
+await page.reload(); await page.locator('.app-tab').first().waitFor();
+const row = () => page.evaluate(async () => { const all = await (await fetch('/api/workouts/snapshot')).json(); const w = (all.workouts ?? all.items ?? all).filter((x) => x.workout_date === '2026-10-22')[0]; return { notes: w.notes, name: w.name, first: w.movements[0].sets.map((s) => `${s.weight_kg}x${s.reps}`) }; });
+console.log('before', JSON.stringify(await row()));
+await page.locator('.app-tab').filter({ hasText: 'Training' }).click(); await page.waitForTimeout(1500);
+await page.locator('.calendar-day[aria-label*="22"]').first().evaluate((e) => e.click()); await page.waitForTimeout(1500);
+await page.locator('dialog[open] button:visible, button:visible').filter({ hasText: /^Edit workout/ }).first().evaluate((e) => e.click()); await page.waitForTimeout(3000);
+await page.locator('textarea:visible').first().fill('Changed in the preview');
+const cells = await page.evaluate(() => [...document.querySelectorAll('input, button')].filter((e) => e.offsetParent && /rep/i.test(e.getAttribute('aria-label') ?? '')).slice(0, 8).map((e) => `${e.tagName} ${e.getAttribute('aria-label')} = ${e.value || e.innerText}`)); console.log(cells);
+await page.locator('button[aria-label="Edit repetitions for set 2"]:visible').first().evaluate((e) => e.click()); await page.waitForTimeout(500);
+const reps = page.locator('input[aria-label^="Rep"]:visible').first(); console.log('field', await reps.getAttribute('aria-label'), await reps.inputValue()); await reps.fill('15'); await page.waitForTimeout(300);
+await page.screenshot({ path: `${OUT}/e-1-changed.png` });
+await page.locator('button:visible').filter({ hasText: /^Save$/ }).first().click(); await page.waitForTimeout(3500); await page.screenshot({ path: `${OUT}/e-2-saved.png` });
+console.log('after', JSON.stringify(await row()));
+await page.reload(); await page.locator('.app-tab').first().waitFor(); await page.waitForTimeout(3000); console.log('after a reload', JSON.stringify(await row()));
+await page.locator('.app-tab').filter({ hasText: 'Training' }).click(); await page.waitForTimeout(1500); await page.locator('.calendar-day[aria-label*="22"]').first().evaluate((e) => e.click()); await page.waitForTimeout(1500); await page.screenshot({ path: `${OUT}/e-3-reopened.png` });
+await browser.close();
+######## /tmp/relay-review/preview/first.mjs
+import { openApp, chromium } from './drive.mjs';
+const browser = await chromium.launch();
+for (const as of ['new', 'regular']) {
+  try {
+    const { page, problems, shot, close } = await openApp(as, { browser, prompts: true });
+    await page.waitForTimeout(2500);
+    await shot(`first-${as}`);
+    console.log(as, problems);
+    await close();
+  } catch (e) { console.log(as, e.message.slice(0, 500)); }
+}
+await browser.close();
+######## /tmp/relay-review/preview/framed.mjs
+// node framed.mjs [desk|390x844|360x780|blocked]: the whole preview in the sandboxed frame
+import { chromium, OUT } from './drive.mjs';
+import { contextOptions } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const mode = process.argv[2] ?? 'desk';
+const phone = mode.includes('x');
+const browser = await chromium.launch();
+const context = await browser.newContext(phone ? { ...contextOptions(mode), deviceScaleFactor: 1 } : { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+if (mode === 'blocked') await context.addInitScript(() => { for (const name of ['localStorage', 'sessionStorage', 'indexedDB']) Object.defineProperty(window, name, { get() { throw new DOMException('Access is denied', 'SecurityError'); } }); });
+const page = await context.newPage();
+page.setDefaultTimeout(40000);
+page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) || m.text().startsWith('Preview')) console.log('   ', m.type(), m.text().slice(0, 220)); });
+page.on('pageerror', (e) => console.log('    PAGE ERROR', e.message));
+page.on('response', (r) => { if (r.status() >= 400) console.log('   ', r.status(), r.url()); });
+const shell = page.frameLocator('iframe'); const app = shell.frameLocator('iframe');
+const frame = () => page.frames().find((f) => f.url().includes('app.html'));
+let n = 0; const snap = (name) => page.screenshot({ path: `${OUT}/f-${mode}-${String((n += 1)).padStart(2, '0')}-${name}.png` });
+const ready = async () => { await app.locator('.app-tab').first().waitFor(); await page.waitForTimeout(2500); };
+const step = async (name, run) => { const began = Date.now(); try { const out = await run(); await snap(name); console.log(name, `${Date.now() - began} ms`, out ?? ''); } catch (e) { console.log('FAILED', name, e.message.split('\n')[0]); await snap(`FAILED-${name}`); } };
+const controls = async () => { if (phone) { await shell.locator('#handle').click(); await page.waitForTimeout(400); } };
+const go = async (key) => { await controls(); await shell.locator(`[data-account="${key}"]`).click(); await page.waitForTimeout(1200); };
+const api = (path, method = 'GET', body) => frame().evaluate(async ([p, m, b]) => { const r = await fetch(p, { method: m, body: b && JSON.stringify(b) }); return r.json().catch(() => null); }, [path, method, body]);
+const who = async () => (await api('/api/auth/me'))?.display_name ?? 'nobody';
+const name = async () => (await api('/api/profile'))?.display_name;
+await step('first', async () => { await page.goto('http://127.0.0.1:8241/'); await ready(); return who(); });
+await step('change', async () => { await api('/api/body-measurements', 'POST', { measurement_date: '2026-12-23', weight_kg: 80.1, body_fat_percent: null, notes: null }); await api('/api/training-preferences', 'PUT', { ...(await api('/api/training-preferences')), preferred_weight_unit: 'lb' }); return (await api('/api/body-measurements')).length; });
+if (mode === 'desk') await step('heavy', async () => { await go('heavy'); await ready(); return who(); });
+await step('back-to-regular', async () => { await go('regular'); await ready(); return [await who(), (await api('/api/body-measurements')).length, (await api('/api/training-preferences')).preferred_weight_unit]; });
+await step('page-reload', async () => { await page.reload(); await ready(); return [await who(), (await api('/api/body-measurements')).length, (await api('/api/training-preferences')).preferred_weight_unit]; });
+await step('create', async () => {
+  await go('none'); await app.locator('.auth-card').waitFor(); await snap('sign-in');
+  await app.locator('button:visible').filter({ hasText: /^Create account$/ }).last().click();
+  await app.getByLabel(/invite/i).first().fill('RELAY-SAMPLE'); await app.getByLabel(/name/i).first().fill('Sam Preview');
+  await app.locator('button:visible').filter({ hasText: /^(Continue|Next)$/ }).last().click(); await app.locator('input[type=password]:visible').first().fill('a-long-password');
+  await app.locator('button:visible').filter({ hasText: /^Create account$/ }).last().click(); await ready(); return who();
+});
+await step('made-list', async () => { await controls(); const list = await shell.locator('[data-made]').allInnerTexts(); await page.waitForTimeout(300); await snap('controls'); if (phone) await shell.locator('#close').click(); return list; });
+await step('other-and-back', async () => { await go('edge'); await ready(); const a = await who(); const made = shell.locator('[data-made]').first(); await controls(); await made.click(); await page.waitForTimeout(1200); await ready(); return [a, await who()]; });
+await step('needs-server', async () => { await go('regular'); await ready(); for (let i = 0; i < 5; i += 1) { const c = app.locator('dialog[open] .popup-dialog-close, dialog[open] button[aria-label^="Close"]').first(); if (await c.count()) await c.click().catch(() => {}); await page.waitForTimeout(500); } await app.locator('button[aria-label="Settings"]').first().click(); await app.locator('.settings-category-card:visible').filter({ hasText: 'Data' }).click(); await page.waitForTimeout(700); await app.locator('button:visible').filter({ hasText: /Export data$/ }).first().click(); await page.waitForTimeout(800); await snap('export'); const all = await app.locator('dialog[open] button:visible').allInnerTexts(); await app.locator('dialog[open] button:visible').filter({ hasText: /export|download|csv|save/i }).last().click(); await page.waitForTimeout(1500); return [all, await shell.locator('#notices').innerText()]; });
+await step('start-over', async () => { await controls(); await shell.locator('#reset').click(); await page.waitForTimeout(300); await snap('reset-ask'); await shell.locator('#reset-yes').click(); await page.waitForTimeout(1200); await ready(); return [await who(), (await api('/api/body-measurements')).length, (await api('/api/training-preferences')).preferred_weight_unit, await shell.locator('[data-made]').count()]; });
+if (mode === 'desk') { await step('size-440', async () => { await shell.locator('#size').selectOption('440x956'); await page.waitForTimeout(700); }); await step('size-690', async () => { await shell.locator('#size').selectOption('690x829'); await page.waitForTimeout(700); }); await step('dark', async () => { await shell.locator('#size').selectOption('390x844'); await shell.locator('[data-theme-choice=dark]').click(); await page.waitForTimeout(1500); await ready(); }); }
+await browser.close();
+######## /tmp/relay-review/preview/needs.mjs
+// What the parts that need the real server say, in the framed preview on a phone
+import { chromium, OUT } from './drive.mjs';
+import { writeFileSync } from 'node:fs';
+import { contextOptions } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const browser = await chromium.launch();
+const context = await browser.newContext({ ...contextOptions('390x844'), deviceScaleFactor: 1 });
+const page = await context.newPage(); page.setDefaultTimeout(40000);
+page.on('console', (m) => { if (m.text().startsWith('Preview')) console.log('   ', m.text().slice(0, 200)); });
+page.on('pageerror', (e) => console.log('    PAGE ERROR', e.message));
+const shell = page.frameLocator('iframe'); const app = shell.frameLocator('iframe');
+const frame = () => page.frames().find((f) => f.url().includes('app.html'));
+await page.goto('http://127.0.0.1:8241/'); await app.locator('.app-tab').first().waitFor({ timeout: 60000 });
+await frame().evaluate(async () => { const send = (m, p, b) => fetch(p, { method: m, body: JSON.stringify(b) }); await send('PUT', '/api/app-notices', { weekly_review_seen: '2026-12-21', release_seen: '99.0.0' }); const u = await (await fetch('/api/profile/unlocks')).json(); await send('POST', '/api/profile/unlocks/seen', { borders: u.unlocks.filter((x) => x.kind === 'border').map((x) => x.key), badges: u.unlocks.filter((x) => x.kind === 'badge').map((x) => x.key) }); });
+const csv = `${OUT}/sample.csv`; writeFileSync(csv, 'Date,Workout Name,Exercise Name,Set Order,Weight,Reps\n2026-12-01 10:00:00,Push,Bench Press,1,60,8\n');
+const png = `${OUT}/f-390x844-01-first.png`;
+const fresh = async () => { await page.reload(); await app.locator('.app-tab').first().waitFor({ timeout: 60000 }); await page.waitForTimeout(1500); };
+const press = async (sel, text) => { const b = text ? app.locator(sel).filter({ hasText: text }) : app.locator(sel); await b.first().waitFor(); await b.first().evaluate((e) => e.click()); await page.waitForTimeout(900); };
+const section = async (name) => { await press('button[aria-label="Settings"]'); await press('.settings-category-card', name); };
+const step = async (name, run) => { try { await fresh(); await run(); await page.waitForTimeout(1200); console.log(name, '|', (await shell.locator('#notices').innerText()).replace(/\n/g, ' / ') || 'no notice', '|', (await app.locator('[role=alert]:visible, .field-error:visible, [class*=toast]:visible').allInnerTexts()).join(' / ').slice(0, 200)); await page.screenshot({ path: `${OUT}/n-${name}.png` }); } catch (e) { console.log('FAILED', name, e.message.split('\n')[0]); await page.screenshot({ path: `${OUT}/n-${name}.png` }); } };
+const only = process.argv[2]?.split(',');
+const all = {
+  export: async () => { await section('Data'); await press('button:visible', /Export data$/); await press('dialog[open] button:visible', /Download/); },
+  import: async () => { await section('Data'); await app.locator('input[aria-label="Workout CSV file"]').first().setInputFiles(csv); await page.waitForTimeout(2500); console.log('dialog', (await app.locator('dialog[open]').allInnerTexts()).join(' ').replace(/\n/g, ' ').slice(0, 300)); const go = app.locator('dialog[open] button:visible').filter({ hasText: /^(Review|Preview|Import|Continue|Check)/ }); if (await go.count()) await go.last().click(); },
+  backup: async () => { await section('Data'); await page.waitForTimeout(500); console.log((await app.locator('button:visible').allInnerTexts()).join(', ').replace(/\n/g, ' ').slice(0, 600)); await press('button:visible', /[Bb]ackup|account archive|Export account/); },
+  video: async () => { await press('button[aria-label="Video logger"]'); const f = app.locator('input[type=file][accept*=video]'); console.log('video inputs', await f.count()); await app.locator('input[placeholder*="Saturday"]').fill('Legs'); await f.first().setInputFiles({ name: 'set.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(40000, 7) }); await page.waitForTimeout(1500); const up = app.locator('button:visible').filter({ hasText: /^(Upload|Save) (session|video|set)/i }); console.log(await app.locator("button:visible").allInnerTexts()); console.log((await up.allInnerTexts()).join(',')); await up.last().evaluate((e) => e.click()); await page.waitForTimeout(2500); },
+  photo: async () => { await press('button[aria-label="Settings"]'); await press('.settings-profile-link'); await press('button[aria-label="Edit profile"]'); const f = app.locator('input[type=file]'); console.log('file inputs', await f.evaluateAll((e) => e.map((x) => x.accept + '|' + x.getAttribute('aria-label')))); await app.locator('input[type=file][accept*=image]').first().setInputFiles(png); await page.waitForTimeout(1500); const go = app.locator('dialog[open] button:visible').filter({ hasText: /^(Save|Use|Done|Crop)/ }); if (await go.count()) await go.last().click(); },
+  push: async () => { await section('Notifications'); console.log((await app.locator('.content-page button:visible, .content-page label:visible').allInnerTexts()).join(', ').replace(/\n/g, ' ').slice(0, 500)); },
+  feedback: async () => { await section('Help'); await app.locator('section[aria-labelledby=feedback-settings-title] textarea').fill('Trying the preview out'); await press('button', /^Send feedback/); },
+  together: async () => { await press('.app-tab-start'); await press('.start-menu-option[aria-label="Empty workout"]'); await page.waitForTimeout(1000); await press('button[aria-label="Workout options"]'); await press('.live-workout-menu button:visible', /^Train together/); await page.waitForTimeout(600); console.log((await app.locator('dialog[open]').last().innerText()).replace(/\n/g, ' | ').slice(0, 400)); const go = app.locator('dialog[open] button:visible').filter({ hasText: /^(Invite|Start|Create|Send|Join)/ }); if (await go.count()) await go.first().click(); },
+  password: async () => { await section('Account'); await press('button', /^Change password/); const f = app.locator('input[type=password]:visible'); await f.first().waitFor(); for (let i = 0; i < await f.count(); i += 1) await f.nth(i).fill(i ? 'another-long-one' : 'sample-data-only-1'); await press('form:has(input[autocomplete=current-password]) button[type=submit]:visible'); },
+};
+for (const [name, run] of Object.entries(all)) if (!only || only.includes(name)) await step(name, run);
+await browser.close();
+######## /tmp/relay-review/preview/pictures.mjs
+import { chromium, OUT } from './drive.mjs';
+import { contextOptions } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const browser = await chromium.launch();
+const context = await browser.newContext({ ...contextOptions('390x844'), deviceScaleFactor: 1 });
+const page = await context.newPage(); page.setDefaultTimeout(60000);
+page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', m.text().slice(0, 220)); });
+page.on('requestfailed', (r) => console.log('FAILED', r.url().slice(0, 160)));
+page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1:8241/x/y/') && !/^(data|blob):/.test(r.url())) console.log('OUTSIDE', r.url().slice(0, 160)); });
+await page.goto('http://127.0.0.1:8241/x/y/app.html?as=regular&t=9'); await page.locator('.app-tab').first().waitFor(); await page.waitForTimeout(6000);
+await page.screenshot({ path: `${OUT}/pic-open.png` });
+await page.locator('dialog[open] button', { hasText: 'Got it' }).first().click(); await page.waitForTimeout(1500);
+for (let i = 0; i < 5 && (await page.locator('dialog[open]').count()); i += 1) { await page.locator('dialog[open]').last().locator('.popup-dialog-close, button[aria-label^="Close"]').first().evaluate((el) => el.click()).catch(() => {}); await page.waitForTimeout(1200); }
+await page.reload(); await page.locator('.app-tab').first().waitFor(); await page.waitForTimeout(5000); console.log('open on the second visit:', await page.locator('dialog[open]').count());
+if (!(await page.locator('dialog[open]').count())) await page.locator('button.app-edition-badge:visible').first().tap();
+await page.locator('dialog[open]').first().waitFor().catch(() => console.log('no dialog')); await page.waitForTimeout(4000);
+const list = () => page.evaluate(() => [...document.querySelectorAll('dialog[open] img, dialog[open] picture')].map((i) => [(i.currentSrc ?? '').replace(location.origin, '').slice(0, 110), i.complete, i.naturalWidth, i.alt.slice(0, 50)]));
+console.log("What's new", JSON.stringify(await list(), null, 1)); await page.screenshot({ path: `${OUT}/pic-new.png` });
+const more = page.locator('.release-history-toggle'); if (await more.count()) { await more.first().evaluate((el) => el.click()); await page.waitForTimeout(5000); console.log('earlier', JSON.stringify(await list())); await page.screenshot({ path: `${OUT}/pic-earlier.png` }); }
+await browser.close();
+######## /tmp/relay-review/preview/popups.mjs
+import { openApp } from './drive.mjs';
+const { page, close } = await openApp(process.argv[2] ?? 'regular', { prompts: true });
+const began = Date.now(); let last = '';
+while (Date.now() - began < 40000) {
+  const now = await page.evaluate(() => [...document.querySelectorAll('dialog[open]')].map((d) => d.innerText.slice(0, 50).replace(/\n/g, ' ')).join(' || '));
+  if (now !== last) { console.log(((Date.now() - began) / 1000).toFixed(1), now || '(none)'); last = now; }
+  if (now) { await page.waitForTimeout(700); await page.locator('dialog[open]').last().locator('.popup-dialog-close, button[aria-label^="Close"], button[aria-label^="Dismiss"]').first().evaluate((e) => e.click()).catch((e) => console.log(e.message.slice(0, 80))); }
+  await page.waitForTimeout(200);
+}
+console.log(await page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => /log:/.test(k)).map(([k, v]) => JSON.parse(v).map((w) => [w.m, w.p.slice(0, 40), JSON.stringify(w.b).slice(0, 120)])))));
+await close();
+######## /tmp/relay-review/preview/refuse.mjs
+import { open } from '/home/user/wt/preview/preview/check/standin.mjs';
+const p = open('regular'); await p.signIn();
+for (const [m, path, b] of [['PUT', '/api/profile/password', { current_password: 'sample-data-only-1', new_password: 'another-long-one' }], ['PATCH', '/api/profile/password', {}], ['POST', '/api/profile/password', {}], ['DELETE', '/api/profile', { password: 'x' }], ['POST', '/api/feedback', { message: 'x' }], ['POST', '/api/sessions', { name: 'x' }], ['POST', '/api/sessions/uploads', {}], ['PUT', '/api/profile/photo', {}], ['POST', '/api/cardio/scan', {}], ['POST', '/api/notifications/push/subscriptions', {}], ['GET', '/api/account-backups', null], ['POST', '/api/youtube/connect', {}]]) { const r = await p.ask(m, path, b); console.log(r.status, m, path, r.body?.error?.message); }
+######## /tmp/relay-review/preview/row.mjs
+import { openApp } from './drive.mjs';
+const { page, shot, close } = await openApp('regular');
+await page.locator('.app-tab-start:visible').first().click(); await page.waitForTimeout(500);
+await page.locator('.start-menu-option[aria-label^="Up next"]').click(); await page.waitForTimeout(2500);
+console.log(await page.evaluate(() => { let e = document.querySelector(".live-workout-sheet [aria-label^=\"Complete set\"]"); for (let i = 0; i < 2; i += 1) e = e.parentElement; return e.outerHTML.replace(/<svg.*?<\/svg>/g, "").slice(0, 2500); }));
+await close();
+######## /tmp/relay-review/preview/scrolled.mjs
+// Can the app be pushed out of place in the phone frame?
+import { chromium, OUT } from './drive.mjs';
+const browser = await chromium.launch();
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+await page.goto('http://127.0.0.1:8241/');
+const shell = page.frameLocator('iframe');
+await shell.frameLocator('iframe').locator('.app-tab').first().waitFor({ timeout: 60000 });
+await page.waitForTimeout(2500);
+const outer = page.frames().find((f) => f.name() !== 'app' && f !== page.mainFrame() && !f.url().includes('app.html'));
+const inner = page.frames().find((f) => f.url().includes('app.html'));
+await inner.evaluate(() => { document.querySelector('.app-tab-start').scrollIntoView({ block: 'center' }); document.querySelectorAll('button')[document.querySelectorAll('button').length - 1].focus(); });
+await outer.evaluate(() => { document.getElementById('phone').scrollTop = 50; document.getElementById('app').scrollIntoView({ block: 'end' }); });
+await page.waitForTimeout(500);
+console.log(await outer.evaluate(() => { const p = document.getElementById('phone'); const a = document.getElementById('app').getBoundingClientRect(); const b = p.getBoundingClientRect(); return { scrollTop: p.scrollTop, bodyScroll: document.body.scrollTop, gapTop: a.top - b.top, gapBottom: b.bottom - a.bottom }; }));
+await page.screenshot({ path: `${OUT}/scrolled.png` });
+await browser.close();
+######## /tmp/relay-review/preview/shell.mjs
+import { chromium, OUT } from './drive.mjs';
+import { contextOptions } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const browser = await chromium.launch();
+const note = (page, tag) => { page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log(tag, m.type(), m.text().slice(0, 300)); }); page.on('pageerror', (e) => console.log(tag, 'PAGE ERROR', e.message)); page.on('response', (r) => { if (r.status() >= 400) console.log(tag, r.status(), r.url()); }); };
+const inner = (page) => page.frameLocator('iframe').frameLocator('iframe');
+{ // computer
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  const page = await context.newPage(); note(page, 'desk');
+  await page.goto('http://127.0.0.1:8241/');
+  const shell = page.frameLocator('iframe');
+  await inner(page).locator('.app-tab').first().waitFor({ timeout: 40000 });
+  await page.waitForTimeout(3000);
+  await page.screenshot({ path: `${OUT}/shell-desk.png` });
+  await shell.locator('[data-account=heavy]').click();
+  await inner(page).getByText('Hayden').first().waitFor({ timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(6000);
+  await shell.locator('#size').selectOption('440x956');
+  await shell.locator('[data-theme-choice=dark]').click();
+  await page.waitForTimeout(6000);
+  await page.screenshot({ path: `${OUT}/shell-desk-heavy.png` });
+  await context.close();
+}
+for (const device of ['390x844', '360x780']) {
+  const context = await browser.newContext({ ...contextOptions(device), deviceScaleFactor: 1 });
+  const page = await context.newPage(); note(page, device);
+  await page.goto('http://127.0.0.1:8241/');
+  const shell = page.frameLocator('iframe');
+  await inner(page).locator('.app-tab').first().waitFor({ timeout: 40000 });
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: `${OUT}/shell-${device}.png` });
+  await shell.locator('#handle').click();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}/shell-${device}-open.png` });
+  await shell.locator('[data-account=none]').click();
+  await page.waitForTimeout(4000);
+  await page.screenshot({ path: `${OUT}/shell-${device}-none.png` });
+  await context.close();
+}
+await browser.close();
+######## /tmp/relay-review/preview/signup.mjs
+import { openApp } from './drive.mjs';
+const { page, shot, close } = await openApp('none');
+page.setDefaultTimeout(25000);
+page.on('console', (m) => { if (m.type() === 'error' || m.text().startsWith('Preview')) console.log('  ', m.text().slice(0, 200)); });
+page.on('pageerror', (e) => console.log('  PAGE ERROR', e.message));
+let n = 0; const snap = (name) => shot(`su-${String((n += 1)).padStart(2, '0')}-${name}`);
+const step = async (name, run) => { try { await run(); await page.waitForTimeout(700); await snap(name); console.log(name, '|', (await page.evaluate(() => [...document.querySelectorAll('[role=alert], .field-error, [class*=error]')].map((e) => e.innerText).filter(Boolean).join(' / '))).slice(0, 200)); } catch (e) { console.log('FAILED', name, e.message.split('\n')[0]); await snap(`FAILED-${name}`); } };
+const button = (t) => page.locator('button:visible').filter({ hasText: t }).last();
+const fields = async () => console.log(await page.locator('input:visible').evaluateAll((els) => els.map((e) => `${e.name}|${e.id}|${e.type}|${e.labels?.[0]?.innerText}`)));
+await step('sign-in', async () => { await page.locator('input').first().waitFor(); });
+await step('open', async () => { await button(/^Create account$/).click(); await page.waitForTimeout(500); await fields(); });
+const fill = async (label, value) => page.getByLabel(label, { exact: false }).first().fill(value);
+await step('used-code', async () => { await fill(/name/i, 'Sam Preview'); await fill(/invite/i, 'RELAY-2025'); await button(/^(Continue|Next)$/).click(); });
+await step('taken-name', async () => { await fill(/invite/i, 'RELAY-SAMPLE'); await fill(/name/i, 'Riley Regular'); await button(/^(Continue|Next)$/).click(); });
+await step('step-2', async () => { await fill(/name/i, 'Sam Preview'); await button(/^(Continue|Next)$/).click(); await page.waitForTimeout(800); await fields(); });
+await step('taken-username', async () => { await page.locator('input[name=username]:visible').fill('sample-regular'); const p = page.locator('input[type=password]:visible'); for (let i = 0; i < await p.count(); i += 1) await p.nth(i).fill('a-long-password'); await button(/^Create account$/).click(); });
+await step('short-password', async () => { await page.locator('input[name=username]:visible').fill('sampreview'); const p = page.locator('input[type=password]:visible'); for (let i = 0; i < await p.count(); i += 1) await p.nth(i).fill('short'); await button(/^Create account$/).click(); });
+await step('created', async () => { const p = page.locator('input[type=password]:visible'); for (let i = 0; i < await p.count(); i += 1) await p.nth(i).fill('a-long-password'); await button(/^Create account$/).click(); await page.locator('.app-tab').first().waitFor({ timeout: 15000 }); await page.waitForTimeout(3000); });
+await step('reload', async () => { await page.reload(); await page.locator('.app-tab').first().waitFor({ timeout: 20000 }); await page.waitForTimeout(3000); });
+const calm = async () => { for (let i = 0; i < 6; i += 1) { const b = page.locator('button:visible').filter({ hasText: /^(Skip guide|Skip for now|Not now|Got it|Close)$/ }); if (await b.count()) { await b.first().click().catch(() => {}); } await page.waitForTimeout(700); } };
+await step('sign-out', async () => { await calm(); await page.locator('button[aria-label="Settings"]').first().click(); await page.waitForTimeout(800); await calm(); await page.locator('button:visible, a:visible').filter({ hasText: /Account & privacy/ }).first().click(); await page.waitForTimeout(900); await snap('account'); await page.locator('button:visible').filter({ hasText: /^Sign out$/ }).first().click(); await page.waitForTimeout(800); await snap('sign-out-ask'); const ok = page.locator('dialog[open] button:visible').filter({ hasText: /^(Log|Sign) out/ }); if (await ok.count()) await ok.last().click(); await page.waitForTimeout(4000); });
+await step('wrong-password', async () => { await page.getByLabel(/username/i).first().fill('sampreview'); await page.locator('input[type=password]:visible').first().fill('not-this-one'); await page.locator('form button[type=submit]:visible').click(); });
+await step('signed-in-again', async () => { await page.locator('input[type=password]:visible').first().fill('a-long-password'); await page.locator('form button[type=submit]:visible').click(); await page.locator('.app-tab').first().waitFor({ timeout: 15000 }); await page.waitForTimeout(2500); });
+await close();
+######## /tmp/relay-review/preview/tour.mjs
+// node tour.mjs <account> <screen,screen|all> [device]
+import { mkdirSync } from 'node:fs';
+import { openApp, OUT } from './drive.mjs';
+import { SCREENS, Tour, clearDialogs } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/wrap-screens.mjs';
+const [as, which = 'all', device = '390x844'] = process.argv.slice(2);
+const skip = new Set(['admin', 'sign-in', 'offline', 'prompts']);
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const chosen = SCREENS.filter((s) => (which === 'all' ? !skip.has(s.id) : which.split(',').includes(s.id))).sort((a, b) => (a.order ?? 1) - (b.order ?? 1));
+const folder = `${OUT}/tour-${as}`;
+mkdirSync(folder, { recursive: true });
+const URL_ = 'http://127.0.0.1:8241/x/y/app.html';
+class PreviewTour extends Tour {
+  async reload() {
+    await this.page.goto(URL_);
+    await this.page.reload();
+    await this.page.locator('.app-tab').first().waitFor({ timeout: 20000 });
+    await clearDialogs(this.page, 900);
+    await this.still();
+  }
+}
+const seen = new Set();
+const say = (...x) => console.log(...x);
+const { page, problems, context, browser } = await openApp(as, { device });
+page.setDefaultTimeout(40000);
+let where = '';
+page.on('console', (m) => { if (m.text().startsWith('Preview')) { const line = `${m.text()}`; if (!seen.has(line)) { seen.add(line); say(`  [${where}] ${line}`); } } });
+page.on('pageerror', (e) => say(`  [${where}] PAGE ERROR ${e.message} ${(e.stack ?? '').slice(0, 300)}`));
+page.on('response', (r) => { if (r.status() >= 400) say(`  [${where}] ${r.status()} ${r.url()}`); });
+const api = (method) => async (url, { data } = {}) => {
+  const path = '/api/' + url.split('/api/')[1];
+  const { status, body } = await page.evaluate(async ([m, p, d]) => { const r = await fetch(p, { method: m, body: d && JSON.stringify(d), headers: { 'Content-Type': 'application/json' } }); return { status: r.status, body: await r.text() }; }, [method, path, data]);
+  return { ok: () => status < 400, status: () => status, json: async () => JSON.parse(body), text: async () => body };
+};
+const fake = { request: { get: api('GET'), put: api('PUT'), post: api('POST'), delete: api('DELETE') }, setOffline: (x) => context.setOffline(x) };
+const began = Date.now();
+for (const screen of chosen) {
+  where = screen.id;
+  const t = new PreviewTour({ context: fake, page, base: 'http://127.0.0.1:8241/x/y', account: `sample-${as}`, screen: screen.id, sizes: [], failed: async (name) => { await page.screenshot({ path: `${folder}/FAILED-${screen.id}-${slug(name)}.png` }).catch(() => {}); },
+    sweep: async (tour, name) => { where = `${screen.id}/${name}`; await page.screenshot({ path: `${folder}/${screen.id}-${slug(name)}.png` }); } });
+  try { await clearDialogs(page, 300); await screen.visit(t); } catch (e) { say(`  visit ${screen.id}: ${e.message.split('\n')[0]}`); }
+  for (const m of t.missed) say(`  not reached ${m.screen}: ${m.why}`);
+  say(`${as} ${screen.id} done ${Math.round((Date.now() - began) / 1000)} s`);
+  await page.goto(URL_).catch(() => {}); await page.reload(); await page.locator('.app-tab').first().waitFor({ timeout: 20000 }).catch(() => say('  no tabs')); await clearDialogs(page, 500);
+}
+for (const p of new Set(problems.filter((x) => !x.startsWith('request failed') && !x.includes('Preview')))) say('PROBLEM', p.slice(0, 400));
+await browser.close();
+######## /tmp/relay-review/preview/unlock.mjs
+import { openApp } from './drive.mjs';
+const [as, exercise, weight] = process.argv.slice(2);
+const { page, shot, close } = await openApp(as);
+await page.evaluate(async ([name, kg]) => {
+  const ex = (await (await fetch('/api/exercises')).json()).find((x) => x.name === name);
+  await fetch('/api/workouts', { method: 'POST', body: JSON.stringify({ client_session_id: crypto.randomUUID(), name: 'Pull workout', workout_date: '2026-12-23', category: 'pull', workout_type_id: 'pull', notes: null, duration_minutes: 40, start_time: '09:00', end_time: '09:40', movements: [{ exercise_id: ex.id, notes: null, machine_photo_ids: [], sets: [{ reps: 6, weight_kg: kg, rpe: null, rest_seconds: 0, duration_seconds: null, distance_km: null, set_type: 'normal', notes: null, completed: true }] }] }) });
+}, [exercise, weight ? Number(weight) : null]);
+await page.reload(); 
+for (let i = 0; i < 8; i += 1) { await page.waitForTimeout(3500); const d = await page.locator('dialog[open]').last().innerText().catch(() => ''); if (await page.locator('dialog[open]').count()) { console.log(i, d.slice(0, 200).replace(/\n/g, ' | ')); await shot(`unlock-${as}-${i}`); if (i > 5) break; } }
+await close();
+######## /tmp/relay-review/preview/when.mjs
+import { readFileSync } from 'node:fs';
+import { open } from '/home/user/wt/preview/preview/check/standin.mjs';
+const [key, log, id] = process.argv.slice(2);
+const p = open(key); await p.signIn();
+const mine = new Map(); const swap = (v) => { let t = JSON.stringify(v); for (const [a, b] of mine) t = t.replaceAll(a, b); return JSON.parse(t); };
+let last = ''; let n = 0;
+for (const w of JSON.parse(readFileSync(log))) { n += 1; const r = await p.ask(w.m, swap(w.p), swap(w.b)); if (w.i[0] && r.body?.id) mine.set(w.i[0], r.body.id); const b = (await p.ask('GET', '/api/profile/borders')).body.borders.find((x) => x.key === id); const now = JSON.stringify([b.unlocked_on, b.progress]); if (now !== last) console.log(n, w.m, w.p, w.b?.workout_date ?? w.b?.session_date ?? w.b?.measurement_date ?? '', now); last = now; }
+######## /tmp/relay-review/preview/workout.mjs
+// Log and finish a workout by hand-like taps; screenshots of each step; saves the log of writes.
+import { writeFileSync } from 'node:fs';
+import { openApp } from './drive.mjs';
+const [as = 'regular', mode = 'next'] = process.argv.slice(2);
+const { page, shot, close, closePrompts } = await openApp(as);
+page.setDefaultTimeout(40000);
+page.on('console', (m) => { if (m.type() === 'error' || m.text().startsWith('Preview')) console.log('  ', m.type(), m.text().slice(0, 300)); });
+page.on('pageerror', (e) => console.log('  PAGE ERROR', e.message));
+const stored = () => page.evaluate(async () => { const all = (await (await fetch('/api/workouts/snapshot')).json()).workouts; const w = all.find((x) => x.workout_date === '2026-12-23'); return [all.length, w && `${w.name}: ${w.movements.map((m) => `${m.exercise_id ? '' : m.exercise.name} ${m.sets.map((x) => `${x.weight_kg}x${x.reps}`).join(' ')}`).join(', ')}`]; });
+const before = await stored();
+let n = 0; const snap = async (name) => shot(`w-${as}-${String((n += 1)).padStart(2, '0')}-${name}`);
+const step = async (name, run) => { try { await run(); } catch (e) { console.log('FAILED', name, e.message.split('\n')[0]); await snap(`FAILED-${name}`); } };
+await step('start', async () => {
+  await page.locator('.app-tab-start:visible').first().click(); await page.waitForTimeout(500); await snap('start');
+  await page.locator(mode === 'next' ? '.start-menu-option[aria-label^="Up next"]' : '.start-menu-option[aria-label="Empty workout"]').click();
+  await page.waitForTimeout(1500); await snap('logger');
+});
+if (mode !== 'next') await step('add', async () => {
+  await page.locator('.live-workout-sheet button:visible').filter({ hasText: /Add (first )?exercises?$/ }).last().click();
+  await page.waitForTimeout(700);
+  for (const name of ['Pull-up', 'Barbell Bench Press', 'Barbell Row']) { await page.locator('dialog[open] input[placeholder*="earch"]').first().fill(name); await page.waitForTimeout(400); await page.locator('dialog[open] .exercise-option-select:visible').first().click(); }
+  await snap('picked'); await page.locator('dialog[open] .add-selected-button').click(); await page.waitForTimeout(700); await snap('added');
+});
+const SHEET = '.live-workout-sheet';
+await step('sets', async () => {
+  if (mode === 'next') {
+    await page.locator(`${SHEET} button[aria-label="Edit weight for set 2"]:visible`).first().click();
+    await page.waitForTimeout(500); await snap('editing');
+    const weight = page.locator(`${SHEET} input[aria-label^="Weight"]:visible`).first(); console.log(await weight.getAttribute('aria-label'), await weight.inputValue());
+    await weight.fill(process.argv[4] ?? '130'); await page.waitForTimeout(300);
+  }
+  for (let i = 0; i < 30; i += 1) {
+    const row = page.locator(`${SHEET} button.row-complete-button[aria-pressed="false"]:visible`).first();
+    if (!(await row.count())) break;
+    if (mode !== 'next') {
+      if (i < 3) {
+        await page.locator(`${SHEET} .set-number-cell:visible`).nth(i).evaluate((el) => (el.querySelector('button') ?? el).click()); await page.waitForTimeout(300);
+        if (i === 0) { await snap('set-type'); }
+        await page.locator(`${SHEET} button:visible, ${SHEET} [role=menuitem]:visible, ${SHEET} [role=menuitemradio]:visible, ${SHEET} [role=option]:visible`).filter({ hasText: /^\W*(\d+)?\s*Working/ }).first().evaluate((el) => el.click()); await page.waitForTimeout(300);
+      }
+      const w = page.locator(`${SHEET} input[aria-label^="Weight"]:visible`).first(); const r = page.locator(`${SHEET} input[aria-label^="Repetitions"]:visible, ${SHEET} input[aria-label^="Reps"]:visible`).first();
+      if (await r.count()) { await w.fill('40'); await r.fill('8'); }
+    }
+    await row.evaluate((el) => el.click()); await page.waitForTimeout(350);
+    if (i === 1) await snap('sets');
+  }
+  await snap('sets-done');
+});
+await step('finish', async () => {
+  await page.locator('.live-workout-sheet button[aria-label^="Finish workout"]').first().evaluate((el) => el.click());
+  for (let i = 0; i < 5; i += 1) {
+    await page.waitForTimeout(700); await snap(`finish-${i}`);
+    const go = page.locator('dialog[open] button:visible').filter({ hasText: /^(Finish anyway|Finish workout|Finish|Save workout|Skip|Save as is|Keep split|Continue)$/ });
+    if (!(await go.count()) || (await page.locator('.finished-workout-popup, .finished-workout').count())) break;
+    await go.last().click();
+  }
+  await page.waitForTimeout(2500); await snap('summary');
+});
+await step('after', async () => {
+  for (let i = 0; i < 6; i += 1) {
+    const dialog = page.locator('dialog[open]').last(); if (!(await dialog.count())) break;
+    await page.waitForTimeout(1200); await snap(`popup-${i}`);
+    const close = dialog.locator('.popup-dialog-close, button[aria-label^="Close"], button[aria-label^="Dismiss"]');
+    if (await close.count()) await close.first().click(); else await page.keyboard.press('Escape');
+    await page.waitForTimeout(900);
+  }
+  await snap('home');
+});
+const log = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.startsWith('relay-preview:log') || k.startsWith('relay-preview:session'))));
+const after = await stored(); console.log(after[0] === before[0] + 1 ? 'saved' : 'FAILED nothing was saved', before[0], '->', after[0], after[1]);
+writeFileSync(`/tmp/relay-review/preview/log-${as}.json`, JSON.stringify(log));
+console.log(Object.entries(log).map(([k, v]) => k.startsWith('relay-preview:log') ? JSON.parse(v).map((w) => `${w.m} ${w.p}`).join('\n') : ''));
+await close();
+######## /tmp/relay-review/preview/zone.mjs
+import { chromium, OUT } from './drive.mjs';
+import { contextOptions } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const browser = await chromium.launch();
+const context = await browser.newContext({ ...contextOptions('390x844'), timezoneId: process.argv[2], deviceScaleFactor: 1 });
+const page = await context.newPage(); page.setDefaultTimeout(60000);
+page.on('pageerror', (e) => console.log('    PAGE ERROR', e.message));
+await page.goto('http://127.0.0.1:8241/x/y/app.html?as=regular&t=5'); await page.locator('.app-tab').first().waitFor();
+await page.evaluate(async () => { const send = (m, p, b) => fetch(p, { method: m, body: JSON.stringify(b) }); await send('PUT', '/api/app-notices', { weekly_review_seen: '2026-12-21', release_seen: '99.0.0' }); await send('POST', '/api/body-measurements', { measurement_date: '2026-12-23', weight_kg: 80.1, body_fat_percent: null, notes: null }); const u = await (await fetch('/api/profile/unlocks')).json(); await send('POST', '/api/profile/unlocks/seen', { borders: u.unlocks.filter((x) => x.kind === 'border').map((x) => x.key), badges: u.unlocks.filter((x) => x.kind === 'badge').map((x) => x.key) }); });
+const read = () => page.evaluate(() => new Date().toString().slice(0, 24));
+console.log('open', await read()); await page.waitForTimeout(4000);
+await page.goto('about:blank'); await page.waitForTimeout(20000); // away for 20 s
+await page.goto('http://127.0.0.1:8241/x/y/app.html'); await page.locator('.app-tab').first().waitFor(); console.log('back after 20 s away', await read());
+await page.waitForTimeout(3000); await page.screenshot({ path: `${OUT}/z-home.png` });
+await page.locator('.app-tab').filter({ hasText: 'Social' }).click(); await page.waitForTimeout(3000); await page.screenshot({ path: `${OUT}/z-feed.png` });
+await page.locator('button, [role=tab]').filter({ hasText: /^Friends/ }).first().click(); await page.waitForTimeout(2500); await page.screenshot({ path: `${OUT}/z-friends.png` });
+await page.locator('button[aria-label^="Notifications"]').first().click(); await page.waitForTimeout(2000); await page.screenshot({ path: `${OUT}/z-inbox.png` });
+await browser.close();
+######## /tmp/relay-review/preview/sheet.py
+import sys,glob,math
+from PIL import Image
+out,cols,w=sys.argv[1],int(sys.argv[2]),int(sys.argv[3])
+fs=sys.argv[4:]
+ims=[Image.open(f).convert('RGB') for f in fs]
+ims=[im.resize((w,int(w*im.height/im.width))) for im in ims]
+h=max(i.height for i in ims); rows=math.ceil(len(ims)/cols)
+s=Image.new('RGB',(cols*(w+8),rows*(h+8)),(200,0,0))
+for i,im in enumerate(ims): s.paste(im,((i%cols)*(w+8),(i//cols)*(h+8)))
+s.save(out)
+######## /tmp/relay-review/preview/parity.sh
+#!/bin/bash
+# parity.sh <account>...: scenario on the stand-in, then on the server
+export TZ=UTC; cd /tmp/relay-review/preview; P=/home/user/wt/preview/preview
+for a in "$@"; do
+node $P/check/changes.mjs $a writes-$a.json > changes-$a.log 2>&1
+taskset -c 2,3 timeout 900 $P/capture/run.sh replay.py $a $PWD/after-$a.json $PWD/writes-$a.json > replay-$a.log 2>&1
+node --max-old-space-size=3000 $P/check/compare.mjs $a after-$a.json writes-$a.json > compare-$a.log 2>&1
+done
+######## /tmp/relay-review/preview/quick.sh
+#!/bin/bash
+# only the stand-in and shell
+cd /home/user/wt/preview/preview && node_modules/.bin/tsc -p tsconfig.json && node_modules/.bin/esbuild standin/install.ts --bundle --minify --target=es2022 --format=iife --outfile=dist/standin.js --log-level=warning && cp -r data photos shell/* dist/

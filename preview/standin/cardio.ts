@@ -229,6 +229,7 @@ export function goalWeeks(account: Account, week: string, today: string): Row[] 
       completed_minutes: done,
       remaining_minutes: Math.max(0, goal.minutes - done),
       complete: done >= goal.minutes,
+      zones_set: account.db.cardio_preferences.heart_rate_zones.length > 0,
     };
   });
 }
@@ -268,34 +269,6 @@ export function cardioOverview(account: Account): Row {
 }
 
 const TYPED = ['calories_kcal', 'average_heart_rate_bpm', 'average_power_watts', 'average_mets', 'elevation_gain_m'];
-const doneSeconds = (movement: Row) =>
-  sum(movement.sets.filter((set: Row) => set.completed).map((set: Row) => set.duration_seconds ?? 0));
-
-/**
- * What was typed on a workout's sessions, by the place of the entry that goes on with it: the one
- * of its own time and distance, and otherwise the next one left.
- */
-function typedMetrics(account: Account, sessions: Row[], movements: Row[]): Map<number, Row> {
-  const left = [...sessions].sort((a, b) => (a.source_movement_index ?? 0) - (b.source_movement_index ?? 0));
-  const found = new Map<number, Row>();
-  const entries = movements.filter(
-    (movement) => account.exercise(movement.exercise_id).kind === 'cardio' && doneSeconds(movement) >= 60,
-  );
-  for (const alike of [true, false])
-    for (const movement of entries) {
-      if (found.has(movement.order_index)) continue;
-      const minutes = Math.floor(doneSeconds(movement) / 60);
-      const km = round(sum(movement.sets.filter((set: Row) => set.completed).map((set: Row) => set.distance_km ?? 0)), 2);
-      const at = left.findIndex(
-        (item) =>
-          item.exercise_id === movement.exercise_id &&
-          (!alike || (item.duration_minutes === minutes && round(item.distance_km ?? 0, 2) === km)),
-      );
-      if (at >= 0) found.set(movement.order_index, left.splice(at, 1)[0]);
-    }
-  return found;
-}
-
 /** Before a save replaces the sets: calories and heart rate a session has from them are cleared. */
 export function clearEmptiedCardio(account: Account, workout: Row, body: Row) {
   const sent = new Set(body.movements.flatMap((movement: Row) => movement.sets.flatMap(Object.keys)));
@@ -307,11 +280,19 @@ export function clearEmptiedCardio(account: Account, workout: Row, body: Row) {
   }
 }
 
+/** Takes a workout's sessions along to the new places of their exercises; those of one that is gone go. */
+export function moveCardio(account: Account, workout: Row, places: Map<number, number>) {
+  const { db } = account;
+  const own = (session: Row) => session.source_workout_id === workout.id;
+  db.cardio = db.cardio
+    .filter((session) => !own(session) || places.has(session.source_movement_index))
+    .map((session) => (own(session) ? { ...session, source_movement_index: places.get(session.source_movement_index) } : session));
+}
+
 /** Mirrors a workout's cardio movements into the cardio list, as every save does. */
 export function syncWorkoutCardio(account: Account, workout: Row, logged = new Map<number, Row>()) {
   const { db } = account;
   const existing = db.cardio.filter((item) => item.source_workout_id === workout.id);
-  const typed = typedMetrics(account, existing, workout.movements);
   const kept: Row[] = [];
   for (const movement of workout.movements) {
     const exercise = account.exercise(movement.exercise_id);
@@ -320,7 +301,9 @@ export function syncWorkoutCardio(account: Account, workout: Row, logged = new M
     const seconds = (rows: Row[]) => sum(rows.map((set) => set.duration_seconds ?? 0));
     const minutes = Math.floor(seconds(done) / 60);
     if (minutes < 1) continue;
-    const manual = typed.get(movement.order_index) ?? logged.get(movement.order_index) ?? {};
+    const before = existing.find((item) => item.source_movement_index === movement.order_index);
+    // What was typed on the session; the workout's sets may not have it.
+    const manual = (before?.exercise_id === exercise.id ? before : logged.get(movement.order_index)) ?? {};
     const average = (field: string, places: number) => {
       const rows = done.filter((set: Row) => set[field] != null);
       if (!rows.length) return null;
@@ -336,7 +319,6 @@ export function syncWorkoutCardio(account: Account, workout: Row, logged = new M
       const rows = done.filter((set: Row) => set[field] != null);
       return rows.length ? round(sum(rows.map((set: Row) => set[field])), 2) : null;
     };
-    const before = existing.find((item) => item.source_movement_index === movement.order_index);
     kept.push({
       ...account.shapes.cardio,
       qualifies_zone2: false,

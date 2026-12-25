@@ -34,7 +34,15 @@ The number of files before Home stays at four.
 
 All open pull requests up to #732 merged together load 276 KB before Home with this change. Without it, those up to #730 load 293 KB.
 
-@@TIMING@@
+Opening Home, develop and this change taking turns, server limited as in production. The test machine was busy, more so in the first round:
+
+| | Before | After |
+| --- | --- | --- |
+| First visit, poor connection, first round | 7.13 s | 6.80 s |
+| First visit, poor connection, second round | 7.40 s | 6.97 s |
+| Loaded before Home | 281 KB, 15 requests | 265 KB, 15 requests |
+
+On 4G a first visit took 1.26 and 1.66 s before, 1.46 and 1.66 s after. Single runs of the same build differ by more than that (1.3 to 2.3 s), so these runs show no gain there and don't rule out a small loss. A return visit on a poor connection took 0.28 and 0.66 s before, 0.28 and 0.47 s after. A return visit on 4G was not measured.
 
 ## How it was verified and how to try it
 

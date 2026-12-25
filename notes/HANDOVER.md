@@ -306,3 +306,11 @@ memwatch 31119
 02:42 SECOND REBOOT 02:41 (load 62-65, 4.3 GB free). heavy.sh (4 slots) introduced, all told. lanes/memwatch pids: 21844 21845 
 02:45 #734 = A11 (after #681,#686,#699,#732).
 02:47 #718 7704380c mobile check failed: split.test.tsx:402 (4 s wait) third time by chance (#688,#720,#718); newer head 62443acb gets its own run. OWNER NOTE: that wait is too short for GitHub's machine (mobile test, not ours).
+02:51 usage 70% at 02:50, 33%/h: PLAN stop order at ~88%: B10, D22, preview, D10, A15 first; keep round-3 + reviews to the end. #719 367c73ff + #731 9ddca74a pushed and green (builder not back yet); #714 3050fff1, #715 d8a6a8b3, #718 62443acb pushed. Tool fixes wrap-screens.mjs uncommitted in /home/user/Relay, test run bs7ynfqt1 (server 8491).
+02:57 #734 green. #714 3050fff1 Frontend red by the CardioScreen race -> a5adc97f ports #692's line.
+03:12 #735 = D20 (after #713; conflicts with A5: hand merge rv-joining/merge-back-one-place.patch, AppHistory.back ignored while the link's step back is pending). A14 2c86698e (double-tap guard in menuInView.ts, light surface, home bar) + C5 5a7eeceb (week off rule) being tested, then PR texts. #714 88035e91 green.
+03:21:13: C5 opened as #736 (next-reward, parity note moved: no conflicts). D22 part 1 built at 3308d2e8 (checks left are in r3/less-before.md). A14: second tap in the menu now also counted from a late menu; repeat double2.mjs on 8364.
+03:22:09: D10 read by lead: sound. Next: fresh reviewer for D10 (after reset), then PR (pr/home-moves-on.md).
+03:22:59: C4 paused at f7fb8d38 (pushed). Next: merge #736 (conflicts in 5 files; 4 rules in r3/finish-popup.md), tests, pictures, {{CHECKED}}.
+03:24:07: A5 paused at c5671d0f (pushed). Next: merge #735, make AppHistory.back() work while the app's own step is pending, then review.
+03:26:46: B10 paused at e57f893a (pushed), notes r3/ticking-one.md; next: the tick count decides open or drop. sample-heavy on 8361 was changed by it 02:08-02:13 (A5's checks on heavy in that time).

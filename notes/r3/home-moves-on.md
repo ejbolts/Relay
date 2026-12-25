@@ -2,10 +2,14 @@
 
 Branch `feature/home-moves-on-offline`, worktree `/home/user/wt/home-offline`, from `origin/feature/cardio-without-signal` (#727, 5047aa21). Head ed9aa5d9, pushed. PR text: `pr/home-moves-on.md`. Pictures: `media/home-moves-on/`. Work folder: `/tmp/relay-review/home-offline/`.
 
-## Done / left / next commands
-- **Done:** rule, card, pop-up line, Start menu, tests, release bullet, PARITY, reference, pictures, all cases in the app, trial merge.
-- **Left:** a reviewer; the pull request.
-- **To repeat:** `bash t.sh` (related tests); `bash serve2.sh` (8393 this branch, 8394 #727, fresh sample data); `node main.mjs 8393 after`; `node cases.mjs 8393 <refused|discard|cardio|two|calendar|midnight> <account>`; `node wrap.mjs 8393`.
+## Done / left / next commands (25 Dec, 03:23 UTC, stopped for the usage limit)
+- **Done and pushed:** rule, card, pop-up line, Start menu, tests, release bullet, PARITY, reference, pictures, PR text. Nothing uncommitted.
+- **Left, two small looks at the final build.** They waited 28 minutes in `heavy.sh` without getting a place:
+  1. Home's done card from 320 to 440 pixels with the shared wrap rules, and a picture at 320.
+  2. Finishing the second of two workouts without signal, and both being sent.
+- **Next step:** `/tmp/relay-review/heavy.sh bash /tmp/relay-review/home-offline/both.sh` (in the background; starts and stops its own server on 8393). Then read `last.done`, `wrap2.log`, `case6-two.log`, `wrap-320.png`. If all is well, nothing in the branch changes.
+- **Then:** a reviewer, and the pull request.
+- **To repeat the rest:** `bash t.sh` (related tests); `bash serve2.sh` (8393 this branch, 8394 #727); `node main.mjs 8393 after`; `node cases.mjs 8393 <refused|discard|cardio|calendar|midnight> <account>`.
 
 ## How it works
 `frontend/src/upNextDone.ts` (pure) says whether the workout Up next names is already done:
@@ -28,7 +32,7 @@ The connection is cut by a proxy between the browser and the server, so the serv
 | Discarded without signal | Up next |
 | Refused (422) | Up next and the review card with Discard and Review workout |
 | Cardio only, lifting day next | Up next |
-| {{two}} | |
+| Two on one day | "Done today" after the first, and the second starts from there. **Finishing the second was not seen**: the script stopped at the app's "No working sets" question (fixed in `lib.mjs`, not run again) |
 | By date | Done today, until midnight. Before, it offered the same day again |
 
 ## Tests
@@ -39,7 +43,10 @@ The connection is cut by a proxy between the browser and the server, so the serv
 - eslint, Prettier, `tsc -b`, build: clean. No `mobile/` source changed, so no mobile tests were run.
 
 ## Wrap check
-{{wrap}}
+`wrap.mjs` uses the shared rules of `wrap-measure.mjs` at 16 widths from 320 to 440. It ran on the build before the reason moved to its own file; the text and styles are the same.
+- **Pop-up:** one finding, the workout's name in the title on two lines at 320 to 340. This change doesn't touch the title. The new line takes two lines at 320 and 330, one from 340.
+- **Done card: not proven.** "New border unlocked" lay over Home by the end, so the shared rules may have measured that instead. `wrap.mjs` now closes it first. The pictures at 360, 390 and 440 look right.
+- My own "2 lines" and "clipped" lines in `wrap.log` are not reliable: they call "Done today" two lines where the picture shows one.
 
 ## Good to know
 - "Start another workout" starts the same empty workout as "Empty" did, so its type is still the one the server suggests. Not changed.

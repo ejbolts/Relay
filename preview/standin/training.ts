@@ -1,8 +1,9 @@
 /** Everything a member saves about their own training, with the server's checks (tracker.py). */
 import { mergeTipStates } from '../../frontend/src/tipSync';
 import { type Account, numberWorkout } from './account';
-import { cardioSessions, clearEmptiedCardio, syncWorkoutCardio } from './cardio';
+import { cardioSessions, clearEmptiedCardio, moveCardio, syncWorkoutCardio } from './cardio';
 import { muscleCredits } from './dashboard';
+import { placesAfter } from './entries';
 import { addDays, byText, clone, groupBy, Refusal, round, type Row, startOfWeek, sum } from './lib';
 import { endedBefore, finishLive } from './live';
 import { moveSplit, readRoutineDay, splitRead } from './split';
@@ -196,6 +197,12 @@ function createWorkout(account: Account, body: Row): Row {
   return workout;
 }
 
+/** What this save says about sets. */
+function sentFields(account: Account, body: Row): string[] {
+  const names = new Set<string>(body.movements.flatMap((movement: Row) => movement.sets.flatMap(Object.keys)));
+  return [...names].filter((name) => name in account.shapes.set && name !== 'id' && name !== 'order_index').sort();
+}
+
 export function updateWorkout(account: Account, id: string, body: Row): Row {
   const workout = find(account.db.workouts, id, 'Workout');
   const session = body.active_workout_session_id ?? null;
@@ -211,6 +218,7 @@ export function updateWorkout(account: Account, id: string, body: Row): Row {
   }
   finishLive(account, body, session, '', null);
   clearEmptiedCardio(account, workout, body);
+  moveCardio(account, workout, placesAfter(workout.movements, next.movements, sentFields(account, body)));
   Object.assign(workout, next, { revision: workout.revision + 1 });
   syncWorkoutCardio(account, workout, loggedCardio(body));
   return workout;

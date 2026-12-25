@@ -8,6 +8,8 @@ Now joining goes through at once, but the session waits until the corrections ar
 
 - **While they are being saved,** the editor stays and a message says "Training with Sam once your edit is saved." The session then opens by itself.
 - **If the save fails or asks something,** the editor stays, or comes back if you had left it, with every number. The message says "Save or discard your changes to train with Sam."
+- **While it waits,** the same words stay beside **Save**, after the message has gone.
+- **Undo your changes and go back,** and the session opens too.
 - **Without changes in an editor** joining is as before.
 
 Three things in the same place are better too:
@@ -32,7 +34,13 @@ Three things in the same place are better too:
 | --- | --- |
 | {{img:/tmp/relay-review/media/joining-edits/join-failed-before-390x844.png|Before: nothing says that the save failed, and the 77.5 kg is gone}} | {{img:/tmp/relay-review/media/joining-edits/join-failed-after-390x844.png|After: the 77.5 kg is still there, with the error}} |
 
+**The line that stays beside Save, after the message has gone:**
+
+{{img:/tmp/relay-review/media/joining-edits/join-note-after-390x844.png|After at 390 pixels: above Save workout it says to save or discard the changes to train with Hayden Heavy}}
+
 ## How it was checked
+
+- **An independent review** recommends merging. It found one wait that never ended (changes undone, then Back) and two smaller gaps: only a passing message explained the wait, and the same link opened again said "This code has expired". All three are fixed, each with a test.
 
 - **In the running app with two accounts**, asking the server each time what is stored:
 
@@ -45,8 +53,8 @@ Three things in the same place are better too:
 
 - **Also tried there:** leaving the editor before or after the save fails, a code scanned while typing, a slow join, an expired code, a session your friend ends meanwhile, offline, no workout running, leaving the session, and opening the app again in the middle of a save.
 - **Joining without changes** opens the session at once, with no extra request. Not timed closely: the machine was busy.
-- **Ten new tests.** Eight fail without the fix. The other two guard cases that already worked. The related tests pass (97 web, 167 native).
-- Both messages fit on two lines at every width from 320 to 440 pixels, with a name of 12 letters. Nothing scrolls sideways.
+- **Thirteen new tests.** Eleven fail without the fix. The other two guard cases that already worked. The related tests pass (97 web, 167 native).
+- The messages and the line beside Save fit on two lines at every width from 320 to 440 pixels, with a name of 12 letters. Nothing scrolls sideways.
 - What loads before Home grows by 0.2 KB.
 
 **To try it:** start a workout. Open an earlier one under **Training**, tap **Edit**, change a weight. Turn on a slow connection in the browser's tools, tap **Save** and open a friend's Train together link in the same tab.

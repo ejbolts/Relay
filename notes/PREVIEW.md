@@ -1,3 +1,23 @@
+## State of the preview, 25 Dec, 03:25 UTC (stopped for the usage limit; go on after 05:20)
+
+**Merged in `tmp/preview` (local, /home/user/wt/preview, head 8880a26c, nothing uncommitted):** develop 6b2d36a1 and every open pull request up to #734, except #678 (documents only, always last).
+Final round 3 heads are in: #714 88035e91, #715 58eebc29, #718 19450052, #719 367c73ff, #731 9a908435; also #732 2f6d4685, #733 2697a476, #734 85d1d121. **Not in: #735 (d7593db2) and later ones.**
+
+**Checked**
+- `tsc -b`: clean at f88e9ae9 (all of the above, with the earlier heads of #714, #715, #718, #731). On 8880a26c: **not run** (it waited 8 minutes for a place in heavy.sh); `all.sh` runs it first.
+  Since f88e9ae9 the web code differs only in `workoutDraft.ts` (one line) and one test file.
+- Stand-in against the real server at f88e9ae9, data recorded anew: every answer agrees (new 49 + 168, regular 55 + 179, heavy 55 + 178, edge 55 + 162).
+- `preview/dist` is built from f88e9ae9 and the stand-in of bdd537a6: 202 files, 13.6 MB, largest 2.7 MB. **No browser check has run on this build**; the last ones (all fine) were on the build of 01:52 with #729 and #730.
+
+**Left**
+1. The tests that #714, #715, #718, #719, #731 to #734 change or lean on. The server part was stopped at about 75 % without a failure, the web part had not started: count it as not run.
+2. Record, compare and build again on the final heads (#714, #715, #718 changed server code after the recording).
+3. Browser checks on that build, with the tours of regular, edge and heavy and `pictures.mjs`, which have not run yet.
+
+**Next step, one command (merges, types, tests, record and compare, build, browser; each heavy part waits in heavy.sh):**
+`/tmp/relay-review/r3/mix/all.sh 714 715 718 719 731 732 733 734 735` (add later numbers). Go on from a later part with `--from tests|refresh|browser`.
+Results: `r3/mix/refresh.log`, `r3/mix/browser-*.log`. More in `r3/preview-merges.md`; a copy of the scripts is in `r3/mix-scripts.txt`.
+
 # The interactive preview (owner's spec, section 10, condensed) and the lead's design
 
 Owner's requirements: the **frontend only**, with the backend replaced by **a small stand-in that runs in the browser**

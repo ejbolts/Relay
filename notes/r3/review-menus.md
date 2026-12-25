@@ -16,3 +16,17 @@ Notes while testing; pictures and scripts in /tmp/relay-review/rv-menus/. Server
 - Before (8378): 12 of 12 second taps just close the menu. Merged with #688, #732, back-one-place, finish-says (8379): "Remove exercise" still pressed (2 of 3 at the foot), "Machine"/"Reorder exercises" pressed when ⋮ is 60 px higher. #688 at least gives Undo or asks.
 - **Tried fix for the double tap:** `WorkoutLoggerScreen.tsx:1907` (dropSecondHalf, the guard #695 brought for the tick): `event.target.closest('.row-complete-button, .movement-overflow > summary, .set-number-cell')`. Building it into /home/user/wt/rv-menus-m to measure.
 - **Look, tried in the app (`k1.png`, `k2.png`):** in light the grey card looks dull on the nearly white page; white (`--p-surface-raised`) with the same blue icons, weight 400 and spacing looks lighter and stands out by its shadow, as exercise, Body and split menus did before. Grey icons (c) lose the calm order; weight 500 (d) adds nothing. Dark: fine as it is. 8 items at 44 px (379 px in all): fine, not too tall.
+- Friend, Export, Add, exercise page, split editor at 100 %: inside the screen at all five sizes. At 200 % the friend's menu and Add can end under the tab bar (they do not call showWholeMenu); the page scrolls on by hand. Optional.
+- Keyboard (exercise page, split editor, live exercise; the first two were not run by the builder): Enter opens, focus moves in, Escape and Back close only the menu, focus returns. Same before and after; the focus ring on items is new and right. A tap outside presses what lies under it, exactly as before.
+- Merged build, sample-edge (long names, lb): menus look right, all reachable (`k3.png`).
+- Double tap with reduced motion (the page jumps at once): already the second tap after 120 ms removes the exercise (2 of 2).
+- **Fix measured** (same rule put into the running page): with the guard's 500 ms the double tap after 250 ms leaves the menu open and removes nothing; with 900 ms also after 450 ms. A tap 700 ms or more later still gets through, so "Merge #688 first" (question or Undo) belongs into the PR text as well. The rebuilt branch itself could not be tested: the build waited over 15 minutes for a place.
+- **Home bar fix measured:** `:is(.logger-screen, .popup-dialog) .app-menu { scroll-margin-bottom: calc(0.75rem + env(safe-area-inset-bottom)) }` before the rest timer rule: the menu ends 42 px above the edge instead of 8 (home bar 34); with the rest timer unchanged.
+- "NOT OPEN" for the check-in menu in the merged build was my script's first taps; run again: opens and ends 8 px above the bar.
+- No menu missed: every other `<details>` is a fold-out section, Start is said in the notes.
+- `appMenu.test.ts` builds the sheet as `appStyles.test.ts` already does: reasonable. Its last test searches the source for words within 700 characters: brittle, optional.
+- Split editor, same double tap (120 and 250 ms): "Remove exercise" pressed 2 of 2; the day loses an exercise until the editor is left without saving. The guard has to cover `RoutineMovementList.tsx` too.
+
+## Verdict: merge after small fixes
+Must: 1. guard the second tap (logger and split editor), with a test, and name #688 as first. Should: 2. white surface in light, `appMenu.css:16`; 3. home bar margin; 4. PR text: explain the Body case, name the double tap. Optional: friend and Add menus at 200 %; the text search in `appMenu.test.ts`.
+Not tested: real iPhone/Android, Safari's own scrolling, a rebuilt branch with the fixes.

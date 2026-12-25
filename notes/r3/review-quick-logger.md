@@ -9,3 +9,11 @@ Started 25 Dec 02:06 UTC. Evidence: /tmp/relay-review/rv-quick/. Findings as I g
 - Trial merge of B2 with #731, #713, #716, #712, #732, #692, #699, #730, D10: no conflict in code. (mix tree /home/user/wt/rv-quick-mix, to be removed.)
 - Home after the workout (rest.mjs, sample-heavy): minimised, turned wider or narrower behind it, finished: 0 of 52 boxes moved afterwards or differ from a fresh start, both builds.
 - 02:41 machine restarted. From here heavy commands go through heavy.sh. Still open: css rules on the merged build (css.mjs), new-day fix on the merged build (nd-off-8373.log), counts (count.mjs), tests of the merge (tests-mix.log).
+- PR text: the timing table is exactly what time1.log and time2.log give (recomputed: 526->268, 353->190, 461->404; 16, 17, 12 of 18). "No screen looks or behaves differently" is not true until the new-day fault is fixed.
+- **Fix for the new day** (`frontend/src/App.tsx`, after `const dashboardDateRef = useRef(localDate());`, line 479), tried in the mix tree:
+  `const [, setDay] = useState(localDate);` and an effect with `const look = () => setDay(localDate());` on `focus`, `visibilitychange` and every 30 s, cleaned up on unmount. Same string = no redraw. Add a test: offline, date moves on, `visibilitychange` -> Home shows the new day.
+- By reading: sign out and a second tab go through the same two events (change event, `storage`) and `shownOf(null)` differs from any workout, so both still redraw.
+- Fix proven: merged build + the fix, offline, untouched: Home moves to the new day by itself after 1.2 s (nd-off-8373.log).
+- CSS on the merged build (#692, #699, #732 on top): old rules put back on the same page move 0 of 366-445 boxes: 360 and 690, normal and side by side (sample-heavy), editing (sample-regular, movement stopped). On B2 alone 0 of 309-324, while taking the rules away moves 27-35. Side by side was forced by me through the span, not chosen in the menu. On the merged build taking the rules away moved nothing either, so that check is weaker there.
+- Restyled per tap, my own count, sample-heavy, median of 4 (count-*.log): add set 3,057 -> 1,411; tick 2,970 -> 848; tap a weight 3,051 -> 909. PR text's sample-regular figures fit.
+- Own timing run: not done, machine at load 15-50.

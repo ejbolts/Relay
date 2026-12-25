@@ -140,7 +140,7 @@ export class Account {
       measurements: unpack(measurements),
       exercises: exercises.map((item: Row) => ({ ...clone(known.get(item.name) ?? {}), ...item })),
       blocks: {
-        blocks: blocks.blocks.map(({ end_date: _, workout_count: __, ...block }: Row) => block),
+        blocks: blocks.blocks.map(({ end_date: _, workout_count: __, strength_workout_count: ___, ...block }: Row) => block),
         fresh_starts: blocks.fresh_starts,
         body_fresh_starts: blocks.body_fresh_starts,
       },
@@ -250,21 +250,33 @@ export class Account {
     return this.memo('newest', () => [...this.oldestFirst()].reverse());
   }
 
+  isCardioOnly(workout: Row): boolean {
+    return (
+      workout.movements.length > 0 &&
+      workout.movements.every((movement: Row) => this.exercise(movement.exercise_id).kind === 'cardio')
+    );
+  }
+
   blocks(): Row {
     return this.memo('blocks', () => {
       const saved = [...this.db.blocks.blocks].sort((a, b) => byText(a.start_date, b.start_date));
       const days = this.db.workouts.map((row) => row.workout_date as string);
+      const strength = this.db.workouts.filter((row) => !this.isCardioOnly(row)).map((row) => row.workout_date as string);
       const blocks = saved.map((block, index) => {
         const end = saved[index + 1]?.start_date ?? null;
+        const own = (day: string) => day >= block.start_date && (!end || day < end);
         return {
           ...block,
           end_date: end,
-          workout_count: days.filter((day) => day >= block.start_date && (!end || day < end)).length,
+          workout_count: days.filter(own).length,
+          strength_workout_count: strength.filter(own).length,
         };
       });
+      const earlier = (day: string) => !saved.length || day < saved[0].start_date;
       return {
         blocks,
-        earlier_workout_count: days.filter((day) => !saved.length || day < saved[0].start_date).length,
+        earlier_workout_count: days.filter(earlier).length,
+        earlier_strength_workout_count: strength.filter(earlier).length,
         history_start: days.length ? minDay(...days) : null,
         fresh_starts: [...this.db.blocks.fresh_starts].sort(),
         body_fresh_starts: [...this.db.blocks.body_fresh_starts].sort(),
