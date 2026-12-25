@@ -16,9 +16,7 @@ untrusted, so a restore:
 - copies rows across as values, always under the signed-in account, never the account, sign-in
   or server tables, and then proves that every reference points at that account's own rows;
 - re-encodes every photo instead of trusting the stored file;
-- runs in one transaction, after taking a server-side snapshot of the account as it was. What
-  another device saves in between is never lost: the snapshot is taken again, or nothing is
-  restored (see ``replacing_account``).
+- runs in one transaction, after taking a server-side snapshot of the account as it was.
 """
 
 from __future__ import annotations
@@ -99,8 +97,6 @@ CACHE_REVISION_KEY = "workout_cache_revision"
 SERVER_MANAGED_SETTINGS = frozenset({CACHE_REVISION_KEY, TIP_STATE_GENERATION_KEY})
 SAFETY_LABEL = "Before restore"
 KEPT_SAFETY_SNAPSHOTS = 2
-# Safety snapshots a restore takes before it gives up because the account keeps changing.
-SAFETY_TRIES = 5
 
 DAMAGED = "This file is not a Relay archive, or it is damaged."
 NOT_SAVED = (
@@ -116,6 +112,8 @@ OTHER_ACCOUNT = (
     "This archive holds another account's data from this server, so it cannot be restored here."
 )
 BUSY = "An archive is already being prepared or restored for this account. Try again shortly."
+# Safety snapshots a restore takes before it gives up because the account keeps changing.
+SAFETY_TRIES = 5
 ACCOUNT_CHANGED = (
     "Another device kept saving to your account, so nothing was restored. Everything it saved is "
     "still there. Try again when it has finished."
