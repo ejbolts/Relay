@@ -89,9 +89,12 @@ it('names the reward the account reaches first at its own pace', () => {
   expect(nextReward(borders.slice(0, 2), PACE)?.key).toBe('tonnes-1');
 });
 
-it('names nothing further away than about three months, or at no pace at all', () => {
-  expect(nextReward(workouts(3, 240), PACE)?.key).toBe('workouts-4');
-  expect(nextReward(workouts(3, 200), PACE)).toBeNull();
+it('names nothing further away than about half a year, or at no pace at all', () => {
+  expect(nextReward(workouts(3, 200), PACE)?.key).toBe('workouts-4');
+  expect(nextReward(workouts(3, 160), PACE)).toBeNull();
+  // Just past First Steps at two workouts a week, with no times logged.
+  const slow = { workouts: 2 / 7, hours: 0, tonnes: 0, days: 2 / 7 };
+  expect(nextReward(workouts(1, 5), slow)?.key).toBe('workouts-2');
   expect(nextReward(workouts(1, 49), trainingPace([], TODAY))).toBeNull();
   expect(nextReward(workouts(4, 900), PACE)).toBeNull();
 });
@@ -122,10 +125,10 @@ it('never names a heavier lift, a time, a distance, a streak or a window', () =>
   ).toBeNull();
 });
 
-it('names the long seasons for their last two months, while months still count', () => {
+it('names the long seasons for their last six months, while months still count', () => {
   const seasons = (current: number) => family('seasons', 'months', 1, current, [12, 24, 36]);
-  expect(nextReward([...workouts(4, 900), ...seasons(22)], PACE)?.key).toBe('seasons-2');
-  expect(nextReward([...workouts(4, 900), ...seasons(21)], PACE)).toBeNull();
+  expect(nextReward([...workouts(4, 900), ...seasons(18)], PACE)?.key).toBe('seasons-2');
+  expect(nextReward([...workouts(4, 900), ...seasons(17)], PACE)).toBeNull();
   // Two training days a month do not make a month count.
   expect(nextReward([...workouts(4, 900), ...seasons(22)], { ...PACE, days: 2 / 30 })).toBeNull();
 });

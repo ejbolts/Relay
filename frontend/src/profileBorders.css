@@ -432,9 +432,10 @@
 }
 
 /* The next reward, on the own profile and the finish pop-up: the photo in its border beside three
-   short rows, each on one line at every phone width. */
+   short rows. The amount and the count part onto two lines before either breaks. */
 .next-reward {
   width: 100%;
+  min-width: 0;
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -477,10 +478,6 @@
   column-gap: 0.75rem;
   color: var(--p-muted);
   font-size: 0.75rem;
-}
-
-.next-reward-amounts > span {
-  white-space: nowrap;
 }
 
 .next-reward > .pulse-icon {

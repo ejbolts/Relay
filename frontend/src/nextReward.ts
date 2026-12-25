@@ -18,8 +18,11 @@ export interface NextReward {
 /** How far back the pace reads, and the least it reads for someone who has just started. */
 const PACE_DAYS = 56;
 const NEW_PACE_DAYS = 14;
-/** A reward further away than about three months is not named. */
-const WITHIN_DAYS = 91;
+/**
+ * A reward further away than about half a year is not named. Someone past First Steps who trains
+ * twice a week, without logging times, still has a next one.
+ */
+const WITHIN_DAYS = 183;
 const DAYS_A_MONTH = 365.25 / 12;
 /** Training days that make a month count, as the server counts them. */
 const TRAINED_MONTH_DAYS = 4;
