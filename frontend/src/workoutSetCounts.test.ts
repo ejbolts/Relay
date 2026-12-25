@@ -10,6 +10,7 @@ import {
   calendarExerciseLabel,
   finishQuestion,
   loggedSetsLabel,
+  unfinishedSetsLabel,
   workoutSetCounts,
 } from './workoutSetCounts';
 import { createWorkoutSet } from './workoutSets';
@@ -86,6 +87,18 @@ describe('the sets of a workout in progress', () => {
     expect(loggedSetsLabel(1)).toBe('1 set');
     expect(loggedSetsLabel(0, 2)).toBe('2 cardio');
     expect(loggedSetsLabel(3, 1)).toBe('3 sets');
+  });
+
+  it('are the same number when Relay asks about a workout left running', () => {
+    const logged = (...sets: WorkoutSetInput[]) =>
+      unfinishedSetsLabel(workoutSetCounts([{ exercise: bench, sets }]));
+    expect(unfinishedSetsLabel(workoutSetCounts(movements))).toBe('2 sets');
+    expect(logged(warmup(), set())).toBe('1 set');
+    // It is asked about because something is logged, so it never says none is.
+    expect(logged(warmup())).toBe('1 warm-up');
+    expect(unfinishedSetsLabel(workoutSetCounts([{ exercise: run, sets: [cardio()] }]))).toBe(
+      '1 cardio',
+    );
   });
 });
 
