@@ -42,3 +42,29 @@ ExerciseLibrary, ProgressMachineWeights, TrainingBlocks: 51 passed (the only tes
 
 ## Not checked
 Safari's engine, a real phone, account switching in the browser, other accounts' sizes (smaller histories lose less), merge/edit dialogs in the browser with one-ref.
+
+# Part 2: the rewritten fix, 36ac81aa (25 Dec, unit level and reading only; no browser, no app memory)
+
+**Verdict: merge, subject to your memory walks in the app. No must-fix. One should-fix: the test misses the worst chain of part 1.**
+
+- **Your claim holds.** Of everything a render of ProgressScreen keeps, only `backToExercises` and `changeChartZoom` are still renewed. A render that renews the first renews the second twice over: `exerciseId` is in `zoomKey`, and `progress`, so `viewDates`, changes with it. So the way back ends after two renders. Taking `exerciseId` out of `zoomKey` still makes no chain.
+- **No other holder found.** `selectRange`, `chooseRange`, `openMachines` never change. TrendChart and ExerciseLibraryList read their functions from refs. HistoryScreen's functions hold `exerciseHeaderRef`, not the header. Effects keep one clean-up each. The first render stays for the page's life, as on develop (`openMachines`): one copy, not growing.
+- **Count after garbage collection, own harder test** (exercises, records and revision arriving in separate renders, sessions with points): 3 kept after 60 rounds with visits, 2 after 60 without.
+- **Behaviour equal.** One script on develop and on 36ac81aa gives the same 85 lines: cache keys, revisions, requests, preload on touch, block / all / 1 year, new data, pinch, merge from header (lift, cardio), merge from nudge, merge into another exercise, Hide on lift and cardio. My Hide / Undo / Show / failed request / unmount tests pass too.
+- **My one-ref patch was not good enough:** `warmProgress` with `changeChartZoom` still made a chain (your 12 is right). My app walks missed it. Drop it.
+
+## Should fix: ExercisePageMemory.test.tsx misses finding 1 on its own
+- With only `toggleSelectedHidden` put back to follow `selectedExercise`, the test passes with 4 kept. That is the chain that cost 30 MB in 12 workouts.
+- Why: `personalRecords` never changes and almost every round opens an exercise, which cuts that chain.
+- `/tmp/relay-review/rev-e8/quiet-saves.patch` (applies to 36ac81aa): records arrive in their own render, and 12 rounds without a visit follow. Then this version passes and each chain put back alone fails: toggle 14, cardio merge 14, cardio hide 14, warmProgress 30, setSelectedHidden 30; also one-ref, fec85f9b and develop with 30. prettier, eslint and tsc are clean.
+- Then the test's last comment is true ("12 or more"); today it is not, because the toggle pair leaves 4.
+
+## The test otherwise
+- Reliable: 4 kept (1, 14, 17, 18) every time: three copies at once on one core, threads instead of processes, and one worker shared with the other test files. Node 22.24, CI uses 22. The 20 ms wait is enough, since it only has to end the current task.
+- The limit of 6 is sensible: right is 4, wrong is 12 or more with the patch.
+
+## Optional
+- Comment in ProgressScreen: true and plain. "Until a reload" is slightly too strong: opening a workout from elsewhere also rebuilds the page.
+
+## Run
+The four test files that use the screen: 52 passed. tsc 0, eslint 0, prettier 0. All 23 other branches that change ProgressScreen.tsx merge without conflict in that file, and none still uses the removed `progressKey` or adds a renewed function. Not checked: memory in the app (yours), Safari, a real phone.
