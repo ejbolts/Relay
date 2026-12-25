@@ -5,6 +5,7 @@ import {
   useState,
   type CSSProperties,
   type Dispatch,
+  type ReactNode,
   type SetStateAction,
 } from 'react';
 import { api } from './api';
@@ -15,7 +16,7 @@ import { headToHeadScore, leaderOf, liftBarShare, liftRowSummary } from './liftC
 import { liftRankingName, liftRankingRowLabel } from './liftRanking';
 import {
   formatLiftBestSet as bestSet,
-  formatLiftEstimate as estimate,
+  formatLiftEstimate,
   liftBestApprox,
   liftMeasure,
 } from './liftWeightDisplay';
@@ -42,15 +43,14 @@ type Member = Pick<
   'id' | 'display_name' | 'profile_photo_url' | 'profile_border'
 >;
 
-/** The figure a lift is compared on, with "help" under its weight to leave long names their room. */
-function Figure({ best, unit }: { best: LiftBest | null; unit: WeightUnit }) {
-  if (!best?.assisted || !best.weight_kg)
-    return <b className="num">{best ? estimate(best, unit) : '–'}</b>;
+/** The figure a lift is compared on. An assisted lift's "help" goes under its weight (see the CSS). */
+function estimate(best: LiftBest, unit: WeightUnit): ReactNode {
+  if (!best.assisted || !best.weight_kg) return formatLiftEstimate(best, unit);
   return (
-    <b className="num">
+    <>
       {liftBestApprox(best)}
       {formatWeight(best.weight_kg, unit)} <small>help</small>
-    </b>
+    </>
   );
 }
 
@@ -179,9 +179,9 @@ export function HeadToHeadCard({
             const content = (
               <>
                 <span className="head-to-head-values">
-                  <Figure best={lift.yours} unit={unit} />
+                  <b className="num">{lift.yours ? estimate(lift.yours, unit) : '–'}</b>
                   <span>{lift.name}</span>
-                  <Figure best={lift.theirs} unit={unit} />
+                  <b className="num">{lift.theirs ? estimate(lift.theirs, unit) : '–'}</b>
                 </span>
                 <span className="head-to-head-bar" aria-hidden="true">
                   {share !== null && <i style={{ width: `${share}%` }} />}
@@ -506,7 +506,7 @@ export function LiftLeaderboardCard({
                 <strong>{liftRankingName(entry)}</strong>
                 <small className="num">{bestSet(entry.best, unit)}</small>
               </span>
-              <Figure best={entry.best} unit={unit} />
+              <b className="num">{estimate(entry.best, unit)}</b>
               {!entry.is_you && onOpenMember && <Icon name="chevron-right" />}
             </>
           );

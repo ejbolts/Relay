@@ -119,8 +119,8 @@
   text-align: right;
 }
 
-/* What an assisted lift is compared on: "help" under its weight. */
-:is(.head-to-head-values, .lift-leaderboard) b small {
+/* An assisted lift's figure: "help" under the weight, so a long name keeps its room. */
+:is(.head-to-head-values, .lift-leaderboard, .lift-picker-preview) b small {
   display: block;
   color: var(--p-muted);
   font-size: 0.75rem;
