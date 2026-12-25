@@ -9,6 +9,7 @@ import {
 import './cardioEditor.css';
 import { CardioSetScreenshotUpload } from './CardioSetScreenshotUpload';
 import type { CardioScreenshotScan, Exercise, WorkoutSetInput } from './types';
+import { useAfterPress } from './unreadableTime';
 
 type SetUpdate = Partial<WorkoutSetInput>;
 
@@ -36,6 +37,7 @@ export function CardioTimeInput({
   // A value from elsewhere, such as a screenshot, replaces the text that was typed.
   const typing = draft && draft.seconds === seconds ? draft : null;
   const unreadable = typing !== null && cardioTimeSeconds(typing.text) === undefined;
+  const afterPress = useAfterPress();
   const refusedRef = useRef(onRefused);
   refusedRef.current = onRefused;
   // Corrected, replaced by a screenshot or gone with its set: nothing is wrong any more.
@@ -58,7 +60,7 @@ export function CardioTimeInput({
         onRefused(false);
         if (next !== seconds) onSecondsChange(next);
       }}
-      onBlur={() => (unreadable ? onRefused(true) : setDraft(null))}
+      onBlur={() => (unreadable ? afterPress(() => refusedRef.current(true)) : setDraft(null))}
     />
   );
 }

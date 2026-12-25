@@ -1,7 +1,43 @@
+import { useEffect, useRef } from 'react';
 import { motionReduced } from './motion';
 
 /** Beside a time field whose text can't be read. */
 export const UNREADABLE_TIME = 'Enter a time such as 7.5, 7:30 or 1:05:00.';
+
+/**
+ * Runs what may move the page, such as a message that appears, once the press under way is over.
+ * Otherwise the button being pressed can move away from under the pointer, and its click is lost.
+ */
+export function useAfterPress(): (run: () => void) => void {
+  const pressed = useRef(false);
+  const waiting = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    let timer = 0;
+    const press = () => {
+      pressed.current = true;
+    };
+    const release = () => {
+      pressed.current = false;
+      const run = waiting.current;
+      waiting.current = null;
+      // The click comes right after the release.
+      if (run) timer = window.setTimeout(run);
+    };
+    window.addEventListener('pointerdown', press, true);
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', press, true);
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    };
+  }, []);
+  return (run) => {
+    if (pressed.current) waiting.current = run;
+    else run();
+  };
+}
 
 /**
  * Goes to a time in `scope` that can't be read, so it says what is wrong. Whoever is about to save

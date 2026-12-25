@@ -645,19 +645,19 @@ export function WorkoutLogger({
     unsaved: unsavedChanges && !saving,
     onDiscard: onClose,
   });
-  const [error, setErrorMessage] = useState<string | null>(null);
+  const [errorShown, setErrorShown] = useState<{ message: string } | null>(null);
+  const error = errorShown?.message ?? null;
   const errorRef = useRef<HTMLDivElement>(null);
-  /** Says why the workout isn't saved. The buttons that save can be far below the message. */
-  const setError = (message: string | null) => {
-    setErrorMessage(message);
-    if (message === null) return;
-    window.requestAnimationFrame(() =>
+  /** Says why the workout isn't saved, each time anew. */
+  const setError = (message: string | null) => setErrorShown(message === null ? null : { message });
+  useEffect(() => {
+    // The buttons that save can be far below the message.
+    if (errorShown)
       errorRef.current?.scrollIntoView?.({
         block: 'center',
         behavior: motionReduced() ? 'auto' : 'smooth',
-      }),
-    );
-  };
+      });
+  }, [errorShown]);
   const [machineAssignmentError, setMachineAssignmentError] = useState<string | null>(null);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(Boolean(initialWorkout));

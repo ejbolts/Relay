@@ -425,6 +425,23 @@ describe('editing a session that is only cardio', () => {
     expect((await save()).movements[0].sets[0].duration_seconds).toBeNull();
   });
 
+  it('leaves the button being pressed where it is until the press is over', async () => {
+    await edit(savedWorkout([movement(rowing, [set('one', everything)])]));
+    const time = field('Duration minutes')!;
+    act(() => time.focus());
+    await type(time, '1:60:00');
+    const save = container.querySelector('.finish-workout-bottom')!;
+    // The message above the button would push it away from under the pointer.
+    act(() => {
+      save.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      time.blur();
+    });
+    expect(timeProblem()).toBeNull();
+    await act(async () => save.dispatchEvent(new Event('pointerup', { bubbles: true })));
+    await settle();
+    expect(timeProblem()).toBe(UNREADABLE);
+  });
+
   it('opens a folded exercise to show the time it cannot save', async () => {
     await edit(savedWorkout([movement(rowing, [set('one', everything)])]));
     await type(field('Duration minutes')!, '1:60:00');
@@ -451,11 +468,12 @@ describe('editing a session that is only cardio', () => {
       'Relay could not save this.',
     ],
   ])('brings the message of a failed save into view: %s', async (_, prepare, message) => {
+    // A frame can come before the message is drawn, so the scroll may not count on one.
+    vi.stubGlobal('requestAnimationFrame', () => 0);
     await edit(savedWorkout([movement(rowing, [set('one', everything)])]));
     await prepare();
     await press('.finish-workout-bottom');
     await settle();
-    await nextFrame();
     const error = container.querySelector('.inline-error')!;
     expect(error.textContent).toContain(message);
     expect(error.getAttribute('role')).toBe('alert');
