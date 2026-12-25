@@ -272,7 +272,7 @@ describe(
 
       expect(api.trainTogether.join).toHaveBeenCalledOnce();
       expect(document.body.textContent).toContain(
-        'Training with Sam once your changes are saved.',
+        'Training with Sam once your edit is saved.',
       );
       expect(saveButton()?.textContent).toBe('Saving…');
       expect(liveOpen()).toBe(false);

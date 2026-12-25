@@ -1746,6 +1746,9 @@ function AppContent() {
     // The app restores each screen's scroll itself; the browser's restore would fight it.
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
     const restoreNavigation = (event: PopStateEvent) => {
+      // The browser's Back closes an open sheet or dialog first and keeps the screen behind it.
+      const goingBack =
+        !isAppHistoryState(event.state) || event.state.index < historyIndexRef.current;
       // A Train together link opened over an unfinished edit joins without leaving the editor.
       if (
         currentTabRef.current === 'log' &&
@@ -1762,9 +1765,6 @@ function AppContent() {
         setTrainInviteTick((tick) => tick + 1);
         return;
       }
-      // The browser's Back closes an open sheet or dialog first and keeps the screen behind it.
-      const goingBack =
-        !isAppHistoryState(event.state) || event.state.index < historyIndexRef.current;
       if (goingBack && closeTopOverlay()) {
         const shown = currentTabRef.current;
         window.history.pushState(
