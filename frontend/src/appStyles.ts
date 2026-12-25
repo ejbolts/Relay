@@ -89,6 +89,7 @@ import './workoutReactionPeople.css';
 import './socialFeed.css';
 import './settingsSearch.css';
 import './settingsHub.css';
+import './skipLink.css';
 import './colourThemes.css';
 import './adminScreen.css';
 import './liveWorkout.css';

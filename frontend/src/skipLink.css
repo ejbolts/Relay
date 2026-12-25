@@ -1,0 +1,24 @@
+.pulse-button.skip-link {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 0.5rem);
+  left: calc(env(safe-area-inset-left) + 0.5rem);
+  z-index: 300;
+}
+
+.pulse-button.skip-link:focus-visible {
+  outline: 2px solid var(--p-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Off the page for everyone else, though a screen reader still finds it. */
+.pulse-button.skip-link:not(:focus-visible) {
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  pointer-events: none;
+}

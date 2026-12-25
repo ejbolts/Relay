@@ -2091,6 +2091,29 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   background: var(--live-color, var(--p-accent));
 }
 
+/* The day the keyboard is on. */
+.calendar-panel .calendar-day:focus-visible {
+  outline: 2px solid var(--p-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Today has an outline or ring of its own; this one goes around it. */
+.calendar-panel .calendar-day.today:focus-visible {
+  outline: 2px solid var(--p-focus-ring);
+  outline-offset: 4px;
+}
+
+/* Keeps a day the keyboard moves to clear of the tab bar. */
+.calendar-panel .calendar-day {
+  scroll-margin-block: 1rem calc(var(--p-tab-bar-height) + 1rem);
+}
+
+/* A day that only shows what was trained or planned. */
+.calendar-panel .calendar-day[aria-disabled='true'] {
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* ───────── This week ───────── */
 
 .week-strip {
