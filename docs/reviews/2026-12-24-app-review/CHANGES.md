@@ -767,7 +767,7 @@ These start on a second machine, after the lists above. Each one is a fault that
   never jumps back.
 - **Done when:** That example ends on Lower, before and after syncing; in random cases app and server agree, and no split under
   way goes back.
-- **Status:** Being built, on E1 and #739.
+- **Status:** Pull request open: [#751](https://github.com/ejbolts/Relay/pull/751).
 
 ### E7. A workout can always be opened again
 
