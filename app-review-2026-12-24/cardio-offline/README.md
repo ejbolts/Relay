@@ -2,7 +2,7 @@
 
 Pictures for [#727](https://github.com/ejbolts/Relay/pull/727), with its full text.
 
-**Merge #726 first**, and what it needs before it (#679, #680, #698, #699, #717). This branch contains their commits, so until then their changes show up here too. Planned as [A10 in the review's change list](https://github.com/ejbolts/Relay/blob/77d8d34daf67364e00e6a4615614767461a88766/docs/reviews/2026-12-24-app-review/CHANGES.md#a10-cardio-saves-without-signal).
+**Merge #726 first**, and what it needs before it (#679, #680, #698, #699, #717). This branch contains their commits, so until then their changes show up here too. Planned as [A10 in the review's change list](https://github.com/ejbolts/Relay/blob/61955aa2986daf024b76c37d77a2a4b7317a1776/docs/reviews/2026-12-24-app-review/CHANGES.md#a10-cardio-saves-without-signal).
 
 ## What changed and why
 
@@ -43,6 +43,7 @@ No requirement changed. All 92 badges and borders of all 17 sample accounts, wit
 - **In the running app**, through a line that was really cut, asking the server each time. Always one session with all its numbers: closed and opened again, answer lost, tapped twice, two accounts, signing out, refused and saved again, opened on a slow connection, opened without signal after the answer, deleted and opened again.
 - **An independent reviewer** found that a one-set session was no longer rounded, which would have taken a badge at the next deploy, and the disappearing workout. Both are fixed, and their tests fail without the fix. In a second round the reviewer tried a lost answer, a full phone, damaged entries, signing out and another account, found no more faults and recommends merging.
 - New tests for the server, the shared rules, the queue, the form and the opening app. The related tests pass: 806 web, 398 server and 460 native. Four native tests failed in the full run on a busy machine, as they do on `develop`, and passed when their files were run again.
+- **An exercise merged on another device** (from an outside review): the session's watts, METs and climb stayed on screen by keeping its whole old exercise, so the merged exercise still showed under its old name. Only those three figures are kept now, beside what the server lists. Seen in the app before and after; three tests fail without the change (another order, a removed entry, the same exercise twice, an edit elsewhere).
 - The check for wrapped and cut text finds nothing new on the cardio and sessions screens at 320 to 440 pixels.
 
 **To try it:** turn on flight mode, open **Training**, tap **Log cardio** and save. Close the app, open it again, turn flight mode off. The session is there once.
