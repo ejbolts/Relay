@@ -1,0 +1,80 @@
+676|Add 60 exercises and 8 cardio activities, with their own icons|5cf9818a|clean|+979 -42
+677|Create an account in two short steps|95c13d5f|clean|+3245 -360
+678|App review: findings, planned changes and test tools|f0be4600|clean|+5190 -0
+679|Make the weekly review fair to lighter weeks|01713927|clean|+624 -90
+680|Count streaks in weeks, so rest days no longer end them|23348a5e|clean|+789 -51
+681|Keep every reward when a celebration is closed early|a9210bb2|clean|+1429 -183
+682|Read a long history once for all awards|1abbea77|clean|+566 -155
+683|Work out only the changed exercise's records when saving cardio|ae08719a|clean|+517 -19
+684|Keep each set's own weight when a day starts and when a set is ticked|5285018d|clean|+847 -66
+685|Close the open menu on Back and Escape before leaving|90c84dd8|clean|+804 -22
+686|Let seven borders leave room for rest, illness and travel|118d20a2|clean|+1423 -326
+687|Stop redrawing the live rings and dots behind an open workout|98f7c1a8|clean|+397 -120
+688|Keep training safe when an exercise is removed|c13d11c0|clean|+3131 -156
+689|Open the exercise picker sooner and never pick the wrong row|8d2f43ae|clean|+992 -335
+690|Do not download unchanged training again on a new day|cc1ef5bb|clean|+677 -79
+691|Keep Relay usable for everybody while somebody imports a file|916735cc|clean|+1273 -117
+692|Keep Home's names, words and buttons whole on phones|e6668791|clean|+937 -136
+693|Ask before signing out when a workout may not be saved|c5660342|clean|+3764 -179
+694|Keep names and dates in one piece in the exercise list|7f412596|clean|+236 -95
+695|Bigger set rows, and one set per double tap|3dd8d9e9|clean|+748 -402
+696|Read each list of workouts from one moment of the database|212dd7f5|clean|+401 -28
+697|Undo a long import in half a second|74c3233a|clean|+1457 -131
+698|Errors and colours you can read in both themes|c9accebd|clean|+430 -97
+699|Say what could not be loaded instead of looking empty|ac184235|clean|+2052 -350
+700|Repeat a past workout, supersets included|d76c73a3|clean|+2272 -126
+701|Keep names, dates and times whole on profiles|79b7a21f|clean|+459 -44
+702|Ask before unsaved changes are lost|3ef1c4bc|clean|+1352 -117
+703|Search past sessions by name, exercise or note|3eacc0f2|clean|+6225 -200
+704|Count each download once in the measuring tools|c5e52f61|clean|+41 -18
+705|An Autumn season and seven levels for long-time members|2f7b1d9f|clean|+2940 -946
+706|Small photos for small faces, and a lighter first visit|47f5ae1f|clean|+149 -66
+707|Undoing an import never breaks Home|f6bcfb39|clean|+2246 -155
+708|Restoring a backup never shares more than now|adbca814|clean|+326 -2
+709|Keep badges when a friend leaves|6066a0f7|clean|+3181 -968
+710|See every comment on your own workouts|a4978db6|clean|+711 -66
+711|Cleared cardio numbers stay cleared|3859843b|clean|+1116 -66
+712|A first workout that counts|2c692b5f|clean|+2032 -495
+713|Warn before an edit costs you a border or badge|18b69396|clean|+2978 -413
+714|A refused save never stops half-way|88035e91|clean|+2129 -189
+715|A newer export never doubles your workouts|9217e237|clean|+4091 -199
+716|Today is your own day, wherever you train|0061fca7|clean|+3655 -488
+717|Ask about a weigh-in that looks like a typing slip|217a4eef|clean|+1203 -44
+718|Workouts stay editable after merging exercises|19450052|clean|+1639 -33
+719|Finishing a workout keeps what another device logged|367c73ff|clean|+4950 -282
+720|Less help is the record on assisted lifts|7d83d215|clean|+7858 -1253
+721|Whole names and numbers on the exercise, cardio, Body and Friends pages|f6398399|clean|+357 -24
+722|Weigh-ins no longer download the workouts again|af6dcb50|clean|+1200 -113
+723|No more cut-off buttons in the split editor|9a825a27|clean|+1103 -319
+724|Open a missed day with its plan|12781084|clean|+939 -118
+725|Weigh-ins no longer hold up everybody else's saves|79bf82b4|clean|+875 -70
+726|Weight changes are green only when they move towards your goal|ff4379ce|clean|+5160 -935
+727|Cardio logged without signal is saved and sent once|128375a9|clean|+7822 -1139
+728|The exercise list no longer reads a long history set by set|6c7fbf66|clean|+8394 -1264
+729|Swap exercise starts with the simplest equal match|6a06c4d1|clean|+1083 -342
+730|A workout started on a slow line fills in your last numbers|35916bb3|clean|+1809 -75
+731|The question about two phones shows what differs|9a908435|clean|+6419 -316
+732|Small finishing touches across the app|2f6d4685|clean|+2591 -357
+733|The same number means the same thing on every screen|2697a476|clean|+12210 -2008
+734|Popups wait for a quiet moment on Home|85d1d121|clean|+7117 -1188
+735|Joining a session keeps an unsaved edit|c5b9b1f4|clean|+3794 -427
+736|Your profile names the next reward|1c0e603b|clean|+5560 -1214
+737|All menus look alike and open in full view|5f8cb420|clean|+7542 -1713
+738|Quicker answers in a live workout|b1f03752|clean|+4171 -578
+739|Home moves on after a workout finished without signal|a48be051|clean|+9261 -1155
+740|Load less before Home opens|5ff76fa8|clean|+317 -160
+741|The finish pop-up says what got better, in one piece|bc6c32ad|clean|+30054 -4266
+742|Load less before Home, part 2: only the small parts it needs|9c21bf21|clean|+21324 -2974
+743|Deleting an account leaves no photo behind|d75482a3|clean|+2404 -201
+744|The comment box no longer hides behind the exercises|fdd21660|clean|+2651 -358
+745|Reorder exercises: every handle on screen, and dragging no longer closes it|21b8ccaa|clean|+1219 -324
+746|Put two sessions on one day in the order they were done|d46f9617|clean|+9245 -1439
+747|Let the keyboard move through the training calendar|41d86b61|clean|+13149 -2042
+748|Rank friends by the least help on assisted lifts|d272fded|clean|+10018 -1555
+749|Small fixes from one long walk through the whole app|ea69da6c|clean|+40412 -5581
+750|Editing a cardio session shows its time and distance, not sets and reps|f93f3887|clean|+15647 -2587
+751|Count a run after lifting as the cardio day of your split|15476795|clean|+19042 -2621
+752|Back goes to the screen you came from|4d58e0bb|clean|+7649 -753
+753|Open a workout again when an undone import took its exercise|c67475d3|clean|+3524 -176
+754|Keep what you save on screen when the connection is slow|4fcf2174|clean|+10522 -1288
+755|Keep the start time of a workout paused past midnight|d461f85e|clean|+10235 -1556
