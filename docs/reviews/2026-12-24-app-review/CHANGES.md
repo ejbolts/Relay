@@ -591,7 +591,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Without a connection it still says "Up next" with a Start button for the same workout, and Share and Resume are grey without a reason.
 - **Plan:** Use what the phone already knows, and one line for the reason.
 - **Done when:** Finished offline, Home shows the day as done.
-- **Status:** Built and checked in the app; its independent review is still open.
+- **Status:** Built and checked in the app, in review.
 
 ### D11. Finishing touches
 
@@ -688,4 +688,4 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** A first rehearsal with 51 pull requests together: opening Home takes as long as before, but a first visit on a poor connection takes 7.6 s instead of 7.2, because 304 KB instead of 281 arrive before Home. No single pull request shows it.
 - **Plan:** The text of "What's new" (8.5 KB more in the first file), the rules for finishing a workout and for logging cardio, and the questions about lost rewards and unusual weigh-ins move into parts that load later. Each fix goes into the pull request it belongs to.
 - **Done when:** With everything together, no more arrives before Home than today, give or take 5 KB, and the first visit on a poor connection is no slower.
-- **Status:** Built; one browser check and the 4G timing are still open.
+- **Status:** Built, in review.

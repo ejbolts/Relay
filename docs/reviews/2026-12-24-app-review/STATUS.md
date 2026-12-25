@@ -3,6 +3,12 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **25 Dec, 03:45 UTC:** 62 pull requests are open, #677 to #738, counting these documents. New since the last entry: D13
+  (#728), D12 (#729), D19 (#730), D21 (#731), D11 (#732), C8 (#733), A11 (#734), D20 (#735), C5 (#736), A14 (#737) and B2
+  (#738). The third round of the outside review is finished: its five faults are fixed in #714, #715, #718, #719 and #731,
+  see [`OUTSIDE-REVIEW.md`](OUTSIDE-REVIEW.md). In review: D10, D22. Built, still to join with another change and to be
+  reviewed: A5 (with #735), C4 (with #736). Half built: A15, B10. Then the preview, the final speed measurements and the
+  summary. The 5-hour usage limit renews at 05:20 UTC.
 - **24 Dec, 23:05 UTC:** 51 pull requests are open, #677 to #727. New: D15 (#725), A13 (#726) and A10 (#727). The rehearsal
   with all of them found no conflict, but one crash that git does not see: #676 uses a name #720 no longer brought along.
   Fixed in #720. D16 was built, reviewed and dropped (see `BACKLOG.md`). One agent works until the limit renews at 00:20 UTC.
