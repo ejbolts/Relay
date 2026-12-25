@@ -103,7 +103,6 @@ import { MachineChooser } from './MachineChooser';
 import { WorkoutTypeSwapDialog } from './WorkoutTypeSwapDialog';
 import { applyWorkoutTypeSwap, workoutTypeChange, type WorkoutTypeOffer } from './workoutTypeSwap';
 import { loadSplitRoutine } from './splitRoutineRequest';
-import { finishGreeting, finishLifts, finishTip, type DescribeFinish } from './finishLines';
 import { motionReduced } from './motion';
 import {
   RPE_OPTIONS,
@@ -221,6 +220,7 @@ import {
   prToastLines,
   type PrToastEntry,
 } from './workoutPr';
+import { finishGreeting, finishLifts, finishTip, type DescribeFinish } from './finishLines';
 import { bodyweightOn, heaviestSetLine, loadKind } from './relativeStrength';
 import './relativeStrength.css';
 import './extraReps.css';
@@ -1705,6 +1705,21 @@ export function WorkoutLogger({
     }
   }
 
+  /** The workout a ready check saves, without the shared-draft fields added when finishing. */
+  function finishedWorkoutInput(check: Extract<WorkoutFinishCheck, { kind: 'ready' }>) {
+    return finishedWorkoutInputRule(finishState(), check);
+  }
+  /** A workout left running ends at its last activity, not at the cutoff that noticed it. */
+  const inactiveEndAt = () =>
+    inactiveWorkoutEndAt(startedAt, lastActiveAtRef.current, inactiveFinishAtRef.current);
+  // What Save in the inactive-workout prompt would save, prepared with each draft revision so
+  // auto-save can save it on the server after the app is closed.
+  autoSaveWorkoutRef.current = () => {
+    if (initialWorkout) return null;
+    const check = checkFinish(inactiveEndAt());
+    return check.kind === 'ready' ? finishedWorkoutInput(check) : null;
+  };
+
   /** What this workout achieved, from the sets and the history its PR badges compare. */
   const describeFinish: DescribeFinish = ({ summary, workouts, history, olderBefore, today }) => ({
     greeting: finishGreeting({
@@ -1728,21 +1743,6 @@ export function WorkoutLogger({
     }),
     tip: finishTip(summary, exercises, splitRoutine.current),
   });
-
-  /** The workout a ready check saves, without the shared-draft fields added when finishing. */
-  function finishedWorkoutInput(check: Extract<WorkoutFinishCheck, { kind: 'ready' }>) {
-    return finishedWorkoutInputRule(finishState(), check);
-  }
-  /** A workout left running ends at its last activity, not at the cutoff that noticed it. */
-  const inactiveEndAt = () =>
-    inactiveWorkoutEndAt(startedAt, lastActiveAtRef.current, inactiveFinishAtRef.current);
-  // What Save in the inactive-workout prompt would save, prepared with each draft revision so
-  // auto-save can save it on the server after the app is closed.
-  autoSaveWorkoutRef.current = () => {
-    if (initialWorkout) return null;
-    const check = checkFinish(inactiveEndAt());
-    return check.kind === 'ready' ? finishedWorkoutInput(check) : null;
-  };
 
   const loggedSetCount = initialWorkout ? 0 : loggedSetCountRule(movements);
   hasLoggedSetRef.current = loggedSetCount > 0;

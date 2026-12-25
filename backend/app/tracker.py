@@ -1132,7 +1132,13 @@ def read_exercises(
     user: CurrentUser,
     search: str | None = Query(default=None, max_length=100),
 ) -> Response:
-    return conditional_read(request, response, db, user, lambda: list_exercises(db, user, search))
+    return conditional_read(
+        request,
+        response,
+        db,
+        user,
+        lambda: one_moment(db, lambda: list_exercises(db, user, search)),
+    )
 
 
 def list_exercises(db: Session, user: User, search: str | None) -> list[ListedExerciseRead]:
@@ -3066,13 +3072,19 @@ def list_exercise_history_baselines(
 ) -> Response:
     """``normalised`` compares normalised machines in their reference machine's weights, as
     records do. Apps that don't send it read each set's weight as logged."""
+    if normalised:
+        return conditional_read(
+            request,
+            response,
+            db,
+            user,
+            lambda: one_moment(
+                db, lambda: exercise_history_baselines(db, user, before, normalised=True)
+            ),
+        )
     # Read on every opening by both apps; it only changes when the account's data does.
     return conditional_read(
-        request,
-        response,
-        db,
-        user,
-        lambda: exercise_history_baselines(db, user, before, normalised=normalised),
+        request, response, db, user, lambda: exercise_history_baselines(db, user, before)
     )
 
 
