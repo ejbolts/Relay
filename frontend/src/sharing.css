@@ -1531,13 +1531,10 @@
 }
 
 /* Where opened comments, and their button once they close, come to rest: above the tab bar. The
-   page's own scroll padding keeps them clear of the headers. */
+   page's own scroll padding keeps them clear of the tab bar and the headers. */
 .workout-comments,
 .discussion-comments-button {
   scroll-margin-bottom: 1rem;
-}
-.tracker-app.has-tab-bar :is(.workout-comments, .discussion-comments-button) {
-  scroll-margin-bottom: calc(var(--p-tab-bar-height) + 1rem);
 }
 
 .comment-delete-dialog > p {

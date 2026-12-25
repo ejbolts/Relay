@@ -24,6 +24,16 @@
   width: 16px;
   height: 16px;
 }
+/* In large text the title keeps its words whole and New block moves under it. */
+.popup-dialog.training-block-dialog > header:has(.training-block-new) {
+  flex-wrap: wrap;
+}
+.popup-dialog.training-block-dialog > header:has(.training-block-new) .popup-dialog-heading {
+  flex: 1 1 7rem;
+}
+.popup-dialog.training-block-dialog > header:has(.training-block-new) h2 {
+  overflow-wrap: break-word;
+}
 /* "Training blocks" keeps to one line beside New. */
 @media (max-width: 359px) {
   .popup-dialog.training-block-dialog > header:has(.training-block-new) {

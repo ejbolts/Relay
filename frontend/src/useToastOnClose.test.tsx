@@ -83,7 +83,7 @@ it('says so for a border worn from the last reward', async () => {
   await show([unlock('border', 'first-steps')]);
   await press('Wear border');
   expect(dialog()).toBeNull();
-  expect(toast()).toContain('Border on your profile');
+  expect(toast()).toContain('Border worn on your profile');
 });
 
 it('says nothing when the popup closes without a change, or after one that failed', async () => {

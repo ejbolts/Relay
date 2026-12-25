@@ -143,7 +143,9 @@ export function UnlockSpotlight({
     setError(null);
     try {
       await (border ? onWear(unlock.key) : onPin(unlock.key));
-      confirmation.current = border ? 'Border on your profile' : 'Badge pinned to your profile';
+      confirmation.current = border
+        ? 'Border worn on your profile'
+        : 'Badge pinned to your profile';
       setSaving(false);
       next();
     } catch {
