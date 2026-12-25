@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { PopupDialog } from './PopupDialog';
 import type { WeightUnit } from './weightUnits';
-import { untickedSetsNote, warmupSetLabel } from './workingSetCheck';
+import { untickedSetsNote, warmupReminderTitle, warmupSetLabel } from './workingSetCheck';
 import './warmupOnlyFinishDialog.css';
 
 type LoggedWarmup = {
@@ -23,6 +23,7 @@ export type WarmupOnlyMovement = {
  */
 export function WarmupOnlyFinishDialog({
   movements,
+  workingSets,
   untickedSets,
   weightUnit,
   saving,
@@ -31,6 +32,8 @@ export function WarmupOnlyFinishDialog({
   onFinishAsWorkingSets,
 }: {
   movements: WarmupOnlyMovement[];
+  /** Ticked working sets of the whole workout, which its other exercises have. */
+  workingSets: number;
   /** Entered sets of the whole workout that aren't ticked, which finishing leaves out. */
   untickedSets: number;
   weightUnit: WeightUnit;
@@ -43,7 +46,7 @@ export function WarmupOnlyFinishDialog({
   const untickedNote = untickedSetsNote(untickedSets);
   return (
     <PopupDialog
-      title="No working sets"
+      title={warmupReminderTitle(movements.length, workingSets)}
       className="warmup-only-finish-dialog"
       describedBy={messageId}
       onClose={onKeepWorkingOut}

@@ -200,6 +200,17 @@ export function finishedSet(
     : withFullRepsCounted(kind, set);
 }
 
+/** Sets entered by hand that saving a workout left running ticks as well, beside the ticked ones. */
+export const setsTickedOnSave = (
+  movements: Pick<WorkoutDraftMovement, 'exercise' | 'sets'>[],
+): number =>
+  movements.reduce(
+    (count, { exercise: { kind }, sets }) =>
+      count +
+      sets.filter((item) => !item.completed && finishedSet(kind, item, true).completed).length,
+    0,
+  );
+
 /** Checks whether the workout can be saved now, without saving it. */
 export function checkWorkoutFinish(
   state: WorkoutFinishState,

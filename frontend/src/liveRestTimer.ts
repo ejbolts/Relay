@@ -9,6 +9,8 @@ export const LIVE_REST_TIMER_KEY = 'relay.live-rest-timer.v1';
 
 export interface StoredRestTimer {
   sessionId: string;
+  /** When the workout started: one kept after another device ended it goes on under a new id. */
+  startedAt?: number;
   /** The exercise (or first of its superset) whose logged set started the rest. */
   movementKey: string | null;
   totalSeconds: number;
@@ -51,6 +53,7 @@ function isStoredRestTimer(value: unknown): value is StoredRestTimer {
   const timer = item.timer as Record<string, unknown> | null;
   return (
     typeof item.sessionId === 'string' &&
+    (item.startedAt === undefined || finite(item.startedAt)) &&
     (item.movementKey === null || typeof item.movementKey === 'string') &&
     finite(item.totalSeconds) &&
     (item.doneAt === null || finite(item.doneAt)) &&
@@ -85,15 +88,17 @@ export function writeStoredRestTimer(
 }
 
 /**
- * The rest to show for `sessionId` after a reload: still counting down, paused, or finished
+ * The rest to show for `sessionId`, or for the workout that started then, after a reload: still counting down, paused, or finished
  * while the app was closed, which shows the "go" prompt for the next set.
  */
 export function restoreRestTimer(
   stored: StoredRestTimer | null,
   sessionId: string,
   now = Date.now(),
+  startedAt?: number,
 ): RestoredRestTimer {
-  if (!stored || stored.sessionId !== sessionId) return NO_REST;
+  const sameStart = startedAt !== undefined && stored?.startedAt === startedAt;
+  if (!stored || (stored.sessionId !== sessionId && !sameStart)) return NO_REST;
   const { timer, movementKey, totalSeconds } = stored;
   if (timer?.pausedLeft != null)
     return { ...NO_REST, timer, secondsLeft: timer.pausedLeft, totalSeconds, movementKey };

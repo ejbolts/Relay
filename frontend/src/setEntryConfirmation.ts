@@ -1,3 +1,6 @@
+import type { WorkoutSetInput } from './types';
+import type { SuggestedValues } from './workoutSets';
+
 export interface SetEntryWarning {
   title: string;
   message: string;
@@ -45,6 +48,31 @@ export function isUnusuallyHighWeight(
 
   const increase = weightKg - referenceWeightKg;
   return increase >= 100 || (increase >= 20 && weightKg >= referenceWeightKg * 2);
+}
+
+/** What a set is compared by: its weight and kind, and what Relay suggested for it. */
+type ComparedSet = Pick<WorkoutSetInput, 'weight_kg' | 'set_type' | 'warmup'> & {
+  /** Still the values Relay filled in. */
+  fromPrevious?: boolean;
+  suggested?: SuggestedValues;
+};
+
+/**
+ * The weight a set is compared with before it is ticked: the nearest set of the same kind, those
+ * before it first, or else of any kind. Relay's own suggestion for the set counts where it is
+ * heavier: 60 kg planned before a back-off set of 25 kg is no slip, but 600 kg typed there is.
+ */
+export function referenceSetWeight(sets: readonly ComparedSet[], index: number): number | null {
+  const item = sets[index];
+  const others = [...sets.slice(0, index).reverse(), ...sets.slice(index + 1)].filter(
+    (other) => other.weight_kg !== null,
+  );
+  const alike = others.find(
+    (other) => other.set_type === item.set_type && other.warmup === item.warmup,
+  );
+  const nearest = (alike ?? others[0])?.weight_kg ?? null;
+  const suggested = (item.fromPrevious ? item.weight_kg : item.suggested?.weight_kg) ?? null;
+  return suggested !== null && suggested > (nearest ?? 0) ? suggested : nearest;
 }
 
 export function unusualSetEntryWarning(

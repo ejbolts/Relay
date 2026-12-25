@@ -46,6 +46,7 @@ import { splitCalendarDays } from './trainingSplit';
 import { builtinTypeColors, calendarLegendTypes } from './workoutTypes';
 import { entriesInMonths } from './calendarRange';
 import { ImportedShare, TrainingTimeCard } from './TrainingTimeStats';
+import { focusIfLost } from './dialogFocus';
 import { PopupDialog } from './PopupDialog';
 import { RoutinePanel } from './RoutinePanel';
 import { HeadToHeadCard } from './LiftComparison';
@@ -288,6 +289,8 @@ function ProfileFriendControl({
       setError(authErrorMessage(reason));
     } finally {
       setBusy(false);
+      // Accept, Decline and Add friend go once answered; the button beside them stays.
+      window.requestAnimationFrame(() => focusIfLost(trigger.current));
     }
   }
 
@@ -812,6 +815,7 @@ export function FindPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [searchVersion, setSearchVersion] = useState(0);
+  const panel = useRef<HTMLElement>(null);
   const now = useNow(connections?.friends.some((friend) => friend.presence) ?? false);
 
   function blockedGroup(blocked: SharingConnection[]) {
@@ -853,6 +857,8 @@ export function FindPanel({
       setActionError(authErrorMessage(reason));
     } finally {
       setBusyId(null);
+      // The person's row moves or goes, and its buttons with it.
+      window.requestAnimationFrame(() => focusIfLost(panel.current));
     }
   }
 
@@ -889,8 +895,10 @@ export function FindPanel({
   ];
   return (
     <section
+      ref={panel}
       className="settings-panel panel sharing-connections find-panel"
       aria-label="Find friends"
+      tabIndex={-1}
     >
       {actionError && (
         <p className="inline-error" role="alert">

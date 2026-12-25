@@ -678,6 +678,7 @@ export function draftPrDetail(
   const check = runs[0]?.check;
   if (!check) return null;
   const { set, measure } = check;
+  const kind = loadKind(movement.exercise);
   const weight = (kg: number) => formatWeight(kg, unit);
   // Estimates read to one decimal: 126.7 kg rather than 126.67 kg.
   const estimate = (kg: number) => formatWeight(kg, unit, 1);
@@ -690,10 +691,9 @@ export function draftPrDetail(
   };
   const describe = (best: PrSet) => ({
     value: score(best),
-    detail: `${weight(best.weightKg)} × ${best.reps}`,
+    detail: loadAndReps(kind, best.weightKg, best.reps, unit),
     when: when(best.date),
   });
-  const kind = loadKind(movement.exercise);
   const rows: PrDetail['rows'] = [];
   if (kind !== 'plain' && set.bodyweightKg != null)
     rows.push({
@@ -701,7 +701,7 @@ export function draftPrDetail(
       value:
         kind === 'help'
           ? `${weight(set.bodyweightKg)} body − ${weight(set.weightKg)} help`
-          : `${weight(set.bodyweightKg)} body + ${weight(set.weightKg)}`,
+          : `${weight(set.bodyweightKg)} body${set.weightKg ? ` + ${weight(set.weightKg)}` : ''}`,
     });
   rows.push({ label: 'Estimated 1RM', value: estimate(set.estimateKg) });
   rows.push({
@@ -724,10 +724,14 @@ export function draftPrDetail(
     rows.push({ label: 'All time best', ...describe(allTime.check.before) });
   return {
     title,
-    subtitle: `${movement.exercise.name} · ${weight(set.weightKg)} × ${item.reps}`,
+    subtitle: `${movement.exercise.name} · ${loadAndReps(kind, set.weightKg, item.reps, unit)}`,
     rows,
   };
 }
+
+/** "60 kg × 8", or "12 reps" with no weight added; help is said even at 0 kg, as less is better. */
+const loadAndReps = (kind: LoadKind, weightKg: number, reps: number | null, unit: WeightUnit) =>
+  weightKg || kind === 'help' ? `${formatWeight(weightKg, unit)} × ${reps}` : `${reps} reps`;
 
 /** A record set just logged in the live workout, for its celebrate toast. */
 export type PrToastEntry = { exercise: string; labels: string[] } & (
@@ -772,10 +776,12 @@ export function prToastLines(entries: PrToastEntry[], weightUnit: WeightUnit) {
     return {
       title: prBadgeLabel(entry.labels),
       detail:
-        `${entry.exercise} · ${entry.reps} reps ` +
+        `${entry.exercise} · ${entry.reps} reps` +
         (entry.help
-          ? `with ${formatWeight(entry.weightKg, weightUnit)} help`
-          : `at ${formatWeight(entry.weightKg, weightUnit)}`) +
+          ? ` with ${formatWeight(entry.weightKg, weightUnit)} help`
+          : entry.weightKg
+            ? ` at ${formatWeight(entry.weightKg, weightUnit)}`
+            : '') +
         (context ? ` · ${context}` : ''),
     };
   });

@@ -469,6 +469,8 @@ export function TodayScreen({
   const checkInsMissing = missingRead(reads, 'checkIns');
   /** Known from the dashboard alone, so a new account need not wait for its (empty) lists. */
   const neverTrained = data?.history?.total_workouts === 0;
+  /** Whether there is an earlier session of the suggested type shows once the workouts are here. */
+  const lastSessionUnknown = Boolean(recommendation && workoutsMissing && !neverTrained);
   // Without the dashboard, whether there is a split is unknown, so neither is claimed.
   const splitLabel = recommendation?.split_name
     ? 'Edit split'
@@ -634,8 +636,12 @@ export function TodayScreen({
           ) : !isRestDay &&
             !recommendation?.split_name &&
             !dashboardMissing &&
-            !(recommendation && workoutsMissing && !neverTrained) ? (
-            <p className="next-session-meta">
+            !(lastSessionUnknown && workoutsMissing === 'failed') ? (
+            // While the workouts are on their way it only holds its place, so the page stays put.
+            <p
+              className={`next-session-meta${lastSessionUnknown ? ' is-pending' : ''}`}
+              aria-hidden={lastSessionUnknown || undefined}
+            >
               {recommendation
                 ? 'No previous session of this type yet. Start empty and add exercises.'
                 : 'Log your first session to get a suggested next workout.'}

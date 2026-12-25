@@ -4,6 +4,7 @@ import { api } from './api';
 import { authErrorMessage } from './authForm';
 import { Icon } from './Icon';
 import { PaginationControls } from './PaginationControls';
+import { focusIfLost } from './dialogFocus';
 import { PopupDialog } from './PopupDialog';
 import { reactionEmoji } from './friendFeedData';
 import {
@@ -467,6 +468,8 @@ export function FollowNotifications({ active }: { active: boolean }) {
       if (userIdRef.current === startedOwner) setError(authErrorMessage(reason));
     } finally {
       setBusy(false);
+      // The request goes with its buttons. Never on to the next one's Accept, a second Enter away.
+      window.requestAnimationFrame(() => focusIfLost(list.current));
     }
   }
 
@@ -530,7 +533,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
             </p>
           )}
           {items && total === 0 && <p className="shared-card-empty">{NOTIFICATIONS_EMPTY}</p>}
-          <ul className="follow-notification-list" ref={list}>
+          <ul className="follow-notification-list" ref={list} tabIndex={-1}>
             {pageRows.map((row) =>
               row.kind === 'release' ? (
                 <li key={`release-${row.item.version}`} className="release-notification-row">

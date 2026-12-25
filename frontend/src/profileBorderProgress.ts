@@ -26,11 +26,14 @@ export function borderProgressLabel(progress: BorderProgress): string {
   return `${amount(shown, 2)} / ${amount(progress.target, 2)} ${progress.unit}`;
 }
 
-/** How long a limited edition has left (hours on its last day), or how soon it opens. */
+/**
+ * How long a limited edition has left (hours on its last day), or how soon it opens. An earned one
+ * stays, so it has no time left to count down.
+ */
 export function borderTimeLabel(border: ProfileBorder, now: Date = new Date()): string | null {
   const days = border.days_left;
   if (border.status === 'active' && days != null) {
-    return timeLeftLabel(border.ends_on, days, now);
+    return border.unlocked ? null : timeLeftLabel(border.ends_on, days, now);
   }
   if (border.status === 'upcoming' && days != null) {
     return days === 1 ? 'Starts tomorrow' : `Starts in ${days} days`;
@@ -41,7 +44,7 @@ export function borderTimeLabel(border: ProfileBorder, now: Date = new Date()): 
 
 /** The same, short enough for a tile: "43d", then "5h", while open, "Soon" before it opens. */
 export function borderTimeBadge(border: ProfileBorder, now: Date = new Date()): string | null {
-  if (border.status === 'active' && border.days_left != null) {
+  if (border.status === 'active' && border.days_left != null && !border.unlocked) {
     return timeLeftShort(border.ends_on, border.days_left, now);
   }
   return border.status === 'upcoming' ? 'Soon' : null;
