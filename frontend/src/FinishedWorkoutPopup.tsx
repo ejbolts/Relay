@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { Icon, type IconName } from './Icon';
-import { useConnectionState } from './connectionStatus';
 import { closeTopOverlay } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
+import { FinishWaitingNote } from './FinishWaitingNote';
 import { RepRangeDialog } from './RepRangeDialog';
 import { activeRoutineWithout } from './routineRepRange';
 import { formatVolume, shortDate } from './trainingSummary';
@@ -64,8 +64,6 @@ export function FinishedWorkoutPopup({
 }) {
   const unit = useWeightUnit();
   const [shareReminder] = useWorkoutShareReminder();
-  // Online it syncs within a moment, so only a lost connection needs explaining.
-  const offline = useConnectionState().phase === 'offline';
   const [machineExerciseId, setMachineExerciseId] = useState<string | null>(null);
   const [routine, setRoutine] = useState<Routine | null>(null);
   const [rangeFor, setRangeFor] = useState<FinishSummary['plateaus'][number] | null>(null);
@@ -234,11 +232,7 @@ export function FinishedWorkoutPopup({
             Resume workout
           </button>
         </div>
-        {waiting && offline && (
-          <p className="finished-workout-compared">
-            You can {shareReminder ? 'share or resume' : 'resume'} it once it has synced.
-          </p>
-        )}
+        {waiting && <FinishWaitingNote share={shareReminder} />}
       </div>
       {rangeFor && routine && (
         <RepRangeDialog
