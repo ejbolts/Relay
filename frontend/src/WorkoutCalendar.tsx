@@ -17,6 +17,7 @@ import { calendarDayLook, todayOutlineColors, weekStripLabels } from './calendar
 import { calendarMonths, calendarWeekdays, monthCountFromOldestWorkout } from './calendarRange';
 import { useWeekStartDay } from './trainingPreferencesContext';
 import { Icon } from './Icon';
+import { OutlineRipple } from './OutlineRipple';
 import {
   addDays,
   isoLocalDate as localCalendarDate,
@@ -495,12 +496,16 @@ const CalendarMonth = memo(function CalendarMonth({
                                 : prettyDate(key)
                       }
                     >
-                      {todayRing && (
+                      {todayRing ? (
                         <span
                           className="calendar-today-ring"
                           aria-hidden="true"
                           style={{ '--day-ring': dayRing(todayColors) } as CSSProperties}
-                        />
+                        >
+                          <OutlineRipple />
+                        </span>
+                      ) : (
+                        key === todayKey && <OutlineRipple />
                       )}
                       <span className="calendar-day-number">{day.getDate()}</span>
                       <span className="calendar-day-dots" aria-hidden="true">
@@ -633,7 +638,9 @@ export function WeekStrip({
                 className="calendar-today-ring"
                 aria-hidden="true"
                 style={todayRing ? ({ '--day-ring': todayRing } as CSSProperties) : undefined}
-              />
+              >
+                <OutlineRipple />
+              </span>
             )}
             <span className="week-strip-weekday" aria-hidden="true">
               {WEEKDAY_LETTERS[date.getDay()]}

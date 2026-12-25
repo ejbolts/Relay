@@ -874,30 +874,113 @@ button.pulse-card:hover {
   color: var(--p-gold);
 }
 
+/* ───────── Pulses: today's ring, live and presence dots, the bell after a rest ───────── */
+
+/* They run for as long as their screen is open, so they may only move a transform and an opacity: a
+   size, border or shadow has the page laid out or drawn again 60 times a second. The shape shrinks
+   back while it is invisible and only regains its opacity at its first size, so neither property
+   ever jumps and the loop has nothing to flash. */
+@keyframes ripple {
+  0%,
+  100% {
+    transform: scale(var(--ripple-start));
+    opacity: var(--ripple-strength);
+  }
+  70%,
+  80% {
+    transform: none;
+    opacity: 0;
+  }
+  90% {
+    transform: scale(var(--ripple-start));
+    opacity: 0;
+  }
+}
+
+/* A band that spreads from the outline of the element around it (OutlineRipple.tsx): a shape as
+   large as the band at its widest, masked so that the inside of the outline stays clear. */
+.outline-ripple {
+  --ripple-start: 0.76, 0.84;
+  --ripple-strength: 0.9;
+  /* Whole pixels, or the band sits off centre. */
+  --ripple-reach: 7px;
+  position: absolute;
+  inset: calc(-1 * (var(--ripple-reach) + var(--outline-offset, 0px)));
+  border-radius: calc(var(--outline-radius) + var(--ripple-reach));
+  padding: var(--ripple-reach);
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+.outline-ripple::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ripple-color);
+  content: '';
+  opacity: 0;
+  animation: ripple 2.4s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outline-ripple {
+    display: none;
+  }
+}
+
+/* A dot's pulse is a disc growing from the dot's own size, with a copy of the dot drawn over it. */
 .app-tab-start .live-dot {
+  position: relative;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
   background: var(--p-accent);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--p-accent) 55%, transparent);
-  animation: pulse-live 1.6s ease-out infinite;
+  box-shadow: none;
+}
+
+.app-tab-start .live-dot::before,
+.app-tab-start .live-dot::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: inherit;
+  content: '';
+}
+
+.app-tab-start .live-dot::before {
+  --ripple-start: 0.3636;
+  --ripple-strength: 0.55;
+  inset: -0.4375rem;
+  background: var(--p-accent);
+  opacity: 0;
+  animation: ripple 1.6s ease-out infinite;
 }
 
 /* A paused workout keeps a still gold dot and a gold, frozen time. */
 .app-tab-start.live .live-dot.paused {
   background: var(--p-gold);
-  box-shadow: none;
-  animation: none;
 }
 
-@keyframes pulse-live {
-  70% {
-    box-shadow: 0 0 0 0.45rem transparent;
-  }
-  100% {
-    box-shadow: 0 0 0 0 transparent;
-  }
+.app-tab-start .live-dot.paused::before {
+  content: none;
 }
+
+/* Behind the open workout, and in the closed half of a card, nobody sees these loops: they wait.
+   Home is inert too while it is edited or the workout is dragged down, but then it is in view. */
+body:not(.live-workout-sheet-dragging)
+  [inert]:not(.home-section-content)
+  :is(.outline-ripple, .live-dot, .presence-dot, .friend-activity-kind)::before,
+body:not(.live-workout-sheet-dragging) [inert]:not(.home-section-content) .ringing-bell {
+  animation-play-state: paused;
+}
+
+/* ───────── A row of totals ───────── */
 
 .pulse-kpis {
   display: grid;
@@ -1982,21 +2065,18 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   outline-color: transparent;
 }
 
-.calendar-panel .calendar-day.today.today-ringed::after {
-  content: none;
-}
-
-/* Sits where the outline would be (2px wide, 1px outside the day) and draws its ripple outward. */
+/* Sits where the outline would be (2px wide, 1px outside the day). */
 .calendar-today-ring {
   --today-ring-radius: 13px;
+  --outline-radius: var(--today-ring-radius);
+  --ripple-color: var(--day-ring, var(--p-accent));
   position: absolute;
   inset: -3px;
   border-radius: var(--today-ring-radius);
   pointer-events: none;
 }
 
-.calendar-today-ring::before,
-.calendar-today-ring::after {
+.calendar-today-ring::before {
   position: absolute;
   inset: 0;
   box-sizing: border-box;
@@ -2016,75 +2096,16 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
     linear-gradient(#000 0 0);
 }
 
-/* The ripple is a band that grows from the ring's outer edge and fades, matching the flat ripple's
-   timing and reach while keeping every workout colour in its arc.
-   Safari runs the opacity on the compositor but the band's size on the main thread, so a loop that
-   jumped from the faded full-size band straight back to the start flashed a solid full-size band
-   for a frame. The band instead shrinks back while it is invisible and only regains its opacity at
-   zero width, so neither property ever jumps and the loop has nothing to flash. */
-.calendar-today-ring::after {
-  border-width: 0;
-  animation: calendar-today-ring-ripple 2.4s ease-out infinite;
-}
-
-@keyframes calendar-today-ring-ripple {
-  0%,
-  100% {
-    inset: 0;
-    border-width: 0;
-    border-radius: var(--today-ring-radius);
-    opacity: 0.9;
-  }
-  70%,
-  80% {
-    inset: -7px;
-    border-width: 7px;
-    border-radius: calc(var(--today-ring-radius) + 7px);
-    opacity: 0;
-  }
-  90% {
-    inset: 0;
-    border-width: 0;
-    border-radius: var(--today-ring-radius);
-    opacity: 0;
-  }
+/* Without a ring, the ripple spreads from the flat outline. */
+.calendar-panel .calendar-day.today:not(.today-ringed) {
+  --outline-offset: 3px;
+  --outline-radius: 13px;
+  --ripple-color: var(--live-color, var(--accent));
 }
 
 /* The live dot already marks the day; drop the legacy corner dot that stacked under it. */
 .calendar-panel .calendar-day.in-progress::after {
   content: none;
-}
-
-/* Today's outline sends out a soft, repeating ripple so the current day is easy to find. The ring
-   starts exactly over the outline (2px wide, 1px offset) and fades before reaching a neighbour. */
-.calendar-panel .calendar-day.today::after {
-  position: absolute;
-  inset: -3px;
-  width: auto;
-  height: auto;
-  border-radius: 13px;
-  background: none;
-  content: '';
-  pointer-events: none;
-  transform: none;
-  animation: calendar-today-ripple 2.4s ease-out infinite;
-}
-
-@keyframes calendar-today-ripple {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--live-color, var(--accent)) 90%, transparent);
-  }
-  70%,
-  100% {
-    box-shadow: 0 0 0 7px color-mix(in srgb, var(--live-color, var(--accent)) 0%, transparent);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .calendar-panel .calendar-day.today::after,
-  .calendar-today-ring::after {
-    content: none;
-  }
 }
 
 .calendar-panel .calendar-day:hover {
@@ -3731,7 +3752,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-tab-start .live-dot,
+  .app-tab-start .live-dot::before,
   .today-loading-skeleton .skeleton-block,
   .friends-loading-skeleton .skeleton-block,
   .feed-loading-skeleton .skeleton-block {
@@ -5134,26 +5155,30 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 /* A quicker pulse than the live dot's, so a finished rest stands out at a glance. */
-@keyframes rest-done-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--p-accent) 60%, transparent);
-  }
+:is(.rest-done-bell, .app-tab-start.ringing) .outline-ripple {
+  --outline-radius: 999px;
+  --ripple-color: var(--p-accent);
+  --ripple-strength: 0.6;
+  --ripple-reach: 0.625rem;
+}
 
-  70% {
-    box-shadow: 0 0 0 0.6rem transparent;
-  }
+:is(.rest-done-bell, .app-tab-start.ringing) .outline-ripple::before {
+  animation-duration: 0.9s;
+}
 
-  100% {
-    box-shadow: 0 0 0 0 transparent;
+/* While it pulses, the button has no shadow of its own. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduce-motion]) .rest-notch.rest-done-bell,
+  html:not([data-reduce-motion]) .app-tab-start.ringing .app-tab-start-bubble {
+    box-shadow: none;
   }
 }
 
 /* On the workout: the bottom-edge notch rings with the time since the rest ended. */
 .rest-notch.rest-done-bell {
+  /* Its border. */
+  --outline-offset: 1px;
   border-color: var(--p-accent);
-  animation:
-    rest-dock-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    rest-done-pulse 0.9s ease-out infinite;
 }
 
 .rest-done-bell strong {
@@ -5162,9 +5187,9 @@ html.edge-swipe-ready .edge-swipe-indicator {
 
 /* On the tab bar: the Start button's timer becomes the ringing bell. */
 .app-tab-start.ringing .app-tab-start-bubble {
+  position: relative;
   background: var(--p-accent);
   color: #fff;
-  animation: rest-done-pulse 0.9s ease-out infinite;
 }
 
 .app-tab-start.ringing > span:last-child {
@@ -5197,9 +5222,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
     animation: none;
   }
 
-  .rest-done-bell,
-  .ringing-bell,
-  .app-tab-start.ringing .app-tab-start-bubble {
+  .ringing-bell {
     animation: none;
   }
 
