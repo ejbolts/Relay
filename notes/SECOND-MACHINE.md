@@ -7,7 +7,7 @@ this second session and has allowed: its own `feature/*` branches, pull requests
 ```
 cd /home/user/Relay && git fetch -q origin feature/app-review-working-notes
 git show FETCH_HEAD:scripts/restore.sh > /tmp/restore.sh
-SESSION=<your session id> RELAY_SLOTS=4 bash /tmp/restore.sh less-before-home      # in the background; prints a line per step
+SESSION=<your session id> RELAY_SLOTS=4 bash /tmp/restore.sh less-before-home editing-cardio-shows-cardio      # in the background; prints a line per step
 ```
 It must be the folder `/home/user/Relay`: the scripts name it. If the repository was cloned elsewhere, clone it there too.
 You then have, as on the lead's machine:
@@ -40,7 +40,13 @@ the finish pop-up (C4); the preview; `CHANGES.md`, `STATUS.md`, `BACKLOG.md` and
 First prove each fault on `/home/user/relay-base`. If it is not real, or already solved by an open pull request (search them: `#720`, `#728` for
 assisted lifts, `#731`, `#702` for saves), say so and drop it: that is a good result too.
 
-**Second machine, when the lead sends it:** independent reviews of A15, D22 part 2, A5 and C4. Each gets one fresh reviewer who follows
+**Ready now, start this first:** the independent review of the cardio editor (A15), `feature/editing-cardio-shows-cardio` at 1a4c00c0, which
+contains #733. Its plan is A15 in `CHANGES.md`, the builder's notes `r3/cardio-editor.md`, the pull request's text `pr/cardio-editor.md`. The
+builder would attack: session length against time and start/end in every order; one entry becoming several and back (add, delete, untick, swap, a
+strength exercise beside it); emptied fields and odd times (`7:30`, `7.5`, `1:05:00`, `0`, nonsense); cardio sets in a running workout. Do that and
+what the builder did not think of. If the lead has not heard from you by 07:30 UTC, the lead starts this review itself: then ask first.
+
+**Second machine, when the lead sends it:** independent reviews of D22 part 2, A5 and C4. Each gets one fresh reviewer who follows
 `REVIEWER.md`, changes no code and reports with a verdict. These go before new building: they are what the owner waits for.
 
 **Later, when nothing else runs on your machine:** memory after a long session (an hour of logging, switching tabs, scrolling the history as

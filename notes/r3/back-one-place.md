@@ -1,6 +1,6 @@
 # A5 · Back goes one place back
 
-Branch `feature/back-one-place`, head fb79237b. Stacked on A4 (`feature/back-closes-menus`, #685), A9 (`feature/keep-unsaved-split`, #702) and D20 (`feature/joining-keeps-edits`, #735), all merged in. Worktree `/home/user/wt/back-one-place`, ports 8361 (old: A4 + A9) and 8362 (new). Scripts and logs: `/tmp/relay-review/back-one-place/`.
+Branch `feature/back-one-place`, head b52b2633. Stacked on A4 (`feature/back-closes-menus`, #685), A9 (`feature/keep-unsaved-split`, #702) and D20 (`feature/joining-keeps-edits`, #735), all merged in. Worktree `/home/user/wt/back-one-place`, ports 8361 (old: A4 + A9) and 8362 (new). Scripts and logs: `/tmp/relay-review/back-one-place/`.
 
 ## Status, 25 Dec: ready for a reviewer
 Everything below is done and pushed. **Left:** nothing I know of. Servers are stopped.
@@ -48,7 +48,7 @@ Everything below is done and pushed. **Left:** nothing I know of. Servers are st
 | Profile, Training, Home, Back | Profile | leaves |
 | App guide, Back six times | one page each | one page each |
 
-All 60 cases pass on 31cf6a26 (the head but for two test files) at 390x844 (`head2/390.txt`; `p_finish` in `head2/360.txt`). 17 main cases also at 360x780, 11 at 440x956 in dark (sample-edge). Earlier, on 91f36173, 11 in dark with sample-heavy and 11 at 1440x900. `p_finish_closed` needs a fresh server: a day's workout can be finished only once.
+All 60 cases pass on 31cf6a26 (the head but for three test files) at 390x844 (`head2/390.txt`; `p_finish` in `head2/360.txt`). 17 main cases also at 360x780, 11 at 440x956 in dark (sample-edge). Earlier, on 91f36173, 11 in dark with sample-heavy and 11 at 1440x900. `p_finish_closed` needs a fresh server: a day's workout can be finished only once.
 
 ## Checks on the final code
 - `tsc -b` exit 0, eslint and prettier on the changed files, full build: pass.
@@ -59,10 +59,10 @@ All 60 cases pass on 31cf6a26 (the head but for two test files) at 390x844 (`hea
 - **From a notification** (`link.mjs`, `#log` and `#history` through the service worker, 9 ways): Back goes to the place before it, Home, then leaves. The open address opened again keeps its place.
 - **From a friend's link** (`friend.mjs`): in a new tab Back and the arrow go Home, then leave. In the open app on Training, Back goes to Home and then to Training; the old build does the same.
 - **Twice quickly:** Back twice 60 ms apart, arrow twice at once, tabs 0 to 90 ms apart: each lands in the right place.
-- **Swipes** (`layers-a5.mjs`, `edge.mjs`; simulated touches in Chromium, no phone): Android swipe, installed iPhone app, given up half way, diagonal, two fingers, long press. The first closes the open menu, the next one changes the screen.
+- **Swipes** (`layers-a5.mjs`, `edge.mjs`; simulated touches in Chromium, no phone): Android swipe, installed iPhone app, given up half way, diagonal, two fingers, long press. The first closes the open menu; the next puts the workout away (Android) or changes the page. In the installed iPhone app the workout stays, as on A4.
 - **The browser's own Back** (Alt+Left as a real key in a headed Chromium, which may skip entries a page adds without a tap; `realback.mjs`): 8 ways, all as in the table.
 - **A9's four ways out of the split editor** (`a9-drive.mjs`): unchanged, changed, Keep editing, Back on the question, Discard: all right.
-- Wrap check, settings and exercise at 320 to 440: WRAPRESULT
+- Wrap check, settings and exercise at 320 to 440: 0 new, 4 fixed.
 - **With the other open pull requests:** `merge-order.py --pairs` with all of them and `feature/finish-says-what-you-did`: no conflicting pair. A trial merge with #734, #736 to #740, `finish-says-what-you-did` and `search-sessions`: types pass; 38 App test files and the menu, history and opening-download tests: 663 of 665. One was a fixed 30 ms wait in #735's test, which now waits for the question itself; it passed 3 of 3 afterwards alone. The other, `AppExerciseSwap` "asks every time", takes 38 to 55 s here on the old build as well, over its own limit of 30 s. C12's Back and Forward tests pass there.
 - #734 listens to `touches` of every touch, which the made-up touches in `overlayBack.test.tsx` lacked; they have it now.
 - Loads before Home: 273.9 KB before, 276.4 KB with this change, measured before #735 (compressed). The history has to be there from the start.
@@ -80,6 +80,7 @@ All 60 cases pass on 31cf6a26 (the head but for two test files) at 390x844 (`hea
 
 5. **#735 and this change together:** a save that finished while the app was still stepping back over the join link stayed on `#log`, because `AppHistory.back()` did nothing during a step. The wish is now kept and carried out after the step, once, and a tap on a tab still counts more. Five tests in `appHistory.test.ts`; three were red before.
 6. Open popups are looked for only on Home. Before, every menu in the workout caused a search of the page for nothing.
+7. **Save in the split editor ended on "Your splits"** in all open pull requests together (found by the walk through 99cf7a05): the app's own step back lands while the editor is still open, and the app takes it for a person's Back. Here only a Back that a person made closes something (`arrived` answers `asked` for the app's own). Test in AppBackNavigation ("shows Home after Save…"): red without that rule. COMBINED
 
 ## Existing tests changed on purpose
 `AppMachinePhotos`, `AppWorkoutRecovery` and `AppBackNavigation` wait for the arrow's step back. `AppWorkoutRecovery` and `AppTipTargets` expect a settings page's own name. `AppBackNavigation` and `AppWorkoutControls` expect `home: 0` in the entry.

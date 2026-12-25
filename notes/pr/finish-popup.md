@@ -68,6 +68,7 @@ On the merged code (#720, #733 and #736 included), with sample accounts only:
 - **In the real app**, with the server's answer held back for 2.5 s: one height from the first picture on, at 360, 390 and 440 px and at 200 % text on 320 px.
 - **Without signal**, then back online: one height, and the server's four records are the ones the pop-up had named.
 - **Every width from 320 to 440 px** in steps of 10: no figure or button breaks in the middle, and nothing runs over the edge, also with very long exercise names.
+- **Said once:** three walks in the real app at 390 px. After "Resume workout" and finishing again, no message repeats a record. After closing the popup offline, reopening the app and going online, no message comes and the server has both records. A lighter set after a missed heavier one is not called the heaviest. Tests cover the same cases and fail without the change.
 - **First workout and next reward** were seen in the app, the reward also at 200 % text. A test finishes a second workout while the first still waits, and the reward stays away.
 - **Together with #739:** both merged in a throwaway copy, built, and its tests and mine run (290 pass).
 
@@ -82,6 +83,7 @@ On the merged code (#720, #733 and #736 included), with sample accounts only:
 - **On the device:** a finished workout that waits to be sent keeps which records its pop-up named, in one optional field. It is never sent. Entries without it are still read, and 1.4.x reads an entry with it.
 - A workout finished just before the update shows its figures without lines, once. Its records come as the usual message.
 - #739 (Home moves on offline) adds one line here, "You can share or resume it once it has synced." Both branches merge without a conflict and were tried together. When the connection returns, its line goes and the sheet gets 39 px lower.
+- **#693 (sign out keeps the workout)** changes the paragraph just above one of these in `docs/TECHNICAL-REFERENCE.md`, so git asks there. Keep #693's paragraph on the queue and this one on the pop-up. The code merges by itself.
 
 ## Android and iOS
 

@@ -1,14 +1,38 @@
-# C4 finish-popup (25 Dec, 05:00 UTC): ready for review
+# C4 finish-popup (25 Dec, 07:00 UTC): review fixes done
 
-Branch `feature/finish-says-what-you-did` at 621b064b, pushed, worktree /home/user/wt/finish-popup. Merged in: #720, #724, #733, #736 (1c0e603b), and theirs. PR text: pr/finish-popup.md, no placeholder left.
+Branch `feature/finish-says-what-you-did` at 2f715a19, pushed, worktree /home/user/wt/finish-popup. Merged in: #720, #724, #733, #736 (1c0e603b), and theirs. PR text: pr/finish-popup.md, no placeholder left.
 
-## New since the pause
+## Fixes after the review (4f9154ff code, docs and tests; 2f715a19 whole-app tests)
+1. Resumed and finished again: `completeWorkoutSave` gives the server's answer to the open pop-up first, and leaves out every record a pop-up of this workout has named.
+2. Closed offline, reopened, online: the waiting entry has an optional `pendingSave.namedRecords`. Only `payload` is sent, so the field never reaches the server. Entries without it are read. 1.4.2's own queue code, taken from its tag, reads an entry with it.
+3. "Heaviest yet" counts every set with at least one rep: missed, drop set and warm-up too. For condensed older training it needs a new response field, `heaviest_weight_kg`; without it (older server) the claim is left out.
+4. TECHNICAL-REFERENCE and test_finish_lines.py: old server checks gone, "before 1.5.0".
+5. Tests for the unguarded rules added; with each rule switched off its test fails (normalised asked; converted machines; block or fresh start before the known days; workout dated before them).
+6. PR text: the four sentences are corrected (now four API additions), a risk line for the device field and a "said once" check added.
+
+Also covered: a pop-up that only said "best since 2 Oct" names no record, so the server's record is announced after all.
+
+| Check | Result |
+| --- | --- |
+| New tests on the old code | red: 3 whole-app, 4 heaviest, 2 queue, 1 backend; each for the right reason |
+| Whole-app file on the new code | 19 pass |
+| Same file with one part of fix 1 or 2 taken out (3 ways) | fails each time |
+| pytest, 8 files; ruff | pass |
+| Walk 1, resume and finish again, 390 px | no message after the second finish; answer stored in the open pop-up (`media/finish-popup/fix-resume-390.png`) |
+| Walk 2, offline, close, reopen, online | no message; server has both records |
+| Walk 3, 80 kg × 2 missed, then 77.5 kg × 1 | no "heaviest" line |
+| `git merge-tree` with every branch in prs.txt | clean, except #693: two neighbouring paragraphs in TECHNICAL-REFERENCE.md. Keep #693's on the queue and mine on the pop-up. |
+| Last run at 2f715a19 | LAST |
+
+Not done, on purpose: the dot at the end of the wrapped note (not one line); cardio's second run of the day (the claim is true as it stands).
+
+## Before the review: new since the pause
 - d620f34c merges #736. The reward is one of the pop-up's lines (`news.reward`), worked out in `describeFinish` with the whole summary. `shownReward` in finishLines.ts shows it only without a lift and a tip. The waiting workouts are checked before `finishedQueue.queue()`.
 - #736's own check inside `finishReward` (no machine change, no plateau) is replaced by that rule. Its test for it moved to finishLines.test.ts and FinishedWorkoutPopup.test.tsx.
 - 4d379295: two tests in the whole app: the reward shows; it stays away while another finished workout waits. With the rule switched off the second one fails.
 - Found on the pictures and fixed: at 350 px the volume broke as "8,380 / kg" (f177e2e5); at 200 % text the reward ran out of its card (621b064b).
 
-## Proven on the merged code
+## Proven before the review
 | What | Result | Commit |
 | --- | --- | --- |
 | `tsc -b` (exit code read), Prettier, build | pass | tsc 4d379295, build 621b064b |
