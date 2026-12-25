@@ -39,7 +39,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Borders:** Epic and higher borders glow and sparkle more clearly.
 - **Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.
 - **Back and menus:** Back and Escape close the open menu first, instead of putting your workout away or leaving the screen.
-- **One step back:** Back goes from an exercise to the list, from a settings page to Settings, and from any tab to Home before it closes the app. It also closes a popup on Home, and leaving Edit Home asks before your changes are lost.
+- **One step back:** Back goes from an exercise to the list, from a settings page to Settings, and from any tab to Home before it closes the app. It also closes a popup you opened on Home, and leaving Edit Home asks before your changes are lost.
 - **Animations:** Reduce animations is gone from Settings. Relay follows your device's own setting.
 - **Neck exercises:** Neck curls, side curls and extensions have their own icons, and every exercise icon is centred.
 - **Battery and data:** Relay checks for updates less often while it sits open; changes still arrive at once.
