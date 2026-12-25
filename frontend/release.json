@@ -6,7 +6,7 @@
   "changes": [
     "**Faster opening:** Home appears much sooner, above all on a first visit, on a weak signal or when several people open Relay at once, and downloads only what changed.",
     "**Less mobile data:** The first opening of a day, after an update or after a weigh-in no longer downloads again what your phone already has, including older months you looked back to.",
-    "**Your changes stay on screen:** What you save, delete or merge stays as you left it on a slow connection, also when you open Relay again. Charts and weekly totals follow once the server answers.",
+    "**Your changes stay on screen:** What you save, delete or merge stays as you left it on a slow connection, also when you open Relay again. Charts, weekly totals and your split's next day follow once the server answers.",
     "**Smoother everywhere:** Tabs switch at once, scrolling and the live workout sheet stay smooth on slower phones, and saving a workout is quicker on a long history.",
     "**Cardio in Training:** Sessions shows this week's cardio minutes with Log cardio, and Cardio trend opens the trend chart and weekly zone goals.",
     "**Cardio exercises:** Running, cycling and other cardio sit in your exercise list beside your lifts, each with its own page for minutes per week, records and history.",
