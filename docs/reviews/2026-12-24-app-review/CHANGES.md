@@ -599,7 +599,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Found by using the whole app as four different members.
 - **Plan:** Each is a line or two.
 - **Done when:** Each is checked in the running app, light and dark.
-- **Status:** Two small style fixes after its review, then its pull request.
+- **Status:** Pull request open: [#732](https://github.com/ejbolts/Relay/pull/732).
 
 ### D12. Closest swaps first
 
