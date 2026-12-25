@@ -12,6 +12,7 @@ from test_exercise_merge import custom, merge, official
 from test_repeated_exercises import (
     cardio,
     cardio_rows,
+    cardio_workout,
     doubled,
     edited,
     new_release,
@@ -23,6 +24,7 @@ from test_repeated_exercises import (
     workout,
 )
 
+from app import tracker
 from app.models import WorkoutMovement, WorkoutSet
 from app.repeated_exercises import entries_before
 from app.tracker_schemas import TrainingWorkoutCreate, WorkoutSetCreate
@@ -299,3 +301,23 @@ def test_an_older_app_can_move_an_exercise_without_losing_its_partial_reps(clien
     assert response.status_code == 200, response.text
     kept = [item["sets"][0]["partial_reps"] for item in response.json()["movements"]]
     assert kept == [None, 4]
+
+
+def test_a_merge_right_before_the_save_takes_the_lock_drops_no_number(client, monkeypatch):
+    """The workout was read before the lock, so with the exercise that is gone by then."""
+    source, target, saved = cardio_workout(client, *runs("20/4 | 30/5"))
+    type_on_sessions(saved, {"elevation_gain_m": 40}, {"elevation_gain_m": 90})
+    data = edited(saved)
+    data["movements"][0]["sets"] = cardio(30, 5)
+    real, waiting = tracker.advance_workout_revision, [merge]
+
+    def merged_first(*args, **kwargs):
+        if waiting:
+            assert waiting.pop()(client, source, target).status_code == 200
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(tracker, "advance_workout_revision", merged_first)
+    response = client.put(f"/api/workouts/{saved['id']}", json=data)
+    assert response.status_code == 200, response.text
+    assert not waiting
+    assert cardio_rows(saved, "elevation_gain_m") == [(30, 40), (30, 90)]
