@@ -2,15 +2,15 @@
 
 Pictures for [#731](https://github.com/ejbolts/Relay/pull/731), with its full text.
 
-**Merge #719 first.** This branch contains its commits. No server change and no migration. Planned as [D21 in the review's change list](https://github.com/ejbolts/Relay/blob/c35c1973f51aeb523ca98ca22fd508c505c89007/docs/reviews/2026-12-24-app-review/CHANGES.md#d21-the-question-about-two-devices-says-what-each-has).
+**Merge #719 first.** This branch contains its commits. No server change and no migration. Planned as [D21 in the review's change list](https://github.com/ejbolts/Relay/blob/a4874771b99b69dfb3f413ab357b2dcce0f969fd/docs/reviews/2026-12-24-app-review/CHANGES.md#d21-the-question-about-two-devices-says-what-each-has).
 
 ## What changed and why
 
 When one device had ended a workout that was still open on another, the question which version to keep said only "In progress / Ended". You couldn't see which sets "Use other device" would drop.
 
-- **It lists what only one side has:** sets, notes and the name, and the order if nothing else differs. Relay compares with the finished workout. If there is none, for example after a discard, it lists everything entered in the version that is still open.
+- **It lists what only one side has:** sets, the machine with its settings, notes, the name, type and date, the order and supersets. Relay compares with the finished workout. If there is none, for example after a discard, it lists everything entered in the version that is still open.
 - **It says what each button does.** Keep this device: carry on here as a separate workout; sets in both count twice. Use other device: close it here and delete what only this device has.
-- **A saved workout opened again** is compared with the saved one, and the question says that finishing here replaces it and deletes what only that one has. If that version can't be read in time, it says that anything added there is deleted.
+- **A saved workout opened again** is compared with the saved one, and the question says that finishing here replaces it and deletes what only that one has. That one's own notes, machine, name and order are listed too. If that version can't be read in time, it says that anything added there is deleted.
 - Sets are named as in the logger: working sets by their number, others as warm-up, drop set or attempted.
 - **It no longer flashes up when nothing is missing.** With the same sets on both phones it could show until the list of workouts had arrived, and "Keep this device" in that moment stored the workout twice. Now Relay reads the finished workout first unless it has it already, for 5 seconds at most (15 while the app opens), and then asks as before. Finish pressed meanwhile shortens that to 2 seconds.
 - In large text the buttons no longer cut off their labels. On a low screen or in large text the title and buttons scroll along, so that they don't cover the question.
@@ -42,9 +42,30 @@ When one device had ended a workout that was still open on another, the question
 
 **To try it:** open one workout on two devices. Take one offline and log two sets. Finish on the other, then reconnect the first. Then do the same with equal sets on both: nothing should come up.
 
+## Found by a later outside review
+
+- **A lost machine.** If another device finished the workout without the machine you recorded here, the machine went without a question. #719 now keeps this version and asks; this change names the machine and its settings, for example "Leg Press · machine: Leg Press by the window · Seat 4".
+- **Notes only the saved workout had.** For a workout opened again, the question listed only what was missing there. A note written on the other device wasn't listed, and nothing said that finishing here deletes it. Now both directions are compared, for notes and also for the name, single sets, removed exercises, machine, order and supersets. A separate new workout deletes nothing, so its texts are unchanged.
+
+Checked with the reviewer's two tests and eleven new ones (all but two fail without the fix). One compares 500 generated pairs of versions: whenever Relay asks, something is listed, and nothing is listed when nothing differs. **Then on two phones in the running app,** with one phone's connection cut while the other finished:
+
+| Case | What happened |
+| --- | --- |
+| A workout opened again, notes written only on the other phone | Both notes were listed as "Only in the saved workout". After "Keep this device" and Finish, Relay asked once more, and the saved workout was replaced, as the question had said |
+| Machine recorded only here, Keep this device | The machine was listed, kept and saved with both sets |
+| Machine recorded only here, Use other device | Closed here, the finished workout unchanged |
+| One phone alone | No question, and the machine was saved |
+
+| 320 px | 390 px |
+| --- | --- |
+| <img width="250" alt="The question at 320 pixels, with a note that only the saved workout has" src="notes-light-after-320x640.jpg"> | <img width="250" alt="The question at 390 pixels, with two notes only the saved workout has and a set only this device has" src="notes-light-after-390x844.jpg"> |
+
+Nothing runs out sideways at 320, 360, 390 and 440 px. The other pictures above are from before this change.
+
 ## Risks
 
 - On a slow connection the question can come up to 5 seconds later (15 while the app opens). The workout stays on the device meanwhile, and Finish waits for the question too.
+- A machine used for the very first time is listed as "A saved machine", because Relay takes the names from saved workouts here.
 - With two different workouts open, the question is as before.
 - At 320 px and 200 % text the close button covers part of the title, as before; every popup shares that header.
 
