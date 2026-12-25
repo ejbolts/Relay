@@ -44,8 +44,8 @@ CONTRACT_MODULES = {
     "workout_type_exercises.py",
     "youtube_connections.py",
 }
-# Frontend files the backend tests also read: cases for rules that exist on both sides.
-BACKEND_FIXTURES = {"frontend/src/splitFollowCases.json", "frontend/src/tipSyncCases.json"}
+# Frontend files the backend tests also read: the tip merge cases check the Python port too.
+BACKEND_FIXTURES = {"frontend/src/tipSyncCases.json"}
 # Comments can quote module paths ("Alex" from "Alex Morgan", or from './old'), so they are
 # removed before a file's imports are read.
 COMMENTS = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
@@ -120,7 +120,8 @@ def select_paths(paths: list[str], root: Path = ROOT) -> Selection:
             raise ValueError("Invalid changed-file path")
         if path in DOC_FILES or path.startswith("docs/"):
             continue
-        if path in BACKEND_FIXTURES:
+        # A rule that exists on both sides has a table of cases that both suites read.
+        if path in BACKEND_FIXTURES or path.endswith("Cases.json"):
             backend = True
         if path.startswith("frontend/"):
             if shared is None:
