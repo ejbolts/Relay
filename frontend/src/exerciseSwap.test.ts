@@ -102,6 +102,55 @@ describe('muscle matching', () => {
     ).toHaveLength(1);
   });
 
+  it('puts the simplest swap first among equal matches, before recent use and the name', () => {
+    const romanianDeadlift = exercise('Romanian deadlift', {
+      Hamstrings: 1,
+      Glutes: 1,
+      'Spinal erectors': 0.5,
+    });
+    const pullThrough = exercise('Pull-through', {
+      Hamstrings: 1,
+      Glutes: 1,
+      'Spinal erectors': 0.5,
+    });
+    const powerClean = exercise('A power clean', {
+      Glutes: 1,
+      Hamstrings: 1,
+      'Spinal erectors': 0.5,
+      Quadriceps: 0.5,
+      'Upper traps': 0.5,
+    });
+    // Works the lower back harder than the original does, which counts like another muscle.
+    const deadlift = exercise('Deadlift', { Glutes: 1, Hamstrings: 1, 'Spinal erectors': 1 });
+    const ranked = rankSwapAlternatives(romanianDeadlift, [powerClean, deadlift, pullThrough], {
+      recentExerciseIds: [powerClean.id],
+    });
+    expect(ranked.map((item) => [item.exercise.id, item.match])).toEqual([
+      ['Pull-through', 100],
+      ['Deadlift', 100],
+      ['A power clean', 100],
+    ]);
+  });
+
+  it('keeps an equal match that trains the main muscle before one that only helps', () => {
+    const raise = exercise('Cable raise', { 'Side delts': 1, 'Upper traps': 0.5 });
+    const shrug = exercise('A shrug', { 'Upper traps': 1, Forearms: 0.5 });
+    const shoulderPress = exercise('Shoulder press', {
+      'Front delts': 1,
+      'Side delts': 0.5,
+      Triceps: 0.5,
+    });
+    expect(
+      rankSwapAlternatives(raise, [shrug, shoulderPress]).map((item) => [
+        item.exercise.id,
+        item.match,
+      ]),
+    ).toEqual([
+      ['Shoulder press', 33],
+      ['A shrug', 33],
+    ]);
+  });
+
   it('leaves hidden exercises out of the alternatives', () => {
     expect(
       rankSwapAlternatives(chestPress, [dumbbellBench, { ...pecDeck, hidden: true }]).map(
