@@ -19,13 +19,14 @@ from app.models import TrainingWorkout, User
 from app.profile_borders import (
     BORDERS,
     METRICS,
+    RUN_RULES,
     Window,
     border_stats,
+    counted_days,
     find_border,
     limited_borders,
-    longest_month_run,
-    longest_run,
     plates,
+    run_details,
 )
 
 BENCH, SQUAT, DEADLIFT = "Barbell Bench Press", "Back Squat", "Deadlift"
@@ -129,10 +130,11 @@ def test_each_family_climbs_in_target_and_rarity_from_tier_one():
     assert len(families) == 16
     for family, tiers in families.items():
         assert [border.tier for border in tiers] == list(range(1, len(tiers) + 1)), family
-        # One measure per family, with two exceptions: the Iron tiers count weeks of four
-        # training days, then of five, and the climbs count over 90 days, then a year.
+        # One measure per family, with three exceptions: the Iron tiers count weeks of four
+        # training days, then of five, and the climbs and the logged days count over longer
+        # windows.
         metrics = list(dict.fromkeys(border.metric for border in tiers))
-        assert len(metrics) == (2 if family in {"iron", "climb"} else 1), family
+        assert len(metrics) == {"iron": 2, "climb": 2, "streak": 3}.get(family, 1), family
         for metric in metrics:
             same = [border for border in tiers if border.metric == metric]
             for lower, higher in zip(same, same[1:], strict=False):
@@ -171,12 +173,21 @@ def test_plates_count_twenty_kilo_plates_a_side_on_a_twenty_kilo_bar():
     assert plates(20) is None and plates(40) is None and plates(80) is None
 
 
-def test_longest_run_counts_evenly_spaced_dates():
+def test_a_run_counts_each_monday_once_and_goes_on_after_two_missed():
     day = date(2026, 3, 2)
-    assert longest_run([]) == 0
-    assert longest_run([day, day, day + timedelta(days=1), day + timedelta(days=3)]) == 2
-    mondays = [day, day + timedelta(days=7), day + timedelta(days=21)]
-    assert longest_run(mondays, 7) == 2
+    rule = RUN_RULES["monday_streak"]
+
+    def best(*weeks: int) -> int:
+        days = [day + timedelta(weeks=week) for week in weeks]
+        # A Tuesday is no Monday, and a day trained twice is one day.
+        counted = counted_days([*days, *days, day + timedelta(days=1)], rule, lambda one: one)
+        through = day + timedelta(weeks=60)
+        return run_details(list(counted), rule, through, lambda one: one).best
+
+    assert best() == 0
+    assert best(0, 0, 1, 3) == 3
+    assert best(0, 1, 4) == 3
+    assert best(0, 1, 5) == 2
 
 
 def test_a_new_account_has_no_progress_because_sample_workouts_never_count(client):
@@ -301,20 +312,24 @@ def test_weight_targets_are_shown_in_the_accounts_unit(client):
     assert bench["unlocked"] is True
 
 
-def test_a_log_streak_joins_workouts_cardio_and_weigh_ins(client):
+def test_logged_days_join_workouts_cardio_and_weigh_ins(client):
     start = date(2026, 2, 2)
     workout(client, start)
     cardio(client, start + timedelta(days=1))
     for offset in range(2, 6):
         weigh_in(client, start + timedelta(days=offset))
-    assert stats(client)["log_streak"] == 6
+    assert stats(client)["logged_21_days"] == 6
     assert not borders(client)["seven-straight"]["unlocked"]
 
     cardio(client, start + timedelta(days=6))
     assert borders(client)["seven-straight"]["unlocked"]
-    # A later, shorter run does not lower the best one.
+    # The last of the 21 days counts, and later, quieter weeks do not lower the best ones.
     workout(client, start + timedelta(days=20))
-    assert stats(client)["log_streak"] == 7
+    assert stats(client)["logged_21_days"] == 8
+    workout(client, start + timedelta(days=28))
+    numbers = stats(client)
+    assert numbers["logged_21_days"] == 8
+    assert numbers["logged_90_days"] == numbers["logged_200_days"] == 9
 
 
 def test_schedule_borders_count_mondays_weeks_months_and_start_times(client):
@@ -323,14 +338,15 @@ def test_schedule_borders_count_mondays_weeks_months_and_start_times(client):
     for week, days in enumerate(((0, 1, 2, 3, 4), (0, 1, 2, 3, 4), (0, 1, 2, 4))):
         for offset in days:
             workout(client, monday + timedelta(weeks=week, days=offset))
-    # The fourth week has a Monday session only, which ends the four-a-week run.
+    # The fourth week has a Monday session only, too few for the four-a-week run.
     workout(client, monday + timedelta(weeks=3), start_time="06:10", end_time="07:00")
     workout(client, monday + timedelta(weeks=5), start_time="21:30", end_time="22:15")
     workout(client, monday + timedelta(weeks=5, days=1), start_time="00:20", end_time="01:00")
     workout(client, date(2025, 6, 10), start_time="12:00", end_time="13:00")
 
     numbers = stats(client)
-    assert numbers["monday_streak"] == 4
+    # The fifth week's Monday is missed, which the run allows.
+    assert numbers["monday_streak"] == 5
     assert numbers["week_streak"] == 3
     assert numbers["legion_weeks"] == 2
     assert numbers["early_starts"] == 1
@@ -619,7 +635,7 @@ def test_csv_imports_count_for_lift_standards_only(client):
     assert imported_stats.activity == []
     numbers = imported_stats.values
     assert numbers["bench_kg"] == 159 and numbers["bodyweight_reps"] == 5
-    for metric in ("workouts", "log_streak", "records", "tonnes", "training_hours"):
+    for metric in ("workouts", "logged_21_days", "records", "tonnes", "training_hours"):
         assert numbers[metric] == 0, metric
     listed = borders(client)
     assert {key for key, item in listed.items() if item["unlocked"]} == {
@@ -798,7 +814,7 @@ def test_only_two_backdated_entries_a_week_count(client, backdates_allowed):
     numbers = stats(client)
     # Two on time plus the first two backdated workouts; the rest, and the weigh-in, wait.
     assert numbers["workouts"] == 4
-    assert numbers["log_streak"] == 2
+    assert numbers["logged_21_days"] == 4
 
     # The allowance is per week the entries were saved in: a week later, two more count.
     with SessionLocal() as db:
@@ -907,30 +923,43 @@ def test_old_rival_beats_a_best_that_stood_for_ninety_days(client):
     assert rival["requirement"] == "Beat a strength PR that had stood for 90 days or more"
 
 
-def test_four_seasons_needs_four_training_days_a_month_in_a_row():
-    assert longest_month_run([(2025, 11), (2025, 12), (2026, 1), (2026, 3)]) == 3
-    assert longest_month_run([]) == 0
+def test_a_run_of_months_crosses_new_year_and_goes_on_after_two_missed():
+    rule = RUN_RULES["months_trained"]
+
+    def best(*months: tuple[int, int]) -> int:
+        days = [date(year, month, 1 + day) for year, month in months for day in range(4)]
+        counted = counted_days(days, rule, lambda one: one)
+        return run_details(list(counted), rule, date(2028, 1, 1), lambda one: one).best
+
+    assert best((2025, 11), (2025, 12), (2026, 1), (2026, 3)) == 4
+    assert best((2025, 11), (2025, 12), (2026, 3)) == 3
+    assert best((2025, 11), (2025, 12), (2026, 4)) == 2
+    assert best() == 0
 
 
 def test_four_seasons_counts_months_of_four_training_days(client):
     for month_start in (date(2025, 11, 3), date(2025, 12, 1), date(2026, 1, 5)):
         for offset in (0, 2, 4, 7):
             workout(client, month_start + timedelta(days=offset))
-    # Three days in February break the run.
+    # Three days in February are too few to count.
     for offset in (0, 2, 4):
         workout(client, date(2026, 2, 2) + timedelta(days=offset))
     numbers = stats(client)
     assert numbers["months_trained"] == 3
     assert borders(client)["four-seasons"]["requirement"] == (
-        "Train on 4 or more days a month for 12 months in a row"
+        "Train on 4 or more days a month for 12 months, with up to two missed in any twelve"
     )
 
 
 def test_iron_habit_and_iron_legion_count_weeks_of_four_and_five_days(client):
     listed = borders(client)
     habit, legion = listed["iron-habit"], listed["iron-legion"]
-    assert habit["requirement"] == "Work out 4 or more days a week for 16 weeks straight"
-    assert legion["requirement"] == "Work out 5 or more days a week for 26 weeks straight"
+    assert habit["requirement"] == (
+        "Work out 4 or more days a week for 16 weeks, with up to two lighter weeks in any eight"
+    )
+    assert legion["requirement"] == (
+        "Work out 5 or more days a week for 26 weeks, with up to two lighter weeks in any eight"
+    )
     # They are two tiers of one family.
     assert (habit["rarity"], habit["family"], habit["tier"]) == ("epic", "iron", 1)
     assert (legion["rarity"], legion["family"], legion["tier"]) == ("legendary", "iron", 2)
