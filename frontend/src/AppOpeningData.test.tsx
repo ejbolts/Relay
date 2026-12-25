@@ -452,8 +452,8 @@ it('keeps the screens in order when Forward finds an unsaved split', async () =>
   await open(await signedIn('rev-1'));
   await act(async () => openTipTarget({ target: 'split' }));
   await act(async () => openTipTarget({ target: 'appearance' }));
-  // The first Back only leaves the opened settings group.
-  await browserBack();
+  // What's new may lie over Settings. Back then only closes it.
+  if (document.querySelector('.release-announcement')) await browserBack();
   expect(window.location.hash).toBe('#settings');
   const entries = window.history.length;
   const question = () => document.querySelector('.discard-changes-dialog');
