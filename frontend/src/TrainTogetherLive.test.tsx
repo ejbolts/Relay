@@ -949,7 +949,7 @@ describe('TrainTogetherPartnerView', () => {
       const syncState: PartnerSyncState = {
         revision: 1,
         draft,
-        status: 'idle',
+        status: 'synced',
         notApplied: false,
         error: null,
         exercises: null,
@@ -973,10 +973,10 @@ describe('TrainTogetherPartnerView', () => {
       return container.querySelector('.tt-partner-meta')!.textContent;
     };
     const missed = { workoutDate: '2026-12-01' };
-    expect(await header(missed)).toBe('Tue 1 Dec·1 set');
+    expect(await header(missed)).toBe('Tue 1 Dec·2 sets');
     expect(container.querySelector('.tt-partner-live')).toBeNull();
-    expect(await header({ ...missed, durationOverrideMinutes: 45 })).toBe('Live 45:00·1 set');
-    expect(await header({})).toMatch(/^Live 1[45]:\d\d·1 set$/);
+    expect(await header({ ...missed, durationOverrideMinutes: 45 })).toBe('Live 45:00·2 sets');
+    expect(await header({})).toMatch(/^Live 1[45]:\d\d·2 sets$/);
   });
 
   it('honours reduced motion when scrolling to an existing exercise from the picker (finding 22)', async () => {
