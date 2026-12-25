@@ -511,6 +511,8 @@ describe('an exercise and a settings page', () => {
 
 describe('a workout under way', () => {
   beforeEach(() => {
+    // Without its slide, which ends on a timer: the step back would wait until `act` has ended.
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
     const startedAt = Date.now() - 60_000;
     writeActiveWorkoutDraft({
       version: 1,
@@ -539,7 +541,6 @@ describe('a workout under way', () => {
   const minimise = () => stepping(() => seen('.workout-sheet-grab')[0].click());
 
   it('does not come back on Back after it was put away', async () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true }));
     await mount();
     for (let round = 0; round < 2; round += 1) {
       await press('.app-tab-start');
