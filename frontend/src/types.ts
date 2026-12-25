@@ -528,6 +528,16 @@ export interface CardioWeek {
   goals: CardioGoalWeek[];
 }
 
+/** Weeks trained in a row; a streak allows two weeks off in any eight. */
+export interface WeekStreak {
+  /** Trained weeks in the streak still open; 0 when none is. */
+  weeks: number;
+  /** Trained weeks in the longest streak so far. */
+  best: number;
+  /** The current week is already trained, so another workout in it doesn't add to `weeks`. */
+  this_week: boolean;
+}
+
 export interface DashboardData {
   cardio_goals?: CardioGoalWeek[];
   /** The current week then earlier weeks, newest first; absent from dashboards cached by earlier releases. */
@@ -535,7 +545,10 @@ export interface DashboardData {
   workouts_this_week: number;
   sets_this_week: number;
   volume_this_week_kg: number;
+  /** Days in a row, which only the native app shows. */
   current_streak: number;
+  /** Absent from older servers and from dashboards cached by earlier releases. */
+  week_streak?: WeekStreak | null;
   total_cardio_sessions: number;
   cardio_minutes_this_week: number;
   cardio_energy_periods: CardioEnergyPeriod[];
@@ -1683,7 +1696,10 @@ export type SharedCardioSession = Pick<
 /** Complete calendar data for the viewed account, independent of workout list filters. */
 export interface SharedConsistency {
   heatmap: HeatmapDay[];
+  /** Days in a row, which only the native app shows. */
   current_streak: number;
+  /** Absent from older servers. */
+  week_streak?: WeekStreak | null;
   training_days: number;
   workout_types: WorkoutType[];
   /** The member's split while it is on; absent from servers before it was shared. */

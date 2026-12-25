@@ -72,6 +72,9 @@ import { HistoryWorkoutCard } from './HistoryWorkoutCard';
 import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 import { EmptyState } from './EmptyState';
+import { HOME_READS_SHOWN, missingRead, SCREEN_READS } from './homePendingReads';
+import { HomeReadProblem, type HomeReadsView } from './HomeReadProblem';
+import { LoadingState } from './LoadingState';
 import { ProgressScreen } from './lazyScreens';
 
 const categoryNames: Record<WorkoutCategory, string> = {
@@ -88,6 +91,7 @@ export function HistoryScreen({
   exerciseLibrary,
   dataRevision,
   workouts,
+  homeReads,
   syncingWorkoutIds = [],
   categoryColors,
   measurements,
@@ -122,11 +126,14 @@ export function HistoryScreen({
   onOpenSettings,
   accountActions,
   rootRequest = 0,
+  hasCardio = false,
   cardioTrendRequest = 0,
 }: {
   exerciseLibrary: ExerciseLibraryState;
   dataRevision: string | null;
   workouts: TrackedWorkout[];
+  /** Where the dashboard and the workouts stand, so a missing one is never an empty log. */
+  homeReads?: HomeReadsView;
   /** Finished workouts still syncing, shown from this device's copy without their actions. */
   syncingWorkoutIds?: string[];
   categoryColors: WorkoutTypeColors;
@@ -163,6 +170,8 @@ export function HistoryScreen({
   accountActions?: ReactNode;
   /** Each increase returns from an exercise's detail to the list (the tab bar's re-tap). */
   rootRequest?: number;
+  /** The account has logged cardio, so Sessions keeps the place of its cardio week. */
+  hasCardio?: boolean;
   /** Each increase opens the cardio trend page, where heart-rate zones are edited. */
   cardioTrendRequest?: number;
 }) {
@@ -306,6 +315,10 @@ export function HistoryScreen({
     },
     { label: 'New exercise', icon: 'plus', run: openExerciseCreation },
   ];
+  const reads = homeReads?.reads ?? HOME_READS_SHOWN;
+  // The dashboard has the calendar's days and the total; the sessions are the workouts.
+  const dashboardMissing = missingRead(reads, 'dashboard');
+  const workoutsMissing = missingRead(reads, 'workouts');
   const totalWorkouts = Math.max(historySummary?.total_workouts ?? 0, workouts.length);
 
   // Jumping to an older page reads earlier months, one chunk per loaded start, until that page's
@@ -516,7 +529,11 @@ export function HistoryScreen({
       ) : (
         <>
           <PageHeader
-            eyebrow={`${totalWorkouts} ${totalWorkouts === 1 ? 'workout' : 'workouts'} logged`}
+            eyebrow={
+              dashboardMissing
+                ? 'Your workouts'
+                : `${totalWorkouts} ${totalWorkouts === 1 ? 'workout' : 'workouts'} logged`
+            }
             title="Training"
             onOpenSettings={onOpenSettings}
             accountActions={accountActions}
@@ -617,6 +634,11 @@ export function HistoryScreen({
             exerciseLibrary={exerciseLibrary}
             dataRevision={dataRevision}
             exercises={exercises}
+            exercisesProblem={
+              homeReads && missingRead(reads, 'exercises') ? (
+                <HomeReadProblem view={homeReads} names={SCREEN_READS.progress} loadingLine />
+              ) : undefined
+            }
             personalRecords={personalRecords}
             measurements={measurements}
             onOpenWorkout={(workoutId, exerciseId) => onOpenWorkout(workoutId, exerciseId)}
@@ -644,6 +666,7 @@ export function HistoryScreen({
           {!machineFilter && (
             <CardioWeekStrip
               view="week"
+              hasCardio={hasCardio}
               dataRevision={dataRevision}
               exercises={exercises}
               onDataChange={onDataChange}
@@ -696,44 +719,57 @@ export function HistoryScreen({
             </section>
           ) : (
             <>
-              <section
-                className="history-calendar-panel calendar-panel pulse-card"
-                aria-label="Workout calendar"
-              >
-                <header className="pulse-card-header history-calendar-header">
-                  <h2>Calendar</h2>
-                  {(workouts.length > 0 || hasOlder) && (
-                    <button
-                      type="button"
-                      className="history-machine-filter"
-                      aria-label="Filter by machine"
-                      title="Filter by machine"
-                      aria-haspopup="dialog"
-                      onClick={() => setMachinePickerOpen(true)}
-                    >
-                      <Icon name="filter" />
-                    </button>
-                  )}
-                </header>
-                <InteractiveWorkoutCalendar
-                  entries={heatmap}
-                  workouts={workouts}
-                  olderHistory={olderHistory}
-                  split={trainingSplit}
-                  categoryColors={categoryColors}
-                  activeWorkout={activeWorkout}
-                  activeWorkoutDate={activeWorkoutDate}
-                  onResumeWorkout={onResumeWorkout}
-                  onEditWorkout={onEdit}
-                  onOpenWorkout={revealWorkout}
-                  onStartWorkout={onStartWorkout}
-                  onReplaceActiveWorkout={onReplaceActiveWorkout}
-                  onEditSplit={onEditSplit}
-                  hiddenCategories={hiddenTypes}
-                  onHiddenCategoriesChange={setHiddenTypes}
+              {/* One card speaks for whichever of the calendar and the sessions is missing. */}
+              {homeReads && (
+                <HomeReadProblem
+                  view={homeReads}
+                  names={SCREEN_READS.history}
+                  loadingLine={!!dashboardMissing}
                 />
-              </section>
-              {!workouts.length && !hasOlder && (
+              )}
+              {!dashboardMissing && (
+                <section
+                  className="history-calendar-panel calendar-panel pulse-card"
+                  aria-label="Workout calendar"
+                >
+                  <header className="pulse-card-header history-calendar-header">
+                    <h2>Calendar</h2>
+                    {(workouts.length > 0 || hasOlder) && (
+                      <button
+                        type="button"
+                        className="history-machine-filter"
+                        aria-label="Filter by machine"
+                        title="Filter by machine"
+                        aria-haspopup="dialog"
+                        onClick={() => setMachinePickerOpen(true)}
+                      >
+                        <Icon name="filter" />
+                      </button>
+                    )}
+                  </header>
+                  <InteractiveWorkoutCalendar
+                    entries={heatmap}
+                    workouts={workouts}
+                    olderHistory={olderHistory}
+                    split={trainingSplit}
+                    categoryColors={categoryColors}
+                    activeWorkout={activeWorkout}
+                    activeWorkoutDate={activeWorkoutDate}
+                    onResumeWorkout={onResumeWorkout}
+                    onEditWorkout={onEdit}
+                    onOpenWorkout={revealWorkout}
+                    onStartWorkout={onStartWorkout}
+                    onReplaceActiveWorkout={onReplaceActiveWorkout}
+                    onEditSplit={onEditSplit}
+                    hiddenCategories={hiddenTypes}
+                    onHiddenCategoriesChange={setHiddenTypes}
+                  />
+                </section>
+              )}
+              {!dashboardMissing &&
+                workoutsMissing === 'waiting' &&
+                homeReads?.wait === 'opening' && <LoadingState message="Loading your workouts…" />}
+              {!dashboardMissing && !workoutsMissing && !workouts.length && !hasOlder && (
                 <EmptyState
                   title="Your log is empty"
                   body="Your completed workouts will show up here."
@@ -741,7 +777,7 @@ export function HistoryScreen({
                   onAction={() => onStartWorkout()}
                 />
               )}
-              {(workouts.length > 0 || hasOlder) && (
+              {(workouts.length > 0 || (hasOlder && !workoutsMissing)) && (
                 <div className="history-session-pages" ref={sessionListRef}>
                   {pageNeedsOlder ? (
                     <div className="history-page-status" role={olderError ? 'alert' : 'status'}>

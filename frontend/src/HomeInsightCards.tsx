@@ -16,6 +16,7 @@ import {
   type MuscleFreshness,
 } from './homeInsights';
 import type { CardioDistanceSettings, ExerciseSpotlightSettings } from './homeLayout';
+import { missingFigures, type MissingRead } from './homePendingReads';
 import { PresenceAvatar } from './PresenceAvatar';
 import { presenceStatus } from './presence';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -74,12 +75,15 @@ const loadCardioOverview = () => api.cardioOverview();
 
 export function BodyGoalCard({
   measurements,
+  missing = null,
   today,
   weightUnit,
   revision,
   onOpenBody,
 }: {
   measurements: BodyMeasurement[];
+  /** Set while the check-ins are still on their way, or could not be loaded. */
+  missing?: MissingRead | null;
   today: string;
   weightUnit: WeightUnit;
   revision?: unknown;
@@ -108,7 +112,9 @@ export function BodyGoalCard({
       ) : !goal ? (
         <p className="pulse-empty-line">Set a body-weight goal on Body to follow it here.</p>
       ) : !progress ? (
-        <p className="pulse-empty-line">Log your weight to see your progress.</p>
+        <p className="pulse-empty-line">
+          {missing ? missingFigures(missing, 'check-ins') : 'Log your weight to see your progress.'}
+        </p>
       ) : (
         <>
           <div className="insight-headline">
@@ -293,7 +299,14 @@ export function ExerciseSpotlightSettingsForm({
 const FULL_FRESHNESS = 10;
 const COMPACT_FRESHNESS = 3;
 
-export function MuscleFreshnessCard({ muscles }: { muscles: MuscleFreshness[] }) {
+export function MuscleFreshnessCard({
+  muscles,
+  missing = null,
+}: {
+  muscles: MuscleFreshness[];
+  /** Set while the sets they come from are still on their way, or could not be loaded. */
+  missing?: MissingRead | null;
+}) {
   const titleId = useId();
   const listId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -303,7 +316,11 @@ export function MuscleFreshnessCard({ muscles }: { muscles: MuscleFreshness[] })
         <h2 id={titleId}>Muscle freshness</h2>
       </header>
       {muscles.length === 0 ? (
-        <p className="pulse-empty-line">Log a workout to see which muscles are fresh.</p>
+        <p className="pulse-empty-line">
+          {missing
+            ? missingFigures(missing, 'sets')
+            : 'Log a workout to see which muscles are fresh.'}
+        </p>
       ) : (
         <>
           {/* Most rested first; collapsed cards show ten muscles, or three at compact width. */}
@@ -475,6 +492,7 @@ export function FriendsWeekCard({
   active,
   you,
   workouts,
+  missing = null,
   today,
   weekStartDay,
   revision,
@@ -485,6 +503,8 @@ export function FriendsWeekCard({
   active: boolean;
   you: Pick<User, 'display_name' | 'username' | 'profile_photo_url' | 'profile_border'>;
   workouts: TrackedWorkout[];
+  /** Set while your own workouts are still on their way, or could not be loaded. */
+  missing?: MissingRead | null;
   today: string;
   weekStartDay: number;
   revision?: unknown;
@@ -534,6 +554,8 @@ export function FriendsWeekCard({
         <p className="pulse-empty-line">Share your profile to compare weeks with friends.</p>
       ) : rows.length < 2 ? (
         <p className="pulse-empty-line">Add friends to compare your weeks.</p>
+      ) : missing ? (
+        <p className="pulse-empty-line">{missingFigures(missing, 'workouts')}</p>
       ) : (
         <>
           <p className="week-board-summary insight-compact-only">

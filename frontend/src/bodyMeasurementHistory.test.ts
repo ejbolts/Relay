@@ -4,10 +4,12 @@ import {
   bodyGoalOn,
   bodyGoalName,
   maintenanceStatus,
+  movedTowardsGoal,
   bodyHistoryWithWeightChanges,
   summarizeBodyHistory,
   weightChangeAmount,
 } from './bodyMeasurementHistory';
+import { addDays } from './trainingSummary';
 
 const measurements = [
   { measurement_date: '2026-10-01', weight_kg: 90, body_fat_pct: null },
@@ -160,6 +162,22 @@ describe('bodyweight history changes', () => {
     expect(crossing[0].weight_change?.status).toBe('neutral');
   });
 
+  it('is neither for nor against going further once a loss or gain goal is reached', () => {
+    const statuses = (weights: number[], goals: typeof cut) =>
+      bodyHistoryWithWeightChanges(dated(weights), goals, byDate).map(
+        (row) => row.weight_change?.status ?? null,
+      );
+    // Newest first: past the goal, back up to just above it, further past it, and reaching it.
+    expect(statuses([80.5, 79.4, 79, 79.6, 81], cut)).toEqual([
+      'unfavorable',
+      'neutral',
+      'neutral',
+      'favorable',
+      null,
+    ]);
+    expect(statuses([91, 90.2, 89], bulk)).toEqual(['neutral', 'favorable', null]);
+  });
+
   it('treats movement inside the band as neutral and rewards approaching it from either side', () => {
     const band = { ...goal('2026-01-01', 84, 84), maintenance_min_kg: 82, maintenance_max_kg: 86 };
     for (const [current, previous, status] of [
@@ -232,6 +250,23 @@ describe('bodyweight history changes', () => {
     expect(rows.at(-1)?.weight_change).toBeNull();
     expect(entries[0]).toEqual({ measurement_date: '2026-10-20', weight_kg: 80 });
   });
+
+  it('says nothing for or against a loss to a low weight in a history row', () => {
+    const lose = [{ start_date: '2026-01-01', start_weight_kg: 66, target_weight_kg: 45 }];
+    const rows = dated([59.5, 60.5, 61]);
+    const statuses = (sex?: 'male' | 'female') =>
+      bodyHistoryWithWeightChanges(rows, lose, byDate, sex).map(
+        (row) => row.weight_change?.status ?? null,
+      );
+    expect(statuses('male')).toEqual(['neutral', 'favorable', null]);
+    expect(statuses()).toEqual(['neutral', 'favorable', null]);
+    expect(statuses('female')).toEqual(['favorable', 'favorable', null]);
+    // Against a goal to gain, the same loss is still a step away from it.
+    const gain = [{ start_date: '2026-01-01', start_weight_kg: 58, target_weight_kg: 70 }];
+    expect(bodyHistoryWithWeightChanges(rows, gain, byDate, 'male')[0].weight_change?.status).toBe(
+      'unfavorable',
+    );
+  });
 });
 
 describe('bodyweight goal kinds', () => {
@@ -246,6 +281,131 @@ describe('bodyweight goal kinds', () => {
     expect(bodyGoalOn(goals, '2026-08-31')).toBeNull();
     expect(bodyGoalOn(goals, '2026-10-16')).toBe(goals[0]);
     expect(bodyGoalOn(goals, '2026-10-17')).toBe(goals[1]);
+  });
+
+  const goalFrom = (start: number, target: number, range?: [number, number]) => ({
+    start_date: '2026-01-01',
+    start_weight_kg: start,
+    target_weight_kg: target,
+    maintenance_min_kg: range?.[0] ?? null,
+    maintenance_max_kg: range?.[1] ?? null,
+  });
+  /** From one weight to another in `days`, ending 20 October. */
+  const moved = (
+    goal: Parameters<typeof movedTowardsGoal>[0],
+    from: number,
+    to: number,
+    { days = 30, sex = 'male' }: { days?: number; sex?: 'male' | 'female' | null } = {},
+  ) =>
+    movedTowardsGoal(
+      goal,
+      from,
+      { measurement_date: '2026-10-20', weight_kg: to },
+      [{ measurement_date: addDays('2026-10-20', -days), weight_kg: from }],
+      sex,
+    );
+
+  it('knows a change towards the goal, whichever way the goal goes', () => {
+    const lose = goalFrom(90, 82);
+    expect(moved(lose, 86, 85)).toBe(true);
+    expect(moved(lose, 85, 86)).toBe(false);
+    // The check-in that reaches the goal still counts; losing more after it does not.
+    expect(moved(lose, 82.4, 81.8)).toBe(true);
+    expect(moved(lose, 81.8, 81)).toBe(false);
+
+    const gain = goalFrom(80, 84);
+    expect(moved(gain, 81, 82)).toBe(true);
+    expect(moved(gain, 82, 81)).toBe(false);
+    expect(moved(gain, 84.2, 85)).toBe(false);
+
+    expect(moved(lose, 85, 85)).toBe(false);
+    expect(moved(null, 86, 85)).toBe(false);
+  });
+
+  it('counts coming back to a range, but not falling out on its other side', () => {
+    const keep = goalFrom(83, 83, [82, 84]);
+    expect(moved(keep, 85, 84.4)).toBe(true);
+    expect(moved(keep, 85, 82)).toBe(true);
+    expect(moved(keep, 81, 81.6)).toBe(true);
+    expect(moved(keep, 81, 84)).toBe(true);
+    expect(moved(keep, 82.5, 83.5)).toBe(false);
+    expect(moved(keep, 83, 85)).toBe(false);
+    // Nearer to the range than before, but past it.
+    expect(moved(keep, 87, 81)).toBe(false);
+    expect(moved(keep, 78, 84.5)).toBe(false);
+    // A goal from before ranges keeps one weight.
+    expect(moved(goalFrom(80, 80), 82, 80)).toBe(true);
+    expect(moved(goalFrom(80, 80), 82, 78.5)).toBe(false);
+    expect(moved(goalFrom(80, 80), 77, 81)).toBe(false);
+  });
+
+  it('never praises a loss that ends at a low weight, whatever the goal', () => {
+    const lose = goalFrom(66, 45);
+    // 60 kg for a man or an unset sex, 50 kg for a woman: the limits "Goal reached" uses.
+    expect(moved(lose, 61, 60)).toBe(true);
+    expect(moved(lose, 61, 59.9)).toBe(false);
+    expect(moved(lose, 61, 59.9, { sex: null })).toBe(false);
+    expect(moved(lose, 61, 59.9, { sex: 'female' })).toBe(true);
+    expect(moved(lose, 51, 50, { sex: 'female' })).toBe(true);
+    expect(moved(lose, 51, 49.9, { sex: 'female' })).toBe(false);
+    // Down into a range that is itself low.
+    expect(moved(goalFrom(56, 56, [55, 57]), 59, 58)).toBe(false);
+    // Gaining from a low weight is still good news.
+    expect(moved(goalFrom(45, 60), 46, 47)).toBe(true);
+    expect(moved(goalFrom(56, 56, [55, 57]), 53, 54)).toBe(true);
+  });
+
+  it('does not praise a loss far past the target or a fast one', () => {
+    // More than 3% below the target of 80 kg, in one step from above it.
+    expect(moved(goalFrom(90, 80), 82, 77.6)).toBe(true);
+    expect(moved(goalFrom(90, 80), 82, 77.5)).toBe(false);
+    // 2.5% for water and 1% a week: 4 kg of 100 in two weeks is fine, 5 kg is not.
+    expect(moved(goalFrom(110, 80), 100, 96, { days: 14 })).toBe(true);
+    expect(moved(goalFrom(110, 80), 100, 95, { days: 14 })).toBe(false);
+    expect(moved(goalFrom(110, 80), 100, 95, { days: 21 })).toBe(true);
+    // Gaining fast is not a loss.
+    expect(moved(goalFrom(70, 90), 72, 80, { days: 7 })).toBe(true);
+  });
+
+  it('praises a loss back into a maintenance range by the same rule', () => {
+    const keep = goalFrom(83, 83, [82, 84]);
+    expect(moved(keep, 90, 83, { days: 1 })).toBe(false);
+    // 2.5% for water and 1% a week, as for a goal to lose.
+    expect(moved(keep, 85, 83.5, { days: 1 })).toBe(true);
+    expect(moved(keep, 90, 84, { days: 28 })).toBe(false);
+    expect(moved(keep, 90, 84, { days: 35 })).toBe(true);
+    // A wide range is good down to its lower end, however far that is from its middle.
+    const wide = goalFrom(85, 85, [80, 90]);
+    expect(moved(wide, 91, 80.5, { days: 90 })).toBe(true);
+    // Up into the range has no such limit.
+    expect(moved(keep, 76, 83, { days: 7 })).toBe(true);
+  });
+
+  it('keeps a rapid loss grey even when it returns to the maintenance band', () => {
+    const history = [
+      { measurement_date: '2026-10-20', weight_kg: 83 },
+      { measurement_date: '2026-10-19', weight_kg: 90 },
+    ];
+    const goal = { ...goalFrom(83, 83, [82, 84]), start_date: '2026-01-01' };
+    const [row] = bodyHistoryWithWeightChanges(history, [goal], (item) => item.measurement_date);
+    expect(row.weight_change?.status).toBe('neutral');
+  });
+
+  it('measures a fast loss against every check-in before it, not only the last one', () => {
+    const lose = goalFrom(110, 80);
+    const weighIn = (measurement_date: string, weight_kg: number) => ({
+      measurement_date,
+      weight_kg,
+    });
+    const day = weighIn('2026-10-20', 94);
+    const slow = [weighIn('2026-10-13', 94.5), weighIn('2026-09-01', 98)];
+    expect(movedTowardsGoal(lose, 94.5, day, slow, 'male')).toBe(true);
+    const fast = [weighIn('2026-10-13', 94.5), weighIn('2026-10-06', 100)];
+    expect(movedTowardsGoal(lose, 94.5, day, fast, 'male')).toBe(false);
+    // Later check-ins don't change what was said about an earlier one.
+    expect(movedTowardsGoal(lose, 94.5, day, [...slow, weighIn('2026-10-27', 120)], 'male')).toBe(
+      true,
+    );
   });
 });
 

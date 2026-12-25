@@ -87,6 +87,25 @@ describe('training blocks', () => {
     await act(async () => copy.answer(blocks('Saved block')));
     expect(container.textContent).toBe('Server block loaded');
   });
+
+  it('stay loaded while a refresh reads them again', async () => {
+    vi.spyOn(api.trainingBlocks, 'get').mockResolvedValue({ blocks: [] });
+    vi.spyOn(api.saved, 'trainingBlocks').mockResolvedValue(null);
+    await show(
+      <TrainingBlocksProvider>
+        <Shown />
+      </TrainingBlocksProvider>,
+    );
+    expect(container.textContent).toBe(' loaded');
+
+    const again = held<TrainingBlocks>();
+    vi.mocked(api.trainingBlocks.get).mockReturnValue(again.promise);
+    await act(async () => window.dispatchEvent(new Event('training-data-refreshed')));
+    // Home's "Start a block" card shows only once they are known, so it must not blink.
+    expect(container.textContent).toBe(' loaded');
+    await act(async () => again.answer(blocks('Server block')));
+    expect(container.textContent).toBe('Server block loaded');
+  });
 });
 
 describe('training preferences', () => {
