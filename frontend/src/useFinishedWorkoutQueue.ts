@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiError, isConnectionFailure, isWorkoutConflict } from './api';
+import { api, ApiError, isWorkoutConflict } from './api';
 import { isClientOutdated } from './clientVersion';
-import { missingMovements, withReplacedExercises } from './missingExercises';
-import { bringBackExercises } from './serverExercises';
+import { withMissingExercises } from './serverExercises';
 import {
   finishedSaveFailure,
   finishedSaveRetryDelayMs,
@@ -42,28 +41,6 @@ export interface SavedFromQueue {
   finished: FinishedWorkout;
   /** Finished workouts still waiting to send after this one. */
   remaining: number;
-}
-
-/**
- * A refused workout can hold an exercise that no longer exists, such as one whose import was
- * undone on another device. It gets that exercise again, or the account's own of the same name:
- * `again` when it can be sent once more, otherwise what the member needs to know, if anything.
- * Null when the connection was lost: that says nothing about the workout.
- */
-async function withMissingExercises(
-  item: FinishedWorkout,
-): Promise<{ again: FinishedWorkout | null; missing: boolean } | null> {
-  try {
-    const { exercises, replacements, error } = await bringBackExercises(item.movements);
-    if (isConnectionFailure(error)) return null;
-    const next = withReplacedExercises(item, replacements);
-    const missing = missingMovements(next.movements, exercises).length > 0;
-    return { again: replacements.size > 0 && !missing ? next : null, missing };
-  } catch (reason) {
-    if (isConnectionFailure(reason)) return null;
-    // The refusal stands; reviewing the workout tries again.
-    return { again: null, missing: false };
-  }
 }
 
 function ownedBy(userId: string | null) {
