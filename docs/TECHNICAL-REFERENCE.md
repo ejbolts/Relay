@@ -519,10 +519,17 @@ the workout saves with both: a set without a machine beside a machine (apps woul
 machine setting with two values, two supersets with other exercises, more than 100 sets, notes over the account's limit for one exercise, planned sets with
 different rep ranges, and always cardio. Every cardio entry is a session of its own: climb, the
 longest run, pace and zone are per session, so joining two would change records, borders and
-badges. When the sessions are worked out again (a save, or the first start of a new release),
-each entry goes on with the numbers typed on its own session (`own_cardio_metrics`). A workout
-that an earlier release left with an exercise twice stays as it is until it is edited and saved.
-Test with `backend/tests/test_exercise_merge.py`, `backend/tests/test_repeated_exercises.py`,
+badges. A workout that an earlier release left with an exercise twice stays as it is until it is
+edited and saved.
+
+Apps save a workout as a whole and don't say which entry is which. `entries_before` compares the
+save with the stored workout before replacing it and reads the change that keeps, in this order,
+the most entries exactly as they were, the most notes and sets, the old order, and the most single
+values. The cardio session moves along with its entry, with its id and the numbers typed on it, and
+so do set fields that an older app leaves out. Two readings can be equally likely, such as one of
+two runs without notes deleted and the other corrected to be like it.
+Test with `backend/tests/test_same_entry.py`, `backend/tests/test_exercise_merge.py`,
+`backend/tests/test_repeated_exercises.py`,
 `backend/tests/test_merge_keeps_history.py` (generated histories),
 `ExerciseMergeDialog.test.tsx` and workout recovery tests.
 
