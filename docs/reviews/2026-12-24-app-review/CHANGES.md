@@ -757,3 +757,14 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Plan:** The usual pattern for calendars: one stop for the whole grid. Nothing changes for touch.
 - **Done when:** The calendar can be used with a keyboard alone and a screen reader names each day; the pictures at phone sizes are the same as before.
 - **Status:** Being built.
+
+### E6. A run after lifting completes the cardio day
+
+- **Change:** Cardio entered by hand after lifting on the same day moves a split on to the next day.
+- **Why:** The cardio form saves no start time, and the server counts a session without one first. With Upper, Cardio, Lower, an
+  Upper and then a run on the same day leave Up next on Cardio. The released app does this too. Found while fixing #739.
+- **Plan:** The server and the app both count a day's sessions in the order they were done (E1's rule). A split that is under way
+  never jumps back.
+- **Done when:** That example ends on Lower, before and after syncing; in random cases app and server agree, and no split under
+  way goes back.
+- **Status:** Being built, on E1 and #739.
