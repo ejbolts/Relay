@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from itertools import groupby
+from itertools import groupby, permutations
 from typing import NamedTuple
 
 from fastapi import HTTPException
@@ -30,7 +30,10 @@ TRAINING_SPLIT_SHIFTS_KEY = "training_split_shifts"
 MISSED_DAYS_LOOKBACK = timedelta(days=366)
 # Earlier days count as they always did, so a split that has moved on since stays where it is.
 # The same day is in frontend/src/trainingSplit.ts.
-UNTIMED_CAN_COUNT_LAST_FROM = date(2027, 1, 4)
+ANY_ORDER_FROM = date(2027, 1, 4)
+# Other orders are tried for up to this many workouts of one day, which is 24 orders. A day with
+# more counts in the order given.
+MOST_WORKOUTS_IN_ANY_ORDER = 4
 
 
 def saved_training_split(db: Session, user_id: str) -> TrainingSplit | None:
@@ -99,15 +102,6 @@ class SplitProgress:
     missed: tuple[tuple[date, list[str]], ...] = ()
 
 
-class SplitWorkout(NamedTuple):
-    """A logged workout as a split counts it: its type or built-in category."""
-
-    day: date
-    type_id: str
-    # Whether it has a start time.
-    timed: bool
-
-
 class SplitDay(NamedTuple):
     # Where the split stands after the day's workouts, how many steps on that is, and those done.
     index: int
@@ -137,27 +131,37 @@ def _replay(steps: list[list[str]], index: int, types: Sequence[str]) -> SplitDa
     return SplitDay(index, moved, done)
 
 
-def _do_day(steps: list[list[str]], index: int, workouts: Sequence[SplitWorkout]) -> SplitDay:
-    """A day's workouts in the order they count: those without a start time first.
+def _names_done_day(steps: list[list[str]], day: SplitDay) -> bool:
+    """Whether the split's next day has the types of one done that same day."""
+    return any(steps[step] == steps[day.index] for step in day.done)
 
-    When they were done is unknown. Counted first, a run after Upper leads Upper, Cardio, Lower
-    past Upper, and Upper then round to Cardio again. So if the split comes round to a step that
-    the day's workouts do either way, they count last where that is the shorter way: Up next then
-    names a later step, never one before it.
+
+def _do_day(steps: list[list[str]], index: int, types: Sequence[str], any_order: bool) -> SplitDay:
+    """A day's workouts, which count by start time and those without one first.
+
+    That order can lead a split past the day's own work: a run without a start time takes Upper,
+    Cardio, Lower past Upper, and Upper then leads round to Cardio again. So when the next day
+    would be one just done, the shortest way through the split that the same workouts allow in
+    another order counts, first of all one that doesn't name a day just done.
     """
-    timed = [workout.type_id for workout in workouts if workout.timed]
-    untimed = [workout.type_id for workout in workouts if not workout.timed]
-    first = _replay(steps, index, untimed + timed)
-    if workouts[0].day >= UNTIMED_CAN_COUNT_LAST_FROM:
-        last = _replay(steps, index, timed + untimed)
-        if first.index in first.done & last.done and last.moved < first.moved:
-            return last
-    return first
+    given = _replay(steps, index, types)
+    if (
+        not any_order
+        or len(types) > MOST_WORKOUTS_IN_ANY_ORDER
+        or not _names_done_day(steps, given)
+    ):
+        return given
+    others = (_replay(steps, index, order) for order in permutations(types))
+    return min(
+        (day for day in others if day.moved < given.moved),
+        key=lambda day: (_names_done_day(steps, day), day.moved),
+        default=given,
+    )
 
 
 def follow_progress(
     split: TrainingSplit,
-    logged: list[SplitWorkout],
+    logged: list[tuple[date, str]],
     today: date,
     shifts: Sequence[SplitShift] = (),
 ) -> SplitProgress:
@@ -176,7 +180,9 @@ def follow_progress(
     index, rested = 0, False
     missed: list[tuple[date, list[str]]] = []
     shift_on = {shift.from_date: shift for shift in shifts}
-    by_day = {day: list(items) for day, items in groupby(logged, lambda workout: workout.day)}
+    by_day = {
+        day: [type_id for _, type_id in items] for day, items in groupby(logged, lambda x: x[0])
+    }
     day = split.start_date
     progressed = False
     while day <= today:
@@ -186,7 +192,7 @@ def follow_progress(
             index = shift.step
             reached.add(index)
         if day in by_day:
-            did = _do_day(steps, index, by_day[day])
+            did = _do_day(steps, index, by_day[day], day >= ANY_ORDER_FROM)
             index = did.index
             reached |= {(step + 1) % size for step in did.done}
             progressed = bool(did.done)
@@ -228,13 +234,14 @@ def calendar_missed_days(
     return missed
 
 
-def logged_split_workouts(db: Session, user_id: str, start: date, end: date) -> list[SplitWorkout]:
+def logged_split_workouts(
+    db: Session, user_id: str, start: date, end: date
+) -> list[tuple[date, str]]:
     rows = db.execute(
         select(
             TrainingWorkout.workout_date,
             TrainingWorkout.workout_type_id,
             TrainingWorkout.category,
-            TrainingWorkout.start_time,
         )
         .where(
             TrainingWorkout.user_id == user_id,
@@ -248,10 +255,7 @@ def logged_split_workouts(db: Session, user_id: str, start: date, end: date) -> 
             TrainingWorkout.created_at,
         )
     )
-    return [
-        SplitWorkout(day, type_id or category.value, start_time is not None)
-        for day, type_id, category, start_time in rows
-    ]
+    return [(day, type_id or category.value) for day, type_id, category in rows]
 
 
 def split_progress(
@@ -282,9 +286,8 @@ def split_read(
     elif progress:
         missed = progress.missed
     else:
-        logged = logged_split_workouts(db, user_id, since, today)
         missed = calendar_missed_days(
-            split, [(day, type_id) for day, type_id, _ in logged], since, today, shifts
+            split, logged_split_workouts(db, user_id, since, today), since, today, shifts
         )
     return TrainingSplitRead(
         **split.model_dump(),

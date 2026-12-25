@@ -52,16 +52,12 @@ function movesOn(
   const counted = [...once.values()]
     .filter((workout) => !workout.is_sample && !waiting.has(workout.id))
     .sort((left, right) => left.created_at.localeCompare(right.created_at));
-  // The server's order: by start time, then as they reached it.
+  // The server's order: by start time, those without one first, then as they reached it.
   const startTime = (workout: TrackedWorkout) => (workout.start_time ?? '').slice(0, 5);
   const inOrder = (items: readonly TrackedWorkout[]) =>
     [...items]
       .sort((left, right) => startTime(left).localeCompare(startTime(right)))
-      .map((workout) => ({
-        date: workout.workout_date,
-        typeId: loggedTypeId(workout),
-        timed: Boolean(workout.start_time),
-      }));
+      .map((workout) => ({ date: workout.workout_date, typeId: loggedTypeId(workout) }));
   // Nothing before its latest skip matters. Without one it began on its first day or, with older
   // workouts not loaded here, on any day that leads to where the server says it stands.
   const { shift, start_date, steps } = split;

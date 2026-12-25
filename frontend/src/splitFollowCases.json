@@ -361,6 +361,53 @@
       "today": "2027-01-04",
       "then": 2,
       "done": "2027-01-04"
+    },
+    {
+      "name": "so it does where the split has the same days twice",
+      "split": [["upper"], ["cardio"], ["lower"], [], ["upper"], ["cardio"], ["lower"]],
+      "counted": [["2027-01-04", "upper", "17:00"]],
+      "seen": "2027-01-04",
+      "next": 1,
+      "waiting": [["2027-01-04", "cardio", null]],
+      "today": "2027-01-04",
+      "then": 2,
+      "done": "2027-01-04"
+    },
+    {
+      "name": "a run at 07:00 does too, so giving the run its time later moves nothing",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2027-01-04", "upper", "17:00"]],
+      "seen": "2027-01-04",
+      "next": 1,
+      "waiting": [["2027-01-04", "cardio", "07:00"]],
+      "today": "2027-01-04",
+      "then": 2,
+      "done": "2027-01-04"
+    },
+    {
+      "name": "and Upper without a time after a run without one",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2027-01-04", "cardio", null]],
+      "seen": "2027-01-04",
+      "next": 2,
+      "waiting": [["2027-01-04", "upper", null]],
+      "today": "2027-01-04",
+      "then": 2,
+      "done": null
+    },
+    {
+      "name": "the two without a time do two days, the run entered first",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [],
+      "seen": "2027-01-04",
+      "next": 0,
+      "waiting": [
+        ["2027-01-04", "cardio", null],
+        ["2027-01-04", "upper", null]
+      ],
+      "today": "2027-01-04",
+      "then": 2,
+      "done": "2027-01-04"
     }
   ]
 }

@@ -86,21 +86,34 @@ export function followsWorkouts(split: TrainingSplit): boolean {
 export interface SplitWorkout {
   date: string;
   typeId: string;
-  /** Whether it has a start time. */
-  timed: boolean;
 }
 
 /**
  * Earlier days count as they always did, so a split that has moved on since stays where it is.
  * The same day is in backend/app/training_split.py.
  */
-const UNTIMED_CAN_COUNT_LAST_FROM = '2027-01-04';
+const ANY_ORDER_FROM = '2027-01-04';
 
 /**
- * A day's workouts, in this order, from a split on `index`: where it stands after them, how many
- * steps on that is, and those done.
+ * Other orders are tried for up to this many workouts of one day, which is 24 orders. A day with
+ * more counts in the order given.
  */
-function replay(steps: readonly string[][], index: number, workouts: readonly SplitWorkout[]) {
+const MOST_WORKOUTS_IN_ANY_ORDER = 4;
+
+interface SplitDay {
+  /** Where the split stands after the day's workouts, and how many steps on that is. */
+  index: number;
+  moved: number;
+  /** The steps they did. */
+  done: Set<number>;
+}
+
+/** A day's workouts, in this order, from a split on `index`. */
+function replay(
+  steps: readonly string[][],
+  index: number,
+  workouts: readonly SplitWorkout[],
+): SplitDay {
   const size = steps.length;
   let moved = 0;
   const done = new Set<number>();
@@ -123,27 +136,48 @@ function replay(steps: readonly string[][], index: number, workouts: readonly Sp
   return { index, moved, done };
 }
 
+/** Whether the split's next day has the types of one done that same day. */
+function namesDoneDay(steps: readonly string[][], day: SplitDay): boolean {
+  const next = steps[day.index].join();
+  return [...day.done].some((step) => steps[step].join() === next);
+}
+
+function everyOrder<T>(items: readonly T[]): T[][] {
+  if (items.length < 2) return [[...items]];
+  return items.flatMap((item, at) =>
+    everyOrder(items.filter((_, other) => other !== at)).map((rest) => [item, ...rest]),
+  );
+}
+
 /**
- * A day's workouts in the order they count: those without a start time first.
+ * A day's workouts, which count by start time and those without one first.
  *
- * When they were done is unknown. Counted first, a run after Upper leads Upper, Cardio, Lower past
- * Upper, and Upper then round to Cardio again. So if the split comes round to a step that the day's
- * workouts do either way, they count last where that is the shorter way: Up next then names a later
- * step, never one before it.
+ * That order can lead a split past the day's own work: a run without a start time takes Upper,
+ * Cardio, Lower past Upper, and Upper then leads round to Cardio again. So when the next day would
+ * be one just done, the shortest way through the split that the same workouts allow in another
+ * order counts, first of all one that doesn't name a day just done.
  */
 function doDay(steps: readonly string[][], index: number, workouts: readonly SplitWorkout[]) {
-  const timed = workouts.filter((workout) => workout.timed);
-  const untimed = workouts.filter((workout) => !workout.timed);
-  const first = replay(steps, index, [...untimed, ...timed]);
-  if (workouts[0].date < UNTIMED_CAN_COUNT_LAST_FROM) return first;
-  const last = replay(steps, index, [...timed, ...untimed]);
-  const comesRound = first.done.has(first.index) && last.done.has(first.index);
-  return comesRound && last.moved < first.moved ? last : first;
+  const given = replay(steps, index, workouts);
+  if (
+    workouts[0].date < ANY_ORDER_FROM ||
+    workouts.length > MOST_WORKOUTS_IN_ANY_ORDER ||
+    !namesDoneDay(steps, given)
+  )
+    return given;
+  let best = given;
+  for (const order of everyOrder(workouts)) {
+    const day = replay(steps, index, order);
+    if (day.moved >= given.moved) continue;
+    const better = Number(namesDoneDay(steps, best)) - Number(namesDoneDay(steps, day));
+    if (better > 0 || (better === 0 && day.moved < best.moved)) best = day;
+  }
+  return best;
 }
 
 /**
  * The step a split that follows workouts stands on at the end of `until`, when it stood on `step`
- * at the start of `from`. `logged` has each day's workouts by start time. A mixed day is done by
+ * at the start of `from`. `logged` is in the order the server counts it. A mixed day is done by
  * one of its types; its other types done the same day count toward it and move nothing.
  *
  * The server's `follow_progress` (backend/app/training_split.py) in the browser, for workouts
