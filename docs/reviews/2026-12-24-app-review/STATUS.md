@@ -3,11 +3,13 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **25 Dec, 16:30 UTC: finished.** 81 pull requests are open, #676 to #756, all green and without conflicts. The owner merges
+  them by number, with #678 last, as merge commits. The preview holds all of them. Every server of the review is stopped.
 - **25 Dec, 15:35 UTC:** the last two changes are open, E9 (#755) and E8 (#756): 81 pull requests, #676 to #756, all green.
   Merged by number, with #678 last, there is still no conflict. All 626 pictures and 114 links of the picture pages were
   checked. The speed of everything together is in [`FINDINGS.md`](FINDINGS.md) ("Result"): saving weigh-ins and cardio, and a
   phone left alone with Relay open, are more than ten times quicker or calmer; a live workout is about twice as quick;
-  opening the app and changing tabs are as before. Left: the preview with #755 and #756, and the summary.
+  opening the app and changing tabs are as before.
 - **25 Dec, 12:10 UTC:** every planned change has its pull request: 79 are open, #676 to #754. New: E7 (#753) and E2
   (#754). GitHub's checks pass on all of them. Merged by number, with #678 last, there is no conflict in any file, as long
   as each is merged with a merge commit and not squashed. The preview, with everything up to #752, was compared with the

@@ -12,6 +12,10 @@
 | **Registering still tells a person with a valid invite code whether a name is taken, without a limit** (as before) | Limit failed registrations the way the new check is limited |
 | **Weigh-ins alone earn Seven Strong, Locked In and Hundred Days**, as they always did: 100 weigh-ins in 200 days make an Epic border without one workout | Count only training for new holders, and keep every border already earned. It is stricter than today, so it is not changed here |
 | **Two people sharing one phone.** When another account signs in, a workout still open and not sent yet is discarded, although the question at sign-out says it will be sent later (finished workouts, check-ins, reactions and comments do wait) | Set the open workout aside for its owner, as the finished ones are. The README documents today's behaviour, so it is not changed here |
+| **Cardio counts for "Log N workouts".** A cardio-only session counts for these borders, as those from the logger always did; Relay now says "cardio included" beside the number | Keep it. If only lifting should count, decide before 1.5.0 is released: after that, whoever earned a border this way keeps it |
+| **What's new has over 100 lines** once everything is merged | Use the shorter text in [`WHATS-NEW-DRAFT.md`](WHATS-NEW-DRAFT.md) after the last merge |
+| **Two tests of the native app fail now and then**, on `develop` too (`swapMachine.test.tsx`, `savedWorkouts.test.tsx`), and can turn Mobile checks red on any pull request | Allow a small change to these two tests; this review may not touch the native app |
+| **Power Clean, Snatch and Clean and Jerk** in #676 give the forearms and upper back no credit | A small follow-up after #676; it only changes the weekly sets per muscle |
 
 ## Good ideas left for later
 
