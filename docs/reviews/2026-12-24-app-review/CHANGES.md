@@ -174,7 +174,7 @@ another one to merge first.
 - **Why:** Three different corners, text sizes and spacings for the same thing.
 - **Plan:** One small stylesheet. Same items, same order.
 - **Done when:** The three menus match in both themes and every row is 44 px high.
-- **Status:** Being built.
+- **Status:** In review.
 
 ### A15. Editing cardio shows cardio
 
