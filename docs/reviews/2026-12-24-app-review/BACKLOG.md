@@ -37,6 +37,7 @@
 | Idea | Why |
 | --- | --- |
 | Working out all records after an update only when their rules changed (D16) | Built (branch `feature/keep-records-at-release`) and dropped after its review: about 4 s less server start in three of the last nine updates, but a rule change it missed would leave wrong records, and updates also repair records today |
+| Redrawing only the ticked exercise (B10) | Built (branch `feature/ticking-one-exercise`) and dropped after measuring: 356,268 calls for a tick before, 319,437 after, and faster in 14 of 18 rounds (about 0.1 s on a slowed phone). A tick changes the counts that the workout and Home show, so the cards are a small part of the work. A new attempt should start with what a tick makes the rest of the app draw |
 | Keeping an account's numbers on the server across days and friends' actions | A hidden use of today's date could show old numbers; about a second of server work a day for the longest histories |
 | Showing the phone's own copy even sooner | No gain could be measured on its own |
 | Popups and toasts that fade out | Every close would take about 0.18 s longer, and a quick next tap would be lost |
