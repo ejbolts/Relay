@@ -38,7 +38,18 @@ Ten days with a morning and an evening session, and one day where the morning's 
 
 ## How it was checked
 
-@@CHECKS@@
+| 11 days with two sessions of a lift, in the running app | Days in order, before | After |
+| --- | --- | --- |
+| Chart on the exercise page | 3 | 11 |
+| Sessions and calendar | 10 | 11 |
+| Feed (9 days loaded) | 8 | 9 |
+
+- **Records, borders and badges:** rebuilt and compared for all 17 sample accounts, before and after. No difference in 3,190 records, and none after giving the accounts 1,747 days with two sessions saved the other way round.
+- **Pages:** the feed and a profile's sessions hold every session once, at page sizes of 1 to 4 and with a filter.
+- **New tests:** 17 for the server and 13 for the web, seven of them the same shared cases in every possible order. Without the change they fail.
+- **Related tests:** about 950 for the server and 2,814 for the web. Three of the web tests ran into their time limit on a busy machine: two pass on a second run, and one fails without this change too. Also 293 for the native app, both typechecks and the build.
+- **Speed:** with 1,652 sessions, the older history takes 427 ms instead of 406 ms, and the calendar over all years 115 ms instead of 106 ms. The other lists are within about 2 ms.
+- Pictures at 360, 390 and 440 pixels, without console errors.
 
 **To try it:** save an evening session with a start time, then one for that morning with the same exercise. Open the exercise: the last point and the first row are the evening's, and a new workout suggests its sets.
 

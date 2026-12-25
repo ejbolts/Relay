@@ -26,3 +26,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 08:20 Lead agreed: Astra fixes #730 only (its six are taken), then reviews #722 #738 #741 #705 #706 #709 #726 #724 #729 #712 #713 #716 #720 #728 #742. I check its fix on feature/first-start-filled-fix and send the lead the checked commit. Free fixes for Astra are listed in notes/ASTRA.md on my notes branch (edit in wt/notes2). wt/first-start removed
 - 08:22 Owner has sent Astra the prompt. A background wait tells me when feature/first-start-filled-fix appears: then a fresh reviewer for it. E3: fix committed as d75482a3 and pushed, tests being repeated with their count (-q hides it)
 - 08:26 E3 open as #743 (d75482a3), checks running. pytest here: never add -q, it hides the count
+- 08:30 E1 built (5ca36fef), fresh reviewer rev-order running (ports 8411/8412). Check-in set for 09:18
