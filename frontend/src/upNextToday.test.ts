@@ -71,6 +71,25 @@ it('names the rest day, and the next training day a workout then trains', () => 
   });
 });
 
+it('keeps the exercises of the next training day it was sent on a rest day', () => {
+  const armsDay = { workout_type_id: 'arms', workout_type: types[3], movements: [] };
+  const rest: WorkoutRecommendation = {
+    ...monday,
+    workout_type: null,
+    is_rest_day: true,
+    scheduled_date: '2026-12-24',
+    routine_day: null,
+    next_training_day: { ...monday, scheduled_date: '2026-12-25', routine_day: armsDay },
+  };
+  const after = (date: string) => upNextToday(rest, split, types, date)!;
+  expect(after('2026-12-25')).toMatchObject({
+    is_rest_day: false,
+    workout_type: { id: 'arms' },
+    routine_day: armsDay,
+  });
+  expect(after('2026-12-26')).toMatchObject({ category: 'upper', routine_day: null });
+});
+
 it('follows a skip, and asks to update a day whose type was removed', () => {
   const skipped = { ...split, shift: { from_date: '2026-12-22', step: 2 } };
   expect(on('22', skipped)).toMatchObject({ workout_type: { id: 'lower' } });

@@ -23,6 +23,12 @@ export function upNextToday(
   if (!recommendation?.split_name || !day || day >= today || !types.length) return recommendation;
   if (!split?.enabled || followsWorkouts(split)) return recommendation;
 
+  // Only the days the server sent have their routine's exercises; another starts from its type.
+  const kept = [recommendation, recommendation.next_training_day];
+  const routineDay = (step: number) =>
+    kept.find(
+      (item) => item?.scheduled_date && splitStepOnDate(split, item.scheduled_date) === step,
+    )?.routine_day ?? null;
   const training = (plan: TrainingPlan): WorkoutRecommendation => ({
     ...recommendation,
     category: categoryForType(plan.type),
@@ -33,8 +39,7 @@ export function upNextToday(
     is_rest_day: false,
     needs_split_update: false,
     scheduled_date: plan.date,
-    // Only the kept day's exercises are known here; another day starts from its workout type.
-    routine_day: splitStepOnDate(split, day) === plan.step ? recommendation.routine_day : null,
+    routine_day: routineDay(plan.step),
     next_training_day: null,
   });
   const plan = plannedDayOn(split, today, today, types);
