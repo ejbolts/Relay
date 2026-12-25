@@ -43,3 +43,6 @@ Head 34594a5c. No `-q`, exit code after each:
 - Over several days the two rules can stand apart until the member's next sessions bring them together (0.8% of the days after the date in the random histories, where nearly half the sessions have no start time). That only happens after the date, when the member follows the new Up next.
 - The date is written in two places; the cases for 3 and 4 January fail if they differ.
 - Not checked: a real phone, the native app's screens.
+
+## After the review: state (updated after each point)
+- Points 1-3 (488a3377) and 4 pushed; reviewer's numbers reached exactly (reviewnumbers.py: built = proposal in 100,086 of 100,086). Next: 5 (start day in server_settings, field any_order_from), 8, text, comparison, speed.

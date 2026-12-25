@@ -62,7 +62,7 @@ Three sample friends, who all needed less help in December than in November.
 - **No other lift changed:** 1,992 answers (every exercise and every pair of the 17 sample accounts, 9,666 best sets) are the same before and after.
 - **Not slower:** five years of training, processor time. Ranking 52 ms before and 51 ms now, head to head 329 ms and 329 ms.
 - **Old and new together:** the old web app with the new server shows the new order with its old figures. The new web app with an old server shows what it did before.
-- **New tests:** six for the server and eighteen for the web. Each rule was taken out once, and its tests fail without it. One server test only pins down what the page relies on: a logged 0 has a ratio to the body weight, an empty weight has none.
+- **New tests:** six for the server and nineteen for the web. Each rule was taken out once, and its tests fail without it. One server test only pins down what the page relies on: a logged 0 has a ratio to the body weight, an empty weight has none.
 - **In the running app:** the ranking, the head to head and the list that chooses lifts, at 16 widths from 320 to 440, in kilograms and pounds, with very long names, "≈" and "No help". Help shows two decimals where the estimate had one ("50.13 kg"), so in that case a long name is cut a little earlier: "Blake Tamarind" up to 344 pixels instead of 330.
 - The typecheck, eslint, Prettier, Ruff and the build. In the native app the typecheck and 167 related tests.
 - Home loads 141 bytes more CSS (12 compressed), and the release note.
