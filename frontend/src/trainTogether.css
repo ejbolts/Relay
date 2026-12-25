@@ -1279,7 +1279,8 @@
   color: var(--p-ink-2);
 }
 
-/* Social feed: just the faces, plain profile pictures on their own row under the header. */
+/* Social feed: just the faces, plain profile pictures on their own row under the header. Every
+   part of the card below them moves down a row (see socialFeed.css). */
 
 .tt-with-faces {
   grid-area: 2 / 1 / auto / -1;
@@ -1337,6 +1338,10 @@
 
 .feed-card > article:has(.tt-with-faces) .feed-exercises {
   grid-row: 6;
+}
+
+.feed-card > article:has(.tt-with-faces) .workout-discussion-thread {
+  grid-row: 7;
 }
 
 .tt-with-pill-label {

@@ -36,6 +36,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Weak signal:** Finishing on a poor connection no longer stops with a false "changed on another device" message, and a finished workout never comes back as a live one.
 - **Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.
 - **Borders:** Epic and higher borders glow and sparkle more clearly.
+- **New rewards:** Closing the first of several no longer hides the rest: a message opens them in your Collection, and leaving the app shows them next time. They also come up sooner after a workout.
 - **Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.
 - **Animations:** Reduce animations is gone from Settings. Relay follows your device's own setting.
 - **Neck exercises:** Neck curls, side curls and extensions have their own icons, and every exercise icon is centred.
@@ -53,6 +54,9 @@ _Relay was called Gym Logger before version 1.0._
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
+- **Home and small screens:** Up next shows each exercise's whole name, half-width and narrower cards keep their words and buttons whole, This week lists its days one under the other on a narrow card, the calendar's workout types share their rows evenly, and opened comments come into view.
+- **Finishing touches:** With large text, popup titles and buttons wrap instead of being cut off. Cardio metrics is readable in the light theme, a notification's date has its own line, and Relay confirms a pinned badge.
+- **Trained together:** In the feed, the comment box of a workout you did with others now stands below the exercises, so you can type and send.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
 
