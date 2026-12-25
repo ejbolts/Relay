@@ -57,8 +57,8 @@ if (kind === 'offline') {
 }
 if (kind === 'hang') {
   await del(); await dismiss(); await page.waitForTimeout(150); L.hangOn = (req) => req.method === 'GET' && !/health/.test(req.url); L.t0 = Date.now(); await page.waitForTimeout(500); await show('deleted, and nothing answers any more');
-  for (const tab of ['Cardio', 'Exercises']) { const t0 = Date.now(); await page.getByRole('tab', { name: tab }).click({ timeout: 3000 }); let t = ''; while (Date.now() - t0 < 40000) { t = (await page.locator('main').innerText()).replace(/\s+/g, ' '); if (!/Loading/.test(t) && t.length > 150) break; await page.waitForTimeout(200); } say(tab, 'opens after', Date.now() - t0, 'ms:', t.slice(0, 110)); }
-  await page.getByRole('tab', { name: 'Sessions' }).click().catch(() => {}); await page.waitForTimeout(500); await show('back on Sessions');
+  for (const tab of ['Exercises', 'Body', 'Social', 'Home', 'Training']) { const t0 = Date.now(); await (tab === 'Exercises' ? page.getByRole('tab', { name: tab }) : btn(page, `^${tab}$`)).click({ timeout: 3000 }); let t = ''; while (Date.now() - t0 < 40000) { t = (await page.locator('main').innerText()).replace(/\s+/g, ' '); if (!/Loading/.test(t) && t.length > 150) break; await page.waitForTimeout(200); } say(tab, 'opens after', Date.now() - t0, 'ms:', t.slice(0, 110)); }
+  await page.getByRole('tab', { name: 'Sessions' }).click().catch(() => {}); await page.waitForTimeout(500); await show('back on Sessions'); { const p = await reopen(); for (let i = 0; i < 6; i++) { await show('opened again, still no answers, ' + i * 5 + ' s', p); await p.waitForTimeout(5000); } }
 }
 if (kind === 'account') {
   await del(); slow(4500); await dismiss(); await page.waitForTimeout(1200); quick();

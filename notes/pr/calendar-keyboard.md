@@ -36,7 +36,21 @@ With a keyboard, every day of the training calendar was a stop of its own. With 
 
 ## How it was checked
 
-@@CHECKS@@
+In the running app, with the sample accounts and real key presses:
+
+| Case | Result |
+| --- | --- |
+| Tab presses to get past the calendar, five years of training | Training: 276 before, 1 now. Home with the calendar open: 93 before, 1 now. The week on Home: 7 before, 1 now |
+| Moving back from December 2026 to March 2023 by key | The months load on the way, and the day with the focus stays in view |
+| A day opened with Enter, then the browser's Back button | The day closes and the focus is on it again, as before this change |
+| Skip to content, then the browser's Back button | Goes to the screen before, as before this change. The button adds no step of its own |
+| Skip to content on Home, Training, Exercises, Social, a friend's profile, Body, your profile, Videos, Settings and a running workout | The next Tab is the first control of the content |
+| Tab inside a running workout or an open day | Stays inside |
+
+- **Tests:** 32 new ones for the keys, the spoken names and the button. Without the change, 17 of the calendar tests fail. 123 related tests, the typecheck, eslint and the build pass.
+- **Same look:** 63 pairs of pictures before and after, at 360, 390 and 440 pixels, light and dark. 56 are identical. In the others, profile photos differ by a shade, or the month's name sits one pixel lower, which also happens without this change.
+- **Not slower:** with a processor slowed down four times, opening Training takes 7.7 seconds of work now and 8.3 before, which is within the noise. A key press draws only the month it leaves and the one it enters.
+- **Text wrapping** from 320 to 440 pixels: nothing new.
 
 **To try it:** open Relay on a computer and press Tab once, then Enter. On Training, press Tab until a day has a ring, and use the arrow keys.
 
