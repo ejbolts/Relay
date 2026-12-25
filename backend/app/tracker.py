@@ -831,17 +831,11 @@ def replace_workout_contents(
     workout.movements.clear()
     workout.superset_groups.clear()
     db.flush()
-    group_counts: dict[str, int] = defaultdict(int)
-    for movement_payload in payload.movements:
-        if movement_payload.superset_key:
-            group_counts[movement_payload.superset_key] += 1
-    if any(count < 2 for count in group_counts.values()):
-        raise HTTPException(
-            status_code=422, detail="A superset must contain at least two exercises."
-        )
+    # The payload's own checks have ended any superset of one exercise.
+    group_keys = dict.fromkeys(item.superset_key for item in payload.movements if item.superset_key)
     groups = {
         key: SupersetGroup(order_index=index, name=f"Superset {index + 1}")
-        for index, key in enumerate(group_counts)
+        for index, key in enumerate(group_keys)
     }
     workout.superset_groups.extend(groups.values())
     db.flush()
@@ -3347,7 +3341,7 @@ def insert_workout(
     # second device/tab or a retry after a lost response must not insert another workout.
     db.flush()
     replace_workout_contents(db, user.id, workout, payload, is_new=True)
-    finish_shared_draft(db, user.id, client_session_id, payload.active_workout_revision)
+    finish_shared_draft(db, user.id, client_session_id, payload)
     db.flush()
     sync_workout_cardio_sessions(db, workout)
     rebuild_personal_records(db, user.id, exercise_ids_in(workout))
@@ -3736,7 +3730,7 @@ def replace_workout(
         db,
         user.id,
         str(payload.active_workout_session_id) if payload.active_workout_session_id else None,
-        payload.active_workout_revision,
+        payload,
     )
     db.flush()
     sync_workout_cardio_sessions(db, workout)

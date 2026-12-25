@@ -8,6 +8,14 @@ export function hasUnassignedMachineSets(machineIds: string[], sets: WorkoutSetI
   );
 }
 
+/** The machine finishing saves a set with: its own, or the only one its exercise has. */
+export function setMachineId(
+  set: Pick<WorkoutSetInput, 'machine_photo_id'>,
+  machineIds: string[],
+): string | null {
+  return set.machine_photo_id ?? (machineIds.length === 1 ? machineIds[0] : null);
+}
+
 /** Removing a pin clears its assignments; adding another never guesses existing sets. */
 export function withMachinePins<T extends WorkoutSetInput>(sets: T[], machineIds: string[]): T[] {
   return sets.map((set) =>

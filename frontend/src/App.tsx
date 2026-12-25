@@ -3,6 +3,7 @@ import { SetupGuideHost } from './SetupGuide';
 import { captureAccountCacheScope } from './accountCacheScope';
 import { useActiveWorkoutReminder } from './activeWorkoutReminder';
 import { useActiveWorkoutSync } from './activeWorkoutSync';
+import { useWorkoutSyncQuestion } from './useWorkoutSyncQuestion';
 import { useWorkoutAutoSaveAccount } from './workoutAutoSaveChoice';
 import { REMOTE_WORKOUT_APPLIED } from './activeWorkoutEvents';
 import {
@@ -846,6 +847,23 @@ function AppContent() {
   useEffect(() => {
     if (!workoutSync.conflict) setSyncConflictDismissed(false);
   }, [workoutSync.conflict]);
+  const readWorkouts = async () => {
+    const accountScope = captureAccountCacheScope();
+    const windowStart = historyStartRef.current;
+    const { revision } = await api.workoutRevision();
+    const answer = await api.listWorkouts(windowStart, revision);
+    if (!accountScope.isCurrent() || isSavedCopy(answer)) return;
+    setWorkouts((current) => [
+      ...answer,
+      ...keepLoadedBefore(current, windowStart, historyStartRef.current),
+    ]);
+  };
+  const syncQuestion = useWorkoutSyncQuestion(
+    workoutSync.conflict,
+    workouts,
+    startupRefreshed,
+    readWorkouts,
+  );
   useEffect(() => {
     // A URL (including an old phone notification) is navigation, never a Start action.
     if (tab !== 'log' || editingWorkout || activeWorkoutStartedAt !== null) return;
@@ -3421,17 +3439,18 @@ function AppContent() {
               />
             );
           })()}
-        {activePartnerId === null && workoutSync.conflict && !syncConflictDismissed && (
+        {activePartnerId === null && syncQuestion && !syncConflictDismissed && (
           <ActiveWorkoutSyncDialog
-            conflict={workoutSync.conflict}
+            conflict={syncQuestion}
             exercises={exercises}
+            workouts={workouts}
             onResolve={workoutSync.resolve}
             onClose={() => setSyncConflictDismissed(true)}
           />
         )}
         {/* Failed syncs retry in the background; only a conflict needs the user. This floats
             over the screen, so it never pushes the workout down. */}
-        {activePartnerId === null && workoutSync.conflict && syncConflictDismissed && (
+        {activePartnerId === null && syncQuestion && syncConflictDismissed && (
           <button
             type="button"
             className="workout-sync-reopen primary-action"
