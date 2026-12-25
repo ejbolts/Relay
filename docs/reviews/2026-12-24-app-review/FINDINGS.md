@@ -134,7 +134,8 @@ figures: uncapped, medians of five or six.
   import (24.5 s to 0.5 s, measured in #697). A live workout is about twice as quick. Opening the app is not quicker.
 - **While somebody imports a file,** Home for everybody else took up to 8.7 s and now takes up to 1.0 s (a year of training
   on a simulated small server, measured in #691).
-- **Memory** stays level in a long session, apart from the leak that E8 fixes.
+- **Memory in a long session:** 12 rounds of finishing a workout and then looking at a lift, cardio, the history, Social and
+  Body took Relay from 22 to 84 MB. With all pull requests, #756 among them, it goes from 25 to 37 MB and levels off.
 - **What limits it now:** a first visit is the size of the code and styles on the line. In a live workout it is how much of the
   app is drawn again for each tap. On the server it is one small processor that works a long history out again after each
   change.
