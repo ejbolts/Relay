@@ -543,7 +543,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Today both stay, and any later edit of that workout is refused: "An exercise can only be added once per workout".
 - **Plan:** Join them in order with their notes and photos, and heal workouts that already have two.
 - **Done when:** Such a workout, old or new, can be edited and saved.
-- **Status:** Corrected after an outside review, round 3.
+- **Status:** Pull request open: [#718](https://github.com/ejbolts/Relay/pull/718).
 
 ### D5. Restoring a backup never shares more than now
 
@@ -648,7 +648,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
   Its review found a second way, also in the released app: a phone that logged sets offline loses them when the other phone finished the workout meanwhile.
 - **Plan:** Use what #688 adds: the server knows which saves arrived. Finishing sends the version it knows, and a newer one is merged or asked about.
 - **Done when:** Every order of start, lost answer, other device's set and finish keeps all sets or asks; an ordinary finish never asks.
-- **Status:** Corrected after an outside review, round 3.
+- **Status:** Pull request open: [#719](https://github.com/ejbolts/Relay/pull/719).
 
 ### D18. A refused save never stops half-way
 
