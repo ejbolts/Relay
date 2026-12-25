@@ -3373,12 +3373,18 @@ function MovementCard({
   function cardioFacts(item: DraftSet) {
     const facts = cardioSetFacts(movement.exercise, item, cardioFields);
     if (!facts.length) return 'No result entered';
-    // Each measurement stays whole; the ones that don't fit go to a second line.
+    // In pairs, so a second line doesn't hold a single measurement when there are four.
     return (
       <span className="cardio-facts">
-        {facts.map((fact) => (
-          <span key={fact}>{fact} </span>
-        ))}
+        {facts.map(
+          (fact, index) =>
+            index % 2 === 0 && (
+              <span key={fact}>
+                <span>{fact} </span>
+                {facts[index + 1] && <span>{facts[index + 1]} </span>}
+              </span>
+            ),
+        )}
       </span>
     );
   }
