@@ -5,9 +5,10 @@ const UNITS: Record<string, [one: string, many: string]> = {
   days: ['day', 'days'],
   Mondays: ['Monday', 'Mondays'],
   weeks: ['week', 'weeks'],
+  months: ['month', 'months'],
 };
 
-/** "1 day", "8 Mondays", "12 weeks"; a unit the app doesn't know yet is shown as sent. */
+/** "1 day", "8 Mondays", "12 weeks", "9 months"; a unit the app doesn't know yet is shown as sent. */
 export function streakLength(count: number, unit: string): string {
   const [one, many] = UNITS[unit] ?? [unit, unit];
   return `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`;
@@ -46,8 +47,9 @@ export interface StreakLine {
 }
 
 /**
- * The lines under a streak border's progress: the run going now ("Current 12 days · 10–21 Nov")
- * or when the latest one ended, then the longest run unless it is the one going now.
+ * The lines under a streak border's progress: the run going now ("Current 12 weeks · 7 Sep – 29 Nov")
+ * or when the latest one ended, then the longest run unless it is the one going now. A border that
+ * counts logged days inside a window reads the same: the days in it now, and the most in any.
  */
 export function streakLines(streak: BorderStreak, today: Date = new Date()): StreakLine[] {
   const lines: StreakLine[] = [];

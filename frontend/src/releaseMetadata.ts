@@ -39,6 +39,9 @@ export interface Release {
   silentChanges?: string[];
 }
 
+/** What announces a release, without the text of its notes. */
+export type ReleaseHead = Pick<Release, 'version' | 'date' | 'title'>;
+
 function text(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
@@ -164,6 +167,12 @@ export function announcedRelease(release: Release): Release {
   delete notes.notesVersion;
   delete notes.silentChanges;
   return notes;
+}
+
+/** What the app knows of its own release from the start; the text downloads with What's new. */
+export function releaseHead(release: Release): ReleaseHead {
+  const { version, date, title } = announcedRelease(release);
+  return { version, date, title };
 }
 
 /** Compare the numeric `major.minor.patch` parts of two release versions. */

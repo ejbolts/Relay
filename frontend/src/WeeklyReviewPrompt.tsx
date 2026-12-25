@@ -21,6 +21,7 @@ export function WeeklyReviewPrompt({
   userId,
   enabled,
   shownElsewhere = null,
+  onWaiting,
   onShown,
   onOpenChange,
   dashboard,
@@ -36,11 +37,13 @@ export function WeeklyReviewPrompt({
   userId: string;
   /** The latest week another of the account's devices has already shown. */
   shownElsewhere?: string | null;
-  /** Called when the review opens by itself, with the week it was shown in. */
+  /** Told whether there is a review to open by itself, and that it still is until it is closed. */
+  onWaiting?: (waiting: boolean) => void;
+  /** Called when the review opens for the first time, with the week it was shown in. */
   onShown?: (weekStart: string) => void;
   /** Told when the review opens and closes, so other popups can wait for it. */
   onOpenChange?: (open: boolean) => void;
-  /** False while another dialog, onboarding step or screen should keep the person's attention. */
+  /** Its turn to open by itself has come (see launchPrompts). */
   enabled: boolean;
   dashboard: DashboardData | null;
   /** Per-muscle sets for the current week followed by earlier weeks, newest first. */
@@ -92,12 +95,16 @@ export function WeeklyReviewPrompt({
   );
   const { currentStart, weekStartDay, review, available } = lastWeek;
   const shownThisWeek = weeklyReviewShownThisWeek(shownBefore, shownElsewhere, currentStart);
-  const autoOpen = enabled && available && !shownThisWeek && dismissedWeek !== currentStart;
-  // Once it has opened by itself it stays until closed: recording that it was shown makes the
-  // account report this week as seen, which must not shut the review that reported it.
+  // Once it has opened it stays until closed: recording that it was shown makes the account
+  // report this week as seen, which must not shut the review that reported it.
   const [openedWeek, setOpenedWeek] = useState<string | null>(null);
-  const stillOpen = openedWeek === currentStart && dismissedWeek !== currentStart;
-  const open = available && (requested || autoOpen || stillOpen);
+  const waiting =
+    available && dismissedWeek !== currentStart && (!shownThisWeek || openedWeek === currentStart);
+  const open = available && (requested || (enabled && waiting));
+
+  const onWaitingRef = useRef(onWaiting);
+  onWaitingRef.current = onWaiting;
+  useEffect(() => onWaitingRef.current?.(waiting), [waiting]);
 
   useEffect(
     () => setSeenWeek(shownThisWeek ? currentStart : shownBefore),
@@ -110,11 +117,10 @@ export function WeeklyReviewPrompt({
     if (!open) return;
     markWeeklyReviewShown(userId, currentStart);
     setSeenWeek(currentStart);
-    if (autoOpen) {
-      setOpenedWeek(currentStart);
-      onShownRef.current?.(currentStart);
-    }
-    // Only the opening matters: closing it clears `autoOpen` without another report.
+    if (enabled) setOpenedWeek(currentStart);
+    // From the bell too, so another device does not open it by itself afterwards.
+    if (!shownThisWeek) onShownRef.current?.(currentStart);
+    // Only the opening matters: what it records must not report it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, userId, currentStart]);
 

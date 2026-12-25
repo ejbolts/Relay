@@ -97,6 +97,15 @@
   }
 }
 
+/* Behind the open workout nobody sees a border move, so it waits. Home is inert too while it is
+   edited or the workout is dragged down, but then it is in view. */
+body:not(.live-workout-sheet-dragging)
+  [inert]:not(.home-section-content)
+  .profile-border-art.is-animated
+  [class^='profile-border-'] {
+  animation-play-state: paused !important;
+}
+
 @keyframes profile-border-glow {
   from {
     opacity: 0.4;
@@ -343,6 +352,8 @@
   color: var(--p-ink-2);
   font-size: 0.875rem;
   line-height: 1.4;
+  /* No single word left on the last line. */
+  text-wrap: pretty;
 }
 
 .border-preview-unlocked {

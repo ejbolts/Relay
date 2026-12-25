@@ -1,6 +1,7 @@
 import { inactiveWorkoutFinishAt, RECENT_WORKOUT_ACTIVITY_MS } from './activeWorkoutTimeout';
 import type { ColourThemeId } from './appearanceChoices';
 import type { ActiveWorkoutDraft, StoredDraftMovement, StoredDraftSet } from './workoutDraft';
+import { dissolveLoneSupersets } from './loneSupersets';
 
 // Train together: friends at the gym link their live workouts with a code, and either phone can
 // log sets for either person. The server applies a partner's edit to the owner's live draft
@@ -418,12 +419,14 @@ export function addPartnerMovement(
   return touchPartnerDraft({ ...draft, movements: [...draft.movements, movement] }, now);
 }
 
+/** Removes the partner's exercise; a superset it leaves with one exercise ends. */
 export function removePartnerMovement(
   draft: ActiveWorkoutDraft,
   movementKey: string,
   now: number,
 ): ActiveWorkoutDraft {
-  return editMovement(draft, movementKey, () => null, now);
+  const next = editMovement(draft, movementKey, () => null, now);
+  return next === draft ? draft : { ...next, movements: dissolveLoneSupersets(next.movements) };
 }
 
 // Sending a partner's draft

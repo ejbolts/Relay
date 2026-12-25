@@ -1,4 +1,4 @@
-import { trainedWeeks, WEEKS_BEFORE_FIRST_BLOCK } from './trainingBlockSuggestion';
+import { trainedWeeks, WEEKS_BEFORE_FIRST_BLOCK } from './trainedWeeks';
 import { blockDay, blockOn, blockProgress } from './trainingBlocks';
 import type { TrackedWorkout, TrainingBlock } from './types';
 

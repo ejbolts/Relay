@@ -3,7 +3,7 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WorkoutHeaderMeta, WorkoutTimerDock } from './WorkoutRestTimer';
+import { RestDoneBell, WorkoutHeaderMeta, WorkoutTimerDock } from './WorkoutRestTimer';
 
 describe('workout header time', () => {
   it('shows only the live time while running', () => {
@@ -211,6 +211,23 @@ describe('workout timer dock', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('rings a finished rest with a bell and one pulse around the button, both only for the eye', async () => {
+    const next = {
+      movementKey: 'a',
+      setKey: 'b',
+      exercise: 'Back Squat',
+      set: 'Set 2',
+      target: null,
+    };
+    await act(async () =>
+      root.render(<RestDoneBell endedAt={Date.now()} next={next} onGo={vi.fn()} />),
+    );
+    const bell = button('Rest complete. Go to Back Squat, set 2')!;
+    expect(bell.querySelectorAll('.outline-ripple[aria-hidden="true"]')).toHaveLength(1);
+    expect(bell.querySelectorAll('.ringing-bell[aria-hidden="true"]')).toHaveLength(1);
+    expect(bell.textContent).toBe('+0:00');
   });
 
   it('shows nothing when no rest is running, paused or not', async () => {

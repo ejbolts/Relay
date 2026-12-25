@@ -1,6 +1,6 @@
 import { api, ApiError } from './api';
+import { authErrorMessage, isNetworkFailure } from './authErrorMessage';
 import {
-  authErrorText,
   registrationFieldErrors,
   registrationFields,
   validateAuthForm,
@@ -9,6 +9,8 @@ import {
   type AuthMode,
 } from './authRules';
 import type { AuthConfig, User } from './types';
+
+export { authErrorMessage, isNetworkFailure };
 
 export {
   MIN_PASSWORD_LENGTH,
@@ -25,20 +27,6 @@ export const DEFAULT_AUTH_CONFIG: AuthConfig = {
   registration_open: true,
   invite_code_required: false,
 };
-
-export function isNetworkFailure(reason: unknown): boolean {
-  if (reason instanceof ApiError) return reason.status === 0 && reason.code === 'request_failed';
-  return reason instanceof TypeError;
-}
-
-/** Friendly, specific copy for each error code the auth and profile endpoints can return. */
-export function authErrorMessage(reason: unknown): string {
-  if (isNetworkFailure(reason)) {
-    return 'Cannot reach the server. Check your connection and try again.';
-  }
-  if (reason instanceof ApiError) return authErrorText(reason);
-  return reason instanceof Error ? reason.message : 'Something went wrong. Try again.';
-}
 
 export interface AuthApi {
   login: typeof api.auth.login;

@@ -6,7 +6,7 @@ import { liveWorkoutDurationSeconds, type LiveWorkoutSummary } from './liveWorko
 import { useRestCountdown } from './restTimer';
 import { formatSeconds } from './utils';
 import type { useHomeLayout } from './useHomeLayout';
-import { RestOvertime, RingingBell } from './WorkoutRestTimer';
+import { RestOvertime, RingingBell } from './RestOvertime';
 
 const TABS: Array<{ tab: MainTab; label: string; icon: IconName }> = [
   { tab: 'dashboard', label: 'Home', icon: 'home' },

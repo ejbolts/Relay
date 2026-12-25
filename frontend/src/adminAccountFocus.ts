@@ -8,11 +8,6 @@ export interface AdminAccountFocus {
   key: number;
 }
 
-/** The account card's element id in the admin console. */
-export function adminUserRowId(userId: string): string {
-  return `admin-user-${userId}`;
-}
-
 // Set by a password reset phone alert's link, such as /?admin-account=<id>#admin.
 export { ADMIN_ACCOUNT_PARAM };
 

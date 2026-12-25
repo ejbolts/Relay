@@ -9,7 +9,6 @@ import {
   useAppNotices,
   type AppNoticesState,
 } from './appNotices';
-import { launchPromptAllowed } from './launchPrompts';
 
 vi.mock('./api', () => ({ api: { getAppNotices: vi.fn(), saveAppNotices: vi.fn() } }));
 
@@ -54,15 +53,6 @@ describe('releaseAtLeast', () => {
   });
 });
 
-describe('one prompt per app open', () => {
-  it('lets the first prompt open and keeps the others for a later visit', () => {
-    expect(launchPromptAllowed(null, 'release')).toBe(true);
-    expect(launchPromptAllowed('release', 'release')).toBe(true);
-    expect(launchPromptAllowed('release', 'weekly-review')).toBe(false);
-    expect(launchPromptAllowed('onboarding', 'home-guide')).toBe(false);
-  });
-});
-
 describe('useAppNotices', () => {
   it('waits for the account, then reports what it has seen', async () => {
     let answer!: (value: { release_seen: string; weekly_review_seen: null }) => void;
@@ -90,7 +80,64 @@ describe('useAppNotices', () => {
     await render('bob');
     expect(state.ready).toBe(false);
     await act(async () => vi.advanceTimersByTime(APP_NOTICES_WAIT_MS));
-    expect(state).toMatchObject({ ready: true, notices: null });
+    expect(state).toMatchObject({ ready: true, answered: false, notices: null });
+  });
+
+  it('still takes a late answer, so the bell knows, and keeps what was recorded meanwhile', async () => {
+    vi.useFakeTimers();
+    let answer!: (value: { release_seen: string; weekly_review_seen: string }) => void;
+    vi.mocked(api.getAppNotices).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await render('alice');
+    await act(async () => vi.advanceTimersByTime(APP_NOTICES_WAIT_MS));
+    await act(async () => state.record({ weekly_review_seen: '2026-11-16' }));
+    expect(state).toMatchObject({ ready: true, answered: false });
+    await act(async () => answer({ release_seen: '1.3.0', weekly_review_seen: '2026-11-09' }));
+    expect(state).toMatchObject({
+      ready: true,
+      answered: true,
+      notices: { release_seen: '1.3.0', weekly_review_seen: '2026-11-16' },
+    });
+  });
+
+  it('does not take the copy this device saved for the answer of the account', async () => {
+    vi.mocked(api.getAppNotices).mockResolvedValue({
+      release_seen: '1.3.0',
+      weekly_review_seen: '2026-11-09',
+      saved: true,
+    });
+    await render('alice');
+    expect(state).toEqual(
+      expect.objectContaining({
+        ready: true,
+        answered: false,
+        notices: { release_seen: '1.3.0', weekly_review_seen: '2026-11-09' },
+      }),
+    );
+  });
+
+  it('asks the account again for a new visit, holding on to what it knew', async () => {
+    vi.mocked(api.getAppNotices).mockResolvedValueOnce({
+      release_seen: '1.3.0',
+      weekly_review_seen: '2026-11-09',
+    });
+    await render('alice');
+    expect(state).toMatchObject({ ready: true, answered: true });
+    vi.mocked(api.getAppNotices).mockRejectedValueOnce(new Error('offline'));
+    await act(async () => state.askAgain());
+    expect(state).toMatchObject({
+      ready: true,
+      answered: false,
+      notices: { release_seen: '1.3.0', weekly_review_seen: '2026-11-09' },
+    });
+    vi.mocked(api.getAppNotices).mockResolvedValueOnce({
+      release_seen: '1.3.0',
+      weekly_review_seen: '2026-11-16',
+    });
+    await act(async () => state.askAgain());
+    expect(state).toMatchObject({
+      answered: true,
+      notices: { release_seen: '1.3.0', weekly_review_seen: '2026-11-16' },
+    });
   });
 
   it('records a notice for the account at once and tells the server', async () => {
