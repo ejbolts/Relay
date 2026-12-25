@@ -573,9 +573,16 @@ describe('active workout draft persistence', () => {
             },
           ],
         },
+        { movements: [{ ...movement, machineSettings: undefined }] },
       ];
       for (const change of changes)
         expect(isSaved({ ...mine, ...change }, mine), JSON.stringify(change)).toBe(true);
+      // Only a note on the exercise: its machine was pinned by Relay, no set was done on it.
+      const planned = { ...movement, key: 'dip', exerciseId: 'dip', notes: 'Skipped' };
+      planned.sets = [{ ...first, completed: false, fromPrevious: true }];
+      const noted = { ...mine, movements: [movement, planned] };
+      const plain = [movement, { ...planned, machinePhotoIds: [], machineSettings: [] }];
+      expect(isSaved(noted, { ...mine, movements: plain })).toBe(true);
     });
   });
   it('keeps a draft whose typed name was not saved, but not one with only a suggested name', () => {

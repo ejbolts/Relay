@@ -398,7 +398,7 @@ function isSavedMovement(
   if (
     saved.exercise.id !== movement.exerciseId ||
     !keepsText(movement.notes, saved.notes) ||
-    !keepsSettings(movement.machineSettings, saved.machine_settings)
+    (sets.length > 0 && !keepsSettings(movement.machineSettings, saved.machine_settings))
   )
     return false;
   const { machine_photos: photos } = saved;
