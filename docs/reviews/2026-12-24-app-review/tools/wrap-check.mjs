@@ -315,7 +315,14 @@ async function visit(account, screen, chosen) {
   await page.goto(base);
   if (who) await page.locator('.app-tab').first().waitFor({ timeout: 60000 });
   if (run.text) {
-    const style = `html{font-size:${run.text}% !important;-webkit-text-size-adjust:${run.text}% !important;text-size-adjust:${run.text}% !important}`;
+    // Only the root size: phones multiply it with text-size-adjust, so both together drew 400 %.
+    const style = `html{font-size:${run.text}% !important}`;
+    // Again on every load: a screen that reloads the page would otherwise go on at the normal size.
+    await page.addInitScript((css) => {
+      const add = () => document.head.appendChild(document.createElement('style')).append(css);
+      if (document.head) add();
+      else document.addEventListener('DOMContentLoaded', add);
+    }, style);
     await page.addStyleTag({ content: style });
   }
   const debug = async (name) => {
