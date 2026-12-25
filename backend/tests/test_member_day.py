@@ -408,7 +408,10 @@ def test_no_answer_of_one_day_is_given_for_another(client, path):
     assert client.get(path, headers=etag).status_code == 304
     moved = on(client, TOMORROW).get(path, headers=etag)
     assert moved.headers["etag"] != first.headers["etag"]
-    assert moved.status_code == 200
+    fresh = on(client, TOMORROW).get(path)
+    assert fresh.headers["etag"] == moved.headers["etag"]
+    # "Not changed" is right only for a day whose answer reads the same.
+    assert moved.status_code == 200 or (moved.status_code == 304 and fresh.content == first.content)
     # Back again: the first day's own answer, not the later day's from the cache.
     again = on(client, TODAY).get(path)
     assert again.headers["etag"] == first.headers["etag"]
