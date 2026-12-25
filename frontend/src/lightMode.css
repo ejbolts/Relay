@@ -16,19 +16,22 @@
   --p-line-strong: rgb(16 24 32 / 16%);
   --p-ink: #14181c;
   --p-ink-2: #48515a;
-  --p-muted: #69727a;
+  /* The app's shade (mobile/src/ui/theme.ts): 4.5:1 on the raised surfaces too. */
+  --p-muted: #5d666e;
+  --p-placeholder: var(--p-muted);
   --p-good: #1d8534;
   --p-gold: #a36800;
   --p-gold-soft: rgb(201 133 0 / 14%);
   --p-on-gold: #ffffff;
   --p-all-time-ring: #00b8ac;
   --p-all-time-glow: rgb(0 184 172 / 30%);
-  --p-danger: #c53b3b;
+  /* Dark enough to read on its own pale tint, as in error boxes and Delete buttons. */
+  --p-danger: #b03030;
   --p-grid: #e4e8eb;
   --p-axis: #c3cad0;
   --p-deemph: #cdd3d8;
   --ink: #14181c;
-  --muted-ink: #69727a;
+  --muted-ink: #5d666e;
   --paper: #f3f5f7;
   --page: #f3f5f7;
   --card: #ffffff;
@@ -54,7 +57,8 @@
   --p-line: color-mix(in srgb, var(--p-accent) 16%, rgb(16 24 32 / 9%));
   --p-line-strong: color-mix(in srgb, var(--p-accent) 26%, rgb(16 24 32 / 16%));
   --p-ink-2: color-mix(in srgb, var(--p-accent) 14%, #48515a);
-  --p-muted: color-mix(in srgb, var(--p-accent) 14%, #69727a);
+  /* A touch darker than the plain light theme's, as every surface here is too. */
+  --p-muted: color-mix(in srgb, var(--p-accent) 14%, #5a636b);
   --p-grid: color-mix(in srgb, var(--p-accent) 12%, #e4e8eb);
   --p-deemph: color-mix(in srgb, var(--p-accent) 18%, #cdd3d8);
   --paper: var(--p-page);
@@ -133,15 +137,9 @@
 
 /* Legacy settings, body and cardio styles with fixed dark-theme colours. */
 :root[data-colour-mode='light'] :is(.settings-panel h2, .history-calendar-panel h2),
-:root[data-colour-mode='light'] .notification-setting-row strong,
-:root[data-colour-mode='light'] .body-history-panel article strong {
+:root[data-colour-mode='light'] .notification-setting-row strong {
   color: var(--p-ink);
 }
-:root[data-colour-mode='light'] .body-history-table-head {
-  border-bottom-color: var(--p-line-strong);
-  color: var(--p-ink-2);
-}
-:root[data-colour-mode='light'] .body-history-panel article small,
 :root[data-colour-mode='light'] .cardio-met-summary span,
 :root[data-colour-mode='light'] .cardio-met-summary strong small,
 :root[data-colour-mode='light'] .cardio-history .cardio-session-date,
@@ -178,10 +176,6 @@
 :root[data-colour-mode='light'] .cardio-calorie-hint {
   color: var(--p-ink-2);
 }
-:root[data-colour-mode='light'] .body-row-menu .body-history-actions {
-  background: var(--p-surface);
-  box-shadow: 0 12px 30px rgb(16 24 32 / 16%);
-}
 :root[data-colour-mode='light'] .notification-setting-row > button {
   border-color: var(--p-line-strong);
   background: var(--p-surface-2);
@@ -194,7 +188,6 @@
 :root[data-colour-mode='light'] .workout-type-color-actions .color-reset-button {
   background: var(--p-surface-2);
 }
-:root[data-colour-mode='light'] .body-row-menu > summary,
 :root[data-colour-mode='light'] .cardio-history .cardio-history-workout-link,
 :root[data-colour-mode='light'] .video-content .picker,
 :root[data-colour-mode='light'] .video-content .picker span {
@@ -202,6 +195,13 @@
 }
 
 /* Workout logger. */
+/* The lilac bar already says superset; its words need the ink, as pale lilac was 1.6:1 here. */
+:root[data-colour-mode='light'] .superset-ribbon {
+  color: var(--p-ink-2);
+}
+:root[data-colour-mode='light'] .superset-option-status {
+  background: var(--p-surface-2);
+}
 :root[data-colour-mode='light'] .overlay-header-copy span {
   color: var(--p-muted);
 }
@@ -264,16 +264,16 @@
 :root[data-colour-mode='light'] .exercise-filter-selects {
   border-bottom-color: var(--p-line-strong);
 }
-:root[data-colour-mode='light'] .body-history-panel > article,
-:root[data-colour-mode='light'] .body-row-menu .body-history-actions,
-:root[data-colour-mode='light']
-  .body-row-menu
-  .body-history-actions
-  button:where(:not(.pulse-button)) {
-  border-color: var(--p-line-strong);
-}
-:root[data-colour-mode='light'] .app-tab-start.live .app-tab-start-bubble {
+:root[data-colour-mode='light'] .app-tab-start.live:not(.ringing) .app-tab-start-bubble {
   background: var(--p-accent-soft);
+}
+
+/* Error boxes: the theme's red on a pale tint of it, over the text colours panels give their
+   paragraphs. */
+:root[data-colour-mode='light'] :is(.inline-error, .message, .error-box) {
+  border-color: color-mix(in srgb, var(--p-danger) 35%, transparent);
+  background: color-mix(in srgb, var(--p-danger) 8%, var(--p-surface));
+  color: var(--p-danger);
 }
 
 /* Popups and the CSV guide. */
@@ -314,10 +314,4 @@
 }
 :root[data-colour-mode='light'] .home-guide-action-button {
   color: #1c1c1e;
-}
-:root[data-colour-mode='light'] .body-history-goal-name {
-  color: #2565b5;
-}
-:root[data-colour-mode='light'] .body-history-goal-dots {
-  color: rgb(37 101 181 / 45%);
 }
