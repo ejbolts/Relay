@@ -437,7 +437,7 @@ def test_any_order_of_deletions_restores_and_undos(client, seed):
             sessions = sorted(filter(None, sessions), key=lambda one: imports.index(one[0][0]))
         elif step == "import":
             sent = names[: chance.randrange(1, 4)]
-            again = chance.random() < 0.5
+            again = chance.random() < 0.7
             here = [one for one in sessions if one[-1][1] in ids]
             deleted = [one for one in sessions if one[-1][1] not in ids]
             left = max(0, len(sent) - len(here))
