@@ -1,0 +1,31 @@
+diff --git a/frontend/src/apiConditionalReads.test.ts b/frontend/src/apiConditionalReads.test.ts
+index 4d7722b2..c892ead5 100644
+--- a/frontend/src/apiConditionalReads.test.ts
++++ b/frontend/src/apiConditionalReads.test.ts
+@@ -513,3 +513,26 @@ describe('member profiles', () => {
+     await expect(api.sharing.profile('sample-account')).rejects.toBeInstanceOf(TypeError);
+   });
+ });
++
++it('keeps the newest offline history if an obsolete last piece arrives late', async () => {
++  let release!: () => void;
++  const slow = new Promise<void>((resolve) => {
++    release = resolve;
++  });
++  const saved = { id: 'saved', workout_date: '2026-10-04' };
++  fetchMock
++    .mockImplementationOnce(async () => {
++      await slow;
++      return json({ revision: 'one', workouts: [] });
++    })
++    .mockResolvedValueOnce(json({ revision: 'two', workouts: [saved] }));
++  let wanted = true;
++  const first = api.listWorkouts('2026-09-01', 'one', '2026-09-01', () => wanted);
++  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
++  wanted = false;
++  await api.listWorkouts('2026-09-01', 'two');
++  expect((await readWorkoutCache())?.workouts).toEqual([saved]);
++  release();
++  await first.catch(() => undefined);
++  expect((await readWorkoutCache())?.workouts).toEqual([saved]);
++});
