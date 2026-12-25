@@ -290,3 +290,21 @@ it('follows the answer given in a second tab', async () => {
   expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
   expect(repsOf(server.read().draft)).toEqual([8, 9, 10]);
 });
+
+it('preserves a local machine assignment when another device finishes the same reps', async () => {
+  finishedElsewhere([8]);
+  const local = workout([8]);
+  const machine = '0fb64377-7f44-40b9-a481-099dae63b973';
+  const movement = local.movements[0];
+  movement.machinePhotoIds = [machine];
+  movement.machineSettings = [{ name: 'Seat', value: '4' }];
+  movement.sets[0].machine_photo_id = machine;
+  writeActiveWorkoutDraft(local);
+  const recorded = () => readActiveWorkoutDraft()?.movements[0];
+  expect(recorded()?.sets[0].machine_photo_id).toBe(machine);
+  await open();
+  await settle(60_000);
+  expect(recorded()?.sets[0].machine_photo_id).toBe(machine);
+  expect(recorded()?.machineSettings).toEqual(movement.machineSettings);
+  expect(button('Keep this device')).toBeDefined();
+});
