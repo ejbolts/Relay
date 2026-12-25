@@ -842,7 +842,7 @@ function AppContent() {
     showToast({ message: trainJoinWaits(session, saving), duration: 'important' });
   const completeTrainJoin = ({ session }: TrainTogetherRead, token: string) => {
     const saving = editingWorkoutSavingRef.current;
-    if (!saving && !unsavedEditRef.current) {
+    if (!saving && !unsavedEditRef.current && !popupOverEdit()) {
       openTrainSession(session);
       return;
     }
@@ -940,6 +940,13 @@ function AppContent() {
     // Only the edit closing or the session ending matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingWorkout, editingWorkoutSaving, tab, trainJoinWaiting, trainTogether.session]);
+  useEffect(() => {
+    if (!trainJoinWaiting || !popupOverEdit()) return;
+    // Closed without changing the edit, the popup was all the session waited for.
+    return onPopupsClosed(() => {
+      if (!editingWorkoutSavingRef.current && !unsavedEditRef.current) setEditingWorkout(null);
+    });
+  }, [trainJoinWaiting]);
   useEffect(() => {
     if (activeWorkoutStartedAt === null) return;
     const reconcileDraft = () => {
@@ -1829,10 +1836,11 @@ function AppContent() {
       const { entry } = appHistory;
       const arrival = appHistory.arrived(event.state);
       if (arrival === 'settled') return;
-      // A Train together link opened over an unfinished edit joins without leaving the editor.
+      // A Train together link opened over a saved workout's editor joins without leaving it: more
+      // may be typed there before the answer comes.
       if (
         currentTabRef.current === 'log' &&
-        (unsavedEditRef.current || editingWorkoutSavingRef.current) &&
+        workoutEditGuardRef.current !== null &&
         captureTrainInvite()
       ) {
         appHistory.dropLink();

@@ -447,5 +447,125 @@ describe(
       expect(liveOpen()).toBe(true);
       expect(document.body.textContent).not.toContain('your changes');
     });
+
+    describe('with something typed in a popup over the editor', () => {
+      const popupField = () =>
+        document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+          '.workout-name-dialog input, .movement-note-dialog textarea',
+        );
+      const popupButton = (label: string) => button(label, popupField()!.closest('dialog')!)!;
+
+      async function typeInPopup(text: string) {
+        await act(async () => {
+          const field = popupField()!;
+          Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(
+            field,
+            text,
+          );
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+      }
+
+      async function openName() {
+        await act(async () =>
+          host.querySelector<HTMLButtonElement>('[aria-label="Edit workout name"]')!.click(),
+        );
+      }
+
+      async function openNote() {
+        await act(async () =>
+          [...host.querySelectorAll<HTMLButtonElement>('.movement-overflow-menu button')]
+            .find((item) => item.textContent === 'Add note')!
+            .click(),
+        );
+      }
+
+      /** Joins, and answers only once the popup holds something typed. */
+      async function joinWhileTyping(openPopup: () => Promise<void>, text: string) {
+        liveWorkout();
+        await openEditor();
+        const reply = deferred<void>();
+        vi.mocked(api.trainTogether.join).mockImplementationOnce(async () => {
+          await reply.promise;
+          const joined = { session: session(), ended: null };
+          vi.mocked(api.trainTogether.read).mockResolvedValue(joined);
+          return joined;
+        });
+        await openLink();
+        expect(api.trainTogether.join).toHaveBeenCalledOnce();
+        await openPopup();
+        await typeInPopup(text);
+        await act(async () => reply.resolve());
+        await settle();
+      }
+
+      it.each([
+        ['workout name', openName, 'Save name', { name: 'Corrected push' }],
+        ['exercise note', openNote, 'Save note', { movements: [{ notes: 'Corrected push' }] }],
+      ])('keeps the %s being typed until the edit is saved', async (_, open, save, sent) => {
+        await joinWhileTyping(open, 'Corrected push');
+        expect(popupField()?.value).toBe('Corrected push');
+        expect(liveOpen()).toBe(false);
+        expect(document.body.textContent).toContain(
+          'Save or discard your changes to train with Sam.',
+        );
+
+        await act(async () => popupButton(save).click());
+        await settle();
+        expect(popupField()).toBeNull();
+        expect(liveOpen()).toBe(false);
+
+        const update = vi
+          .spyOn(api, 'updateWorkout')
+          .mockResolvedValue({ ...SAVED, name: 'Corrected push', revision: 4 });
+        const entries = window.history.length;
+        await act(async () => saveButton()!.click());
+        await settle();
+        expect(update).toHaveBeenCalledOnce();
+        expect(update.mock.calls[0][1]).toMatchObject(sent);
+        expect(saveButton()).toBeNull();
+        expect(liveOpen()).toBe(true);
+        expect(window.history.length).toBe(entries);
+      });
+
+      it.each([
+        ['workout name', openName],
+        ['exercise note', openNote],
+      ])('opens the session once the %s being typed is thrown away', async (_, open) => {
+        await joinWhileTyping(open, 'Corrected push');
+        const entries = window.history.length;
+        await act(async () => popupButton('Cancel').click());
+        await vi.waitFor(() => expect(liveOpen()).toBe(true));
+        expect(popupField()).toBeNull();
+        expect(saveButton()).toBeNull();
+        await settle();
+        expect(liveOpen()).toBe(true);
+        expect(window.history.length).toBe(entries);
+      });
+
+      it('still waits for changes made in the editor when the popup is thrown away', async () => {
+        await joinWhileTyping(async () => {
+          await typeCorrection();
+          await openName();
+        }, 'Corrected push');
+        await act(async () => popupButton('Cancel').click());
+        await settle();
+        expect(notes().value).toBe('Corrected');
+        expect(liveOpen()).toBe(false);
+      });
+
+      it('joins from a link opened while the name is being typed', async () => {
+        liveWorkout();
+        await openEditor();
+        await openName();
+        await typeInPopup('Corrected push');
+        await openLink();
+        expect(api.trainTogether.join).toHaveBeenCalledOnce();
+        expect(popupField()?.value).toBe('Corrected push');
+        expect(liveOpen()).toBe(false);
+        await act(async () => popupButton('Cancel').click());
+        await vi.waitFor(() => expect(liveOpen()).toBe(true));
+      });
+    });
   },
 );
