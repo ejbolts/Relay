@@ -49,9 +49,9 @@ Ten days with a morning and an evening session, and one day where the morning's 
 
 - **Records, borders and badges:** rebuilt and compared for all 17 sample accounts, before and after. No difference in 3,190 records, and none after giving the accounts 1,747 days with two sessions saved the other way round.
 - **Pages:** the feed and a profile's sessions hold every session once, at page sizes of 1 to 4 and with a filter.
-- **New tests:** 18 for the server and 16 for the web, seven of them the same shared cases in every possible order. Without the change they fail.
+- **New tests:** 18 for the server and 16 for the web, seven of them the same shared cases in every possible order. Those for the new behaviour fail without the change.
 - **Typed in for another day, in the running app at 390 pixels:** yesterday's evening, typed in this morning, is "last time" again. A session logged today keeps its times.
-@@TESTS@@
+- **Related tests:** about 950 for the server and 2,814 for the web; after the last fix again 58 and 1,938. One web test ran into its time limit on the busy machine and passes on its own. Also 253 for the native app's workout screens, both typechecks and the build.
 - **Speed:** with 1,652 sessions, the older history takes 435 ms instead of 430 ms, and the calendar over all years 142 ms instead of 136 ms. The other lists are within a few milliseconds.
 - Pictures at 360, 390 and 440 pixels, without console errors.
 
@@ -71,7 +71,3 @@ Ten days with a morning and an evening session, and one day where the morning's 
 _Suggestion, not tested on Android/iOS:_ the native app gets the order from the server and from the shared files, so it follows without a change of its own. A copy it saved before keeps its order until the next change to the account's data.
 
 Platforms: both
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_01E9xbzb9pEeMXiruaH5hW1y

@@ -1,15 +1,43 @@
-# Review of E4 `feature/ranking-assisted-lifts` at ebad63c9 (own work, in progress)
+# Review of E4 `feature/ranking-assisted-lifts` at ebad63c9 (parent #728)
 
-- SHOULD-FIX: 0 kg of help. Log 20x8, then 10x12 + 0x5. On ONE page (exercise): ranking "You, No help, 5 reps, 1st"; tile "Least help 20 kg x 8, 1 Nov" (not even
-  the 10 kg: the whole session is skipped); Top set chart drops the day; while Load/bodyweight says 1.00x BW, Est. 1RM 103.2, Sessions "0 kg x 5" and All time PR.
-  Cause progressChart.ts:33 and :50 (`value <= 0` / `> 0`). 0 = no help is right (records: recordRuleCases "no help at all counts as the whole body").
-  Set row starts EMPTY (null, never ranked), so in the app a 0 is only typed on purpose.
-- Fine: 2,053 answers over 703 random sets (0, empty, warm-up, drop, failed, >30, sample, future): my own brute-force best = the branch's, 1,186 places; for lifts
-  that are not assisted 1,738 rankings and 52,045 bests are the same as the parent's.
-- Import path for an accidental 0: a Strong file with weight 0.0 for "Assisted Pull-up" becomes 0 kg, and that friend leads with "No help". Records treat it the same; 0 and "not entered" can't be told apart there. Optional: note it.
-- Fine (real server): name case, own equipment differing (Barbell = lifted, ranks above help, both viewers agree), renamed there and back, merged, warm-up, failed, drop, 31 reps, tomorrow, negative (refused 422), empty.
-- Fine (screens, kg 320-440, lb + dark, 200 %): one decimal more makes a name 10 px narrower than on the parent (83 -> 73 px at 320); nothing else wraps that didn't. 200 % text overlaps on both, no worse.
-- SHOULD-FIX: `test_equal_help_is_decided_by_reps_then_by_who_was_first` doesn't test pounds: with `-typed_weight(weight)` -> `-weight` in lift_rank all 17 tests stay green (the imported 19.958 is both less and earlier). Give `client` day 2026-01-01 and expect it before `other_client`. 20 other parts taken out: all red.
-- Fine: old web + new server and new web + old server in a browser: no crash, no console error; the old one shows 0 kg / 6.3 / 63.5 upward under "All-time est. 1RM", its head to head as before.
-- Same place, second difference: 20x12 on 2 Jan, 20x8 on 3 Jan -> tile "Least help 20 kg x 8" (latest of equal help, progressChart.ts:35), ranking "20 kg help, 12 reps". The docstring "as the exercise's own page has it" isn't true yet.
-  Tried a 4-line fix in personalBestProgressPoint (for `lowest`: accept 0 when `relative_strength != null`, which null help never has; on equal help more reps): tile gives 0 x 5 and 20 x 12, 15 closest tests stay green. The Top set chart (progressPointsForChart) needs the same for 0.
+**Verdict: merge after fixes** (1 and 2; both small). Order, API, privacy and every other lift are right.
+
+## Findings
+1. **Should-fix before merge: one page says two things.** `frontend/src/progressChart.ts:33-35` (tile) and `:50` (Top set chart).
+   a. Zero. Logged 20x8 on 1 Nov, 10x12 + 0x5 on 10 Dec. Ranking: "You, No help, 5 reps", first. Tile on the same page: "Least help 20 kg x 8, 1 Nov"; not even the
+      10 kg, because the whole session is skipped (the pull request says 10 kg). Also on that page: Load/bodyweight 1.00x, session "0 kg x 5", All time PR.
+   b. Equal help. 20x12 on 2 Jan, 20x8 on 3 Jan: ranking takes 12 reps, tile says "20 kg x 8" (the latest). So "as the exercise's own page has it"
+      (`lift_comparison.py:7`) isn't true yet. Neither the report nor the pull request names this.
+   **0 = no help is right for a member:** #720's records count it so (recordRuleCases.json "no help at all counts as the whole body"), and so do ratio, estimate and session list.
+   Only the tile and the Top set chart differ. **Smallest fix:** in `personalBestProgressPoint`, only when `lowest`: accept 0 if `relative_strength != null`
+   (a logged 0 has 1.0, empty help has null; checked on real answers), and at equal help take more reps. I tried it: tile says 0 x 5 and 20 x 12, the 15 closest
+   tests stay green. No server change; the native tile gets it too. Without a known body weight 0 stays skipped, as today. `progressPointsForChart` needs the same
+   for 0 (not tried).
+2. **Should-fix: a test that doesn't test.** `backend/tests/test_lift_comparison.py:297`: "44 lb typed and 44 lb imported are the same help". With
+   `-typed_weight(weight)` changed to `-weight` all 17 tests pass, because the imported set is both less and earlier. Log `client`'s set on 2026-01-01 and expect it
+   before `other_client`: passes now, fails without the rule (tried).
+3. **Optional, pull request text:** a Strong file with weight 0.0 on "Assisted Pull-up" also gives "No help" and first place (tried). Name it beside the typed 0 under Risks.
+4. **Optional:** nothing shared (such as recordRuleCases.json) checks `lift_rank` (Python) and `liftRank` (TypeScript) against each other; each has its own tests.
+
+## Answers
+- **How a 0 gets in:** a new set row starts empty (looked at in the logger); empty is saved as null and never ranked. In the logger a 0 is typed on purpose. An import can bring one.
+- **One rule?** Which lift is help, the pounds rule and "help is negative" are #720's (`body_load`, `typed_weight`, `countedWeight`). The order (least help, then reps) is new,
+  once in Python, once in TypeScript; mobile imports the TypeScript. Records weigh help against body weight, the ranking can't without giving it away: right choice.
+- **"50.13 kg":** two decimals is what the app shows for any logged weight (tile, sessions, the old small line); one decimal is only for estimates. Name room at 320: 73 px
+  instead of 83. "Blake Tamarind" is cut at 320 on the parent too. Leave it: one decimal would hide the logged number, and #721 gives names two lines.
+- **Privacy:** the order uses help and reps only, no body weight. `assisted` follows from name and equipment, and 0 kg sets show in shared workouts already (SharedWorkoutPage sends them, only the body weight is taken off).
+
+## Tested and fine
+- Own brute-force check on 703 random sets (0, empty, warm-up, drop, failed, 31+ reps, sample, future, mixed names and equipment): 1,186 places, 0 wrong.
+- Parent against branch: 1,738 rankings and 52,045 bests of other lifts the same, with bodyweight lifts and added weight.
+- Real server: renamed there and back, merged, name in other case, Barbell against machine (both viewers agree), failed at its target, tomorrow, negative refused (422).
+- Old web + new server and new web + old server, in a browser: work, no console errors. The old head to head names the wrong leader, as before; the text says so.
+- Screens 320, 344, 360, 390, 440: kg light, lb dark (not 390), long names, 200 % text (320, 360, 440): nothing new wraps or spills. 200 % overlaps on the parent too. Spoken labels are right.
+- Tests: 17 server, 98 web, 24 mobile pass. 21 parts taken out: 20 red, the other is finding 2.
+- Speed, sample-heavy, processor time, 3 turns: ranking 50-51 ms (parent 51-53), head to head 313-315 (316-323). Start-up script +156 bytes (the release note).
+- Merged with #701, #706, #716, #736, #737, #741, #742: no conflict, tsc clean. With same-day-order alone: the same. All eight: same-day-order conflicts with the others in
+  workoutFinish.ts and workoutResume.ts, nothing of this change; 43 server and 45 web tests pass there.
+- Release note: true, short, in the right place. PARITY.md is right.
+
+## Not checked
+- A native build on a device (read the code: old builds show old figures in the new order). Mobile tsc not repeated. The Top set chart with a 0 drawn in it.

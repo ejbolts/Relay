@@ -1,0 +1,21 @@
+// node page.mjs <port> <tag> <device> [scheme]: the exercise page of the assisted lift, with its Top set chart.
+import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const [port, tag, device, scheme = 'light'] = process.argv.slice(2);
+const { page, problems, close } = await open({ port, device, account: 'sample-regular', context: { colorScheme: scheme } });
+await page.addLocatorHandler(page.locator('dialog.unlock-spotlight[open]'), async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(400); });
+process.on('uncaughtException', (e) => { console.log(String(e.message).slice(0, 400)); process.exit(1); });
+const rest = (ms) => page.waitForTimeout(ms);
+const out = (name) => `shots/${name}-${tag}-${device}${scheme === 'dark' ? '-dark' : ''}.png`;
+await page.locator('.app-tab', { hasText: 'Training' }).click(); await rest(500);
+await page.locator('[role=tab]:visible, .segmented-control button:visible').filter({ hasText: 'Exercises' }).first().click(); await rest(500);
+await page.locator('input[placeholder*="earch exercises"]:visible').first().fill('Assisted Pull-up'); await rest(600);
+await page.locator('.exercise-list-open:visible').first().click();
+await page.locator('.stat-grid:visible').waitFor(); await rest(900);
+await page.locator('[role=tab]:visible', { hasText: 'Top set' }).click(); await rest(900);
+await page.screenshot({ path: out('page') });
+await page.locator('.stat-grid').evaluate((el) => el.scrollIntoView({ block: 'start' })); await page.evaluate(() => scrollBy(0, -70)); await rest(500);
+await page.screenshot({ path: out('tile') });
+const text = (s) => page.locator(s).evaluateAll((all) => all.map((x) => x.innerText.replace(/\s+/g, ' ')));
+console.log('hero', await text('.progress-hero-summary'), '\ntile', (await text('.stat-grid > div')).slice(0, 4), '\nsessions', await text('.progress-sessions li'), '\nranking', await text('.lift-leaderboard li'));
+console.log('sideways', await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), 'problems', problems);
+await close();

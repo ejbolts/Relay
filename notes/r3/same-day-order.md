@@ -70,3 +70,4 @@ The second run found a real fault in my first version: of two equal bests on one
 - **Split, unchanged on purpose:** a session without a start time counts first. Worse for: morning live, evening typed in the next day after the morning's hour. Better for the reverse. #724 alone does the same.
 - **Friend's calendar day:** test added; it fails with the new order taken out of `shared_consistency`.
 - Release note, pull request text (Hevy/Strong, the web test) corrected.
+- Run on 9a7b3db6: server 58 passed (exit 0); web 1,937 of 1,938 related (exit 1: `AppExerciseSwap` "asks every time" at its 30 s limit, passes alone in 7.5 s, exit 0); Jest 253 in 29 suites (exit 0); mobile typecheck, tsc, eslint, Prettier, ruff, build 0. No screen changed, so no new pictures.
