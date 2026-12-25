@@ -8,7 +8,11 @@ import { api } from './api';
 import { refreshCollection, resetCollectionStore } from './collectionStore';
 import { LAST_USER_KEY } from './deviceAccount';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
-import { writeActiveWorkoutDraft, type ActiveWorkoutDraft } from './workoutDraft';
+import {
+  readActiveWorkoutDraft,
+  writeActiveWorkoutDraft,
+  type ActiveWorkoutDraft,
+} from './workoutDraft';
 import { createWorkoutSet } from './workoutSets';
 import type {
   DashboardData,
@@ -395,6 +399,164 @@ describe('what the workout achieved', () => {
     await settle();
     expect(api.listPersonalRecords).toHaveBeenCalledWith({ workoutId: 'saved-workout' });
     expect(celebration()).toBeNull();
+  });
+
+  /** Closes the app and opens it again: only what the device kept is still there. */
+  function reopenApp() {
+    act(() => root.unmount());
+    container.remove();
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createToastRoot(container);
+  }
+  async function closePopup() {
+    await click(popupButton('Done'));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, SHEET_CLOSE_MS + 20));
+    });
+  }
+
+  it('is not said again when the app was reopened before the workout synced', async () => {
+    const answer = slowServer([{}, { exercise_id: 'dip', exercise_name: 'Dip' }]);
+    liveDraft(localDate());
+    await mount();
+    await settle();
+    await finish();
+    expect(lines()).toHaveLength(1);
+    await closePopup();
+    reopenApp();
+    await mount();
+    await settle();
+    expect(popup()).toBeNull();
+    await answer();
+    await settle();
+    expect(api.listPersonalRecords).toHaveBeenCalledWith({ workoutId: 'saved-workout' });
+    // The one nobody has named yet still is.
+    expect(celebration()?.textContent).toContain('Dip');
+    expect(celebration()?.textContent).not.toContain('Bench press');
+  });
+
+  it('is announced after all when the closed pop-up only knew it as a best since a day', async () => {
+    const answer = slowServer([{}]);
+    vi.mocked(api.dashboard).mockResolvedValue(totals(90, 700, 7));
+    vi.mocked(api.exerciseHistoryBaselines).mockRejectedValue(new Error('offline'));
+    liveDraft(localDate());
+    await mount();
+    await settle();
+    await finish();
+    expect(lines()).toEqual([expect.stringContaining('best since')]);
+    await closePopup();
+    await answer();
+    await settle();
+    expect(celebration()?.textContent).toContain('Bench press');
+  });
+
+  it('is said once when the workout is resumed and finished again', async () => {
+    const dip: Exercise = { ...bench, id: 'dip', name: 'Dip' };
+    vi.mocked(api.listExercises).mockResolvedValue([bench, dip]);
+    const known = [bench, dip];
+    const savedFrom = (payload: WorkoutInput) =>
+      ({
+        ...earlier(80, 0),
+        id: 'saved-workout',
+        client_session_id: session,
+        movements: payload.movements.map((movement, index) => ({
+          id: `saved-${index}`,
+          order_index: index,
+          exercise: known.find(({ id }) => id === movement.exercise_id),
+          notes: null,
+          superset_group_id: null,
+          superset_name: null,
+          machine_photos: [],
+          sets: movement.sets.map((item, at) => ({ ...item, id: `saved-${index}-${at}` })),
+        })),
+      }) as unknown as TrackedWorkout;
+    let session: string | null = null;
+    let saved: TrackedWorkout[] = [];
+    const before = earlier(75, 7);
+    before.movements.push({ ...before.movements[0], id: 'movement-dip', exercise: dip });
+    vi.mocked(api.listWorkouts).mockImplementation(async () => [...saved, before]);
+    vi.mocked(api.createWorkout).mockImplementation(async (payload) => {
+      session = payload.client_session_id ?? null;
+      return (saved = [savedFrom(payload)])[0];
+    });
+    vi.mocked(api.updateWorkout).mockImplementation(
+      async (_, payload) => (saved = [savedFrom(payload as WorkoutInput)])[0],
+    );
+    const record = (exercise: Exercise) =>
+      ({
+        id: `pr-${exercise.id}`,
+        exercise_id: exercise.id,
+        exercise_name: exercise.name,
+        workout_id: 'saved-workout',
+        record_type: 'relative_strength',
+        scope: 'all_time',
+        value: 1.27,
+        unit: '× BW',
+        weight_kg: 80,
+        bodyweight_kg: 80,
+      }) as PersonalRecord;
+    let records = [record(bench)];
+    vi.mocked(api.listPersonalRecords).mockImplementation(async (filter) =>
+      filter?.workoutId === 'saved-workout' ? records : [],
+    );
+    liveDraft(localDate());
+    const draft = readActiveWorkoutDraft()!;
+    const dips = draft.movements[0].sets.map((item, index) => ({
+      ...item,
+      key: `dip-${index}`,
+      weight_kg: 60,
+    }));
+    writeActiveWorkoutDraft({
+      ...draft,
+      movements: [
+        draft.movements[0],
+        { ...draft.movements[0], key: 'movement-1', exerciseId: dip.id, sets: dips },
+      ],
+    });
+    await mount();
+    await settle();
+    await finish();
+    await settle();
+    expect(lines()).toEqual(['Bench pressRecord: 80 kg × 8 · beat 75 kg × 8']);
+
+    // Back in it, a heavier set of dips is added.
+    records = [record(bench), record(dip)];
+    await click(popupButton('Resume workout'));
+    await settle();
+    const button = (label: string) =>
+      container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+    await click(
+      [...container.querySelectorAll<HTMLButtonElement>('button')]
+        .filter((item) => item.textContent?.includes('Add set'))
+        .at(-1)!,
+    );
+    await click(button('Edit weight for set 3'));
+    const input = document.activeElement as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '85');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(button('Complete set 3'));
+    // A tap in the same place right after a tick is ignored (setTickGuard.ts).
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    await finish();
+    expect(lines()).toEqual(['DipRecord: 85 kg × 8 · beat 75 kg × 8']);
+    await settle();
+    await settle();
+    // The server's answer went to this pop-up, and what either one named is not said again.
+    expect(api.updateWorkout).toHaveBeenCalledOnce();
+    expect(celebration()?.textContent ?? '').not.toContain('Relative strength');
+    const kept = Object.entries(window.localStorage).find(([key]) =>
+      key.startsWith('relay:finished-workout:'),
+    )!;
+    expect(JSON.parse(kept[1]).records).toContainEqual({
+      id: 'pr-dip',
+      exercise_id: 'dip',
+      scope: 'all_time',
+    });
   });
 
   it('claims no record while older training is not on this device', async () => {
