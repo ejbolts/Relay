@@ -1,41 +1,40 @@
-# C4 finish-popup: PAUSED for the usage limit (25 Dec, 03:25 UTC). NOT ready to open yet.
+# C4 finish-popup (25 Dec, 05:00 UTC): ready for review
 
-Branch `feature/finish-says-what-you-did` at f7fb8d38, worktree /home/user/wt/finish-popup, all committed and pushed. Merged in: #720, #724, #733 (C8, 2697a476). My server and jobs are stopped. Any `*.pid` files in the scratchpad and in /tmp/relay-review/finish-popup are stale: never kill by them.
+Branch `feature/finish-says-what-you-did` at 621b064b, pushed, worktree /home/user/wt/finish-popup. Merged in: #720, #724, #733, #736 (1c0e603b), and theirs. PR text: pr/finish-popup.md, no placeholder left.
 
-## Done
-- Code, tests, release note, technical reference, PARITY. The pop-up opens complete: greeting, three lifts and "and N more", one next step. The server only corrects a line in place.
-- C8: "Sets" is `workoutSetCounts`; "Plus 2 warm-ups and 1 cardio" below; a cardio-only workout counts its cardio. The partner card uses `partnerSetsLabel`, a missed day shows its date.
-- 200 % text: own layout (figures under each other, title scrolls away, Share no longer cut off). Before that fix the title broke as "Up/pe/r" and a corrected line made the sheet jump.
-- Found by the related tests and fixed: a change to an exercise (star, edit) answered without `machine_factors`, so the phone lost them.
-- Layouts compared: A (rows) chosen over B (card), which was 45 px taller at 320 px.
+## New since the pause
+- d620f34c merges #736. The reward is one of the pop-up's lines (`news.reward`), worked out in `describeFinish` with the whole summary. `shownReward` in finishLines.ts shows it only without a lift and a tip. The waiting workouts are checked before `finishedQueue.queue()`.
+- #736's own check inside `finishReward` (no machine change, no plateau) is replaced by that rule. Its test for it moved to finishLines.test.ts and FinishedWorkoutPopup.test.tsx.
+- 4d379295: two tests in the whole app: the reward shows; it stays away while another finished workout waits. With the rule switched off the second one fails.
+- Found on the pictures and fixed: at 350 px the volume broke as "8,380 / kg" (f177e2e5); at 200 % text the reward ran out of its card (621b064b).
 
-## Proven, on the code merged with #733
-- `vitest run` on finishLines, finishSummary, recordRule, workoutSetCounts, AppPr, trainTogether, activeWorkoutSynchronizer, finishWarmups: 224 pass. FinishedWorkoutPopup + AppFinishSummary: 31 pass.
-- TrainTogetherLive, AppTrainTogether, AppMissedDay, AppWorkoutRecovery, AppWorkoutControls, AppMachinePhotos, AppPastWorkoutEditing, AppRepTarget: 294 of 295. The one was my own test expecting "2 sets"; under C8 a run is no set, so it now expects "1 set". Rerun with finishLines and FinishedWorkoutPopup: 98 pass.
-- `tsc -b` and `vite build` pass (the Brotli step was cut off by the restart). ESLint on the 63 changed files passes.
+## Proven on the merged code
+| What | Result | Commit |
+| --- | --- | --- |
+| `tsc -b` (exit code read), Prettier, build | pass | tsc 4d379295, build 621b064b |
+| ESLint, 218 files against #736 | no error; 2 warnings in `useWorkoutConflictPrompt.tsx`, not mine | d620f34c |
+| 13 web test files near the change | 393 pass | d620f34c |
+| Popup, whole-app finish, finish lines, reward, once more | 119 pass | 621b064b |
+| pytest, 8 files; mobile typecheck; jest `features/workout` | pass; pass; 253 pass | 4d379295 |
+| Server delayed 2.5 s, 360, 390, 440 px | one height, 383 px | f177e2e5 |
+| 200 % text at 320 px, dark at 320 px | one height each | f177e2e5 |
+| Offline, then online, 390 px | one height, four server records match | 4d379295 |
+| First workout greeting, 320 px, offline | seen | 4d379295 |
+| Widths 320 to 440 px in steps of 10, two workouts | no figure, name or button breaks, nothing over the edge | f177e2e5 |
+| Reward row at 320 and 390 px; at 200 % text | seen; one height, inside its card, at 320 and 390 px | 4d379295; 621b064b |
+| Long names at 320 px | one height; 320 to 440 px without overflow, in pounds; a 45-letter word breaks inside, on purpose | 621b064b |
 
-## Proven only BEFORE #733 was merged in (repeat it)
-- Pictures and heights, server delayed 2.5 s: one height, 383 px, at 360x780, 390x844 and 440x956 (before: 141, 228, 450 px; 390 px on the widest). 200 % text at 320 and 390 px: one height. Long names at 320 and 390 px.
-- Offline at 390 px, then back online: one height, the server's four records match the lines. This was one build earlier than the others.
-- pytest: finish_lines, personal_records, exercise creation, catalogue, merge, conditional_baselines and up to 14 more files that use the exercise list. Mobile typecheck.
+## With #739 (feature/home-moves-on-offline)
+- `git merge-tree` with every open branch in prs.txt, #739 included: no conflict.
+- Both merged in a throwaway copy: typecheck, build and 290 tests pass. Offline at 390 px the pop-up reads well with both lines.
+- Its line goes when the connection returns, so the sheet gets 39 px lower then (54 px at 320 px). If the connection is lost less than 20 s before finishing, the line comes later, while the pop-up is open. This is #739's behaviour; whoever goes last could keep the line's room.
 
-## NOT proven
-- pytest on the merged code (only ruff ran), also not after the last edit in `tracker.py` (a return annotation).
-- Mobile jest: never finished.
-- The greeting in a real browser: the script stopped on a wrong exercise name (fixed in first.json). Only unit tests cover it.
-- Dark at 320 px: the picture in media is from BEFORE the last CSS fix and shows the large-text layout by mistake. Do not use it. The repeat died when the browser was closed.
-- Two offline repeats stopped at the workout sync question. A crashed run of mine had left a draft on the server; I think that is the cause but did not prove it.
-- Nobody has seen "Plus 2 warm-ups and 1 cardio" on a screen yet.
-
-## Left, in this order (S = /tmp/claude-0/s/417721185367/scratchpad)
-1. `git merge origin/feature/next-reward` (#736). Conflicts: App.tsx, WorkoutLoggerScreen.tsx, FinishedWorkoutPopup.tsx and its test, finishSummary.ts. The coordinator's rules: its reward shows only without record news and without a tip; check for waiting workouts BEFORE `finishedQueue.queue()`; compute the reward inside `describeFinish`; give it the whole summary.
-2. Vitest as listed above plus #736's own tests; then `bash $S/rel2.sh` (pytest, mobile typecheck, jest; it queues through heavy.sh itself).
-3. In /tmp/relay-review/finish-popup: `bash build.sh` (queues itself), `bash fresh.sh 8391`, `/tmp/relay-review/heavy.sh bash pics.sh` (all sizes, 200 %, dark, offline, first workout, long names; fullest.json has a warm-up and a run). Check the logs' times, old ones are still there. Look at every picture.
-4. `merge-order.py --only none --pairs feature/finish-says-what-you-did`. A pairwise `git merge-tree` at 02:46 found no conflict with #677 to #733. #734 and #735 are not checked; #736 conflicts (step 1).
-5. pr/finish-popup.md: replace `{{CHECKED}}`, renew the pictures, add #736 to "Merge first", drop the line that says C5 is not open yet. Then write the final report here.
+## Left open
+- The note "Plus 2 warm-ups and 1 cardio · compared with Thu 24 Dec" takes two lines below 410 px and the first ends with the dot. Small; I left it.
+- The full CI has not run on this branch; it starts with the pull request.
 
 ## What a reviewer should attack
-- `checkedLifts` and `data-opened`: can a corrected line still be longer than the first one (320 px and 200 % text)?
+- `checkedLifts` and `data-opened`: can a corrected line be longer than the first one (320 px, 200 % text)?
 - `closedFinishes` in App.tsx: a record said twice, or never.
 - `machine_factors` after merging exercises, and an app from before this change.
-- No `mobile/` source file changed by me. Existing tests with new expectations: test_personal_records (new field `machine_factor`), AppWorkoutRecovery (the record is named in its line).
+- Only `mobile/PARITY.md` changed under `mobile/` by me. Existing tests with new expectations: test_personal_records (new field), AppWorkoutRecovery (the record is named in its line), TrainTogetherLive ("1 set"), finishSummary (see above).

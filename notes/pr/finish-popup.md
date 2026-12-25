@@ -1,4 +1,4 @@
-**Merge #720 and #733 (one number, one meaning) first**, and what they need: #694, #695, #712, #724, #727 and theirs. All are already merged into this branch, so nothing has to be settled by hand; until then their changes show up here too.
+**Merge #720, #733 (one number, one meaning) and #736 (next reward) first**, and what they need: #681, #682, #686, #694, #695, #705, #706, #712, #724, #727 and theirs. All are already merged into this branch, so nothing has to be settled by hand; until then their changes show up here too.
 
 Part of the app review: {{plan:C4|C4 in the review's change list}}.
 
@@ -12,8 +12,9 @@ Now the pop-up opens complete and keeps its height:
 - **Heaviest yet** is named as news, with an arrow. Only a record has a trophy.
 - **Sets** are the working sets, as in the live header. Warm-ups and cardio are named below: "Plus 2 warm-ups and 1 cardio".
 - **One greeting** at most, in the line over the title: "Your first workout", or "Welcome back" after two weeks.
-- **One next step** at most: compare two machines, or set a rep range.
+- **One more row** at most: compare two machines, set a rep range or, when there is no lift and no tip to show, the next reward from #736. While another finished workout waits to be sent, there is no reward row, because the count would be one behind.
 - **Without signal** it says the same. The server's answer only corrects a line where it stands, for example to "new best", and the row keeps the room it had. If older training isn't on the phone, the line says "best since 2 Oct" and has no trophy.
+- **Figures stay whole:** "8,350 kg" and "2 h 22 min" keep one line on narrow phones.
 - **Large text:** at 200 % the figures stand one under the other and the title scrolls away with the rest. Before, words broke in the middle and Share was cut off.
 - A record on a lift without a line still gets the usual celebration message.
 - If you close the pop-up before the workout has synced, the same records are not announced a second time.
@@ -23,7 +24,7 @@ Two things that belong here:
 - The phone now compares **normalised machines** as the server does, so the PR badge in a live workout and the saved record agree.
 - A training partner's **missed day** shows its date instead of a running "Live 5:02".
 
-A lighter day, or more help on an assisted lift, gets no line: the pop-up then shows the figures alone. It never praises training without rest.
+A lighter day, or more help on an assisted lift, gets no line: the pop-up then shows the figures, and the next reward if one is near. It never praises training without rest.
 
 ## Before and after
 
@@ -47,6 +48,12 @@ The narrowest phone, large text and dark:
 | --- | --- | --- |
 | {{img:/tmp/relay-review/media/finish-popup/t200-320x568-1.png|Title and figures under each other at 200 percent text}} | {{img:/tmp/relay-review/media/finish-popup/t200-320x568-3.png|Lifts at 200 percent text, set and what it beat on two lines}} | {{img:/tmp/relay-review/media/finish-popup/dark-320x568-2.png|The pop-up in dark at 320 pixels}} |
 
+An easy day with a reward near, and a workout with a warm-up, a run and long figures:
+
+| 390 px, next reward | 390 px, long figures | 320 px, long figures |
+| --- | --- | --- |
+| {{img:/tmp/relay-review/media/finish-popup/reward-390x844-2.png|An easy day: the figures and the next reward, 44 of 50 workouts}} | {{img:/tmp/relay-review/media/finish-popup/more-390x844-2.png|2 h 23 min and 12.1 t on one line each, warm-ups and cardio named below}} | {{img:/tmp/relay-review/media/finish-popup/more-320x568-1.png|The same workout at 320 pixels}} |
+
 | | Before | After |
 | --- | --- | --- |
 | Heights the pop-up's body went through | 141, 228, 450 px (390 px on the widest) | one: 383 px |
@@ -55,7 +62,14 @@ The narrowest phone, large text and dark:
 
 ## How it was checked
 
-{{CHECKED}}
+On the merged code (#720, #733 and #736 included), with sample accounts only:
+
+- **Tests:** the popup, finish lines, reward, record rule, recovery, Train together and past-workout tests pass (393), as do 8 backend files and the 253 workout tests of the mobile app. The phone and the server are checked against the same list of cases (`finishLineCases.json`), with machine adjustment, assisted and body-weight lifts. Typecheck and build pass.
+- **In the real app**, with the server's answer held back for 2.5 s: one height from the first picture on, at 360, 390 and 440 px and at 200 % text on 320 px.
+- **Without signal**, then back online: one height, and the server's four records are the ones the pop-up had named.
+- **Every width from 320 to 440 px** in steps of 10: no figure or button breaks in the middle, and nothing runs over the edge, also with very long exercise names.
+- **First workout and next reward** were seen in the app, the reward also at 200 % text. A test finishes a second workout while the first still waits, and the reward stays away.
+- **Together with #739:** both merged in a throwaway copy, built, and its tests and mine run (290 pass).
 
 **To try it:**
 
@@ -66,7 +80,7 @@ The narrowest phone, large text and dark:
 
 - **API:** two additions. The exercise list has `machine_factors`, and the read of older bests accepts `normalised=true`. Apps that don't use them get the same answers as before; a test checks this.
 - A workout finished just before the update shows its figures without lines, once. Its records come as the usual message.
-- The next-reward line (C5, not open yet) belongs in the same one row, after the two suggestions.
+- #739 (Home moves on offline) adds one line here, "You can share or resume it once it has synced." Both branches merge without a conflict and were tried together. When the connection returns, its line goes and the sheet gets 39 px lower.
 
 ## Android and iOS
 

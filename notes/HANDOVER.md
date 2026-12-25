@@ -332,3 +332,5 @@ memwatch 31119
 04:19 UTC: D22 head 5ff76fa8 (rows back in), pushed, merged in preview 99cf7a05; measured poor first 7.19->6.94 s (4 each), 4G first 1.34/1.33 (6 each), bytes 272,591->260,049. PR text pr/less-before.md has {{ALL}} {{NPOOR}} {{PB}} {{PA}} to fill; then open. Snapshot for measure/web: serve.sh <port> <wt> /tmp/relay-heavy.
 04:21 UTC: D22 part 1 opened as #740 (5ff76fa8). All 64 PRs + #676 in preview 99cf7a05: tsc 0, build OK. Bytes before Home, everything merged: 304,745 without #740, 288,411 with; develop 272,591. "Done when" of D22 (+-5 KB) NOT reached: part 2 (list in r3/less-before.md) after the reset, now with #736/#737/#738/#739 on top; look again with before.mjs what is new.
 Stopped here for the 5-hour limit; resume 05:20 UTC with C4, A5, A15, B10, preview, D22 part 2. No servers running except lanes.py/memwatch.
+04:21 UTC: C4 builder resumed (stop by 05:05). STATUS.md entry 04:25 pushed.
+05:01 UTC: C4 done at 621b064b (#736 merged in), needs a fresh independent reviewer after 05:20, then open. #740 and #739 green; all 64 PRs clear to merge. After the reset start together: C4 reviewer, A5, A15, B10 builders, preview agent, D22 part 2.
