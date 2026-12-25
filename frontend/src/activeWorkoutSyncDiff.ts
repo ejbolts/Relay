@@ -293,7 +293,13 @@ export function endedWorkoutQuestion(
     const different = resumed
       ? ' has ended elsewhere, and the saved workout differs from this one.'
       : ' was finished elsewhere, and that version differs from this one.';
-    const replaced = rows.some((row) => row.saved) ? ' and deletes what only that one has' : '';
+    // Without what the other device made of it, sets added there can't be listed, only named.
+    const unread = (saved?.revision ?? 0) <= (open.resumingWorkoutRevision ?? 0);
+    const replaced = unread
+      ? ' and deletes anything added there'
+      : rows.some((row) => row.saved)
+        ? ' and deletes what only that one has'
+        : '';
     return {
       before: '',
       after:

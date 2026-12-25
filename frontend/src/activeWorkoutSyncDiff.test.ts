@@ -107,8 +107,9 @@ describe('the question when one device has ended the workout', () => {
     local: ActiveWorkoutDraft | null,
     remote: ActiveWorkoutDraft | null,
     finished: ActiveWorkoutDraft | null = null,
+    revision = 1,
   ) => {
-    const saved = finished && finishedAndSaved(finished, exerciseOf);
+    const saved = finished && { ...finishedAndSaved(finished, exerciseOf)!, revision };
     const question = endedWorkoutQuestion(local, remote, saved, nameOf, 'kg')!;
     return JSON.parse(JSON.stringify(question).replace(/\u00a0/g, ' ')) as typeof question;
   };
@@ -211,7 +212,8 @@ describe('the question when one device has ended the workout', () => {
       ...workout(movement('barbell-row', [a, set('d', 90, 3, true)])),
       ...{ resumingWorkoutId: 'saved', resumingWorkoutRevision: 1 },
     };
-    const both = ask(open, null, workout(movement('barbell-row', [a, set('x', 22, 10, true)])));
+    const saved = (...sets: StoredDraftSet[]) => workout(movement('barbell-row', sets));
+    const both = ask(open, null, saved(a, set('x', 22, 10, true)), 2);
     expect(both.differences).toMatchObject([
       { local: 'Set 2: 90 kg × 3 reps ✓', remote: 'Set 2: 22 kg × 10 reps ✓' },
     ]);
@@ -221,13 +223,16 @@ describe('the question when one device has ended the workout', () => {
       'carry on here. Finishing replaces the saved workout and deletes what only that one has.',
     );
     expect(both.other).toBe('close it here and delete what only this device has.');
-    expect(ask(open, null, workout(movement('barbell-row', [a]))).keep).toBe(
+    expect(ask(open, null, saved(a), 2).keep).toBe(
       'carry on here. Finishing replaces the saved workout.',
     );
-    // Not loaded: nothing here is known to be lost, only what the saved workout doesn't have.
+    // Only the copy from before the other device's changes, or none: they can't be listed.
+    expect(ask(open, null, saved(a), 1).keep).toBe(
+      'carry on here. Finishing replaces the saved workout and deletes anything added there.',
+    );
     expect(ask(open, null)).toMatchObject({
       after: ' has ended elsewhere, but it’s still open on this device.',
-      keep: 'carry on here. Finishing replaces the saved workout.',
+      keep: 'carry on here. Finishing replaces the saved workout and deletes anything added there.',
       other: 'close it here and delete what the saved workout doesn’t have.',
     });
   });
