@@ -32,6 +32,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Charts:** Pinch to zoom into any stretch of your progress or bodyweight, slide two fingers to move along it and double-tap to zoom back out.
 - **Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.
 - **Splits:** Edit split opens the split you use, and a new split can be saved and started together.
+- **Unsaved changes:** Leaving the split editor, an exercise's note or a workout's name asks before your changes are lost, and a new choice of who can see your profile says that it waits for you to confirm.
 - **Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.
 - **Weak signal:** Finishing on a poor connection no longer stops with a false "changed on another device" message, and a finished workout never comes back as a live one.
 - **Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.
