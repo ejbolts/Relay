@@ -22,6 +22,17 @@
   padding-inline: 0.625rem;
 }
 
+/* On the narrowest phones a volume such as "8,350 kg" still fits one line. */
+@media (max-width: 21.5rem) {
+  .finished-workout-popup .weekly-review-stats > div {
+    padding-inline: 0.5rem;
+  }
+
+  .finished-workout-popup .weekly-review-stats dd {
+    font-size: 0.875rem;
+  }
+}
+
 .finished-workout-compared {
   margin: 0.5rem 0 0;
   color: var(--p-muted);
