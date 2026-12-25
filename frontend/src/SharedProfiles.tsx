@@ -40,7 +40,7 @@ import { PopupDialog } from './PopupDialog';
 import { RoutinePanel } from './RoutinePanel';
 import { HeadToHeadCard } from './LiftComparison';
 import { formatMemberSince } from './profileDisplay';
-import { TrendChart, type GoalPath } from './PulseCharts';
+import { TrendChart, type GoalPath } from './TrendChart';
 import type { FriendConnectionsState } from './friendConnections';
 import {
   blockConfirmation,

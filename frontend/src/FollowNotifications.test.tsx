@@ -6,12 +6,13 @@ import { api } from './api';
 import { publishAdminRequestsChanged } from './presence';
 import { notifyNotificationsChanged } from './notificationEvents';
 import metadata from '../release.json';
-import { ReleaseAnnouncement } from './ReleaseAnnouncement';
+import { ReleaseAnnouncement } from './lazyScreens';
 import { ReleaseAnnouncementContext } from './releaseAnnouncementContext';
 import { rememberRelease } from './releaseAnnouncements';
 import { useReleaseAnnouncement } from './useReleaseAnnouncement';
 import { announcedVersion, formatReleaseVersion } from './releaseMetadata';
-import { FollowNotifications, NOTIFICATIONS_PER_PAGE } from './FollowNotifications';
+import { NOTIFICATIONS_PER_PAGE } from './notificationInbox';
+import { NotificationsBell } from './NotificationsBell';
 import {
   markNotificationSnapshotRead,
   unreadNotificationReferences,
@@ -77,7 +78,7 @@ async function click(label: string) {
   await act(async () => b!.click());
 }
 async function render() {
-  await act(async () => root.render(<FollowNotifications active />));
+  await act(async () => root.render(<NotificationsBell active />));
 }
 
 it('updates the closed bell on a socket invalidation before the next fallback poll', async () => {
@@ -160,7 +161,7 @@ it('catches up when visible or online and ignores events for an inactive header'
   snapshot = { requests: [], accepted: [] };
   await act(async () => window.dispatchEvent(new Event('online')));
   expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications');
-  await act(async () => root.render(<FollowNotifications active={false} />));
+  await act(async () => root.render(<NotificationsBell active={false} />));
   vi.mocked(api.sharing.notifications).mockClear();
   await act(async () => notifyNotificationsChanged());
   expect(api.sharing.notifications).not.toHaveBeenCalled();
@@ -203,11 +204,9 @@ function ReleaseInbox({
   const announcement = useReleaseAnnouncement(userId);
   return (
     <ReleaseAnnouncementContext.Provider value={announcement}>
-      {announcement.open && (
-        <ReleaseAnnouncement release={announcement.release} onClose={announcement.dismiss} />
-      )}
-      <FollowNotifications active />
-      {secondHeader && <FollowNotifications active={false} />}
+      {announcement.open && <ReleaseAnnouncement onClose={announcement.dismiss} />}
+      <NotificationsBell active />
+      {secondHeader && <NotificationsBell active={false} />}
     </ReleaseAnnouncementContext.Provider>
   );
 }
@@ -396,7 +395,7 @@ it('counts what this device saw last until the first read answers, then the answ
   await act(async () =>
     root.render(
       <UserContext.Provider value={member}>
-        <FollowNotifications active />
+        <NotificationsBell active />
       </UserContext.Provider>,
     ),
   );
@@ -659,7 +658,7 @@ it('asks for admin requests only once the opening reads have settled', async () 
   await act(async () =>
     root.render(
       <UserContext.Provider value={adminSession}>
-        <FollowNotifications active />
+        <NotificationsBell active />
       </UserContext.Provider>,
     ),
   );
@@ -688,7 +687,7 @@ it('shows admins who asked for a password reset until it is handled, and opens t
     await act(async () =>
       root.render(
         <UserContext.Provider value={adminSession}>
-          <FollowNotifications active />
+          <NotificationsBell active />
         </UserContext.Provider>,
       ),
     );
@@ -736,7 +735,7 @@ it('shows admins who asked for their username until it is handled, and opens the
     await act(async () =>
       root.render(
         <UserContext.Provider value={adminSession}>
-          <FollowNotifications active />
+          <NotificationsBell active />
         </UserContext.Provider>,
       ),
     );
@@ -770,7 +769,7 @@ it('reads the admin requests again when the socket says they changed', async () 
   await act(async () =>
     root.render(
       <UserContext.Provider value={adminSession}>
-        <FollowNotifications active />
+        <NotificationsBell active />
       </UserContext.Provider>,
     ),
   );
@@ -875,8 +874,8 @@ it('shares notifications across mounted tab headers and skips redundant fetches 
   await act(async () =>
     root.render(
       <>
-        <FollowNotifications active />
-        <FollowNotifications active={false} />
+        <NotificationsBell active />
+        <NotificationsBell active={false} />
       </>,
     ),
   );
@@ -889,8 +888,8 @@ it('shares notifications across mounted tab headers and skips redundant fetches 
   await act(async () =>
     root.render(
       <>
-        <FollowNotifications active={false} />
-        <FollowNotifications active />
+        <NotificationsBell active={false} />
+        <NotificationsBell active />
       </>,
     ),
   );

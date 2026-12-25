@@ -42,6 +42,15 @@ export function LoadFailed() {
   );
 }
 
+/** The inbox opens at once; its rows follow when their file is in. */
+export function NotificationsLoading() {
+  return (
+    <p className="shared-card-empty" role="status">
+      Loading notifications…
+    </p>
+  );
+}
+
 /** A dialog whose file could not be downloaded: it closes again and says why. */
 export function DialogLoadFailed({ onClose }: { onClose?: () => void }) {
   const toast = useToast();

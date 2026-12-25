@@ -3,10 +3,25 @@ import { avatarSrcSet } from './imageCopies';
 import { ProfileBorderArt } from './ProfileBorderArt';
 import { hasProfileBorderArt, profileBorderGrade } from './profileBorderShapes';
 import { profileInitial } from './profileDisplay';
+import { lazyComponent } from './lazyComponent';
 import { PopupDialog } from './PopupDialog';
 import type { User } from './types';
-import { ZoomablePhoto } from './ZoomablePhoto';
 import './profilePhotoViewer.css';
+
+// Avatars are all over Home; the code that zooms a photo is only for the viewer. Until it is in,
+// the viewer shows the photo as it is.
+const ZoomablePhoto = lazyComponent(
+  () => import('./ZoomablePhoto').then((module) => module.ZoomablePhoto),
+  { placeholder: StillPhoto, failed: StillPhoto },
+);
+
+function StillPhoto({ src, alt, onError }: { src: string; alt: string; onError: () => void }) {
+  return (
+    <div className="zoomable-photo">
+      <img src={src} alt={alt} draggable={false} onError={onError} />
+    </div>
+  );
+}
 
 export type AvatarUser = Pick<
   User,

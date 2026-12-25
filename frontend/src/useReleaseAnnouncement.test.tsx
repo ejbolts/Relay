@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import metadata from '../release.json';
 import { fetchRelease, watchReleases } from './releaseAnnouncements';
-import { announcedRelease, announcedVersion, parseRelease } from './releaseMetadata';
+import { announcedVersion, parseRelease, releaseHead } from './releaseMetadata';
 import { useReleaseAnnouncement } from './useReleaseAnnouncement';
 
 vi.mock('./releaseAnnouncements', async (importOriginal) => ({
@@ -120,7 +120,7 @@ describe('installed release announcements', () => {
     await render('installed-release-sample');
     expect(announcement.checked).toBe(true);
     expect(announcement.open).toBe(true);
-    expect(announcement.release).toEqual(announcedRelease(parseRelease(metadata)!));
+    expect(announcement.release).toEqual(releaseHead(parseRelease(metadata)!));
     expect(container.textContent).toBe(metadata.title);
     expect(fetchRelease).not.toHaveBeenCalled();
     expect(watchReleases).not.toHaveBeenCalled();
