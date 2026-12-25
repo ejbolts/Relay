@@ -420,7 +420,7 @@ training, "regular" the one with a year. They show the difference between two ve
   by the server only where they differ. "102.5 kg x 5 · beat 100 kg x 5". "Heaviest yet" is information, not a record.
 - **Done when:** The fullest case is readable at 320 px, nothing jumps when the server answers, and phone and server agree
   in tests, including machine adjustment.
-- **Status:** Built and tested with the set counts of #733. Still to join with C5 (#736), then a review.
+- **Status:** Built and checked in the app, in review.
 
 ### C5. Your next reward, and a kinder first look
 
