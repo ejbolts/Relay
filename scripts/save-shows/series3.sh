@@ -11,7 +11,7 @@ for d in 390x844 360x780 440x956; do timeout 90 node shots.mjs 8422 before $d; t
 restart 8421 $M $M; restart 8422 $B $B
 timeout 150 node normal.mjs 8421 > s2-normal-mine.txt 2>&1; timeout 150 node normal.mjs 8422 > s2-normal-base.txt 2>&1
 timeout 170 node open.mjs 8421 > s2-open-mine.txt 2>&1; timeout 170 node open.mjs 8422 > s2-open-base.txt 2>&1
-for m in back-save two hang; do timeout 280 node more.mjs 8421 $m > n-$m.txt 2>&1; echo "exit $?" >> n-$m.txt; done
+for m in back-save back-delete two hang; do timeout 280 node more.mjs 8421 $m > n-$m.txt 2>&1; echo "exit $?" >> n-$m.txt; done
 timeout 200 node cases.mjs 8421 delete all 40 > c-delete-all.txt 2>&1; timeout 200 node cases.mjs 8421 edit all 30 > c-edit-all.txt 2>&1
 restart 8421 $P $M; timeout 150 node normal.mjs 8421 > s2-normal-parents.txt 2>&1; timeout 170 node open.mjs 8421 > s2-open-parents.txt 2>&1
 restart 8421 $M $P
