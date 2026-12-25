@@ -763,12 +763,6 @@ function AppContent() {
   // A deleted workout disappears at once and is removed once its Undo has passed.
   const workoutDeletion = useDeferredDelete(commitWorkoutDelete);
   const deletingWorkoutId = workoutDeletion.pending?.id ?? null;
-  useEffect(
-    () => confirmedSaves.awaitDeletion(workoutDeletion.pending),
-    // The actions stay the same for the signed-in account.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [workoutDeletion.pending],
-  );
   const shownWorkouts = useMemo(
     () =>
       workoutsWithPreviews(workouts, finishedPreviews).filter(
@@ -1969,6 +1963,13 @@ function AppContent() {
     else setTab('history', { replace: true });
   }
 
+  // Noted on this device while its Undo shows: closing the app sends it, too late to note it.
+  useEffect(
+    () => confirmedSaves.awaitDeletion(workoutDeletion.pending),
+    // The actions stay the same for the signed-in account.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [workoutDeletion.pending],
+  );
   function deleteWorkout(workout: TrackedWorkout) {
     if (workoutSaveBlocked || blockedWhileSyncing(workout.id)) return;
     workoutDeletion.request(workout);
