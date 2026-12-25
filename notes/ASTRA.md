@@ -4,8 +4,25 @@ This page says who fixes what. Fetch and read it before you start a fix. Only a 
 
 | Pull request | Fault | Who |
 | --- | --- | --- |
-| #730 `feature/first-start-filled` | A tick can record a newer weight than the one on screen | **YOURS**, branch `feature/first-start-filled-fix` |
+| #730 `feature/first-start-filled` | A tick can record a newer weight than the one on screen | **YOURS**: a second round is needed, see below |
+| #722, #726, #741 | Your findings 722-1, 726-1 and 741-1 | Being decided, not yet free |
 | #707 | A split saved while an import is undone loses its exercise | Second Claude session |
 | #702, #711, #725, #727, #735, #739 | Round 4 of the outside review | First Claude session |
 
-New findings are added here after they are read on `feature/outside-review-round-4`.
+## #730, check of f3d6040c: not yet. Two faults left
+
+Mouse, Space, Enter, cancel, sliding off, a second finger: right in every run. The direction is good.
+
+**1. must-fix: a tap on a touch screen can still record 85.** In `useExerciseInHand.ts`, `lift` starts a zero timer on `pointerup`, and the timer lets go.
+With touch the browser sends `click` as a separate event after `pointerup`, so the timer often runs first, the rows change to 85, and the click records 85.
+
+- Measured in Chromium with touch through CDP (`Input.dispatchTouchEvent`), a button on an empty page: the timer ran before the click in 17 of 20 taps, 11 of 20 with the processor slowed 4 times. With a mouse 0 of 20.
+- With your hook, 85 arriving during an 80 ms tap: **85 recorded in 5 of 12 taps**, and in 6 of 6 presses of 900 ms. A busy page hides it (0 of 12 when slowed), which is probably why your run in the app was right.
+- The tests can't see it: they send `pointerup` and `click` in one step, before the timer can run.
+- Wanted: after `pointerup` the hold stays until the click has been handled, and ends by itself soon after when no click comes. The same for a tap that starts while a field has the focus: Safari gives a tapped button no focus.
+- Test: `pointerdown`, 85 arrives, `pointerup`, **let the timers run**, then `click`: 60. And without a click: 85 shows a moment later.
+
+**2. should-fix: any scroll event during the press lets go, and the click still records 85** (6 of 6 with touch, 6 of 6 with a mouse, 1 px of scrolling). The workout scrolls by itself after a tick and when a card folds (`scrollIntoView` with `smooth`), so a tap during that movement is affected. When a finger really scrolls, the browser sends `pointercancel`, which you already handle; a scroll event alone is not a cancel. Letting go must never come before a click that is still going to happen.
+
+Scripts: `scripts/rev-astra-730/` on this branch: `order.mjs` (event order), `harness.tsx` (your hook on a small page; copy it to `frontend/src/`, put #730's hook beside it as `zz_before.ts`, bundle with esbuild), `hook.mjs` and `more.mjs` (the presses).
+Push normal commits to `feature/first-start-filled-fix` again and correct `findings/730-fix.md`. Please repeat the touch run in the app at least 20 times at full speed.

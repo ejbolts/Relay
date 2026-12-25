@@ -1,0 +1,2 @@
+# Review of E1 `feature/same-day-order` at 5ca36fef (in progress)
+- [found by reading, to prove in the app] The live logger has a Date field but no start time field (WorkoutLoggerScreen.tsx:2132, times only with `initialWorkout`). `liveWorkoutTimes` (workoutResume.ts:42) gives a session for *another* day the clock of the moment it was typed in. So a morning typed in that evening gets start ~21:00 and still comes last; yesterday evening's session typed in this morning gets ~08:30 and now sorts BEFORE yesterday's 10:00 session (parent: right in "last time").
