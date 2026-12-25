@@ -537,9 +537,12 @@ create/save request, so a split is saved and activated together; it starts on on
 is active, and saving without it leaves the active split alone. Leaving the editor by any way
 asks **Discard changes?** first when saving would change something (`splitChanged`), including
 when another screen opens by itself, such as a workout that was waiting for Home's figures.
-While the split is being saved such a screen waits: it opens once the editor has closed, and a
-save that fails leaves the editor as it was. A waiting workout treats a saved workout's editor
-the same way, and also lets a popup open over it be finished first (`popupsClosed.ts`).
+While the split is being saved, a screen that opens by itself waits (`openUninvited` in
+`App.tsx`): it opens once the editor has closed, and a save that fails leaves the editor as it
+was. A tap on another screen opens it at once. If the save then fails, a message offers the
+editor again as it was typed, and a workout that was waiting to start stays away. A waiting
+workout treats a saved workout's editor the same way, and also lets a popup open over it be
+finished first (`popupsClosed.ts`).
 Importing does not activate a split automatically. Templates remain disabled while a saved plan
 matches their ordered workout/rest days. Each saved split other than the active one has a delete button.
 Recommendations include that day's planned movements; the logger prefills them as
