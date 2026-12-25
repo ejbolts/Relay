@@ -103,6 +103,43 @@ award history between reads does **not** hold above roughly 470 workouts, becaus
   687 KB (91 KB on the wire), of which Home uses 6%.
 - **Sign-in logo:** confirmed, an 81 KB PNG for a 72 px square. Import logos and avatars drawn small are oversized too.
 
+### Result: develop against all pull requests together (25 December)
+
+Production builds of `develop` (6b2d36a1) and of everything combined, taking turns on a quiet machine with the Heavy account
+(about 1,650 workouts). Browser figures: a 390 x 844 phone with the processor slowed 4x, medians of three rounds. Server
+figures: uncapped, medians of five or six.
+
+| What a person does | Before | After | |
+| --- | --- | --- | --- |
+| Save a weigh-in (server) | 580 ms | 12 to 19 ms | 30 to 50x |
+| Save cardio (server) | 586 ms | 29 ms | 20x |
+| Leave a workout open: share of the time the phone is busy | 71% | 3% | 21x |
+| Leave Home or Training open | 48%, 57% | 2%, 2% | 26 to 30x |
+| Open the Collection right after a change (server) | 332 ms | 61 ms | 5x |
+| Progress of all exercises after a change (server) | 422 ms | 82 ms | 5x |
+| Type a letter in the exercise picker | 416 ms | 116 ms | 3.6x |
+| Open a set's weight | 362 ms | 142 ms | 2.5x |
+| Open the exercise picker | 1,077 ms | 463 ms | 2.3x |
+| Add a set | 403 ms | 195 ms | 2.1x |
+| Tap Finish | 688 ms | 390 ms | 1.8x |
+| Tick a set | 410 ms | 299 ms | 1.4x |
+| Start, resume, confirm the finish | 836, 661, 1,175 ms | 702, 463, 844 ms | 1.2 to 1.4x |
+| Look for new rewards; the check before a delete (server) | 372, 1,227 ms | 290, 809 ms | 1.3 to 1.5x |
+| Switch tabs | 190 to 272 ms | 194 to 227 ms | about the same |
+| First visit until Home: 4G, poor connection | 1.6 s, 7.2 s | 1.6 s, 7.4 s | the same |
+| Open Relay again | 0.4 s | 0.4 s | the same, with 8 KB instead of 57 KB on 4G |
+| Everything the server answers for one opening after a change | 533 ms | 557 ms | 5% slower |
+
+- **10 times** was reached for saving cardio and weigh-ins, for a phone left alone with Relay open, and for undoing a long
+  import (24.5 s to 0.5 s, measured in #697). A live workout is about twice as quick. Opening the app is not quicker.
+- **While somebody imports a file,** Home for everybody else took up to 8.7 s and now takes up to 1.0 s (a year of training
+  on a simulated small server, measured in #691).
+- **Memory** stays level in a long session, apart from the leak that E8 fixes.
+- **What limits it now:** a first visit is the size of the code and styles on the line. In a live workout it is how much of the
+  app is drawn again for each tap. On the server it is one small processor that works a long history out again after each
+  change.
+- **Not covered:** a real phone, Safari, the production server.
+
 ## C. Features, badges and borders
 
 **In short:** very little is missing. The rewards are well drawn and the unlock moment is the best part of the app, but
