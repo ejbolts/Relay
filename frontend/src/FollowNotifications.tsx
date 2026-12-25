@@ -595,7 +595,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
                 </li>
               ) : row.kind === 'password-reset' ? (
                 <li
-                  key={`password-reset-${row.item.user_id}`}
+                  key={`password-reset:${row.item.user_id}`}
                   className="release-notification-row password-reset-notification-row"
                 >
                   <span className="release-notification-icon" aria-hidden="true">
@@ -622,7 +622,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
                 </li>
               ) : row.kind === 'username-reminder' ? (
                 <li
-                  key={`username-reminder-${row.item.user_id}`}
+                  key={`username-reminder:${row.item.user_id}`}
                   className="release-notification-row username-reminder-notification-row"
                 >
                   <span className="release-notification-icon" aria-hidden="true">
@@ -689,7 +689,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
                 </li>
               ) : row.kind === 'request' ? (
                 <li
-                  key={`request-${row.item.id}`}
+                  key={`request:${row.item.id}`}
                   className={fresh(notificationReference(row)) ? 'is-new' : undefined}
                 >
                   <PersonAvatar person={row.item} onOpen={openPerson} />
@@ -755,7 +755,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
                 </li>
               ) : (
                 <li
-                  key={`accepted-${row.item.id}`}
+                  key={`accepted:${row.item.id}`}
                   className={fresh(notificationReference(row)) ? 'is-new' : undefined}
                 >
                   <PersonAvatar person={row.item} onOpen={openPerson} />

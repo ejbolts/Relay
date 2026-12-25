@@ -38,8 +38,47 @@ it.each([
   ['ZoomablePhoto.tsx', 'zooming in the photo viewer'],
   ['bundledReleaseHistory.ts', "the text of What's new"],
   ['PasswordChangeRequired.tsx', 'the form after a password reset'],
+  ['exerciseMachines.ts', "an exercise's machines"],
+  ['machineWeights.ts', "a machine's own weight steps"],
+  ['machineWeightsForm.ts', "the form of a machine's weight steps"],
+  ['machineHistory.ts', 'the sets done on a machine'],
 ])('opens Home without %s (%s)', (file) => {
   expect([...opening]).toContain('./TodayScreen.tsx');
   expect(Object.keys(sources)).toContain(`./${file}`);
   expect([...opening]).not.toContain(`./${file}`);
+});
+
+// Home uses one small part of each of these. That part has a file of its own, which the large
+// file passes on to the screens that need all of it. Import it from the small file on Home.
+it.each([
+  ['activeWorkoutSyncDiff.ts', 'workoutDraft.ts'],
+  ['authForm.ts', 'authErrorMessage.ts'],
+  ['authRules.ts', 'authErrorText.ts'],
+  ['cardioForm.ts', 'cardioWorkout.ts'],
+  ['cardioTrend.ts', 'cardioDistance.ts'],
+  ['friendConnections.ts', 'socialReadAhead.ts'],
+  ['motionHooks.ts', 'heightAnimation.ts'],
+  ['profileUnlocks.ts', 'moreRewardsLabel.ts'],
+  ['splitTargets.ts', 'exerciseSetCredits.ts'],
+  ['timeline.ts', 'socialReadAhead.ts'],
+  ['trainingBlockForm.ts', 'nextBlock.ts'],
+  ['trainTogetherView.ts', 'partnerStart.ts'],
+  ['workoutFinish.ts', 'finishedSet.ts'],
+  ['WorkoutRestTimer.tsx', 'RestOvertime.tsx'],
+  ['workoutSupersets.ts', 'loneSupersets.ts'],
+])('opens Home without %s, with only %s', (large, small) => {
+  expect([...opening]).toContain(`./${small}`);
+  expect(Object.keys(sources)).toContain(`./${large}`);
+  expect([...opening]).not.toContain(`./${large}`);
+});
+
+// `homeStyles.ts` keeps every rule that the opening code could name. To it, `release-${id}` is the
+// start of a class name, so such a React key keeps all `.release-…` rules in the page.
+it('gives no React key on Home the look of a class name', () => {
+  const keys = [...opening].flatMap((file) =>
+    [...sources[file].matchAll(/key=\{[^}\n]*`[^`\n]*[\w]-\$\{[^`\n]*`/g)].map(
+      ([key]) => `${file}: ${key}`,
+    ),
+  );
+  expect(keys, 'use a colon: `release:${id}`').toEqual([]);
 });
