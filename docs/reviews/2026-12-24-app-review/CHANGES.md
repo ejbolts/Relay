@@ -84,7 +84,7 @@ another one to merge first.
   changed.
 - **Done when:** The nine places, a reload on each, fast double and triple taps, a popup that opens at that moment and
   browser Forward are scripted before and after.
-- **Status:** Built and reviewed; two faults from the review are being fixed (after a reload, and with the phone's own Back button).
+- **Status:** Pull request open: [#752](https://github.com/ejbolts/Relay/pull/752).
 
 ### A6. Errors and colours you can read in both themes
 
