@@ -16,7 +16,7 @@ import type {
   WorkoutInput,
 } from './types';
 import { createToastRoot } from './toastTestUtils';
-import { localDate } from './utils';
+import { localDate, localDateOf } from './utils';
 
 vi.mock('./api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api')>();
@@ -30,6 +30,7 @@ vi.mock('./api', async (importOriginal) => {
       listWorkouts: vi.fn(),
       listBodyMeasurements: vi.fn(),
       listPersonalRecords: vi.fn(),
+      exerciseHistoryBaselines: vi.fn().mockResolvedValue([]),
       getWorkoutTypeColors: vi.fn().mockResolvedValue({}),
       listMachinePhotos: vi.fn().mockResolvedValue([]),
       lastUsedMachinePhotos: vi.fn().mockResolvedValue([]),
@@ -216,62 +217,238 @@ it('is gone for good once closed', async () => {
   expect(popup()).toBeNull();
 });
 
-it('lists the records in the pop-up once the workout has synced, with no toast over it', async () => {
-  liveDraft();
-  let created: TrackedWorkout | null = null;
-  // Once saved, the workout is in history, as the server would list it.
-  vi.mocked(api.listWorkouts).mockImplementation(async () => (created ? [created] : []));
-  // The server echoes the workout's client session, which ties its records to the pop-up.
-  vi.mocked(api.createWorkout).mockImplementation(async (payload: WorkoutInput) => {
-    created = {
-      id: 'saved-workout',
-      name: payload.name,
-      workout_date: payload.workout_date,
-      category: payload.category,
-      client_session_id: payload.client_session_id,
+describe('what the workout achieved', () => {
+  const day = (ago: number) => {
+    const date = new Date(`${localDate()}T12:00:00`);
+    date.setDate(date.getDate() - ago);
+    return localDateOf(date.toISOString());
+  };
+  /** A session of the press before this one, `kg` × 8. */
+  const earlier = (kg: number, ago: number) =>
+    ({
+      id: `earlier-${ago}`,
+      name: 'Push workout',
+      workout_date: day(ago),
+      category: 'push',
       notes: null,
-      duration_minutes: payload.duration_minutes,
+      duration_minutes: 30,
       start_time: null,
       end_time: null,
       is_sample: false,
-      created_at: '2026-11-17T08:00:00Z',
-      updated_at: '2026-11-17T08:00:00Z',
-      movements: [],
-    } as unknown as TrackedWorkout;
-    return created;
-  });
-  vi.mocked(api.listPersonalRecords).mockImplementation(async (filter) =>
-    filter?.workoutId === 'saved-workout'
-      ? [
-          {
-            id: 'pr-1',
-            exercise_id: bench.id,
-            exercise_name: 'Bench press',
-            workout_id: 'saved-workout',
-            record_type: 'weight',
-            scope: 'all_time',
-            value: 80,
-            weight_kg: 80,
-            bodyweight_kg: null,
-          } as unknown as PersonalRecord,
-        ]
-      : [],
-  );
-  await mount();
-  await finish();
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 50));
+      created_at: `${day(ago)}T08:00:00Z`,
+      updated_at: `${day(ago)}T08:00:00Z`,
+      movements: [
+        {
+          id: `movement-${ago}`,
+          order_index: 0,
+          exercise: bench,
+          notes: null,
+          machine_photos: [],
+          sets: [
+            {
+              ...createWorkoutSet('strength', undefined, false),
+              id: `set-${ago}`,
+              reps: 8,
+              weight_kg: kg,
+              completed: true,
+            },
+          ],
+        },
+      ],
+    }) as unknown as TrackedWorkout;
+  const totals = (total: number, first: number, last: number) =>
+    ({
+      recommendation: null,
+      history: {
+        total_workouts: total,
+        first_workout_date: total ? day(first) : null,
+        last_workout_date: total ? day(last) : null,
+        has_sample_workouts: false,
+      },
+    }) as unknown as DashboardData;
+  const lines = () =>
+    [...popup()!.querySelectorAll('.finished-workout-lifts li')].map((item) =>
+      item.textContent?.replace(/\u00a0/g, ' '),
+    );
+  const kicker = () => popup()!.querySelector('.section-kicker')?.textContent;
+  const celebration = () => document.querySelector('.toast[data-variant="celebrate"]');
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+  /** Saves the workout only once `answer` is called, with these records. */
+  function slowServer(records: Partial<PersonalRecord>[]) {
+    let answer = () => undefined as void;
+    let created: TrackedWorkout | null = null;
+    const before = [earlier(75, 7)];
+    vi.mocked(api.listWorkouts).mockImplementation(async () =>
+      created ? [created, ...before] : before,
+    );
+    vi.mocked(api.createWorkout).mockImplementation(
+      (payload: WorkoutInput) =>
+        new Promise((resolve) => {
+          answer = () => {
+            created = {
+              ...earlier(80, 0),
+              id: 'saved-workout',
+              client_session_id: payload.client_session_id,
+              workout_date: payload.workout_date,
+            };
+            resolve(created);
+          };
+        }),
+    );
+    vi.mocked(api.listPersonalRecords).mockImplementation(async (filter) =>
+      filter?.workoutId === 'saved-workout'
+        ? records.map(
+            (record, index) =>
+              ({
+                id: `pr-${index}`,
+                exercise_id: bench.id,
+                exercise_name: 'Bench press',
+                workout_id: 'saved-workout',
+                record_type: 'relative_strength',
+                scope: 'all_time',
+                value: 1.27,
+                unit: '× BW',
+                weight_kg: 80,
+                bodyweight_kg: 80,
+                ...record,
+              }) as PersonalRecord,
+          )
+        : [],
+    );
+    return () => act(async () => answer());
+  }
+
+  beforeEach(() => {
+    vi.mocked(api.dashboard).mockResolvedValue(totals(1, 7, 7));
   });
 
-  expect(
-    [...popup()!.querySelectorAll('.finished-workout-records strong')].map(
-      (item) => item.textContent,
-    ),
-  ).toEqual(['Bench press']);
-  expect(popup()!.querySelector('.finished-workout-records small')?.textContent).toContain(
-    'All time Weight PR',
-  );
-  expect(document.querySelector('.toast[data-variant="celebrate"]')).toBeNull();
+  it('is there before the workout has synced, and stays as it was when the server agrees', async () => {
+    const answer = slowServer([{}]);
+    liveDraft(localDate());
+    await mount();
+    await settle();
+    await finish();
+    const said = ['Bench pressRecord: 80 kg × 8 · beat 75 kg × 8'];
+    expect(lines()).toEqual(said);
+    expect(kicker()).toBe('WORKOUT FINISHED');
+    const sheet = popup()!.querySelector('.finished-workout-body')!;
+    const shape = [...sheet.querySelectorAll('*')];
+
+    await answer();
+    await settle();
+    expect(lines()).toEqual(said);
+    expect([...sheet.querySelectorAll('*')]).toEqual(shape);
+    expect(celebration()).toBeNull();
+    // Share counts them, also after a reload.
+    expect(
+      JSON.parse(
+        Object.entries(window.localStorage).find(([key]) =>
+          key.startsWith('relay:finished-workout:'),
+        )![1],
+      ).records,
+    ).toEqual([{ id: 'pr-0', exercise_id: 'bench', scope: 'all_time' }]);
+  });
+
+  it('is corrected in its place when the server knows of no record', async () => {
+    const answer = slowServer([]);
+    liveDraft(localDate());
+    await mount();
+    await settle();
+    await finish();
+    await answer();
+    await settle();
+    expect(lines()).toEqual(['Bench press80 kg × 8 · best set today']);
+  });
+
+  it('leaves a record on a lift without a line to the celebration', async () => {
+    const answer = slowServer([{}, { exercise_id: 'dip', exercise_name: 'Dip' }]);
+    liveDraft(localDate());
+    await mount();
+    await settle();
+    await finish();
+    await answer();
+    await settle();
+    expect(lines()).toHaveLength(1);
+    expect(celebration()?.textContent).toContain('Dip');
+    expect(celebration()?.textContent).not.toContain('Bench press');
+  });
+
+  it('is not said again when the workout syncs after the pop-up was closed', async () => {
+    const answer = slowServer([{}]);
+    liveDraft(localDate());
+    await mount();
+    await settle();
+    await finish();
+    await click(popupButton('Done'));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, SHEET_CLOSE_MS + 20));
+    });
+    expect(popup()).toBeNull();
+    await answer();
+    await settle();
+    expect(api.listPersonalRecords).toHaveBeenCalledWith({ workoutId: 'saved-workout' });
+    expect(celebration()).toBeNull();
+  });
+
+  it('claims no record while older training is not on this device', async () => {
+    slowServer([]);
+    vi.mocked(api.dashboard).mockResolvedValue(totals(90, 700, 7));
+    vi.mocked(api.exerciseHistoryBaselines).mockRejectedValue(new Error('offline'));
+    liveDraft(localDate());
+    await mount();
+    await settle();
+    await finish();
+    expect(lines()).toEqual([expect.stringMatching(/^Bench press80 kg × 8 · best since \d+ \w+$/)]);
+  });
+
+  it('compares with the best the server condensed from older training', async () => {
+    slowServer([]);
+    vi.mocked(api.dashboard).mockResolvedValue(totals(90, 700, 7));
+    vi.mocked(api.exerciseHistoryBaselines).mockResolvedValue([
+      {
+        exercise_id: bench.id,
+        best_weight_kg: 100,
+        reps_by_weight: [],
+        latest: null,
+        estimate_best: { value: 133.3333, weight_kg: 100, reps: 10, workout_date: day(300) },
+      },
+    ]);
+    liveDraft(localDate());
+    await mount();
+    await settle();
+    await finish();
+    expect(lines()).toEqual([]);
+  });
+
+  it('greets the first workout, and only from a log that has loaded', async () => {
+    vi.mocked(api.dashboard).mockResolvedValue(totals(0, 0, 0));
+    liveDraft(localDate());
+    await mount();
+    await settle();
+    await finish();
+    expect(kicker()).toBe('YOUR FIRST WORKOUT');
+  });
+
+  it('does not greet when the log could not be read', async () => {
+    vi.mocked(api.dashboard).mockRejectedValue(new Error('offline'));
+    liveDraft(localDate());
+    await mount();
+    await settle();
+    await finish();
+    expect(kicker()).toBe('WORKOUT FINISHED');
+  });
+
+  it('welcomes back after two weeks away', async () => {
+    vi.mocked(api.dashboard).mockResolvedValue(totals(12, 60, 15));
+    liveDraft(localDate());
+    await mount();
+    await settle();
+    await finish();
+    expect(kicker()).toBe('WELCOME BACK');
+  });
 });
 
 describe('a finished workout that is deleted', () => {

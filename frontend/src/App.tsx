@@ -262,6 +262,7 @@ import {
 import { usePartnerPalettes, useTrainTogether } from './useTrainTogether';
 import { TrainTogetherPartnerView } from './lazyScreens';
 import { TrainTogetherSheet } from './lazyScreens';
+import type { DescribeFinish } from './finishLines';
 import { type HistoryBaselines } from './WorkoutLoggerScreen';
 import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
@@ -375,12 +376,12 @@ function AppContent() {
   }, [finishSummaryOwner]);
   const finishSummaryRef = useRef(finishSummary);
   finishSummaryRef.current = finishSummary;
-  /** Records set by the workout in the pop-up; they arrive once it has synced. */
-  const [finishRecords, setFinishRecords] = useState<PersonalRecord[]>([]);
+  /** Pop-ups closed on this visit. What one already said is not said again once it has synced. */
+  const closedFinishes = useRef<FinishSummary[]>([]);
   const [finishShareOpen, setFinishShareOpen] = useState(false);
   function rememberFinish(summary: FinishSummary | null) {
+    if (finishSummaryRef.current?.news) closedFinishes.current.push(finishSummaryRef.current);
     setFinishSummary(summary);
-    setFinishRecords([]);
     setFinishShareOpen(false);
     writeFinishSummary(finishSummaryOwner, summary);
   }
@@ -400,7 +401,6 @@ function AppContent() {
     const expire = () => {
       if (finishSummaryTimeLeft(finishSummary, Date.now()) >= 0) return;
       setFinishSummary(null);
-      setFinishRecords([]);
       writeFinishSummary(finishSummaryOwner, null);
     };
     const timer = window.setTimeout(
@@ -1738,12 +1738,28 @@ function AppContent() {
     return () => window.removeEventListener('popstate', restoreNavigation);
   }, []);
 
-  async function saveWorkout(payload: WorkoutInput) {
+  /** The finished pop-up's lines. They are extra: a workout is never held up by them. */
+  function finishNews(summary: FinishSummary, describe?: DescribeFinish) {
+    try {
+      return describe?.({
+        summary,
+        workouts: shownWorkouts,
+        history: historySummary,
+        olderBefore: historySummary && !olderHistoryAvailable ? null : historyStart,
+        today: localDate(),
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async function saveWorkout(payload: WorkoutInput, describe?: DescribeFinish) {
     const wasEditing = editingWorkout !== null;
     const resumedId = resumingWorkoutId;
     if (!wasEditing) {
       finishedQueue.queue(payload);
-      rememberFinish(buildFinishSummary(payload, exercises, workouts, Date.now(), resumedId));
+      const summary = buildFinishSummary(payload, exercises, shownWorkouts, Date.now(), resumedId);
+      rememberFinish({ ...summary, news: finishNews(summary, describe) });
       setActiveWorkoutStartedAt(null);
       setActivePartnerId(null);
       setResumingWorkoutId(null);
@@ -1827,18 +1843,28 @@ function AppContent() {
         .listPersonalRecords({ workoutId: saved.id })
         .then((records) => {
           const fresh = records.filter((record) => !existing.has(signature(record)));
-          if (!fresh.length) return;
-          const withFresh = (current: PersonalRecord[]) => [
-            ...current,
-            ...fresh.filter((record) => !current.some((item) => item.id === record.id)),
-          ];
-          // The finished pop-up lists its workout's records itself; a toast would cover it.
-          const inPopup =
-            finishSummaryRef.current !== null &&
-            finishSummaryIsFor(finishSummaryRef.current, saved);
+          const told = [...closedFinishes.current, finishSummaryRef.current].find(
+            (summary) => summary?.news && finishSummaryIsFor(summary, saved),
+          );
+          // The finished pop-up names its records itself and corrects them in place. One on a
+          // lift it has no line for is celebrated here, so its height never changes.
+          if (told && told === finishSummaryRef.current) {
+            const checked = {
+              ...told,
+              records: fresh.map(({ id, exercise_id, scope }) => ({ id, exercise_id, scope })),
+            };
+            setFinishSummary(checked);
+            writeFinishSummary(finishSummaryOwner, checked);
+          }
+          const untold = fresh.filter(
+            (record) => !told?.news?.lifts.some((lift) => lift.exerciseId === record.exercise_id),
+          );
+          if (!untold.length) return;
           // Several workouts can sync together after a reconnection; celebrate all their records.
-          if (inPopup) setFinishRecords(withFresh);
-          else setCompletionRecords(withFresh);
+          setCompletionRecords((current) => [
+            ...current,
+            ...untold.filter((record) => !current.some((item) => item.id === record.id)),
+          ]);
         })
         .catch(() => undefined);
     }
@@ -2619,11 +2645,6 @@ function AppContent() {
             <FinishedWorkoutPopup
               key={finishSummary.finishedAt}
               summary={finishSummary}
-              records={finishRecords.map((record) => ({
-                id: record.id,
-                exercise: record.exercise_name ?? 'Exercise',
-                detail: completionRecordDetail(record, weightUnit),
-              }))}
               onClose={() => rememberFinish(null)}
               onOpenWorkout={() => {
                 rememberFinish(null);
@@ -2646,7 +2667,7 @@ function AppContent() {
             {finishShareOpen && finishedSaved && (
               <WorkoutShareCard
                 workout={finishedSaved}
-                records={finishRecords.length}
+                records={finishSummary.records?.length ?? 0}
                 onClose={() => setFinishShareOpen(false)}
               />
             )}

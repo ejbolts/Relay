@@ -35,6 +35,7 @@ import type {
   MachinePhoto,
   MachineSetting,
   TrackedSet,
+  Routine,
   TrackedWorkout,
   TrainingSplit,
   WorkoutCategory,
@@ -102,6 +103,7 @@ import { MachineChooser } from './MachineChooser';
 import { WorkoutTypeSwapDialog } from './WorkoutTypeSwapDialog';
 import { applyWorkoutTypeSwap, workoutTypeChange, type WorkoutTypeOffer } from './workoutTypeSwap';
 import { loadSplitRoutine } from './splitRoutineRequest';
+import { finishGreeting, finishLifts, finishTip, type DescribeFinish } from './finishLines';
 import { motionReduced } from './motion';
 import {
   RPE_OPTIONS,
@@ -211,6 +213,7 @@ import { PrDetailDialog } from './lazyScreens';
 import {
   calculateScopedDraftPrs,
   draftPrDetail,
+  machineFactorsOf,
   initialPrCelebrations,
   isAllTimePr,
   newPrCelebrations,
@@ -383,7 +386,8 @@ export function WorkoutLogger({
   onEditSplit?: () => void;
   onExerciseFavorite: (exerciseId: string, isFavorite: boolean) => Promise<void>;
   onCreateExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
-  onSave: (payload: WorkoutInput) => Promise<void>;
+  /** `describe` says what a live workout achieved, for the pop-up that follows it. */
+  onSave: (payload: WorkoutInput, describe?: DescribeFinish) => Promise<void>;
   /** Opens the workout screen from wherever the app is. */
   onShow: () => void;
   activeStartedAt: number | null;
@@ -489,8 +493,19 @@ export function WorkoutLogger({
     !initialWorkout && !readOnly && trainingSplit?.enabled && trainingSplit.routine_id
       ? trainingSplit
       : null;
+  const splitRoutine = useRef<Routine | null>(null);
   useEffect(() => {
-    if (splitWithPlan) void loadSplitRoutine(splitWithPlan).catch(() => undefined);
+    if (!splitWithPlan) return;
+    let current = true;
+    void loadSplitRoutine(splitWithPlan)
+      .then((routine) => {
+        if (current) splitRoutine.current = routine;
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+      splitRoutine.current = null;
+    };
   }, [splitWithPlan]);
   /** Asks whether to bring in the new type's exercises; the type itself has already changed. */
   async function offerTypeSwap(type: WorkoutType) {
@@ -995,6 +1010,7 @@ export function WorkoutLogger({
   // date (editing an older loaded workout) compares with the loaded workouts alone.
   const olderHistory =
     historyBaselines && workoutDate >= historyBaselines.before ? historyBaselines.byExercise : null;
+  const machineFactors = useMemo(() => machineFactorsOf(exercises), [exercises]);
   const prBadges = useMemo(
     () =>
       calculateScopedDraftPrs(
@@ -1006,6 +1022,7 @@ export function WorkoutLogger({
         trainingBlocks.blocks,
         measurements,
         trainingBlocks.fresh_starts,
+        machineFactors,
       ),
     [
       movements,
@@ -1017,6 +1034,7 @@ export function WorkoutLogger({
       trainingBlocks.blocks,
       trainingBlocks.fresh_starts,
       measurements,
+      machineFactors,
     ],
   );
   const [prDetailFor, setPrDetailFor] = useState<{ movementKey: string; setKey: string } | null>(
@@ -1035,6 +1053,7 @@ export function WorkoutLogger({
         prDetailFor.movementKey,
         prDetailFor.setKey,
         weightUnit,
+        machineFactors,
       )
     : null;
   const [prConfettiBurst, setPrConfettiBurst] = useState(0);
@@ -1669,7 +1688,8 @@ export function WorkoutLogger({
     setError(null);
     try {
       cancelRestTimer();
-      await onSave({ ...sharedFields, ...finishedWorkoutInput(check) });
+      const payload = { ...sharedFields, ...finishedWorkoutInput(check) };
+      await (initialWorkout ? onSave(payload) : onSave(payload, describeFinish));
       return true;
     } catch (saveError) {
       savingRef.current = false;
@@ -1684,6 +1704,30 @@ export function WorkoutLogger({
       return false;
     }
   }
+
+  /** What this workout achieved, from the sets and the history its PR badges compare. */
+  const describeFinish: DescribeFinish = ({ summary, workouts, history, olderBefore, today }) => ({
+    greeting: finishGreeting({
+      history,
+      workouts,
+      workoutDate,
+      today,
+      resumed: resumedWorkoutId !== null,
+    }),
+    lifts: finishLifts({
+      movements,
+      workouts,
+      resumedWorkoutId,
+      workoutDate,
+      olderHistory,
+      unknownBefore: olderHistory ? null : olderBefore,
+      blocks: trainingBlocks.blocks,
+      measurements,
+      freshStarts: trainingBlocks.fresh_starts,
+      factors: machineFactors,
+    }),
+    tip: finishTip(summary, exercises, splitRoutine.current),
+  });
 
   /** The workout a ready check saves, without the shared-draft fields added when finishing. */
   function finishedWorkoutInput(check: Extract<WorkoutFinishCheck, { kind: 'ready' }>) {

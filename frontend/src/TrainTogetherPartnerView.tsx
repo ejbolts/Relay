@@ -30,6 +30,8 @@ import {
 } from './weightUnits';
 import type { ActiveWorkoutDraft, StoredDraftMovement, StoredDraftSet } from './workoutDraft';
 import { activeElapsedSeconds, draftPause } from './workoutPause';
+import { usesLiveClock } from './workoutResume';
+import { shortDate } from './trainingSummary';
 
 function weightRangeMessage(unit: WeightUnit): string {
   return `Weight must be between 0 and ${formatWeightNumber(PARTNER_SET_MAX, unit, 0)} ${unit}.`;
@@ -485,6 +487,8 @@ export function TrainTogetherPartnerView({
     : draft.durationOverrideMinutes != null
       ? draft.durationOverrideMinutes * 60
       : (draft.previousDurationMinutes ?? 0) * 60 + sessionElapsed;
+  // A missed day filled in now has no clock to follow until its time is set.
+  const timed = !draft || usesLiveClock({ ...draft, pause });
   const totalDoneSets = (savedDraft?.movements ?? []).reduce(
     (sum, movement) => sum + movement.sets.filter((s) => s.completed === true).length,
     0,
@@ -551,12 +555,16 @@ export function TrainTogetherPartnerView({
         <header className="tt-partner-header">
           <h1>{`${name}’s ${workoutTitle}`}</h1>
           <div className="tt-partner-meta num">
-            <span className={`tt-partner-live${paused ? ' is-paused' : ''}`}>
-              <span className="tt-partner-live-dot" aria-hidden="true" />
-              {paused
-                ? `Paused ${formatElapsed(elapsedSeconds)}`
-                : `Live ${formatElapsed(elapsedSeconds)}`}
-            </span>
+            {timed ? (
+              <span className={`tt-partner-live${paused ? ' is-paused' : ''}`}>
+                <span className="tt-partner-live-dot" aria-hidden="true" />
+                {paused
+                  ? `Paused ${formatElapsed(elapsedSeconds)}`
+                  : `Live ${formatElapsed(elapsedSeconds)}`}
+              </span>
+            ) : (
+              <span>{shortDate(draft!.workoutDate)}</span>
+            )}
             <span aria-hidden="true">·</span>
             <span>
               {totalDoneSets} {totalDoneSets === 1 ? 'set' : 'sets'}

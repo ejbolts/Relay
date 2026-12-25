@@ -89,6 +89,20 @@ export interface FinishNews {
   tip: FinishTip | null;
 }
 
+/** What the app shell knows as the logger hands a workout over, for the logger to describe it. */
+export interface FinishContext {
+  summary: Pick<FinishSummary, 'machineChanges' | 'plateaus'>;
+  /** Workouts on this device, those still waiting to send included. */
+  workouts: TrackedWorkout[];
+  /** The log's totals, or null while they have not loaded. */
+  history: WorkoutHistorySummary | null;
+  /** The first day in `workouts` when there may be older ones, else null. */
+  olderBefore: string | null;
+  today: string;
+}
+/** Worked out by the logger, which has the sets and the history they are compared with. */
+export type DescribeFinish = (context: FinishContext) => FinishNews;
+
 type SavedRecord = Pick<PersonalRecord, 'id' | 'exercise_id' | 'scope'>;
 
 export interface FinishLiftsInput {
