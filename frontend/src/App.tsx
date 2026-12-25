@@ -1807,15 +1807,13 @@ function AppContent() {
       const steps = next ? next.index - entry.index : 0;
       // The browser's Back closes an open sheet, dialog or menu first and keeps the screen behind.
       // The app's own arrow leaves one that opened just now.
-      if (arrival === 'moved' && steps <= 0 && closeTopOverlay()) {
-        appHistory.stay(event.state);
-        return;
-      }
+      const stay = () => appHistory.stay(event.state);
+      if (arrival === 'moved' && steps <= 0 && closeTopOverlay(stay)) return;
       const nextTab = next?.tab ?? appTabFromHash(window.location.hash);
       const shown = currentTabRef.current;
       const editingHome = shown === 'dashboard' && entry.view === 'edit';
       if (editingHome && (homeRef.current.saving || homeRef.current.dragging)) {
-        appHistory.stay(event.state);
+        stay();
         return;
       }
       // The browser's Back and Forward ask too, and stay on the editor until its changes are
@@ -1828,7 +1826,7 @@ function AppContent() {
       // The split editor closes with its page, so Discard goes on; the others are closed first.
       const goOn = steps > 0 && shown === 'split' ? () => window.history.go(steps) : undefined;
       if ((nextTab !== shown || editingHome) && editorGuard.current?.(goOn)) {
-        appHistory.stay(event.state);
+        stay();
         return;
       }
       scrollPositionsRef.current.set(entry.index, window.scrollY);

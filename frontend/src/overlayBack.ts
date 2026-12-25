@@ -165,17 +165,23 @@ function closeLayer(layer: BackLayer) {
 
 /**
  * Back (the header, the edge swipe or the browser's Back) closes the newest open sheet, dialog or
- * menu, as Escape would, before it changes screen. Returns false when none is open.
+ * menu, as Escape would, before it changes screen. Returns false when none is open. `first` runs
+ * before anything closes, as closing a full-screen editor changes screen itself.
  */
-export function closeTopOverlay(): boolean {
-  if (closedByBackSwipe()) return true;
+export function closeTopOverlay(first?: () => void): boolean {
+  if (closedByBackSwipe()) {
+    first?.();
+    return true;
+  }
   const layer = topLayer();
   if (layer) {
+    first?.();
     closeLayer(layer);
     return true;
   }
   const overlay = topOverlay();
   if (!overlay) return false;
+  first?.();
   if (overlay instanceof HTMLDialogElement) {
     // A dialog's own cancel handler closes it the way it chooses; otherwise the browser's way.
     if (overlay.dispatchEvent(new Event('cancel', { cancelable: true }))) overlay.close();

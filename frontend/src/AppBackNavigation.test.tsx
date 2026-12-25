@@ -320,6 +320,37 @@ describe('a popup that stays open while the screen behind it changes', () => {
   });
 });
 
+describe('the split editor opened from Home', () => {
+  const editor = () => document.querySelector('dialog.routine-editor-screen');
+
+  it('shows Home on Back, which closing the editor asks for too', async () => {
+    vi.mocked(api.dashboard).mockResolvedValue({
+      recommendation: { category: 'push', title: 'Push', split_name: 'My split', reasons: [] },
+    } as unknown as DashboardData);
+    const plan = { id: 'plan', name: 'My split', shared: false, days: [] };
+    vi.spyOn(api.routines, 'list').mockResolvedValue([plan]);
+    vi.spyOn(api, 'getWorkoutTypes').mockResolvedValue([]);
+    vi.spyOn(api, 'getTrainingSplit').mockResolvedValue({
+      name: 'My split',
+      enabled: true,
+      start_date: '2026-11-16',
+      routine_id: 'plan',
+      steps: [],
+    });
+    await mount();
+    await press('button', 'Edit split');
+    await vi.waitFor(() => expect(editor()).not.toBeNull());
+    await browserBack();
+    const home = createAppHistoryState('dashboard', 0);
+    await vi.waitFor(() => expect(window.history.state).toEqual(home));
+    // Nothing else is on its way, such as a second step out of the app.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(window.history.state).toEqual(home);
+    expect(tabButton('Home').getAttribute('aria-current')).toBe('page');
+    expect(editor()).toBeNull();
+  });
+});
+
 describe('an exercise and a settings page', () => {
   const openBench = async () => {
     await tap('Training');
