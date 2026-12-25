@@ -44,5 +44,5 @@ address, email or words of the owner in a commit, note or text. No model name in
 - Report `/tmp/relay-review/r3/<folder>.md`, at most 80 lines: the fault and its proof on the base, what changed and why this way, files, commands with
   results, what a reviewer should attack, what you could not check. And the text of the pull request, `/tmp/relay-review/pr/<folder>.md`, in the form of
   `/tmp/relay-review/pr/home-moves-on.md` (short sentences, plain words: the owner reads it on a phone; it starts with what must be merged first;
-  before/after pictures with `{{img:…}}` where something visible changed; ends with the Platforms: line and the two "Generated with" lines).
+  before/after pictures with `{{img:…}}` where something visible changed; ends with the Platforms: line; the script adds the "Generated with" lines).
 - Your last message: branch, head, verdict in one line, then at most 200 words.

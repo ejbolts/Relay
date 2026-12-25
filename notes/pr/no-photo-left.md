@@ -40,7 +40,3 @@ A normal upload gives the same answer as before and waits no longer.
 Nothing to do: the apps use the same server.
 
 Platforms: both (server only)
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_01E9xbzb9pEeMXiruaH5hW1y

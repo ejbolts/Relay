@@ -24,3 +24,5 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
   - Builders start as places come free (waiting: e1-order, rev-photos). E2: wait for #727's new head before its pull request.
 - 08:19 Owner: Astra may also fix a couple of open PRs. #730 (case 3) goes to it; asked the lead for one or two more. E3 should-fix built by me (404 instead of 500 when a photo goes before its copy is begun), 3 new tests red before
 - 08:20 Lead agreed: Astra fixes #730 only (its six are taken), then reviews #722 #738 #741 #705 #706 #709 #726 #724 #729 #712 #713 #716 #720 #728 #742. I check its fix on feature/first-start-filled-fix and send the lead the checked commit. Free fixes for Astra are listed in notes/ASTRA.md on my notes branch (edit in wt/notes2). wt/first-start removed
+- 08:22 Owner has sent Astra the prompt. A background wait tells me when feature/first-start-filled-fix appears: then a fresh reviewer for it. E3: fix committed as d75482a3 and pushed, tests being repeated with their count (-q hides it)
+- 08:26 E3 open as #743 (d75482a3), checks running. pytest here: never add -q, it hides the count

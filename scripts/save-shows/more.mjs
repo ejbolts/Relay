@@ -38,8 +38,8 @@ if (kind === 'refused' || kind === 'lost') {
   if (kind === 'refused') { L.refuse = (req) => (mine(req) ? 409 : 0); L.delay = (req) => (/health/.test(req.url) ? 0 : mine(req) ? 2000 : 6000); }
   else { L.lose = mine; }
   await dismiss(); await page.waitForTimeout(700); await show('deletion on its way');
-  await page.waitForTimeout(3000); await show('its answer: ' + kind); await page.waitForTimeout(6000); await show('9 s'); await page.waitForTimeout(6000); await show('15 s');
-  L.refuse = undefined; L.lose = () => false; const p = await reopen(); await show('opened again, line still slow', p); await p.waitForTimeout(12000); await show('and after the answers', p);
+  await page.waitForTimeout(3000); await show('its answer: ' + kind); say('   notice:', (await page.locator('[role=alert]:visible').allInnerTexts()).join(' ').replace(/\s+/g, ' ')); await page.waitForTimeout(6000); await show('9 s'); await page.waitForTimeout(6000); await show('15 s');
+  L.refuse = undefined; L.lose = () => false; const p = await reopen(); await show('opened again, line still slow', p); for (const t of [12, 15, 10, 10, 15, 20, 20, 30, 30]) { await p.waitForTimeout(t * 1000); await show('and ' + t + ' s later', p); }
   say('server still has it', (await list()).some((x) => x.id === w.id));
 }
 if (kind === 'reopen') {
@@ -94,5 +94,6 @@ if (/^back/.test(kind)) {
     if (page.url().startsWith('http')) { await page.waitForTimeout(6000); say('6 s later  ', JSON.stringify(await where()), 'list', await list1()); }
   }
 }
+if (process.env.LOG) say(L.log.filter((r) => !/sharing|photo|assets/.test(r.u)).map((r) => `${r.s}→${r.e} ${r.m} ${r.u.slice(0, 70)} ${r.c} ${r.b}`).join('\n'));
 say('console errors', errors.length, errors.slice(0, 4).join(' // '));
 await s.end().catch(() => {}); process.exit(0);
