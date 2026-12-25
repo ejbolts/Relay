@@ -3,9 +3,13 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+import pytest
+from sqlalchemy import event
+from sqlalchemy.orm import Session
 from test_active_workouts import PATH, draft, put
 from test_workout_save_sessions import payload_for
 
+from app import tracker, workout_auto_save
 from app.database import SessionLocal
 from app.models import ActiveWorkoutSync, LiveWorkout
 from app.notifications import ActiveWorkoutReminderScheduler
@@ -32,7 +36,8 @@ def prepared(client, value):
 
 
 def save_due(client, after=timedelta(hours=4)):
-    return save_due_workouts(SessionLocal, client.app.state.settings, now=datetime.now(UTC) + after)
+    now = datetime.now(UTC) + after
+    return list(save_due_workouts(SessionLocal, client.app.state.settings, now=now))
 
 
 def test_setting_defaults_off_validates_and_is_private(client, other_client):
@@ -106,6 +111,114 @@ def test_saves_once_due_through_the_normal_save_and_ends_the_live_workout(client
         assert db.get(LiveWorkout, client.user["id"]) is None
     assert save_due(client) == []
     assert len(client.get("/api/workouts").json()) == 1
+
+
+def running(client) -> None:
+    """A prepared workout left running, which friends see as live."""
+    enable(client, 120)
+    value = draft()
+    put(client, value, autoSave=prepared(client, value))
+    with SessionLocal() as db:
+        db.add(
+            LiveWorkout(
+                user_id=client.user["id"],
+                device_id="phone",
+                name="Upper body",
+                kind="strength",
+                started_at=datetime.now(UTC) - timedelta(hours=1),
+                expires_at=datetime.now(UTC) + timedelta(hours=12),
+            )
+        )
+        db.commit()
+
+
+def live(client) -> bool:
+    with SessionLocal() as db:
+        return db.get(LiveWorkout, client.user["id"]) is not None
+
+
+def test_friends_stop_seeing_the_workout_in_the_same_save(client):
+    running(client)
+    seen = []
+
+    def saved(_):
+        seen.append((len(client.get("/api/workouts").json()), live(client)))
+
+    event.listen(Session, "after_commit", saved)
+    try:
+        assert [item.name for item in save_due(client)] == ["Upper body"]
+    finally:
+        event.remove(Session, "after_commit", saved)
+    assert seen[0] == (1, False)
+
+
+@pytest.mark.parametrize("step", ["finish_shared_draft", "rebuild_personal_records"])
+def test_a_refused_save_leaves_the_workout_running(client, monkeypatch, step):
+    running(client)
+
+    def refuse(*_, **__):
+        raise RuntimeError("Refused")
+
+    monkeypatch.setattr(tracker, step, refuse)
+    assert save_due(client) == []
+    assert client.get("/api/workouts").json() == []
+    assert client.get(PATH).json()["draft"] is not None
+    assert live(client)
+
+
+def test_a_saved_workout_is_reported_even_if_its_video_could_not_be_linked(client, monkeypatch):
+    running(client)
+
+    def refuse(*_, **__):
+        raise RuntimeError("Refused")
+
+    monkeypatch.setattr(tracker, "backfill_completed_video_links", refuse)
+    assert [item.name for item in save_due(client)] == ["Upper body"]
+    assert len(client.get("/api/workouts").json()) == 1
+    assert not live(client)
+    assert save_due(client) == []
+
+
+def test_a_workout_its_owner_saves_at_that_moment_is_left_to_them(client, monkeypatch):
+    running(client)
+    insert, mine = workout_auto_save.insert_workout, stored(client).auto_save
+
+    def after_the_owner(*args):
+        assert client.post("/api/workouts", json=mine).status_code == 201
+        insert(*args)
+
+    monkeypatch.setattr(workout_auto_save, "insert_workout", after_the_owner)
+    assert save_due(client) == []
+    assert len(client.get("/api/workouts").json()) == 1
+
+
+def test_an_owner_is_told_even_if_the_next_members_save_goes_wrong(
+    client, other_client, monkeypatch
+):
+    running(client)
+    running(other_client)
+    insert, told, inserted = workout_auto_save.insert_workout, [], []
+
+    def refuse(*_, **__):
+        raise RuntimeError("Refused")
+
+    def only_the_first(db, user, *args):
+        if inserted:
+            refuse()
+        inserted.append(user.id)
+        return insert(db, user, *args)
+
+    monkeypatch.setattr(workout_auto_save, "insert_workout", only_the_first)
+    monkeypatch.setattr(workout_auto_save, "_forget", refuse)
+    long_ago = datetime.now(UTC) - timedelta(hours=1)
+    monkeypatch.setattr(workout_auto_save, "auto_save_due_at", lambda *_: long_ago)
+    monkeypatch.setattr(
+        "app.notifications.send_push_notification",
+        lambda *_, **alert: told.append(alert["user_id"]),
+    )
+    with pytest.raises(RuntimeError, match="Refused"):
+        ActiveWorkoutReminderScheduler(SessionLocal, client.app.state.settings).deliver_auto_saves()
+    assert told == inserted != []
 
 
 def test_the_apps_own_cutoff_and_the_setting_both_apply(client):

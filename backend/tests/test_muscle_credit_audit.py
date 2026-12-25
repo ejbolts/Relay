@@ -209,6 +209,7 @@ def test_default_resync_invalidates_only_changed_account_and_preserves_custom(cl
         assert db.get(Exercise, custom_id).muscle_contributions[0].contribution_factor == 0.3
         seed_muscle_mappings(db, client.user["id"])
         assert workout_cache_revision(db, client.user["id"]) == after
+        db.commit()
     own = {item["name"]: item for item in client.get("/api/exercises").json()}
     other = {item["name"]: item for item in other_client.get("/api/exercises").json()}
     for account, expected in [(own, 0.5), (other, 1)]:

@@ -7,8 +7,10 @@ import re
 import shutil
 import threading
 from datetime import date, datetime
+from functools import partial
 from typing import Annotated, Literal
 
+from anyio import from_thread
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
@@ -337,14 +339,13 @@ def claim_legacy_data(db: Session, user: User) -> None:
 
 
 def seed_new_account(db: Session, settings: Settings, user: User) -> None:
-    """Give a new account the default exercise catalog and, optionally, sample data."""
+    """Give a new account the default exercise catalog and, optionally, sample data (no commit)."""
     seed_default_exercises(db, user.id)
     if settings.seed_sample_data and seed_sample_workouts(db, user.id):
         seed_sample_body_measurements(db, user.id)
         sync_all_workout_cardio_sessions(db, user.id)
         rebuild_personal_records(db, user.id)
         bump_workout_cache_revision(db, user.id)
-        db.commit()
 
 
 def create_user(
@@ -355,7 +356,7 @@ def create_user(
     display_name: str,
     password: str,
     force_admin: bool = False,
-) -> User:
+) -> UserRead:
     """Create an account. The first account becomes admin and claims all legacy data."""
     username = normalize_username(username)
     password_hash = hash_password(password)
@@ -383,12 +384,16 @@ def create_user(
             # A unique starting revision stops one account's cached snapshot from ever being
             # mistaken for another's on a shared browser.
             bump_workout_cache_revision(db, user.id)
-            db.commit()
+            db.flush()
         except IntegrityError as error:
             db.rollback()
             raise UsernameTakenError from error
-    seed_new_account(db, settings, user)
-    return user
+        seed_new_account(db, settings, user)
+        answer = user_to_read(db, user, settings)
+        # The only commit, and the last step that can fail: a refused sign-up leaves nothing
+        # behind, so the username is still free when it is sent again.
+        db.commit()
+    return answer
 
 
 def delete_account(db: Session, settings: Settings, user: User, app_state=None) -> None:
@@ -402,7 +407,12 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
             youtube_credentials = decrypt_credentials(settings, youtube_connection)
         except YouTubeConnectionError:
             pass
-    profile_photo_filename = user.profile_photo_filename
+    # Nobody else saves from here on: a photo added after these lists are read would lose its row
+    # below and leave its files behind.
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    profile_photo_filename = db.scalar(
+        select(User.profile_photo_filename).where(User.id == user_id)
+    )
     photo_files = [
         (row.full_filename, row.thumbnail_filename)
         for row in db.execute(
@@ -481,8 +491,6 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
     session_events.changed(user_id)
     if requested:
         presence.hub.admin_requests_changed()
-    if youtube_credentials:
-        revoke_credentials(youtube_credentials)
 
     for full_filename, thumbnail_filename in photo_files:
         delete_machine_photo_files(settings, full_filename, thumbnail_filename)
@@ -494,6 +502,9 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
     if rest_timers is not None:
         for endpoint in endpoints:
             rest_timers.cancel_endpoint(endpoint)
+    # Last, as it waits for Google: the account's files are gone by then.
+    if youtube_credentials:
+        revoke_credentials(youtube_credentials)
 
 
 def browser_bootstrap_allowed(settings: Settings) -> bool:
@@ -573,7 +584,7 @@ def register(
             throttle.record_failure(ip_key)
             raise api_error(403, "invalid_invite_code", "That invite code is not valid.")
     try:
-        user = create_user(
+        return create_user(
             db,
             settings,
             username=payload.username,
@@ -586,7 +597,6 @@ def register(
         ) from error
     except DisplayNameTakenError as error:
         raise display_name_taken() from error
-    return user_to_read(db, user, settings)
 
 
 @auth_router.post("/login", response_model=LoginRead)
@@ -843,8 +853,18 @@ def stop_badge_challenge(key: str, user: CurrentUser, db: DbDependency) -> Badge
     return stop_challenge(db, user, key)
 
 
+def current_profile_photo(db: Session, user: User) -> str | None:
+    """The photo this save replaces, which another device may have added since the request began.
+
+    Nobody else saves between this and the commit, so no photo is replaced unnoticed.
+    """
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    db.refresh(user, ["profile_photo_filename"])
+    return user.profile_photo_filename
+
+
 @profile_router.put("/photo", response_model=UserRead)
-async def upload_profile_photo(
+def upload_profile_photo(
     user: CurrentUser,
     db: DbDependency,
     settings: AppSettings,
@@ -852,14 +872,20 @@ async def upload_profile_photo(
 ) -> UserRead:
     limits = load_account_limits(db, settings)
     try:
-        filename = await store_profile_photo(
-            upload=file, settings=settings, max_bytes=limits.photo_upload_megabytes * 1024 * 1024
+        # This handler waits for the database, so it keeps to a worker thread.
+        filename = from_thread.run(
+            partial(
+                store_profile_photo,
+                upload=file,
+                settings=settings,
+                max_bytes=limits.photo_upload_megabytes * 1024 * 1024,
+            )
         )
     except PhotoValidationError as error:
         raise api_error(error.status_code, error.code, error.message) from error
-    previous = user.profile_photo_filename
-    user.profile_photo_filename = filename
     try:
+        previous = current_profile_photo(db, user)
+        user.profile_photo_filename = filename
         db.commit()
     except Exception:
         db.rollback()
@@ -872,7 +898,7 @@ async def upload_profile_photo(
 
 @profile_router.delete("/photo", response_model=UserRead)
 def delete_profile_photo(user: CurrentUser, db: DbDependency, settings: AppSettings) -> UserRead:
-    previous = user.profile_photo_filename
+    previous = current_profile_photo(db, user)
     user.profile_photo_filename = None
     db.commit()
     delete_profile_photo_file(settings, previous)
