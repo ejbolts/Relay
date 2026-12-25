@@ -688,7 +688,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** A first rehearsal with 51 pull requests together: opening Home takes as long as before, but a first visit on a poor connection takes 7.6 s instead of 7.2, because 304 KB instead of 281 arrive before Home. No single pull request shows it.
 - **Plan:** The text of "What's new" (8.5 KB more in the first file), the rules for finishing a workout and for logging cardio, and the questions about lost rewards and unusual weigh-ins move into parts that load later. Each fix goes into the pull request it belongs to.
 - **Done when:** With everything together, no more arrives before Home than today, give or take 5 KB, and the first visit on a poor connection is no slower.
-- **Status:** Pull request open: [#740](https://github.com/ejbolts/Relay/pull/740).
+- **Status:** Pull request open: [#740](https://github.com/ejbolts/Relay/pull/740) (first part). The second part is built and in review on a second machine: with everything together 270 KB arrive before Home, against 272 KB today and 288 KB without it.
 
 ### D23. The comment box on a shared workout is not covered
 
