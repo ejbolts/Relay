@@ -65,8 +65,8 @@ class ImportMemory:
     imported: set[str] = field(default_factory=set)
     # Those of them kept without the session they were, by imports from before this was kept.
     unrecorded: set[str] = field(default_factory=set)
-    # Which of all these workouts the account still has.
-    present: set[str] = field(default_factory=set)
+    # The workouts the account still has, with their names.
+    present: dict[str, str] = field(default_factory=dict)
     # The deleted workouts that each later one stands for.
     before: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
     # The day of the last import from this app.
@@ -79,10 +79,18 @@ class ImportMemory:
             or self.created.get(created_key(file_name))
         )
 
-    def take(self, fingerprint: str, *, present: bool) -> str | None:
+    def take(self, fingerprint: str, *, present: bool, name: str | None = None) -> str | None:
         """A workout this session became, once: the same session can be in a file twice."""
         ids = self.sessions.get(fingerprint, [])
-        found = next((item for item in ids if (item in self.present) == present), None)
+        found = next(
+            (
+                item
+                for item in ids
+                if (item in self.present) == present
+                and (name is None or name == self.present[item])
+            ),
+            None,
+        )
         if found is not None:
             ids.remove(found)
         return found
@@ -143,9 +151,14 @@ def load_import_memory(
 
     saved = {row.key: json.loads(row.value) for row in memory_rows(db, user_id)}
     if saved:
-        memory.present = set(
-            db.scalars(select(TrainingWorkout.id).where(TrainingWorkout.user_id == user_id))
-        )
+        memory.present = {
+            workout_id: name
+            for workout_id, name in db.execute(
+                select(TrainingWorkout.id, TrainingWorkout.name).where(
+                    TrainingWorkout.user_id == user_id
+                )
+            )
+        }
     replaced: dict[str, str] = {}
     for batch_id, batch_source, created_at, workout_ids, exercises in db.execute(
         select(

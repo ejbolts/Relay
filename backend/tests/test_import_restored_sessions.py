@@ -120,9 +120,9 @@ def undo(client, batch_id):
     return response.json()["workouts_removed"]
 
 
-def correct(client):
-    """Change the only workout, so that its sets no longer fit the file."""
-    (saved,) = workouts(client)
+def correct(client, name=None):
+    """Change a workout, so that its sets no longer fit the file."""
+    saved = next(item for item in workouts(client) if name in (None, item["name"]))
     body = {key: saved[key] for key in ("name", "workout_date", "category")}
     exercise_id = saved["movements"][0]["exercise"]["id"]
     body["movements"] = [
@@ -185,6 +185,29 @@ def test_the_second_session_can_come_in_its_own_file(client):
     assert review(client, ["Evening"]) == review(client, ["Morning"]) == (0, 0)
     delete(client)
     assert review(client, ["Evening", "Morning"]) == (0, 1)
+
+
+def test_identical_sessions_keep_their_own_names(client):
+    """The names are all that tells them apart, and notes and duration go with them."""
+    both = ["Evening", "Morning"]
+    bring_back(client)
+    add(client, both)
+    assert sorted(item["name"] for item in workouts(client)) == both
+    for name in both:
+        delete(client, name)
+        preview = upload(client, both, "/preview")
+        assert [item["name"] for item in preview["sessions"] if item["deleted"]] == [name]
+        restore(client, both)
+        assert sorted(item["name"] for item in workouts(client)) == both
+
+
+@pytest.mark.parametrize("name", ["Morning", "Evening"])
+def test_a_session_of_an_older_import_keeps_its_name(client, name):
+    both = ["Evening", "Morning"]
+    add(client, [name])
+    forget_like_an_older_batch()
+    add(client, both)
+    assert sorted(item["name"] for item in workouts(client)) == both
 
 
 def test_one_of_two_deleted_sessions_stays_deleted(client):
@@ -408,6 +431,31 @@ def test_a_session_brought_back_before_this_was_kept(client):
     assert review(client, both) == (1, 1)
 
 
+def test_a_session_brought_back_twice_before_this_was_kept(client):
+    both = ["Morning", "Evening"]
+    bring_back(client)
+    delete(client)
+    restore(client, ["Morning"])
+    as_before_restores_were_kept()
+    assert review(client, ["Morning"]) == (0, 0)
+    assert review(client, both) == (1, 0)
+
+
+def test_two_sessions_of_two_older_imports_are_both_known(client):
+    both = ["Morning", "Evening"]
+    add(client, ["Morning"])
+    add(client, both)
+    as_before_restores_were_kept()
+    correct(client, "Morning")
+    assert review(client, both) == (0, 0)
+    # Deleted, it looks like a session that was brought back. So it is offered, and the review
+    # says why.
+    delete(client, "Morning")
+    preview = upload(client, both, "/preview")
+    assert (preview["workouts_to_create"], preview["workouts_deleted"]) == (1, 0)
+    assert "If you corrected or deleted it since, it comes in again." in preview["warnings"][0]
+
+
 def test_two_sessions_imported_before_this_was_kept_stay_two(client):
     both = ["Morning", "Evening"]
     add(client, both)
@@ -416,9 +464,13 @@ def test_two_sessions_imported_before_this_was_kept_stay_two(client):
     assert review(client, both) == (0, 1)
     delete(client)
     assert review(client, both) == (0, 2)
-    restore(client, ["Morning"])
+    again = restore(client, ["Morning"])
     as_before_restores_were_kept()
     assert review(client, both) == (0, 1)
+    undo(client, again)
+    restore(client, both)
+    as_before_restores_were_kept()
+    assert review(client, [*both, "Night"]) == (1, 0)
 
 
 def test_a_session_imported_again_with_1_4_2(client):

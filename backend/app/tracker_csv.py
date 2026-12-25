@@ -873,6 +873,12 @@ def same_session(
 SessionKey = tuple[date, str]
 
 
+def session_name(rows: list[ParsedRow]) -> str:
+    """The name of the workout a session is imported as."""
+    name = next((row.session_name for row in rows if row.session_name), "")
+    return name or f"Imported workout · {rows[0].workout_date.isoformat()}"
+
+
 def recognise_sessions(
     grouped: dict[SessionKey, list[ParsedRow]],
     existing: dict[date, list[TrainingWorkout]],
@@ -882,16 +888,24 @@ def recognise_sessions(
 ) -> dict[SessionKey, str]:
     """The workout each session of a file already is: same day, exercises and sets.
 
-    Each workout is used once, to keep intentionally separate, identical sessions.
+    Each workout is used once, to keep intentionally separate, identical sessions. Those have only
+    their names to tell them apart, so a workout goes to the session with its name first.
     """
     found: dict[SessionKey, str] = {}
     taken = set(taken)
-    for key, rows in grouped.items():
-        for workout in existing.get(key[0], ()):
-            if workout.id not in taken and matching_session(rows, workout, cardio.get(workout.id)):
-                found[key] = workout.id
-                taken.add(workout.id)
-                break
+    for by_name in (True, False):
+        for key, rows in grouped.items():
+            if key in found:
+                continue
+            for workout in existing.get(key[0], ()):
+                if (
+                    workout.id not in taken
+                    and (not by_name or workout.name == session_name(rows))
+                    and matching_session(rows, workout, cardio.get(workout.id))
+                ):
+                    found[key] = workout.id
+                    taken.add(workout.id)
+                    break
     return found
 
 
@@ -1143,11 +1157,13 @@ def plan_import(
         existing[workout.workout_date].append(workout)
     grouped = dict(sorted(grouped.items()))
     fingerprints = {key: session_fingerprint(performed[key]) for key in grouped}
-    known = {
-        key: workout_id
-        for key, fingerprint in fingerprints.items()
-        if (workout_id := memory.take(fingerprint, present=True)) is not None
-    }
+    known: dict[SessionKey, str] = {}
+    for by_name in (True, False):
+        for key, fingerprint in fingerprints.items():
+            if key not in known:
+                name = session_name(grouped[key]) if by_name else None
+                if workout_id := memory.take(fingerprint, present=True, name=name):
+                    known[key] = workout_id
     recognised = known | recognise_sessions(
         {key: session_rows for key, session_rows in grouped.items() if key not in known},
         existing,
@@ -1221,11 +1237,10 @@ def plan_import(
         deleted = key in deleted_since
         earlier = deleted_since.get(key) or here_again.get(key)
         duplicate = key in recognised or key in left_out or (deleted and not restore_deleted)
-        name = next((row.session_name for row in session_rows if row.session_name), "")
         sessions.append(
             ImportSession(
                 workout_date=workout_date,
-                name=name or f"Imported workout · {workout_date.isoformat()}",
+                name=session_name(session_rows),
                 rows=session_rows,
                 duplicate=duplicate,
                 deleted=deleted,
