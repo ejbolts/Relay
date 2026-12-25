@@ -12,7 +12,13 @@ import type { ProfileBorder, ProfileCollection, TrackedWorkout } from './types';
 
 const TODAY = '2026-12-24';
 /** Three hours a week in three workouts of five tonnes. */
-const PACE: TrainingPace = { workouts: 3 / 7, hours: 3 / 7, tonnes: 15 / 7, days: 3 / 7 };
+const PACE: TrainingPace = {
+  workouts: 3 / 7,
+  hours: 3 / 7,
+  tonnes: 15 / 7,
+  days: 3 / 7,
+  today: TODAY,
+};
 
 function border(key: string, extra: Partial<ProfileBorder> = {}): ProfileBorder {
   return {
@@ -44,6 +50,7 @@ const season = (current: number, target: number, daysLeft: number) =>
     kind: 'event',
     status: 'active',
     days_left: daysLeft,
+    ends_on: addDays(TODAY, daysLeft - 1),
     progress: { current, target, unit: 'days' },
   });
 
@@ -140,17 +147,19 @@ it('goes on from the highest level earned when one before it was never met', () 
   expect(nextLevel(borders, borders[5])?.key).toBe('seasons-3');
 });
 
-it('names an open season only while the usual week reaches it and leaves two rest days', () => {
+it('names an open season only while a week off and two rest days a week do not lose it', () => {
   const next = (current: number, target: number, left: number, pace = PACE) =>
     nextReward([...workouts(4, 900), season(current, target, left)], pace)?.key ?? null;
-  expect(next(8, 12, 14)).toBe('christmas-2026');
-  // Five more days in the nine left would take more than three a week.
-  expect(next(7, 12, 9)).toBeNull();
+  expect(next(8, 12, 17)).toBe('christmas-2026');
+  // Four more days take ten at three a week, and there are only nine besides a week off.
+  expect(next(8, 12, 16)).toBeNull();
   // Twelve days in 31 take 28 at three a week: one week off would lose it.
   expect(next(0, 12, 31)).toBeNull();
   // Even someone who trains daily is not asked to use every day left.
-  expect(next(5, 12, 8, { ...PACE, days: 1 })).toBeNull();
-  expect(next(7, 12, 8, { ...PACE, days: 1 })).toBe('christmas-2026');
+  expect(next(6, 12, 15, { ...PACE, days: 1 })).toBeNull();
+  expect(next(7, 12, 15, { ...PACE, days: 1 })).toBe('christmas-2026');
+  // A Collection kept since then still says 17 days, and the season has ended.
+  expect(next(8, 12, 17, { ...PACE, today: addDays(TODAY, 17) })).toBeNull();
   expect(
     nextReward([...workouts(4, 900), { ...season(0, 13, 60), status: 'upcoming' }], PACE),
   ).toBeNull();

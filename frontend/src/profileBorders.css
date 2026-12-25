@@ -494,7 +494,7 @@
   }
 }
 
-.next-reward-count {
+.profile-identity .next-reward-count {
   margin: -0.4rem 0 0;
   color: var(--p-muted);
   font-size: 0.8125rem;

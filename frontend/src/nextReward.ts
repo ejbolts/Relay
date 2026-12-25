@@ -27,9 +27,11 @@ const DAYS_A_MONTH = 365.25 / 12;
 /** Training days that make a month count, as the server counts them. */
 const TRAINED_MONTH_DAYS = 4;
 /**
- * A season is named only while the usual pace reaches it in this share of the days left, so a week
- * off does not lose it, and training five days a week would too, so two rest days stay free.
+ * A season is named only while a week off would not lose it: the usual pace has to reach it in the
+ * other days, and in this share of all of them. Five days a week have to be enough as well, so two
+ * rest days stay free.
  */
+const DAYS_OFF = 7;
 const SEASON_ROOM = 0.75;
 const TRAINING_DAYS_A_WEEK = 5;
 /** The finish pop-up names a reward this far along, and at most about a month away. */
@@ -43,6 +45,8 @@ export interface TrainingPace {
   tonnes: number;
   /** Days with training. */
   days: number;
+  /** The day it was read on. */
+  today: string;
 }
 
 /**
@@ -65,6 +69,7 @@ export function trainingPace(workouts: readonly TrackedWorkout[], today: string)
     hours: sum((workout) => (workout.duration_minutes ?? 0) / 60),
     tonnes: sum((workout) => workoutVolumeKg(workout) / 1000),
     days: new Set(recent.map((workout) => workout.workout_date)).size / days,
+    today,
   };
 }
 
@@ -85,10 +90,13 @@ function daysAway(border: ProfileBorder, pace: TrainingPace): number | null {
   // Months count while four days a month are trained. Four Seasons is a streak, so it can fall.
   if (border.family === 'seasons' && !border.streak)
     return pace.days * DAYS_A_MONTH >= TRAINED_MONTH_DAYS ? left * DAYS_A_MONTH : null;
-  if (border.kind === 'event' && border.status === 'active' && border.days_left != null) {
+  if (border.kind === 'event' && border.status === 'active' && border.ends_on) {
+    // Counted from today: a kept Collection can be days old, and its own count of them too.
+    const daysLeft = daysBetween(pace.today, border.ends_on) + 1;
+    const spare = daysLeft - DAYS_OFF;
     const days = pace.days > 0 ? left / pace.days : Infinity;
-    const free = (border.days_left * TRAINING_DAYS_A_WEEK) / 7;
-    return days <= border.days_left * SEASON_ROOM && left <= free ? days : null;
+    const reached = days <= Math.min(spare, daysLeft * SEASON_ROOM);
+    return reached && left <= (spare * TRAINING_DAYS_A_WEEK) / 7 ? days : null;
   }
   return null;
 }
