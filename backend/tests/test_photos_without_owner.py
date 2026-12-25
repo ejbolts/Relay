@@ -187,9 +187,10 @@ def test_a_profile_photo_replaced_or_removed_on_two_devices_leaves_no_file(phone
     assert_every_file_has_its_photo()
 
 
+@pytest.mark.parametrize("moment", ["before the copy is begun", "once it is written"])
 @pytest.mark.parametrize("removed", ["workout photo", "profile photo", "account"])
 def test_a_small_copy_made_while_its_photo_is_deleted_goes_too(
-    client, phone, tablet, monkeypatch, removed
+    client, phone, tablet, monkeypatch, removed, moment
 ):
     share(client)
     share(phone)
@@ -212,6 +213,9 @@ def test_a_small_copy_made_while_its_photo_is_deleted_goes_too(
     write, answers = photo_variants.write_scaled_copy, []
 
     def deleted_meanwhile(*args):
+        if moment == "before the copy is begun":
+            answers.append(delete().status_code)
+            return write(*args)
         written = write(*args)
         answers.append(delete().status_code)
         return written
