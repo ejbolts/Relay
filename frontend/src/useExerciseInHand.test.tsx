@@ -76,7 +76,9 @@ const field = (exercise: string, name = 'weight') =>
   host.querySelector<HTMLInputElement>(`#${exercise} [aria-label="${name}"]`)!;
 const tick = (exercise: string) => host.querySelector<HTMLButtonElement>(`#${exercise} button`)!;
 const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(1)));
-const pointer = (type: string) => window.dispatchEvent(new Event(type));
+const pointer = (type: string, target: EventTarget = window, isPrimary = true) =>
+  target.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { isPrimary }));
+const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -183,25 +185,96 @@ it('holds only the pressed exercise through a touch on the tick icon without foc
   expect(shown()[0]).toBe('line 85, row 85');
 });
 
-it.each(['pointercancel', 'pointerleave', 'scroll'])(
-  'lets go of Add set on %s even if the button keeps focus',
-  async (reason) => {
-    const button = host.querySelector<HTMLButtonElement>('#bench button:last-child')!;
-    await act(async () => {
-      button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      button.focus();
-    });
-    await show(85);
-    await settle();
-    expect(shown()[0]).toBe('line 60, row 60');
-    await act(async () => {
-      (reason === 'scroll' ? host : button).dispatchEvent(new Event(reason));
-    });
-    await settle();
-    expect(shown()[0]).toBe('line 85, row 85');
-    expect(ticked).toEqual([]);
-  },
-);
+it('waits for the click of a touch, which comes after the finger is lifted', async () => {
+  const button = tick('bench');
+  await act(async () => void pointer('pointerdown', button));
+  await show(85);
+  await act(async () => void pointer('pointerup', button));
+  // Timers run in between, also those of a busy page.
+  await wait(300);
+  expect(shown()).toEqual(['line 60, row 60', 'line 85, row 85']);
+  await act(async () => button.click());
+  expect(ticked).toEqual(['60']);
+  await settle();
+  expect(shown()[0]).toBe('line 85, row 85');
+});
+
+it('waits for that click too when a field had the focus until then', async () => {
+  await act(async () => field('bench').focus());
+  await show(85);
+  await act(async () => void pointer('pointerdown', tick('bench')));
+  await act(async () => void pointer('pointerup', tick('bench')));
+  await wait(300);
+  // The browser takes the focus from the field first, and gives the tapped button none.
+  await act(async () => field('bench').blur());
+  await settle();
+  expect(shown()[0]).toBe('line 60, row 60');
+  await act(async () => tick('bench').click());
+  expect(ticked).toEqual(['60']);
+  await settle();
+  expect(shown()[0]).toBe('line 85, row 85');
+});
+
+it('lets go soon after a press that slid off its button, which has no click', async () => {
+  await act(async () => void pointer('pointerdown', tick('bench')));
+  await show(85);
+  await act(async () => void pointer('pointerup'));
+  await wait(300);
+  expect(shown()[0]).toBe('line 60, row 60');
+  await wait(300);
+  expect(shown()[0]).toBe('line 85, row 85');
+  expect(ticked).toEqual([]);
+});
+
+it('lets go at once when the browser takes over a press, even if the button keeps the focus', async () => {
+  const button = host.querySelector<HTMLButtonElement>('#bench button:last-child')!;
+  await act(async () => {
+    pointer('pointerdown', button);
+    button.focus();
+  });
+  await show(85);
+  await settle();
+  expect(shown()[0]).toBe('line 60, row 60');
+  await act(async () => void pointer('pointercancel', button));
+  await settle();
+  expect(shown()[0]).toBe('line 85, row 85');
+  expect(ticked).toEqual([]);
+});
+
+it('holds through whatever else happens during a press', async () => {
+  const button = tick('bench');
+  await act(async () => void pointer('pointerdown', button));
+  await show(85);
+  await act(async () => {
+    // The workout scrolls by itself after a tick, a mouse leaves the button and comes back, and a
+    // second finger touches the screen.
+    host.dispatchEvent(new Event('scroll'));
+    button.dispatchEvent(new Event('pointerleave'));
+    pointer('pointerdown', tick('press'), false);
+    pointer('pointerup', tick('press'), false);
+  });
+  await wait(900);
+  expect(shown()).toEqual(['line 60, row 60', 'line 85, row 85']);
+  await act(async () => void pointer('pointerup', button));
+  await wait(50);
+  await act(async () => button.click());
+  expect(ticked).toEqual(['60']);
+});
+
+it('keeps waiting for the last of two quick taps', async () => {
+  await act(async () => void pointer('pointerdown', tick('bench')));
+  await show(85);
+  await act(async () => void pointer('pointerup'));
+  await wait(400);
+  await act(async () => void pointer('pointerdown', tick('bench')));
+  await wait(400);
+  expect(shown()[0]).toBe('line 60, row 60');
+  await act(async () => {
+    pointer('pointerup');
+    tick('bench').click();
+  });
+  expect(ticked).toEqual(['60']);
+});
 
 it.each([' ', 'Enter'])('holds the weight through keyboard activation with %j', async (key) => {
   const button = tick('bench');

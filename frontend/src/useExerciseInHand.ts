@@ -43,13 +43,18 @@ export function useStartRefill(
   };
 }
 
+/** How long a press that was lifted waits for its click. */
+const CLICK_WAIT_MS = 500;
+
 /**
- * Freeze the line and rows together while editing a field or activating a button.
- * Capture on the card so that icons and buttons that stop propagation work too.
+ * The value an exercise's card shows, and the handlers for the card that hold it: `latest`, except
+ * while a field in it is in use or a button in it is pressed. The handlers catch every press on the
+ * way down, also one on an icon or on a button that stops the event.
  */
 export function useHeldWhileTyping<T>(latest: T, onHold: (held: boolean) => void) {
   const [held, setHeld] = useState<{ value: T; card: HTMLElement } | null>(null);
-  const pressed = useRef<boolean | HTMLButtonElement>(false);
+  const pressed = useRef(false);
+  const click = useRef<number | undefined>(undefined);
   const release = useRef<number | undefined>(undefined);
   const latestOnHold = useRef(onHold);
   useEffect(() => {
@@ -67,16 +72,9 @@ export function useHeldWhileTyping<T>(latest: T, onHold: (held: boolean) => void
     return held?.card.contains(active) && active?.matches('input, select, textarea');
   }
 
-  function pressButton(event: PointerEvent<HTMLElement> | KeyboardEvent<HTMLElement>) {
-    const button = (event.target as Element).closest('button');
-    if (!button || !event.currentTarget.contains(button)) return;
-    pressed.current = button;
-    hold(event.currentTarget);
-  }
-
-  // A tap takes the focus from the field before it clicks. Letting go waits until the tap is over,
-  // or it would land on numbers that changed under it.
-  function letGoAfterTap() {
+  // Lets go once the events of this moment are over: a field loses the focus before the next one
+  // or the button that was tapped has it, and a click still has to read the numbers on the screen.
+  function letGo() {
     window.clearTimeout(release.current);
     release.current = window.setTimeout(() => {
       if (pressed.current || fieldInUse()) return;
@@ -85,42 +83,59 @@ export function useHeldWhileTyping<T>(latest: T, onHold: (held: boolean) => void
     });
   }
 
-  function lift() {
+  function press() {
+    window.clearTimeout(click.current);
+    pressed.current = true;
+  }
+
+  function endPress() {
+    window.clearTimeout(click.current);
     pressed.current = false;
-    letGoAfterTap();
+    letGo();
+  }
+
+  // A press ends with its click. On a touch screen that is an event of its own, which comes some
+  // time after the finger is lifted. After sliding off the button there is none.
+  function lift() {
+    if (!pressed.current) return;
+    window.clearTimeout(click.current);
+    click.current = window.setTimeout(endPress, CLICK_WAIT_MS);
+  }
+
+  function pressButton(event: PointerEvent<HTMLElement> | KeyboardEvent<HTMLElement>) {
+    // Dialogs of the exercise pass their events on too, though they are not in its card.
+    const button = (event.target as Element).closest('button');
+    if (!button || !event.currentTarget.contains(button)) return;
+    press();
+    hold(event.currentTarget);
   }
 
   const holding = held !== null;
   useEffect(() => {
     if (!holding) return;
-    const press = () => {
-      pressed.current = true;
+    // A second finger neither starts nor ends a press.
+    const first = (then: () => void) => (event: Event) => {
+      if ((event as globalThis.PointerEvent).isPrimary !== false) then();
     };
-    const leave = (event: Event) => {
-      if (pressed.current === event.target) lift();
+    const ends = {
+      pointerdown: first(press),
+      pointerup: first(lift),
+      // The finger scrolls, or the browser opens its menu.
+      pointercancel: first(endPress),
+      keyup: lift,
+      click: endPress,
     };
-    const scroll = () => {
-      if (pressed.current instanceof HTMLButtonElement) lift();
-    };
-    window.addEventListener('pointerdown', press, true);
-    window.addEventListener('pointerup', lift, true);
-    window.addEventListener('pointercancel', lift, true);
-    window.addEventListener('pointerleave', leave, true);
-    window.addEventListener('scroll', scroll, true);
+    for (const [type, end] of Object.entries(ends)) window.addEventListener(type, end, true);
     return () => {
+      window.clearTimeout(click.current);
       pressed.current = false;
-      window.removeEventListener('pointerdown', press, true);
-      window.removeEventListener('pointerup', lift, true);
-      window.removeEventListener('pointercancel', lift, true);
-      window.removeEventListener('pointerleave', leave, true);
-      window.removeEventListener('scroll', scroll, true);
+      for (const [type, end] of Object.entries(ends)) window.removeEventListener(type, end, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holding]);
   useEffect(() => {
     // A field that is taken off the page, such as in a row that folds, does not say it lost focus.
-    if (pressed.current instanceof HTMLButtonElement && !pressed.current.isConnected) lift();
-    if (held && !pressed.current && !fieldInUse()) letGoAfterTap();
+    if (held && !pressed.current && !fieldInUse()) letGo();
   });
   useEffect(
     () => () => {
@@ -139,20 +154,12 @@ export function useHeldWhileTyping<T>(latest: T, onHold: (held: boolean) => void
       onKeyDownCapture: (event: KeyboardEvent<HTMLElement>) => {
         if (event.key === ' ' || event.key === 'Enter') pressButton(event);
       },
-      onKeyUpCapture: (event: KeyboardEvent<HTMLElement>) => {
-        if (pressed.current && (event.key === ' ' || event.key === 'Enter')) lift();
-      },
-      onClickCapture: () => {
-        if (pressed.current) lift();
-      },
       onFocus: (event: FocusEvent<HTMLElement>) => {
-        // Dialogs of the exercise pass their events on too, though they are not in its card.
         const field = event.target.matches('input, select, textarea');
         if (field && event.currentTarget.contains(event.target)) hold(event.currentTarget);
       },
-      onBlur: (event: FocusEvent<HTMLElement>) => {
-        if (event.target === pressed.current) lift();
-        else if (held) letGoAfterTap();
+      onBlur: () => {
+        if (held) letGo();
       },
     },
   };
