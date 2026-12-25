@@ -656,7 +656,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Each saved in two steps. If the server refused the second: records were missing after a restore, a safety backup stayed listed with its files gone, and friends kept seeing a forgotten workout as live.
 - **Plan:** One save for each; files are deleted only after it.
 - **Done when:** Refusing every step in turn leaves everything as it was, or complete.
-- **Status:** Corrected after an outside review, round 3.
+- **Status:** Pull request open: [#714](https://github.com/ejbolts/Relay/pull/714).
 
 ### D19. The first start on a new device is filled in
 
