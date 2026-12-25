@@ -7,9 +7,12 @@
 Editing a run opened the strength editor: "Reps 0", "BW kg", "Add set", and calories and heart rate only after a tap on the set.
 
 - **A session that is only cardio now opens on time, distance and calories,** followed by heart rate, speed or step rate, incline, effort and the note, all as labelled fields. Date, times and workout notes come below them.
-- **Time can be typed as `7:30` or `1:05:00`,** or in minutes as before. A time of 7:30 used to show as 8.
+- **Time can be typed as `7:30` or `1:05:00`,** or in minutes as before. A time of 7:30 used to show as 8, and `0:90` is 90 seconds. Text that is no clear time, such as `1:60:00`, stays in its field with a message beside it; nothing is saved or ticked until it is corrected, emptied or its set deleted. This applies in a running workout too.
 - **Correcting the time corrects the session's length,** as long as the two were the same and the session has no start and end time. A length typed by hand stays.
-- **Several sets or machines** keep one row per set, with all measurements in it, and get their totals on top: time, distance, calories. These rows used to run under the effort and the tick.
+- **Several sets or machines** keep one row per set, with all its measurements in it, and get their totals on top: time, distance, calories. These rows used to run under the effort and the tick.
+- **A save that fails brings its message into view.** It stands above the exercises, and Save at the bottom of the page could be a screen away.
+- **In the set rows of a running or mixed workout** the time is shown as "1:05:30" too, instead of whole minutes. Its column is wider for that, down to 320 px, and the distance column narrower; effort and tick keep their size.
+- **The view-only page of a cardio session** shows time, distance and calories instead of "Reps 0" and "BW kg" as well.
 - **A measurement the activity doesn't usually have** gets a field when it holds a value, for example incline on a bike. Before, there was no field to correct it.
 - **"Add set" for a single entry** moved to the exercise's ⋮ menu.
 - A workout with any strength exercise keeps the strength editor and #733's counts.
@@ -45,8 +48,9 @@ The rule, the order of the fields and the time format are in one shared module, 
 - **A session with a photo and a training partner** kept both, and all 92 values.
 - **Watts, METs and climb,** which this editor doesn't show, stay as they were: after saving untouched, after changing the calories and after emptying them.
 - **Without signal (#727):** a session still waiting to be sent has no edit button, as before. One the server refused opens through "Review workout" in the live logger with all its values; corrected there, it was saved with watts, METs and climb.
-- **Tests:** 514 related web tests in 29 files pass with #733 merged in, 38 of them new; after the last style fixes the 43 for this editor, the styles and the release notes again. Typecheck, lint and build. Merged with all other open branches, the typecheck and the editor's tests pass too.
-- **Texts:** no new wrapping, cut or overlapping text or small tap area at 320, 344, 360, 390, 412 and 440 px; seven old problems are gone. With 200 % text every measurement is readable; at 320 px labels such as "Upload screenshot" take two lines, and the title bar and exercise heading are as crowded as before. Light, dark and 1440 px looked at; no console errors.
+- **Times and failed saves,** in the running app at 320, 344 and 390 px, in this editor and in a running workout: `7:30`, `7.5`, `7,5`, `1:05:00`, `90:00`, `0:90` and `:30` are saved as typed, an empty field as no time; `1:60:00` and `abc` are refused beside the field and the old time stays. A running workout can be finished once the time is corrected, emptied or its set deleted. After a refused heart rate of 300 and a 422 from the server the message was on screen.
+- **Tests:** 514 related web tests in 29 files pass with #733 merged in, 38 of them new; after the review's fixes 381 in the 14 most closely related files again, 66 of them for this editor. Typecheck, lint and build. Before those fixes, merged with all other open branches, the typecheck and the editor's tests pass too.
+- **Texts:** the wrap check found no new wrapping, cut or overlapping labels and no new small tap area at 320, 344, 360, 390, 412 and 440 px; seven old problems are gone. It doesn't look inside fields, so I measured the time field of the set rows with "1:05:30": it fits at 320, 344, 360 and 390 px. With 200 % text it is cut there. In the cardio form every measurement is readable at 200 %; at 320 px labels such as "Upload screenshot" take two lines, and the title bar and exercise heading are as crowded as before. Light, dark and 1440 px looked at; no console errors.
 - **Load:** before Home, 0.2 kB more script and 3 kB more styles than #733 (0.4 kB compressed); the logger, loaded when opened, is 1.2 kB larger compressed.
 
 **To try it:** in Training, open a run, tap Edit, change the time to 7:30 and save.
@@ -56,6 +60,8 @@ The rule, the order of the fields and the time format are in one shared module, 
 - **The page is longer,** because every value has a labelled field. At 390 px: one session 961 → 1071, two machines 1265 → 1539, three sets 1173 → 1179 px. The measurements start at the top instead of below the middle.
 - A single entry has no tick of its own; the exercise's tick is still there, and a second set brings the rows back.
 - Phone number pads have no ":". 7.5 works there and shows as 7:30.
+- With 200 % text "1:05:30" doesn't fit its field in a set row of a running or mixed workout.
+- In the set rows the distance field is narrower than before, 45 instead of 51 px at 320 px, to make room for the time.
 - A refused session is still reviewed in the live logger's rows, not in this form.
 - Saving any edited cardio session sets its hidden "intensity" label to "Imported from workout". The server did this before; not changed here.
 

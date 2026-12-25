@@ -364,3 +364,15 @@ Loose items (owner / end), known: see the summary list in the lead's notes: firs
 08:14 UTC: second machine reproduced #707 + #730; fixes arrive on feature/undo-keeps-splits-fix and feature/first-start-filled-fix (I bring them in with merge --ff-only, push nothing else to those two PR branches).
 08:19 UTC: #730 case 3 now goes to GPT Astra (feature/first-start-filled-fix, findings/730-fix.md on feature/outside-review-round-4); second machine checks it, then I bring in that commit with --ff-only. #707 stays with the second machine.
 08:20 UTC: who fixes what for Astra: notes/ASTRA.md on feature/app-review-second-machine-notes; unmarked findings are mine.
+08:23 UTC: lanes.py + memwatch.sh had died at the 05:23 reboot; restarted, pids: lanes 30822, memwatch 30824. Usage 11%/1%.
+08:27 UTC: E3 = #743 (second machine opened + watches). TO DO: preview-merge.sh 743 once tests.sh 741 742 has ended (it uses the preview tree).
+08:31 UTC: tests.sh 741 742 was cut off by its 30-min background limit after 16 of 18 web groups: types clean, all pass but AppExerciseSwap (30 s own limit, load 40+). NOT run: last 2 web groups, merge guards. All of it runs again after round 4's fixes are merged; start it with timeout 7200000. #743 merged into preview.
+08:38 UTC: Astra findings (branch feature/outside-review-round-4): 726-1 + 741-1 → Astra fixes on "<branch>-fix", second machine checks; 722-1 → second machine on #722's -fix. #730 fix f3d6040c NOT ready (touch). Nothing found: #705 #706 #709 #738.
+08:46 UTC: D23 = #744 (fdd21660), D24 = #745; both subscribed, in preview. ALWAYS try PARITY.md lines against open-refs before pushing.
+08:54 UTC: #744, #745 green. D25 built (11d3bcc7, contains #741 #742 #731 #732 #702), reviewer started (8565-69, due 09:50). Before opening: merge new heads of #702 #727 #739 #741 #742.
+09:04 UTC: round 4: #711 3859843b + #725 79bf82b4 built, green; recheck running (8550-54, due 09:50). PR texts to publish after: cleared-cardio, quick-weigh-in. Brothers for the end list: new workout tracker.py:3314 404 + Retry sync brings a deleted one back; cardio 500s; goals 500s.
+09:10 UTC: #702 088f8fe9 RED (AppWorkoutRecovery: own tap on Settings during a split save must open at once). Builder told: own taps go at once with a recoverable draft, only automatic navigation waits. Due ~09:50.
+09:14 UTC: round 4: #727 2edf3011 + #739 7ee8ee2d built, green; recheck running (8560-64, due 10:00). Publish texts cardio-offline, home-moves-on after it. E1 must contain #739 and use oldestFirst in upNextDone (told second machine); E1 also cures "form cardio after Upper never completes the Cardio day".
+09:15 UTC: E6 added (second machine, feature/split-counts-day-in-order, on E1+#739). E1 leaves split order alone.
+09:21 UTC: A15 fixed (77004a8c), recheck running (8570-74, due 10:05); then open it: merge heads of #733/#727 first.
+09:24 UTC: freed disk (stale serve copies, code copies of finished reviews, worktrees walk-combined and lb2-all).

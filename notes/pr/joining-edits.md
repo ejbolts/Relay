@@ -10,6 +10,7 @@ Now joining goes through at once, but the session waits until the corrections ar
 - **If the save fails or asks something,** the editor stays, or comes back if you had left it, with every number. The message says "Save or discard your changes to train with Sam."
 - **While it waits,** the same words stay beside **Save**, after the message has gone.
 - **Undo your changes and go back,** and the session opens too.
+- **A name or note you are typing in its popup** counts as well: the popup stays, and the session opens once you have saved the workout or thrown the text away.
 - **Without changes in an editor** joining is as before.
 
 Three things in the same place are better too:
@@ -42,6 +43,7 @@ Three things in the same place are better too:
 
 - **An independent review** recommends merging. It found one wait that never ended (changes undone, then Back) and two smaller gaps: only a passing message explained the wait, and the same link opened again said "This code has expired". All three are fixed, each with a test.
 
+- **A fourth review round** found that a name being typed was lost when the join was answered. It was repeated in the running app before and after the fix, for the name and an exercise's note. The same holds for every other popup over the editor, such as the exercise picker. Six new tests cover this; five fail without the fix.
 - **In the running app with two accounts**, asking the server each time what is stored:
 
 | The save | What happened |
@@ -53,7 +55,7 @@ Three things in the same place are better too:
 
 - **Also tried there:** leaving the editor before or after the save fails, a code scanned while typing, a slow join, an expired code, a session your friend ends meanwhile, offline, no workout running, leaving the session, and opening the app again in the middle of a save.
 - **Joining without changes** opens the session at once, with no extra request. Not timed closely: the machine was busy.
-- **Thirteen new tests.** Eleven fail without the fix. The other two guard cases that already worked. The related tests pass (97 web, 167 native).
+- **Thirteen earlier new tests.** Eleven fail without the fix. The other two guard cases that already worked. The related tests pass (97 web, 167 native).
 - The messages and the line beside Save fit on two lines at every width from 320 to 440 pixels, with a name of 12 letters. Nothing scrolls sideways.
 - What loads before Home grows by 0.2 KB.
 

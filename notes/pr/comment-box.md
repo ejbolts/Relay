@@ -10,9 +10,7 @@ In the Social feed, a workout you **trained together** laid its exercises over t
 
 Cards of workouts you did alone look the same as before.
 
-## Before and after
-
-A workout two sample accounts really trained together:
+## Pictures
 
 | Size | Before | After |
 | --- | --- | --- |
@@ -20,13 +18,15 @@ A workout two sample accounts really trained together:
 | 390 × 844 | {{img:/tmp/relay-review/media/comment-box/social-feed-trained-together-before-390x844.png|Before at 390 × 844: the exercise lies over the comment being typed}} | {{img:/tmp/relay-review/media/comment-box/social-feed-trained-together-after-390x844.png|After at 390 × 844: the comment box stands below the exercise}} |
 | 440 × 956 | {{img:/tmp/relay-review/media/comment-box/social-feed-trained-together-before-440x956.png|Before at 440 × 956: the exercise lies over the comment being typed}} | {{img:/tmp/relay-review/media/comment-box/social-feed-trained-together-after-440x956.png|After at 440 × 956: the comment box stands below the exercise}} |
 
-A friend's workout with a photo and five exercises, and the dark theme:
+_A workout two sample accounts really trained together._
 
 | Before, with a photo | After, with a photo | After, dark |
 | --- | --- | --- |
 | {{img:/tmp/relay-review/media/comment-box/social-feed-with-photo-before-390x844.png|Before: exercises lie over the comments and the text box}} | {{img:/tmp/relay-review/media/comment-box/social-feed-with-photo-after-390x844.png|After: exercises, then the comments, then the text box}} | {{img:/tmp/relay-review/media/comment-box/social-feed-trained-together-dark-after-390x844.png|After in the dark theme}} |
 
-## How it was verified and how to try it
+_A friend's workout with a photo and five exercises, and the dark theme._
+
+## How it was checked, and how to try it
 
 - **On the released code first:** two accounts trained together in the running app, both logged sets and finished. On both cards the text box was covered by an exercise, and a tap on it could not get through.
 - **With the fix:** on the same kind of real workout, tapping the box, typing and tapping Send works on both cards, at 360, 390 and 440 px, and at 320 and 390 px with text at 200 %.

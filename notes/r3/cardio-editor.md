@@ -2,7 +2,19 @@
 
 Branch `feature/editing-cardio-shows-cardio`, worktree `/home/user/wt/cardio-editor`, stacked on C8 `feature/one-number-one-meaning` (#733), which brings #695, #724, #727.
 
-**Ready for review, 25 Dec 06:55 UTC, head `1a4c00c0`, pushed.** PR text: `/tmp/relay-review/pr/cardio-editor.md` ("Merge #733 first"). My servers are stopped, both scratch worktrees removed.
+**The review's five points are fixed, 25 Dec 09:22 UTC, head `77004a8c`, pushed.** PR text: `/tmp/relay-review/pr/cardio-editor.md` ("Merge #733 first"). My servers are stopped.
+
+## After the review ("merge after fixes")
+- **1 Failed save:** the message scrolls into view after it is drawn (`setError` in `WorkoutLoggerScreen.tsx`); it is a `role="alert"`. `messageScrolledTo` is a test helper in `CardioScreen.test.tsx`; the form itself scrolls in a frame. That came too early here after a 422 (found in the walk at 320 px).
+- **2 Time text:** `0:90` = 90 s, `:30` = 30 s, `90:00` = 90 min. `1:60:00`, `7:75`, `7:3`, `1:5:00`, `abc` are refused beside the field; the set keeps its old time. Save, tick, exercise tick and Finish go to that field first; corrected, emptied or deleted, they go on. An unattended auto-save uses the old time, so it can't be blocked. The message waits until a press is over: it used to push Finish away from under the mouse, which lost the click.
+- **3 Width at 320/344/360/390:** the time needs 54 px and has 57/68/73/83 (before: 41/51/55/64). Way B, the distance on its own line, was dropped: it breaks the MIN/KM heads and adds a line per set. Price: the distance field is 45 instead of 51 px at 320. Still cut with 200 % text.
+- **4 Length by hand:** a test fails without `setLengthFollowsCardio(false)` (30 instead of 55).
+- **5 Rows** list speed and step rate; PR text corrected, view-only page named.
+- **Red first:** every new test was run on the old code (`red-first.log`, `redproof.log`, `red2.log`). Three tests were first red for a wrong reason (wrong button) and were repaired and run red again.
+- **Walk:** `walkall.sh` (`walk.mjs`), all steps ok at 320, 344, 390 (`walk.log`), on `2c5302f3`; after it only #727's new commit and one documentation sentence were added.
+- **Merged:** #727 `2edf3011`; #733 has nothing new. All refs in `open-refs.txt`, #741 and #742 included: each merges without a conflict.
+- **Checks on the final code:** 14 test files, 381 passed (`c5.log`, `c6.log`); tsc, eslint, prettier, build and native typecheck exit code 0.
+- **Not repeated:** the save proof over 1,125 sessions, the wrap check and the test merge of all branches together (typecheck and tests there) date from `1a4c00c0`.
 
 ## Proof (scripts in `/tmp/relay-review/cardio-editor/`)
 - **Save proof, untouched:** `run-proof.sh 8397 bulk 0 280` and `run-proof.sh 8396 bulk 180 302`: the values of all 1,125 sample cardio sessions, 0 differences (`p-bulk2.jsonl`, `p-bulk3.jsonl`). `gen 0 80`: 80 of 80 (`p-gen2.jsonl`).

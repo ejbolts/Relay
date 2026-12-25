@@ -9,7 +9,7 @@ Back often went somewhere else than where you came from.
 | Training, Social or Body | the app closes | Home, then the app closes |
 | an exercise in the list | your sessions | the list |
 | a settings page | Home | Settings |
-| a popup open on Home | the app closes | the popup closes |
+| a popup you opened on Home | the app closes | the popup closes |
 | Home, after putting a workout away | the workout opens again | the app closes |
 | Edit Home with a change | the app closes, the change is lost | "Discard changes?" |
 
@@ -17,6 +17,8 @@ Back often went somewhere else than where you came from.
 - **Settings pages carry their own name,** such as "Appearance". Every page used to say "All settings".
 - **A reload keeps your place** on an exercise or a settings page.
 - **Tabs are not replayed:** after Training, Social, Body, one Back goes Home.
+- **The browser's own Back button** can close a menu or a question and then go on. Before, a second press after closing something left the app, and typed text was lost.
+- **Large text:** a page's title takes two lines instead of being cut off.
 
 The order is kept in one new file, `appHistory.ts`: Home at the bottom, a tab above it, then what you opened from there.
 
@@ -41,9 +43,10 @@ New, at three sizes: Back while Home is being edited.
 ## How it was checked
 
 - 60 ways in and out are scripted, and the main ones were compared with the old build: Back, the arrow, the tab bar, browser Forward, a reload, taps 0 to 90 ms apart, starting, finishing and discarding a workout. All 60 end in the right place at 390x844. The main ones were repeated at 360x780, 440x956 and 1440x900, in dark, and with two other sample accounts.
-- Also while something is being saved, with a question open over a popup, after opening from a notification, a friend's link or a Train together link, with simulated edge swipes, and with the browser's real Back key.
+- Also while something is being saved, with a question open over a popup, after opening from a notification, a friend's link or a Train together link, with simulated edge swipes, and with the browser's own Back button (14 ways, and 8 with quick presses) and Alt+Left.
 - That found faults of the first version, all fixed: Back from an unchanged split editor left the app, a tap on Home did so after the open address was opened again, Back closed the app during the app guide, and the arrow reopened a settings page. Each has a test that fails without its fix. So has the Save in the split editor.
-- Tried together with the open pull requests that touch the same screens (#734 and #736 to #740): types and tests pass. With all of them together and the browser slowed four times, Save in the split editor went Home 0 of 10 times without this change and 10 of 10 with it.
+- An independent review found two more, fixed with tests as well: after a reload with a popup open the app missed its own first step back, so a later tap on Home could leave the app, and the Back button left the app right after it had closed something.
+- Tried together with the open pull requests that touch the same screens (#734, #736 to #742): types and tests pass. With all of them together and the browser slowed four times, Save in the split editor went Home 0 of 10 times without this change and 10 of 10 with it.
 - Texts and layout of the changed screens: nothing new wraps or overlaps from 320 to 440 pixels.
 - Related web and mobile tests, types, lint and build pass.
 
@@ -52,6 +55,8 @@ New, at three sizes: Back while Home is being edited.
 ## Risks
 
 - Every screen uses this. If a step in the browser's history goes missing, Back could need a second press.
+- A popup that opens by itself on Home, such as the weekly review, and that you have not touched: the browser's Back button still leaves the app. Browsers ignore what a page adds to the history without a tap.
+- Two very quick presses of the Back button on a screen directly above Home can still leave the app, unsaved text included: the app needs a moment to come back to its place. Before, any second press did.
 - Phones were only imitated in a desktop browser. Please try Back on an Android phone and the edge swipe on an iPhone.
 - Cardio's own pages are not covered: Back still leaves Training there.
 - If a link opens the app straight on a screen, Back leaves the app, as before.

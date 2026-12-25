@@ -1,10 +1,22 @@
 # A5 · Back goes one place back
 
-Branch `feature/back-one-place`, head b52b2633. Stacked on A4 (`feature/back-closes-menus`, #685), A9 (`feature/keep-unsaved-split`, #702) and D20 (`feature/joining-keeps-edits`, #735), all merged in. Worktree `/home/user/wt/back-one-place`, ports 8361 (old: A4 + A9) and 8362 (new). Scripts and logs: `/tmp/relay-review/back-one-place/`.
+Branch `feature/back-one-place`, head f2c11229. Stacked on A4 (`feature/back-closes-menus`, #685), A9 (`feature/keep-unsaved-split`, #702) and D20 (`feature/joining-keeps-edits`, #735), all merged in. Worktree `/home/user/wt/back-one-place`, ports 8361 (old: A4 + A9) and 8362 (new). Scripts and logs: `/tmp/relay-review/back-one-place/`.
 
-## Status, 25 Dec: ready for a reviewer
-Everything below is done and pushed. **Left:** nothing I know of. Servers are stopped.
-**Run it:** `cd /tmp/relay-review/back-one-place; bash restart.sh 8362` starts a fresh server (8361 is the old build, A4 + A9, in `/home/user/wt/back-one-place-old`; `serve-pv.sh pv` puts 99cf7a05 with this branch there, from `/home/user/wt/back-one-place-pv`), then `node cases.mjs 8362 390x844 all`. Logs of the last round are in `head2/`.
+## Status, 25 Dec, after the review (`review-back-one-place.md`)
+All seven points are done, see "After the review". Servers are stopped.
+**Run it:** `cd /tmp/relay-review/back-one-place; bash restart.sh 8362` starts a fresh server; `serve-pv.sh pv` puts the preview (bf6c1ef9) with this branch on 8361. Then `node cases.mjs 8362 390x844 all`, or `DISPLAY=:97 node button.mjs 8362 all` (needs Xvfb) for the browser's own Back button. Logs of this round are in `head3/`, of the one before in `head2/`.
+
+## After the review
+1. **The app hears its first step back.** The `popstate` listener is a layout effect above the one that shows the first screen. Test "is gone after a reload, and the app hears its own step back", red before. The reviewer's `edit1`, `boot2` and `update` scripts are right on 8362 (`head3/rv.txt`): Edit Home, reload, Social, Home stays in the app.
+2. **The browser's own Back button.** `stay()` goes forward to the entry that was left; it adds nothing. While that step is on its way nothing is written on the entry beneath, and a wish to go back, a tap or an opened page is put in order when it lands. Eight tests in `appHistory.test.ts`, seven red before; the eighth is for a page reload that my own first version could have caused (`go(0)`).
+   - `button.mjs` clicks the toolbar button of a headed Chromium and looks at the page without anything that counts as a tap. Right in all 14 slow ways: question in Edit Home, split editor, past workout and note (Back asks, closes the question, asks again, Discard, then on), machine filter, QR popup, workout menu, bell, settings, exercise, Forward afterwards, quick taps on tabs.
+   - **Quick presses, 90 to 300 ms apart, are better but not cured.** Two entries above Home (past workout) twice and three times: always still there, text kept. Directly above Home (split editor, Edit Home, note, filter, bell) the second or third press sometimes leaves the app, text included, when it comes before the step up has landed. That took 115 to 1,060 ms here at a load of 25 to 45; I have no number for a phone. Before, any second press left the app. The Navigation API could refuse the first Back altogether (Chromium only); not tried.
+   - 4 more test files expected the address at once after a refused Back. They now wait with `historySettled`; one step later it is the entry as it was, so without the `home` the app used to add. `AppWorkoutRecovery` "closes the original logger…" goes back for real now instead of a made-up event no browser sends.
+3. **Popups that open by themselves:** not cured. Weekly review on a fresh server, no touch: Back leaves the app (`notouch.mjs`). In the PR text under Risks; the table row and the release note say "a popup you opened".
+4. **Two rules now guarded:** `showExercise(null, false)` and the popup entry's `leftFor`; each test fails when its rule is taken out (`mut.sh`, which also covers points 1 and 7).
+5. **A step later than 2 s** is still known as the app's own. Two tests, red before. `late.mjs`: 1.5 and 2.6 s end on Social; one that is never taken costs one extra Back, as before.
+6. **200 % text:** a title alone in the header takes two lines, at most 8vw large. Measured on five settings pages at 360 and 320 px: nothing cut off; unchanged at 100 %.
+7. **Found on the way:** a menu opened again while Back still closed the first had no entry of its own. The watcher now goes by the place on screen (`appHistory.place`). Test "keeps an entry for the next one", red before.
 
 ## What is in it
 - `appHistory.ts` (new) keeps the browser's history in order: Home once at the bottom, a tab above it, then what was opened from there. An exercise, a settings page, Edit Home, and a popup or menu open on Home have entries of their own. Going to another tab steps back over the entries above; one step runs at a time, and a tap during the step is put in order when it lands.
@@ -48,7 +60,7 @@ Everything below is done and pushed. **Left:** nothing I know of. Servers are st
 | Profile, Training, Home, Back | Profile | leaves |
 | App guide, Back six times | one page each | one page each |
 
-All 60 cases pass on 31cf6a26 (the head but for three test files) at 390x844 (`head2/390.txt`; `p_finish` in `head2/360.txt`). 17 main cases also at 360x780, 11 at 440x956 in dark (sample-edge). Earlier, on 91f36173, 11 in dark with sample-heavy and 11 at 1440x900. `p_finish_closed` needs a fresh server: a day's workout can be finished only once.
+All 60 cases pass at 390x844 on 848f23b4 and 381f65ae (`head3/390.txt`; `p_finish_closed` on a fresh server, as a day's workout can be finished only once). 17 main cases at 360x780 and 11 at 440x956 dark were last run on 31cf6a26, 11 in dark with sample-heavy and 11 at 1440x900 on 91f36173.
 
 ## Checks on the final code
 - `tsc -b` exit 0, eslint and prettier on the changed files, full build: pass.

@@ -50,7 +50,28 @@ Point 10 is about the keyboard and has no picture.
 
 ## How it was checked
 
-CHECKS
+On the merged code, with sample accounts only:
+
+- **Tests:** 651 web tests in 21 files, new and related. One of them (the emoji sheet in the comments, which this change does not touch) ran out of its one second on the busy machine and passes when run alone. The 76 server tests of borders and unlocks pass. Typecheck, lint and build pass.
+- **Native app:** the typecheck passes, and 263 of 266 workout and collection tests. The other three:
+  - One in `exercises.test.tsx` passes when run alone.
+  - One in `swapMachine.test.tsx` fails the same way without this change. Its stand-in for the toasts lacks a function that the logger's tips ask for once the test runs slowly.
+  - One in `savedWorkouts.test.tsx` (two in later runs) also fails on plain `develop` on this machine.
+
+  All three files passed earlier the same day, so **look at Mobile checks before merging**.
+- **Red without the change:** each point has a test that fails on the old code.
+- **In the real app:** every point was walked through before and after at 390 × 844, most of them also at 360 × 780 and 440 × 956. Undo over Home brings the exercise back, the rest goes on, and "Save also ticks 4 sets" really saves 1 + 4 sets.
+- **At 320 px, light and dark:** the reward line, "Unfinished workout" and "Only warm-ups in 1 exercise" fit. The reward in the finish pop-up fits too, seen in dark.
+- **Line breaks from 320 to 440 px:** the check of the touched screens lists 21 new places against its older baseline. One comes from this change: in the Collection's details, "49 / 50 workouts and cardio" takes two lines up to 360 px, broken before "and". The other 20 are parts this change does not touch. A second run over the logger lists nothing from this change. The finish pop-up was not reached by this check.
+- **Not measured:** the time to tick or add a set. The machine was too busy for timings that mean anything. The change adds one comparison to a tick. The extra read for the cardio line took about 13 ms of 1,100 ms, on the same busy machine, with the largest sample account.
+
+The "before" pictures come from a build with all open pull requests, so the two buttons beside the name in the first row sit differently there. That is not part of this change.
+
+**To try it:**
+
+1. Start a workout, remove an exercise from its menu, pull the workout down and tap Undo over Home.
+2. Tick a working set in one exercise and only a warm-up in another, then tap Finish.
+3. Open your profile, with at least one day that only has cardio, and compare the reward line with "Workouts".
 
 ## Risks
 

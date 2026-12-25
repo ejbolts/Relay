@@ -2,28 +2,10 @@
 
 ## What changed and why
 
-Two faults in **Reorder exercises** of a live workout. Both are in `develop` but not in the released 1.4.2, whose menu still has Move earlier and Move later. So this is best merged before 1.5.0 goes out.
+Two faults in **Reorder exercises** of a live workout. Both are in `develop` but not in the released 1.4.2, whose workout menu still has Move earlier and Move later. So this is best merged before 1.5.0 goes out.
 
 - **The handles were off the screen.** One long exercise name made the whole list as wide as that name: the handles ended up 807 px from the left on a 390 px phone, for every exercise. No finger could move anything. The list now keeps to the sheet, and a long name takes two lines.
 - **Dragging down closed the sheet,** also with ordinary names. The sheet's own swipe to close followed the same finger: the row ran ahead of it, and from two places down the sheet closed when you let go. A drag on a handle now moves only its row.
-
-In large text, names get a third line and the handles and spaces stay narrow, so "Barbell Bench Press" is readable in full at 200 %. The rows are always equally high, because a drag counts places in rows.
-
-## Before and after
-
-The sample account with very long names:
-
-| Size | Before | After |
-| --- | --- | --- |
-| 360 × 780 | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-before-360x780.png|Before at 360 × 780: names run out of the sheet and no handle shows}} | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-after-360x780.png|After at 360 × 780: long names on two lines, a handle on every row}} |
-| 390 × 844 | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-before-390x844.png|Before at 390 × 844: names run out of the sheet and no handle shows}} | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-after-390x844.png|After at 390 × 844: long names on two lines, a handle on every row}} |
-| 440 × 956 | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-before-440x956.png|Before at 440 × 956: names run out of the sheet and no handle shows}} | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-after-440x956.png|After at 440 × 956: long names on two lines, a handle on every row}} |
-
-An ordinary workout while a finger drags the first exercise two places down, then the dark theme and 200 % text:
-
-| Before, dragging | After, dragging | After, dark | After, 200 % text |
-| --- | --- | --- | --- |
-| {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-dragging-before-390x844.png|Before: the sheet slides down with the row}} | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-dragging-after-390x844.png|After: the sheet stays and the row is under the finger}} | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-dark-after-390x844.png|The sheet in the dark theme}} | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-after-text200-390x844.png|The sheet at 200 percent text: names on up to three lines}} |
 
 | Finger drag, first exercise | Before | After |
 | --- | --- | --- |
@@ -31,7 +13,25 @@ An ordinary workout while a finger drags the first exercise two places down, the
 | Four places down: the sheet moves | 208 px, then closes | 0 px |
 | Quick flick of two places | closes | stays open |
 
-## How it was verified and how to try it
+In large text, names get a third line and the handles and spaces stay narrow, so "Barbell Bench Press" is readable in full at 200 %. The rows are always equally high, because a drag counts places in rows.
+
+## Pictures
+
+| Size | Before | After |
+| --- | --- | --- |
+| 360 × 780 | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-before-360x780.png|Before at 360 × 780: names run out of the sheet and no handle shows}} | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-after-360x780.png|After at 360 × 780: long names on two lines, a handle on every row}} |
+| 390 × 844 | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-before-390x844.png|Before at 390 × 844: names run out of the sheet and no handle shows}} | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-after-390x844.png|After at 390 × 844: long names on two lines, a handle on every row}} |
+| 440 × 956 | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-before-440x956.png|Before at 440 × 956: names run out of the sheet and no handle shows}} | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-after-440x956.png|After at 440 × 956: long names on two lines, a handle on every row}} |
+
+_The sample account with very long names._
+
+| Before, dragging | After, dragging | After, dark | After, 200 % text |
+| --- | --- | --- | --- |
+| {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-dragging-before-390x844.png|Before: the sheet slides down with the row}} | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-dragging-after-390x844.png|After: the sheet stays and the row is under the finger}} | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-dark-after-390x844.png|The sheet in the dark theme}} | {{img:/tmp/relay-review/media/reorder-handles/workout-reorder-sheet-after-text200-390x844.png|The sheet at 200 percent text: names on up to three lines}} |
+
+_An ordinary workout while a finger drags the first exercise two places down, then the dark theme and 200 % text._
+
+## How it was checked, and how to try it
 
 - **Handles:** at 320 to 440 px in steps of 10, three folding sizes and 1440 px, every handle is inside the sheet and can be reached, 44 × 44 px. The same from 320 to 440 px at 200 % text. Rows have one height each time.
 - **Moving:** dragging with a finger and with a mouse, up and down, slow and quick, gives the right order. The arrow keys move a row one place, the focus goes with it, and the new place is announced.
@@ -46,10 +46,11 @@ An ordinary workout while a finger drags the first exercise two places down, the
 - `useSheetDismiss.ts` serves every sheet. The one new line only looks for a reorder handle, and only this sheet has them.
 - The release note describes the new sheet itself, because no released version had it and 1.5.0's notes did not mention it.
 - A name longer than two lines (three in large text) ends in "…". Screen readers still hear all of it.
+- The list does not scroll by itself during a drag, as before. In a workout of 30 exercises, one drag brings the first to place 13 at most; after that, scroll and drag again, or use the arrow keys.
 - With a long workout in large text the list scrolls sooner, since every row is higher.
 
 ## Android and iOS
 
-_Suggestion, not tested on Android/iOS:_ no change needed for the web's faults. The native app has its own list, where you hold a row to move it. Worth trying there: a very long name, and a long drag down inside the sheet.
+_Suggestion, not tested on Android/iOS:_ no change needed for the web's faults. The native app has its own list, where you hold a row to move it. It cuts a long name after one line, which `mobile/PARITY.md` now records. Worth trying there: a long drag down inside the sheet.
 
-Platforms: web
+Platforms: web (mobile gap recorded in mobile/PARITY.md)
