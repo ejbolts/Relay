@@ -23,6 +23,7 @@
     "**Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.",
     "**Lighter sets:** Back-off sets, drop sets and the steps up to your top set start at the weight and reps you did last time, and ticking a heavier set no longer overwrites them.",
     "**Splits:** Edit split opens the split you use, and a new split can be saved and started together.",
+    "**Unsaved changes:** Leaving the split editor, an exercise's note or a workout's name asks before your changes are lost, and a new choice of who can see your profile says that it waits for you to confirm.",
     "**Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.",
     "**Two devices:** Sets you log on one device while it's offline are kept when you finish the workout on another. Relay lists what only one of them has and asks which version to keep.",
     "**Removing an exercise:** Undo brings back an exercise you removed by mistake, sets included, even when the connection drops while you log on two devices, and a workout saves after you take an exercise out of a superset.",

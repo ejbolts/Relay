@@ -94,7 +94,7 @@ import './adminScreen.css';
 import './liveWorkout.css';
 import './trainTogether.css';
 import './finishedWorkout.css';
-import './workoutEditGuard.css';
+import './discardChangesDialog.css';
 import './weeklySetsShelf.css';
 import './relativeStrength.css';
 import './extraReps.css';

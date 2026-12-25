@@ -585,6 +585,8 @@ function AppContent() {
   const [editingWorkout, setEditingWorkout] = useState<TrackedWorkout | null>(null);
   /** Set by the open editor: asks before Back throws away its unsaved changes. */
   const workoutEditGuardRef = useRef<LeaveGuard | null>(null);
+  /** Set by the open split editor, which closes with its page: asks before another screen opens. */
+  const splitEditGuardRef = useRef<LeaveGuard | null>(null);
   const [resumingWorkoutId, setResumingWorkoutId] = useState<string | null>(() => {
     const draft = readActiveWorkoutDraft();
     return draft?.pendingSave ? null : (draft?.resumingWorkoutId ?? null);
@@ -1039,6 +1041,8 @@ function AppContent() {
 
   const setTab = useCallback((nextTab: AppTab, options: { replace?: boolean } = {}) => {
     if (nextTab === currentTabRef.current) return;
+    // A workout that was waiting for Home, say, opens once the split's changes are discarded.
+    if (splitEditGuardRef.current?.(() => setTab(nextTab, options))) return;
     scrollPositionsRef.current.set(historyIndexRef.current, window.scrollY);
     if (isMainTabScreen(currentTabRef.current))
       tabScrollRef.current.set(tabScrollKey(currentTabRef.current), window.scrollY);
@@ -1858,9 +1862,22 @@ function AppContent() {
       const nextTab = isAppHistoryState(event.state)
         ? event.state.tab
         : appTabFromHash(window.location.hash);
-      // The browser's Back asks too, and stays on the editor until the changes are discarded.
-      if (currentTabRef.current === 'log' && nextTab !== 'log' && workoutEditGuardRef.current?.()) {
-        window.history.pushState(createAppHistoryState('log', historyIndexRef.current), '', '#log');
+      // The browser's Back and Forward ask too, and stay on the editor until its changes are
+      // discarded.
+      const shown = currentTabRef.current;
+      const editorGuard = shown === 'log' ? workoutEditGuardRef : splitEditGuardRef;
+      const steps = goingBack ? 0 : event.state.index - historyIndexRef.current;
+      // The split editor closes with its page, so Discard goes on; a workout's is closed first.
+      const goOn = steps > 0 && shown === 'split' ? () => window.history.go(steps) : undefined;
+      if (nextTab !== shown && editorGuard.current?.(goOn)) {
+        // Back left the editor's entry behind, so it is added again; Forward steps back to it.
+        if (steps > 0) window.history.go(-steps);
+        else
+          window.history.pushState(
+            createAppHistoryState(shown, historyIndexRef.current),
+            '',
+            `#${shown}`,
+          );
         return;
       }
       scrollPositionsRef.current.set(historyIndexRef.current, window.scrollY);
@@ -3474,6 +3491,7 @@ function AppContent() {
             <TrainingSplitEditor
               initialRoutineId={splitDestination.routineId}
               editActive={splitDestination.edit}
+              leaveGuard={splitEditGuardRef}
               onEditedActive={(message) => {
                 if (message) showToast(message);
                 // A save that finishes after moving on leaves the screen now open alone.

@@ -9,8 +9,8 @@ let container: HTMLDivElement;
 const guard = createRef<LeaveGuard | null>() as { current: LeaveGuard | null };
 const onDiscard = vi.fn();
 
-function Editor({ unsaved }: { unsaved: boolean }) {
-  return <>{useDiscardChangesGuard({ guard, unsaved, onDiscard })}</>;
+function Editor({ unsaved, message }: { unsaved: boolean; message?: string }) {
+  return <>{useDiscardChangesGuard({ guard, unsaved, message, onDiscard })}</>;
 }
 
 const dialog = () => document.querySelector<HTMLDialogElement>('dialog.discard-changes-dialog');
@@ -67,6 +67,19 @@ describe('leaving an editor with unsaved changes', () => {
     expect(onDiscard).toHaveBeenCalledOnce();
     expect(dialog()).toBeNull();
     expect(guard.current!()).toBe(false);
+  });
+
+  it('says what would be lost, and goes on to where the person was going', async () => {
+    const leave = vi.fn();
+    await act(async () => root.render(<Editor unsaved message="Your plan will be lost." />));
+    await act(async () => {
+      expect(guard.current!(leave)).toBe(true);
+    });
+    expect(dialog()?.querySelector('p')?.textContent).toBe('Your plan will be lost.');
+    expect(leave).not.toHaveBeenCalled();
+    await act(async () => button('Discard').click());
+    expect(leave).toHaveBeenCalledOnce();
+    expect(onDiscard).not.toHaveBeenCalled();
   });
 
   it('stops guarding once the editor closes', async () => {

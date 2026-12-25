@@ -1,7 +1,11 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { PopupDialog } from './PopupDialog';
+import { useDiscardChangesGuard, type LeaveGuard } from './WorkoutEditGuard';
 
-/** Writes the note kept with an exercise in this workout, which History shows with it. */
+/**
+ * Writes the note kept with an exercise in this workout, which History shows with it. Closing it by
+ * anything but Cancel asks first while the note differs from the saved one.
+ */
 export function MovementNoteDialog({
   exerciseName,
   value,
@@ -15,12 +19,21 @@ export function MovementNoteDialog({
 }) {
   const [draft, setDraft] = useState(value);
   const formId = useId();
+  const guard = useRef<LeaveGuard | null>(null);
+  const discardQuestion = useDiscardChangesGuard({
+    guard,
+    unsaved: draft.trim() !== value.trim(),
+    message: 'Your changes to this note will be lost.',
+    onDiscard: onClose,
+  });
   return (
     <PopupDialog
       title={exerciseName}
       kicker="EXERCISE NOTE"
       className="movement-note-dialog"
-      onClose={onClose}
+      onClose={() => {
+        if (!guard.current?.()) onClose();
+      }}
       actions={
         <>
           <button type="button" onClick={onClose}>
@@ -48,6 +61,7 @@ export function MovementNoteDialog({
           onChange={(event) => setDraft(event.target.value)}
         />
       </form>
+      {discardQuestion}
     </PopupDialog>
   );
 }
