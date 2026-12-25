@@ -3,6 +3,13 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **25 Dec, 08:10 UTC:** 67 pull requests are open, #676 to #742. New: C4 (#741) and the second part of D22 (#742): everything
+  together now loads 270 KB before Home, against 272 KB today. B10 was dropped after measuring. A person's walk through all
+  changes together found no lost training and a few faults, which are D23, D24 and D25 in `CHANGES.md`. A second machine
+  joined at 07:16 UTC: it reviews, and builds section E. Reviewed, with corrections being made: A5, A15. In review: D23,
+  D24, E3. Being built: D25, E1, E2, E5. E4 and a fourth outside review go to another assistant, whose findings come in on
+  the branch `feature/outside-review-round-4`. Proposed: a shorter "What's new", [`WHATS-NEW-DRAFT.md`](WHATS-NEW-DRAFT.md).
+  Then the preview, the final speed measurements and the summary.
 - **25 Dec, 04:25 UTC:** 64 pull requests are open, #677 to #740. New: D10 (#739) and the first part of D22 (#740). With all
   of them and #676 merged together there is no conflict, and the types, the build and the tests around the newest twelve pass.
   One test in #702 leaned on a pop-up that #734 moves; fixed in #702. Before Home, everything together loads 288 KB (305 KB
