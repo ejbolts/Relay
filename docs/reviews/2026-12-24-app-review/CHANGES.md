@@ -174,7 +174,7 @@ another one to merge first.
 - **Why:** Three different corners, text sizes and spacings for the same thing.
 - **Plan:** One small stylesheet. Same items, same order.
 - **Done when:** The three menus match in both themes and every row is 44 px high.
-- **Status:** Corrected after its review, being checked.
+- **Status:** Pull request open: [#737](https://github.com/ejbolts/Relay/pull/737).
 
 ### A15. Editing cardio shows cardio
 
