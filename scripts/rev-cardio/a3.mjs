@@ -1,0 +1,11 @@
+import { open, api, exercises, make, set, get, edit, vals, OUT } from './lib.mjs';
+const port = Number(process.argv[2] ?? 8401);
+const s = await open({ port, account: 'sample-regular', device: '390x844' });
+const ex = await exercises(s); const E = (n) => ex.find(e => e.name === n);
+await make(s, { name: 'Rev run', duration_minutes: 30, movements: [{ exercise_id: E('Running').id, notes: 'Move note', cardio_metrics: { average_power_watts: 210, average_mets: 8.5, elevation_gain_m: 120 }, sets: [set({ duration_seconds: 1770, distance_km: 5.25, calories_kcal: 320, average_heart_rate_bpm: 151, speed_kph: 10.7, incline_percent: 1.5, rpe: 7, notes: 'Set note' })] }] });
+await edit(s, 'Rev run');
+console.log(await vals(s.page));
+console.log(await s.page.locator('.logger-screen button:visible').evaluateAll(b => b.map(x => x.getAttribute('aria-label') || x.innerText)));
+await s.page.screenshot({ path: OUT + 'a3-' + port + '.png', fullPage: true });
+console.log(s.problems);
+await s.close();

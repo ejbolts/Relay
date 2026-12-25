@@ -1,0 +1,14 @@
+import { open, api, exercises, make, set, OUT } from './lib.mjs';
+const port = Number(process.argv[2] ?? 8401);
+const s = await open({ port, account: 'sample-regular', device: '390x844' });
+const ex = await exercises(s);
+console.log(ex.length, ex.filter(e => e.kind === 'cardio').map(e => e.id + ':' + e.name + '/' + e.equipment).join(' | '));
+const me = await api(s, 'GET', '/workouts');
+const w = me.body.filter(w => w.movements.every(m => (m.exercise?.kind ?? m.kind) === 'cardio'));
+console.log('workouts', me.body.length, 'cardio only', w.length);
+console.log(JSON.stringify(w[0]).slice(0, 1800));
+await s.page.goto(s.base + '/#/history'); await s.page.waitForTimeout(1500);
+console.log(s.page.url());
+await s.page.screenshot({ path: OUT + 'a1-' + port + '.png' });
+console.log(await s.page.locator('.app-tab').allInnerTexts());
+await s.close();

@@ -1,0 +1,12 @@
+import { guard, open, edit, OUT, exercises, make, set } from './lib.mjs';
+const s = await open({ port: 8401, account: 'sample-regular', device: '390x844' });
+const p = s.page; await guard(s);
+const ex = await exercises(s); const E = (n) => ex.find(e => e.name === n);
+const name = 'Pk ' + Date.now(); await make(s, { name, duration_minutes: 30, movements: [{ exercise_id: E('Running').id, sets: [set({ duration_seconds: 1800 })] }] });
+await edit(s, name);
+await p.locator('.logger-screen button', { hasText: 'Add exercise' }).click(); await p.waitForTimeout(900);
+console.log(await p.evaluate(() => [...document.querySelectorAll('input')].filter(i => i.offsetParent).slice(0, 6).map(i => [i.type, i.placeholder, i.getAttribute('aria-label'), i.closest('[class]').className, i.closest('section,dialog,div[role]')?.className])));
+const i = p.locator('input[placeholder*="earch" i]:visible, input[aria-label*="earch" i]:visible').first(); await i.fill('Bench Press'); await p.waitForTimeout(500);
+await p.screenshot({ path: OUT + 'pk.png' });
+console.log(await p.evaluate(() => [...document.querySelectorAll('button')].filter(i => i.offsetParent && /Bench Press|Add/.test(i.innerText + i.getAttribute('aria-label'))).slice(0, 8).map(i => i.outerHTML.slice(0, 160))));
+await s.close();

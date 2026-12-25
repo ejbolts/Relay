@@ -1,0 +1,17 @@
+import { guard, open, api, exercises, make, set, get, edit, vals, OUT } from './lib.mjs';
+const port = Number(process.argv[2] ?? 8401);
+const s = await open({ port, account: 'sample-regular', device: '390x844' });
+const p = s.page; await guard(s);
+const ex = await exercises(s); const E = (n) => ex.find(e => e.name === n);
+const t = Date.now();
+const one = [set({ duration_seconds: 1350, distance_km: 5.2, calories_kcal: 300, average_heart_rate_bpm: 150 })];
+await make(s, { name: 'Older long ' + t, workout_date: '2026-12-25', duration_minutes: 60, notes: 'x', movements: [{ exercise_id: E('Running').id, sets: one }] });
+await new Promise(r => setTimeout(r, 1100));
+await make(s, { name: 'Newer ' + t, workout_date: '2026-12-25', duration_minutes: 30, movements: [{ exercise_id: E('Rowing').id, sets: one }] });
+await edit(s, 'Newer ' + t);
+await p.locator('.workout-navigation-previous').click(); await p.waitForTimeout(1200);
+console.log((await p.locator('.logger-screen').last().innerText()).replace(/\n+/g, ' | ').slice(0, 700));
+await p.screenshot({ path: OUT + 'c1-' + port + '.png', fullPage: true });
+await p.locator('.workout-navigation-arrow').last().click(); await p.waitForTimeout(500);
+console.log((await vals(p)).slice(0, 5));
+await s.close();

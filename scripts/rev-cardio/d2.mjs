@@ -1,0 +1,27 @@
+import { guard, open, api, exercises, make, set, get, edit, vals, OUT } from './lib.mjs';
+const port = Number(process.argv[2] ?? 8401);
+const s = await open({ port, account: 'sample-regular', device: '390x844' });
+const p = s.page; await guard(s);
+const ex = await exercises(s); const E = (n) => ex.find(e => e.name === n);
+const full = { duration_seconds: 1770, distance_km: 5.25, calories_kcal: 320, average_heart_rate_bpm: 151, speed_kph: 10.7, incline_percent: 1.5, rpe: 7 };
+const name = 'Swap ' + Date.now();
+const w = await make(s, { name, duration_minutes: 30, movements: [{ exercise_id: E('Running').id, notes: 'Move note', cardio_metrics: { average_power_watts: 210 }, sets: [set(full)] }] });
+await edit(s, name);
+const menu = async (item) => { await p.locator('.movement-card').first().locator('summary').click(); await p.locator('.movement-overflow[open] button', { hasText: item }).first().click(); await p.waitForTimeout(600); };
+const text = async () => (await p.locator('.movement-card').allInnerTexts()).map(x => x.replace(/\n+/g, ' | ').slice(0, 300));
+const mv = async () => (await vals(p)).filter(v => !/DATE|WORKOUT|start|end/.test(v)).join('; ');
+console.log('start', await mv());
+await p.locator('[aria-label="Average speed kilometres per hour"]').fill(''); console.log('speed emptied', await mv());
+await p.locator('[aria-label="Average speed kilometres per hour"]').fill('10.7');
+await menu('Swap exercise');
+await p.screenshot({ path: OUT + 'd2-swap.png' });
+const dlg = p.locator('[role="dialog"]:visible, dialog[open]').last();
+console.log((await dlg.innerText()).replace(/\n+/g, ' | ').slice(0, 400));
+await dlg.locator('button', { hasText: 'Stair Climber' }).first().click(); await p.waitForTimeout(800);
+console.log('swapped', await text(), await mv());
+// add strength
+await p.locator('.logger-screen button', { hasText: 'Add exercise' }).click(); await p.waitForTimeout(700);
+await p.locator('[role="dialog"]:visible input, dialog[open] input').first().fill('Bench Press'); await p.waitForTimeout(600);
+await p.screenshot({ path: OUT + 'd2-pick.png' });
+console.log((await p.locator('dialog[open], [role="dialog"]:visible').last().innerText()).replace(/\n+/g, ' | ').slice(0, 300));
+await s.close();

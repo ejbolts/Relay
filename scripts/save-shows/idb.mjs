@@ -1,0 +1,2 @@
+/** The names, days of saving and sizes of the copies this phone holds. */
+export const copies = (page) => page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('gym-video-logger-cache'); r.onsuccess = () => { const s = r.result.transaction('snapshots').objectStore('snapshots'); const k = s.getAllKeys(), v = s.getAll(); v.onsuccess = () => { ok(k.result.map((n, i) => `${n} ${v.result[i].bytes?.byteLength} ${Math.round((Date.now() - v.result[i].savedAt) / 1000)} s ago`)); r.result.close(); }; }; }));

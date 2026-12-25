@@ -1,0 +1,9 @@
+// related.mjs <worktree>: native test files that import (directly or not) a source file changed between a420bcbf and 9c21bf21
+import fs from 'node:fs'; import path from 'node:path'; import { execSync } from 'node:child_process';
+const root = process.argv[2]; const changed = new Set(execSync('git diff --name-only a420bcbf 9c21bf21 -- frontend/src', { cwd: root }).toString().split('\n').filter((f) => f && !/\.test\./.test(f)).map((f) => path.join(root, f)));
+const files = execSync("git ls-files mobile 'frontend/src'", { cwd: root, maxBuffer: 1e8 }).toString().split('\n').filter((f) => /\.(tsx?|js)$/.test(f)).map((f) => path.join(root, f)); const have = new Set(files); const cfg = ['', '.ts', '.tsx', '.js', '/index.ts', '/index.tsx'];
+const alias = JSON.parse(fs.readFileSync(`${root}/mobile/tsconfig.json`, 'utf8').replace(/^\s*\/\/.*$/gm, '')).compilerOptions?.paths ?? {};
+const find = (from, s) => { let bases = []; if (s.startsWith('.')) bases = [path.resolve(path.dirname(from), s)]; else for (const [k, v] of Object.entries(alias)) { const p = k.replace('*', ''); if (s.startsWith(p)) bases = v.map((x) => path.resolve(root, 'mobile', x.replace('*', s.slice(p.length)))); } for (const b of bases) for (const e of cfg) if (have.has(b + e)) return b + e; return null; };
+const g = Object.fromEntries(files.map((f) => [f, [...fs.readFileSync(f, 'utf8').matchAll(/(?:from|import|require|mock|requireActual)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => find(f, m[1])).filter(Boolean)]));
+const hits = files.filter((f) => /\/mobile\/.*\.test\./.test(f)).filter((t) => { const seen = new Set(); const q = [t]; while (q.length) { const f = q.pop(); if (changed.has(f)) return true; if (seen.has(f)) continue; seen.add(f); q.push(...g[f]); } return false; });
+console.log(hits.map((f) => path.relative(`${root}/mobile`, f)).join('\n'));

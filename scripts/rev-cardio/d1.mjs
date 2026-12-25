@@ -1,0 +1,42 @@
+import { guard, open, api, exercises, make, set, get, edit, vals, OUT } from './lib.mjs';
+const port = Number(process.argv[2] ?? 8401);
+const s = await open({ port, account: 'sample-regular', device: '390x844' });
+const p = s.page; await guard(s);
+const ex = await exercises(s); const E = (n) => ex.find(e => e.name === n);
+const full = { duration_seconds: 1770, distance_km: 5.25, calories_kcal: 320, average_heart_rate_bpm: 151, speed_kph: 10.7, incline_percent: 1.5, steps_per_minute: 88, rpe: 7, notes: 'Set note', warmup: true, set_type: 'warmup', failed: false, target_reps: 3, rest_seconds: 75, reps: 2, bodyweight_kg: 81.2, percentile: 44 };
+const name = 'Ops ' + Date.now();
+const w = await make(s, { name, duration_minutes: 30, notes: 'WN', movements: [{ exercise_id: E('Running').id, notes: 'Move note', cardio_metrics: { average_power_watts: 210, average_mets: 8.5, elevation_gain_m: 120 }, sets: [set(full)] }] });
+await edit(s, name);
+const btn = async () => (await p.locator('.movement-card button:visible, .movement-card summary').evaluateAll(b => b.map(x => x.getAttribute('aria-label') || x.innerText)));
+const menu = async (item) => { await p.locator('.movement-card').first().locator('summary').click(); await p.locator('.movement-overflow[open] button', { hasText: item }).first().click(); await p.waitForTimeout(400); };
+const text = async () => (await p.locator('.movement-card').allInnerTexts()).map(x => x.replace(/\n+/g, ' | '));
+await p.locator('.movement-card').first().locator('summary').click(); console.log('menu', await p.locator('.movement-overflow[open] button').allInnerTexts());
+await p.screenshot({ path: OUT + 'd1-menu.png' });
+await p.locator('.movement-card').first().locator('summary').click();
+await menu('Add set');
+console.log('after add', await text(), (await vals(p)).slice(0, 12)); await p.screenshot({ path: OUT + 'd1-added.png', fullPage: true });
+console.log(await btn());
+// type in set 2, tick
+await p.locator('.set-editor [aria-label="Duration minutes"]').last().fill('12:30');
+await p.locator('.set-editor [aria-label="Active calories"]').last().fill('99');
+console.log('len', (await vals(p)).filter(v => /Workout dur/.test(v)));
+await p.locator('[aria-label="Complete warm-up 2"]').click(); await p.waitForTimeout(400);
+console.log('ticked 2', await text(), (await vals(p)).filter(v => /Workout dur/.test(v)));
+await p.screenshot({ path: OUT + 'd1-two.png', fullPage: true });
+// open set 1, delete
+await p.locator('[aria-label="Edit time and distance for warm-up 1"]').click(); await p.waitForTimeout(300);
+console.log('open 1', (await vals(p)).slice(0, 10));
+await p.locator('.set-editor-tools button', { hasText: 'Delete' }).first().click(); await p.waitForTimeout(600);
+console.log('deleted 1', await text(), (await vals(p)));
+const undo = p.locator('button', { hasText: /^Undo/ }).locator('visible=true'); console.log('undo?', await undo.count());
+if (await undo.count()) { await undo.first().click(); await p.waitForTimeout(500); console.log('undone', await text(), (await vals(p)).filter(v => /Workout dur/.test(v))); }
+await p.locator('[aria-label="Edit time and distance for warm-up 2"]').click(); await p.waitForTimeout(300);
+await p.locator('.set-editor-tools button', { hasText: 'Delete' }).last().click(); await p.waitForTimeout(3500);
+console.log('back to one', await vals(p));
+await p.locator('.logger-screen button', { hasText: /^Save$/ }).first().click(); await p.waitForTimeout(900);
+const a = await get(s, w.id);
+const strip = (x) => { const { id, ...r } = x.movements[0].sets[0]; return JSON.stringify([x.duration_minutes, x.notes, x.movements[0].notes, r]); };
+console.log('SAME', strip(w) === strip(a), a.revision); if (strip(w) !== strip(a)) console.log(strip(w), '\n', strip(a));
+console.log(JSON.stringify((await api(s, 'GET', '/cardio')).body).slice(0, 300));
+console.log(s.problems);
+await s.close();
