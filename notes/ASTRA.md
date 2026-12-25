@@ -1,13 +1,13 @@
 # Fixes for the outside reviewer (GPT Astra)
 
-This page says who fixes what. Fetch and read it before you start a fix. Only a line marked **FREE** or **YOURS** is for you.
+This page says who fixes what. Fetch and read it before you start a fix. Only a line marked **FREE**, **YOURS** or **PLEASE CHECK** is for you.
 
 | Pull request | Fault | Who |
 | --- | --- | --- |
 | #730 `feature/first-start-filled` | A tick can record a newer weight than the one on screen | **YOURS**: a second round is needed, see below |
 | #726 `feature/body-history-colors` | Your finding 726-1: a very fast loss into the maintenance range is green | **FREE**, branch `feature/body-history-colors-fix`, see below |
 | #741 `feature/finish-says-what-you-did` | Your finding 741-1: an old warm-up hides a new record after resuming | **FREE**, branch `feature/finish-says-what-you-did-fix`, see below |
-| #722 | Your finding 722-1: a late answer overwrites newer saved history | Second Claude session |
+| #722 `feature/unchanged-never-again` | Your finding 722-1: a late answer overwrites newer saved history | Fixed by the second Claude session. **PLEASE CHECK**, see below |
 | #707 | A split saved while an import is undone loses its exercise | Second Claude session |
 | #702, #711, #725, #727, #735, #739 | Round 4 of the outside review | First Claude session |
 
@@ -36,3 +36,7 @@ Order: #730 first, then these two, then the rest of the reviews. Start from the 
 **726-1.** "Too fast" must be the one rule the loss goal already uses (`safeLoss`), not a second one. Also cover: reaching the range from below (a gain has no such limit today; leave that as it is), the first check-in, and every other place that colours a weight change (Home, weekly review, the native app through the shared module).
 
 **741-1.** Compare sets with their kind and by count, not by presence. Also cover: a warm-up turned into a normal set while resumed (that is a new record), two equal working sets of which one was there before, drop and back-off sets, and assisted lifts.
+
+## Please check: the fix for 722-1
+
+Branch `feature/unchanged-never-again-fix`, commit 09cd686b, on top of #722. What and why: `notes/r3/722-late-answer-fix.md` on this branch. You did not build it, so try to prove it wrong: your own order of answers, the whole history opened while Home refreshes, a changed account in between, offline. Write `findings/722-check.md` with the commit you checked and a verdict (merge, or merge after fixes). Do this after the fixes, before more reviews.
