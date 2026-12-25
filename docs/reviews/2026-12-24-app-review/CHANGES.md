@@ -740,7 +740,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** The upload writes the file first and its row later. If the account is deleted in between, the file stays on the server without an owner.
 - **Plan:** The upload removes its files when the row can no longer be written, for all kinds of photos.
 - **Done when:** Tests that delete the account in the middle of each kind of upload find no file left, and a normal upload is unchanged.
-- **Status:** Built, in review.
+- **Status:** Pull request open: [#743](https://github.com/ejbolts/Relay/pull/743).
 
 ### E4. Friends' ranking counts assisted lifts the right way
 
