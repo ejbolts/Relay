@@ -15,6 +15,7 @@ import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
 import { clipBodyWeightGoalPath } from './bodyTrend';
 import { Icon } from './Icon';
+import { LoadProblem } from './LoadProblem';
 import { ProfileAvatar } from './ProfileAvatar';
 import { SharedBorderAvatar } from './SharedBorderAvatar';
 import { SharedCollectionDialog } from './SharedCollectionDialog';
@@ -149,19 +150,6 @@ export function SharingLocked({
       <p>{SHARING_LOCKED.body}</p>
       <button type="button" className="profile-primary" onClick={onChooseSharing}>
         {SHARING_LOCKED.action}
-      </button>
-    </section>
-  );
-}
-
-export function LoadProblem({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <section className="settings-panel panel">
-      <p className="inline-error" role="alert">
-        {message}
-      </p>
-      <button type="button" className="profile-secondary" onClick={onRetry}>
-        Try again
       </button>
     </section>
   );
@@ -1169,11 +1157,13 @@ export interface SharedWorkoutListProps {
 
 function SharedConsistencyCalendar({
   data,
+  own,
   selectedDate,
   onDayClick,
   onOpenSplits,
 }: {
   data: SharedConsistency;
+  own: boolean;
   selectedDate?: string | null;
   onDayClick: (date: string) => void;
   onOpenSplits?: () => void;
@@ -1191,7 +1181,8 @@ function SharedConsistencyCalendar({
   const firstWorkout = firstTrainingDay(data.heatmap);
   return (
     <ConsistencyCard
-      streak={data.current_streak}
+      streak={data.week_streak}
+      own={own}
       trainingDays={data.training_days}
       weeks={consistencyWeeks(firstWorkout, today)}
       onOpenSplits={onOpenSplits}
@@ -1836,6 +1827,7 @@ export function SharedProfileScreen({
             <SharedConsistencyCalendar
               key={profile.id}
               data={profile.consistency}
+              own={profile.is_you}
               selectedDate={sharedFiltersDay(filters)}
               onOpenSplits={profile.is_you ? onOpenSplits : undefined}
               onDayClick={(date) => {
