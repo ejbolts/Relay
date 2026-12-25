@@ -1,6 +1,10 @@
 import { PopupDialog } from './PopupDialog';
 import type { WorkoutSyncConflict } from './activeWorkoutSync';
-import { endedWorkoutQuestion, workoutSyncDifferences } from './activeWorkoutSyncDiff';
+import {
+  endedWorkoutQuestion,
+  savedWorkoutOf,
+  workoutSyncDifferences,
+} from './activeWorkoutSyncDiff';
 import { useWeightUnit } from './trainingPreferencesContext';
 import { finalizeWorkoutIdentity } from './workoutCategory';
 import type { Exercise, TrackedWorkout } from './types';
@@ -36,9 +40,8 @@ export function ActiveWorkoutSyncDialog({
     : 'Workout';
   const exerciseName = (id: string) =>
     exercises.find((exercise) => exercise.id === id)?.name ?? 'Exercise';
-  const session = named?.clientSessionId;
-  const saved = session && workouts.find((workout) => workout.client_session_id === session);
-  const ended = endedWorkoutQuestion(conflict.local, remote, saved || null, exerciseName, unit);
+  const saved = named ? savedWorkoutOf(named, workouts) : null;
+  const ended = endedWorkoutQuestion(conflict.local, remote, saved, exerciseName, unit);
   const differences =
     ended?.differences ?? workoutSyncDifferences(conflict.local, remote, exerciseName, unit);
   return (

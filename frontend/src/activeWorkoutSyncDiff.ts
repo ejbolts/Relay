@@ -146,6 +146,17 @@ function orderText(movements: [name: string, superset: string | null][]): string
     .join('');
 }
 
+/** The saved workout an open one belongs to: the one it was opened again from, or its own. */
+export function savedWorkoutOf(
+  open: ActiveWorkoutDraft,
+  workouts: TrackedWorkout[],
+): TrackedWorkout | null {
+  const { resumingWorkoutId: id, clientSessionId: session } = open;
+  const own = (item: TrackedWorkout) =>
+    id ? item.id === id : Boolean(session) && item.client_session_id === session;
+  return workouts.find(own) ?? null;
+}
+
 /** The question about a workout that has ended on one device and is still open on another. */
 export interface EndedWorkoutQuestion {
   /** What happened, around the workout's name. */
@@ -181,30 +192,44 @@ export function endedWorkoutQuestion(
       : { key, label, local: row.saved, remote: row.open },
   );
   const listed = rows.some((row) => row.open);
+  const resumed = Boolean(open.resumingWorkoutId);
   const only = saved ? 'Only on' : 'On';
-  const finished = { both: 'Finished workout', only: 'Only in the finished workout' };
+  const finished = resumed
+    ? { both: 'Saved workout', only: 'Only in the saved workout' }
+    : { both: 'Finished workout', only: 'Only in the finished workout' };
   const here = { both: 'This device', only: `${only} this device` };
   const there = { both: 'Other device', only: `${only} the other device` };
-  if (local)
+  /** What closing the open one deletes, after "close it here" or "close it there too". */
+  const deletes = (device: string) => {
+    if (!listed) return '.';
+    if (saved) return ` and delete what only ${device} has.`;
+    return ` and delete ${resumed ? 'what the saved workout doesn’t have' : 'everything listed'}.`;
+  };
+  if (local) {
+    const different = resumed
+      ? ' has ended elsewhere, and the saved workout differs from this one.'
+      : ' was finished elsewhere, and that version differs from this one.';
+    const replaced = rows.some((row) => row.saved) ? ' and deletes what only that one has' : '';
     return {
       before: '',
-      after: saved
-        ? ' was finished elsewhere, and that version differs from this one.'
-        : ' has ended elsewhere, but it’s still open on this device.',
-      keep: saved
-        ? `your version goes on as a workout of its own, and the finished one stays.${
-            shared ? ' Sets in both then count twice.' : ''
-          }`
-        : 'it goes on here as a workout of its own.',
-      other: `it ends here too${listed ? `, and ${saved ? 'what only this device has' : 'everything listed here'} is removed` : ''}.`,
+      after:
+        saved && rows.length
+          ? different
+          : ' has ended elsewhere, but it’s still open on this device.',
+      // A workout opened again stays the saved one; any other goes on under a session of its own.
+      keep: resumed
+        ? `carry on here. Finishing replaces the saved workout${replaced}.`
+        : `carry on here as a separate workout.${shared ? ' Sets in both count twice.' : ''}`,
+      other: `close it here${deletes('this device')}`,
       differences,
       sides: { local: here, remote: finished },
     };
+  }
   return {
     before: 'You ended ',
     after: ' on this device, but it’s still open on another.',
-    keep: `it ends there too${listed ? `, and ${saved ? 'what only that device has' : 'everything listed here'} is removed` : ''}.`,
-    other: `it opens here again${listed ? ' with everything from that device' : ''}.`,
+    keep: `close it there too${deletes('that device')}`,
+    other: `open it here again${listed ? ' with everything from that device' : ''}.`,
     differences,
     sides: { local: finished, remote: there },
   };

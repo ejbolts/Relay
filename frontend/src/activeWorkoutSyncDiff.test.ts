@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { endedWorkoutQuestion, syncSetText, workoutSyncDifferences } from './activeWorkoutSyncDiff';
+import {
+  endedWorkoutQuestion,
+  savedWorkoutOf,
+  syncSetText,
+  workoutSyncDifferences,
+} from './activeWorkoutSyncDiff';
 import { finishedAndSaved } from './sharedWorkoutTestServer';
-import type { Exercise } from './types';
+import type { Exercise, TrackedWorkout } from './types';
 import type { ActiveWorkoutDraft, StoredDraftSet } from './workoutDraft';
 
 const set = (key: string, weight: number | null, reps: number | null, completed = false) =>
@@ -117,8 +122,8 @@ describe('the question when one device has ended the workout', () => {
       ['Curl', 'Set 1: 20 kg × 12 reps ✓ · RPE 9 · failed · Left arm', ''],
     ]);
     expect(question.sides.local.only).toBe('Only on this device');
-    expect(question.keep).toMatch(/workout of its own, and the finished one stays.*count twice/);
-    expect(question.other).toBe('it ends here too, and what only this device has is removed.');
+    expect(question.keep).toBe('carry on here as a separate workout. Sets in both count twice.');
+    expect(question.other).toBe('close it here and delete what only this device has.');
   });
 
   it('shows both versions of a set changed here, and what only the finished workout has', () => {
@@ -154,17 +159,54 @@ describe('the question when one device has ended the workout', () => {
     ]);
   });
 
+  it('says that a workout opened again replaces the saved one when it is finished', () => {
+    const open = {
+      ...workout(movement('barbell-row', [a, set('d', 90, 3, true)])),
+      ...{ resumingWorkoutId: 'saved', resumingWorkoutRevision: 1 },
+    };
+    const both = ask(open, null, workout(movement('barbell-row', [a, set('x', 22, 10, true)])));
+    expect(both.differences).toMatchObject([
+      { local: 'Set 2: 90 kg × 3 reps ✓', remote: 'Set 2: 22 kg × 10 reps ✓' },
+    ]);
+    expect(both.after).toBe(' has ended elsewhere, and the saved workout differs from this one.');
+    expect(both.sides.remote).toEqual({ both: 'Saved workout', only: 'Only in the saved workout' });
+    expect(both.keep).toBe(
+      'carry on here. Finishing replaces the saved workout and deletes what only that one has.',
+    );
+    expect(both.other).toBe('close it here and delete what only this device has.');
+    expect(ask(open, null, workout(movement('barbell-row', [a]))).keep).toBe(
+      'carry on here. Finishing replaces the saved workout.',
+    );
+    // Not loaded: nothing here is known to be lost, only what the saved workout doesn't have.
+    expect(ask(open, null)).toMatchObject({
+      after: ' has ended elsewhere, but it’s still open on this device.',
+      keep: 'carry on here. Finishing replaces the saved workout.',
+      other: 'close it here and delete what the saved workout doesn’t have.',
+    });
+  });
+
+  it('finds the saved workout by its session, or by its id when it was opened again', () => {
+    const saved = [
+      { id: 'w1', client_session_id: 'first' },
+      { id: 'w2', client_session_id: 'one' },
+    ] as TrackedWorkout[];
+    const open = workout(movement('curl', [a]));
+    expect(savedWorkoutOf(open, saved)?.id).toBe('w2');
+    expect(savedWorkoutOf({ ...open, resumingWorkoutId: 'w1' }, saved)?.id).toBe('w1');
+    expect(savedWorkoutOf({ ...open, clientSessionId: undefined }, saved)).toBeNull();
+  });
+
   it('lists everything entered in the open one when the finished workout is not known', () => {
     const open = workout(movement('barbell-row', [a, b, set('d', null, null)]));
     const here = ask(open, null);
     expect(here.differences).toMatchObject([{ local: 'Sets 1–2: 70 kg × 8 reps ✓', remote: '' }]);
     expect(here.sides.local.only).toBe('On this device');
-    expect(here.keep).toBe('it goes on here as a workout of its own.');
-    expect(here.other).toBe('it ends here too, and everything listed here is removed.');
+    expect(here.keep).toBe('carry on here as a separate workout.');
+    expect(here.other).toBe('close it here and delete everything listed.');
     // Nothing entered, nothing to lose.
     expect(ask(workout(movement('curl', [set('d', null, null)])), null)).toMatchObject({
       differences: [],
-      other: 'it ends here too.',
+      other: 'close it here.',
     });
   });
 
@@ -175,11 +217,11 @@ describe('the question when one device has ended the workout', () => {
       { local: '', remote: 'Sets 1–2: 70 kg × 8 reps ✓' },
     ]);
     expect(question.sides.remote.only).toBe('On the other device');
-    expect(question.keep).toBe('it ends there too, and everything listed here is removed.');
-    expect(question.other).toBe('it opens here again with everything from that device.');
+    expect(question.keep).toBe('close it there too and delete everything listed.');
+    expect(question.other).toBe('open it here again with everything from that device.');
     expect(ask(null, open, workout(movement('barbell-row', [a])))).toMatchObject({
       differences: [{ local: '', remote: 'Set 2: 70 kg × 8 reps ✓' }],
-      keep: 'it ends there too, and what only that device has is removed.',
+      keep: 'close it there too and delete what only that device has.',
     });
   });
 });

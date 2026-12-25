@@ -30,6 +30,7 @@ vi.mock('./workoutCache', () => ({
 }));
 
 const SESSION = '6b0e4a8c-3f1d-4e2a-9c5b-7d8e9f0a1b2c';
+const AGAIN = 'c1d2e3f4-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
 const user = { id: 'me', username: 'me', display_name: 'Me', is_admin: false } as User;
 const bench = {
   id: 'bench',
@@ -248,6 +249,36 @@ it('drops them when the person chooses the other device', async () => {
   await tap('Use other device');
   expect(readActiveWorkoutDraft()).toBeNull();
   expect(button('Keep this device')).toBeUndefined();
+});
+
+it('compares a workout opened again with the saved one it replaces', async () => {
+  const item = finishedElsewhere([8]);
+  const again = { ...workout([8]), clientSessionId: AGAIN, resumingWorkoutId: item.id };
+  const resumed = { ...again, resumingWorkoutRevision: 1 };
+  // The other device opened it too, added a set and finished: the server's copy is gone.
+  server = new SharedWorkoutServer({ revision: 9, draft: null });
+  localStorage.setItem(
+    ACTIVE_WORKOUT_SYNC_KEY,
+    JSON.stringify({ userId: user.id, base: { revision: 7, draft: resumed } }),
+  );
+  const sets = workout([8, 12]).movements[0].sets;
+  saved[0] = {
+    ...item,
+    revision: 2,
+    movements: [{ ...item.movements[0], sets }],
+  } as unknown as TrackedWorkout;
+  writeActiveWorkoutDraft({ ...resumed, movements: workout([8, 9]).movements });
+  await open();
+  const question = document
+    .querySelector('.workout-sync-dialog')!
+    .textContent!.replace(/\u00a0/g, ' ');
+  expect(question).toMatch(/This deviceSet 2: 80 kg × 9.*Saved workoutSet 2: 80 kg × 12/);
+  expect(question).toContain('replaces the saved workout and deletes what only that one has');
+  expect(question).not.toMatch(/separate|twice/);
+  await tap('Keep this device');
+  // It still belongs to the saved workout, so finishing it replaces that one.
+  expect(readActiveWorkoutDraft()).toMatchObject({ resumingWorkoutId: item.id });
+  expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9]);
 });
 
 it('ends the workout here without asking when the saved one holds everything', async () => {
