@@ -104,6 +104,25 @@ describe('live workout clock times', () => {
     expect(liveWorkoutTimes(night, 30, '2026-11-26')).toBeNull();
   });
 
+  it('keeps the start of the timer when a break moves the counted start past midnight', () => {
+    const on = (day: number, hour: number, minute: number) =>
+      new Date(2026, 10, day, hour, minute).getTime();
+    // On from 23:00 to 01:30, with an hour's break: 90 minutes back from 01:30 is midnight.
+    expect(liveWorkoutTimes(on(27, 1, 30), 90, '2026-11-26', on(26, 23, 0))).toEqual({
+      start: '23:00',
+      end: '00:30',
+    });
+    // Counted back, it still starts that evening: it ends when it was finished, as always.
+    expect(liveWorkoutTimes(on(27, 0, 30), 60, '2026-11-26', on(26, 23, 0))).toEqual({
+      start: '23:30',
+      end: '00:30',
+    });
+    // The timer has to start on the workout's own day, before the time counted back.
+    expect(liveWorkoutTimes(on(27, 0, 50), 30, '2026-11-26', on(27, 0, 5))).toBeNull();
+    expect(liveWorkoutTimes(on(27, 0, 20), 30, '2026-11-27', on(27, 0, 10))).toBeNull();
+    expect(liveWorkoutTimes(on(27, 0, 50), 30, '2026-11-20', on(26, 23, 0))).toBeNull();
+  });
+
   it('leaves out a full day, which the times would read as zero', () => {
     expect(liveWorkoutTimes(new Date(2026, 10, 19, 9, 0).getTime(), 1440)).toBeNull();
   });

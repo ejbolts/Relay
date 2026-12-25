@@ -35,6 +35,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.
 - **Weak signal:** Finishing on a poor connection no longer stops with a false "changed on another device" message, and a finished workout never comes back as a live one.
 - **Missed days:** Tap a missed day to log it with that day's own exercises. It is saved on that day, and no time is made up for it.
+- **Late evenings:** A workout you start before midnight and pause until after it keeps the time you started, instead of losing its times.
 - **Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.
 - **Borders:** Epic and higher borders glow and sparkle more clearly.
 - **Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.

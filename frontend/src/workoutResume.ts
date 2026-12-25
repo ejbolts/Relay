@@ -39,22 +39,33 @@ export function cardioAdjustedEndTime(start: string, end: string, cardioSeconds:
  * day saves none, as a resumed workout doesn't: one dated the day it finished whose corrected
  * timer began before that midnight, one started at 00:20 for the evening before, or one logged
  * days after it was trained. Its date and duration stay as they are.
+ *
+ * Paused or removed time can also move the start of an evening workout past midnight. Its timer
+ * did start on its day, so it keeps that start (`startedAt`) and ends its duration after it.
  */
 export function liveWorkoutTimes(
   finishedAt: number,
   durationMinutes: number,
   workoutDate?: string,
+  startedAt = finishedAt,
 ): { start: string; end: string } | null {
   if (durationMinutes <= 0 || durationMinutes >= 1440) return null;
-  const finished = new Date(finishedAt);
-  const endMinutes = finished.getHours() * 60 + finished.getMinutes();
-  if (workoutDate !== undefined) {
-    const started = new Date(finishedAt - durationMinutes * 60_000);
-    if (localDateOf(started.toISOString()) !== workoutDate) return null;
+  const minuteOfDay = (time: Date) => time.getHours() * 60 + time.getMinutes();
+  const isOwnDay = (time: Date) =>
+    workoutDate === undefined || localDateOf(time.toISOString()) === workoutDate;
+  let start = minuteOfDay(new Date(finishedAt)) - durationMinutes;
+  const counted = new Date(finishedAt - durationMinutes * 60_000);
+  if (!isOwnDay(counted)) {
+    const timer = new Date(startedAt);
+    if (timer >= counted || !isOwnDay(timer)) return null;
+    start = minuteOfDay(timer);
   }
   const clock = (minutes: number) =>
     `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-  return { start: clock((endMinutes - durationMinutes + 1440) % 1440), end: clock(endMinutes) };
+  return {
+    start: clock((start + 1440) % 1440),
+    end: clock((start + durationMinutes + 1440) % 1440),
+  };
 }
 
 export function completedWorkoutDurationMinutes(
