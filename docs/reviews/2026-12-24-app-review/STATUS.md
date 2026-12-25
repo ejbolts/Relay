@@ -3,6 +3,12 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **25 Dec, 11:00 UTC:** 77 pull requests are open, #676 to #752. New: D23 (#744), E1 (#746), E3 (#743), D24 (#745),
+  E5 (#747), E4 (#748), D25 (#749), A15 (#750), E6 (#751) and A5 (#752). The fourth round of the outside review is finished:
+  its eight cases and three found along the way are fixed and checked, see [`OUTSIDE-REVIEW.md`](OUTSIDE-REVIEW.md). A5 has
+  to be in the same release as the others: without it, all of them together leave the list of splits open after a split is
+  saved. Being built by the second machine: E2 and E7, the last two. Then the preview, the final speed measurements and the
+  summary. The 5-hour usage limit renews at 12:50 UTC.
 - **25 Dec, 08:10 UTC:** 67 pull requests are open, #676 to #742. New: C4 (#741) and the second part of D22 (#742): everything
   together now loads 270 KB before Home, against 272 KB today. B10 was dropped after measuring. A person's walk through all
   changes together found no lost training and a few faults, which are D23, D24 and D25 in `CHANGES.md`. A second machine
