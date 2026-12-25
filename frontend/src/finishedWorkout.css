@@ -21,7 +21,7 @@
   padding: 0.25rem var(--popup-pad) 0.5rem;
 }
 
-/* The weekly review's compact tiles: equal thirds, unless "2 h 22 min" or "12,350 kg" needs more
+/* The weekly review's compact tiles: equal thirds, unless "2 h 22 min" or "8,350 kg" needs more
    to stay on one line. A tile too wide for the row takes the next one. */
 .finished-workout-popup .weekly-review-stats {
   display: flex;
