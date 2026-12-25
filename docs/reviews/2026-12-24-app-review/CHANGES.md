@@ -607,7 +607,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** With the 60 new exercises of #676, Clean and Jerk is the second-best swap for a Romanian Deadlift, because extra muscles cost nothing and ties go by name.
 - **Plan:** Order only; the match itself stays.
 - **Done when:** For the lifts affected, the simple swaps come first.
-- **Status:** Being built.
+- **Status:** In review.
 
 ### D13. The exercise list no longer reads a long history set by set
 
