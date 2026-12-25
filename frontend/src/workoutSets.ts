@@ -1,7 +1,7 @@
 import { hasExtraReps, withFullRepsCounted } from './extraReps';
+import { newestFirst } from './workoutOrder';
 import { setKindOf } from './setFieldValues';
 import type { ExerciseKind, TrackedSet, TrackedWorkout, WorkoutSetInput } from './types';
-import { newestFirst } from './workoutOrder';
 
 /** `defaultRest` is the user's default rest, for a strength set with no rest to copy. */
 export function createWorkoutSet(

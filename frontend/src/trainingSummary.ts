@@ -1,4 +1,5 @@
 import { loadKind, type LoadKind } from './relativeStrength';
+import { newestFirst } from './workoutOrder';
 import { formatWeight, formatWeightNumber, weightFromKg, type WeightUnit } from './weightUnits';
 import type {
   Exercise,
@@ -9,7 +10,6 @@ import type {
   TrackedWorkout,
   WorkoutCategory,
 } from './types';
-import { newestFirst } from './workoutOrder';
 import { isCompletedWorkingSet } from './workoutSets';
 import { mixedWorkoutName } from './workoutCategory';
 

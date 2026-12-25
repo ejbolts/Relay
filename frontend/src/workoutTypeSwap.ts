@@ -11,10 +11,10 @@ import type {
   WorkoutCategory,
   WorkoutType,
 } from './types';
+import { newestFirst } from './workoutOrder';
 import { splitDayTemplate } from './upNextSession';
 import type { WeightUnit } from './weightUnits';
 import type { WorkoutDraftMovement } from './workoutMovements';
-import { newestFirst } from './workoutOrder';
 
 // Changing a live workout's type part-way through. Plain functions with no React or browser APIs:
 // the web logger and the native app (mobile/) both use them.

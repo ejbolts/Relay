@@ -32,7 +32,7 @@ from sqlalchemy import and_, case, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from . import friend_activity
+from . import friend_activity, workout_order
 from .account_limits import limit_save_rate
 from .accounts import no_store
 from .auth import AppSettings, CurrentUser, as_utc, get_current_user
@@ -113,7 +113,6 @@ from .training_time import (
     past_year_start,
     training_time_totals_pair,
 )
-from .workout_order import LAST_SAVED_FIRST, ORDER_COLUMNS, in_order, newest_first
 from .workout_types import workout_type_catalog
 
 Db = Annotated[Session, Depends(get_db)]
@@ -1082,11 +1081,13 @@ def shared_consistency(db: Session, user_id: str) -> SharedConsistencyRead:
     # Calendar history must not depend on the paginated/filtered shared workout list.
     # Project lightweight rows instead of hydrating full workout/set/photo graphs that are cleared.
     # Within a day, match Home's order so a mixed day's colours sit in the same places.
-    workout_rows = newest_first(
+    workout_rows = workout_order.newest_first(
         db.execute(
-            select(*ORDER_COLUMNS, TrainingWorkout.category, TrainingWorkout.workout_type_id).where(
-                TrainingWorkout.user_id == user_id, TrainingWorkout.is_sample.is_(False)
-            )
+            select(
+                *workout_order.ORDER_COLUMNS,
+                TrainingWorkout.category,
+                TrainingWorkout.workout_type_id,
+            ).where(TrainingWorkout.user_id == user_id, TrainingWorkout.is_sample.is_(False))
         )
     )
     catalog = workout_type_catalog(db, user_id)
@@ -1402,11 +1403,11 @@ def shared_workouts_data(
     workout_ids = db.scalars(
         select(TrainingWorkout.id)
         .where(*owned)
-        .order_by(*LAST_SAVED_FIRST)
+        .order_by(*workout_order.LAST_SAVED_FIRST)
         .offset(offset)
         .limit(limit)
     ).all()
-    workouts = workouts_by_id(db, in_order(db, workout_ids, *owned))
+    workouts = workouts_by_id(db, workout_order.in_order(db, workout_ids, *owned))
     records = (
         db.scalars(
             select(PersonalRecord)
@@ -1781,10 +1782,12 @@ def latest_workouts(db: Session, user_ids) -> list[tuple[TrainingWorkout, User, 
         .join(User, User.id == TrainingWorkout.user_id)
         .join(ProfileSharing, ProfileSharing.user_id == TrainingWorkout.user_id)
         .where(newest.c.position == 1)
-        .order_by(*LAST_SAVED_FIRST)
+        .order_by(*workout_order.LAST_SAVED_FIRST)
     ).all()
     members = {member.id: (member, sharing) for _, member, sharing in rows}
-    latest = in_order(db, [row.id for row in rows], TrainingWorkout.is_sample.is_(False))
+    latest = workout_order.in_order(
+        db, [row.id for row in rows], TrainingWorkout.is_sample.is_(False)
+    )
     return [(workout, *members[workout.user_id]) for workout in workouts_by_id(db, latest)]
 
 
@@ -1865,7 +1868,7 @@ def friend_feed_data(
     # Friends working out now come first, most recently started first; the rest stay newest first.
     candidates.sort(key=live_since)
     selected = candidates[:limit]
-    selected_ids = in_order(
+    selected_ids = workout_order.in_order(
         db, [workout_id for workout_id, _, _ in selected], TrainingWorkout.is_sample.is_(False)
     )
     hydrated = (
@@ -1943,14 +1946,14 @@ def workout_timeline_data(
             ),
             TrainingWorkout.is_sample.is_(False),
         )
-        .order_by(*LAST_SAVED_FIRST)
+        .order_by(*workout_order.LAST_SAVED_FIRST)
         .offset(offset)
         # One more than the page, to know whether another page follows.
         .limit(limit + 1)
     ).all()
     has_more = len(rows) > limit
     members = {member.id: member for _, member in rows[:limit]}
-    workout_ids = in_order(
+    workout_ids = workout_order.in_order(
         db, [workout_id for workout_id, _ in rows[:limit]], TrainingWorkout.is_sample.is_(False)
     )
     rows = [(workout, members[workout.user_id]) for workout in workouts_by_id(db, workout_ids)]

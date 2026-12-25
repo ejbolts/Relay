@@ -1,5 +1,5 @@
-import { strengthSets } from './trainingSummary';
 import { newestFirst } from './workoutOrder';
+import { strengthSets } from './trainingSummary';
 import { isCompletedWorkingSet } from './workoutSets';
 import type { Exercise, TrackedWorkout, WorkoutInput, WorkoutSetInput } from './types';
 

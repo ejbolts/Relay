@@ -66,6 +66,7 @@ import {
   prependOlderDays,
   withWorkout,
 } from './historyWindow';
+import { newestFirst } from './workoutOrder';
 import { useTrainingDataSync } from './useTrainingDataSync';
 import { needsTrainingRefresh, revisionChanged } from './trainingRevision';
 import { tipWorkoutCount } from './tipTriggers';
@@ -209,7 +210,6 @@ import { setOpeningSettled } from './openingSettled';
 import { completionRecordDetail } from './recordLabels';
 import { restoreWorkoutDraftMovements } from './workoutMovements';
 import { upsertWorkoutByRecency } from './workoutHistory';
-import { newestFirst } from './workoutOrder';
 import { savedWorkoutBodyweight } from './relativeStrength';
 import { TrainingBlocksProvider } from './TrainingBlocksProvider';
 import { readDashboardCache } from './workoutCache';
