@@ -6,6 +6,7 @@ import { finishedSet, infersWorkoutType } from './workoutFinish';
 import { validStoredPause } from './workoutPause';
 import type {
   ExerciseKind,
+  MachinePhoto,
   MachineSetting,
   RepRange,
   TrackedMovement,
@@ -355,21 +356,25 @@ function keepsType(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean 
 }
 
 /**
- * Whether the machine of a set here, if any, was saved with it. On either side it can be the set's
- * own or the only one of its exercise, and machines merged into one since are the same.
+ * The machine a set here was done on, as finishing saves it: its own or its exercise's only one.
+ * One merged into another of `photos` since goes by that one's id.
  */
-function keepsMachine(
+function setMachineHere(
   item: StoredDraftSet,
   { machinePhotoIds }: StoredDraftMovement,
-  saved: WorkoutSetInput,
-  { machine_photos: photos }: TrackedMovement,
-): boolean {
-  const here = setMachineId(item, machinePhotoIds);
-  const ids = photos.map((photo) => photo.id);
-  const there = setMachineId(saved, ids);
-  const merged = photos.find((photo) => photo.id === there)?.images;
-  return here === null || here === there || Boolean(merged?.some((image) => image.id === here));
+  photos: MachinePhoto[],
+): string | null {
+  const id = setMachineId(item, machinePhotoIds);
+  const merged = photos.find((photo) => photo.images?.some((image) => image.id === id));
+  return merged?.id ?? id;
 }
+
+/** The machine a saved set was done on, by the same rule. */
+const setMachineThere = (item: WorkoutSetInput, photos: MachinePhoto[]) =>
+  setMachineId(
+    item,
+    photos.map((photo) => photo.id),
+  );
 
 /** Whether every machine setting noted here, such as "Seat 4", was saved. */
 const keepsSettings = (written: MachineSetting[] = [], saved: MachineSetting[] = []) =>
@@ -396,8 +401,12 @@ function isSavedMovement(
     !keepsSettings(movement.machineSettings, saved.machine_settings)
   )
     return false;
-  const isSaved = (entered: StoredDraftSet, item: WorkoutSetInput) =>
-    isSavedSet(saved.exercise.kind, entered, item) && keepsMachine(entered, movement, item, saved);
+  const { machine_photos: photos } = saved;
+  const isSaved = (entered: StoredDraftSet, item: WorkoutSetInput) => {
+    const machine = setMachineHere(entered, movement, photos);
+    const keepsMachine = machine === null || machine === setMachineThere(item, photos);
+    return keepsMachine && isSavedSet(saved.exercise.kind, entered, item);
+  };
   let next = 0;
   for (const item of saved.sets) {
     const entered = sets[next];
