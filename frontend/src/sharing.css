@@ -1525,6 +1525,8 @@
   padding-top: 0.75rem;
   border-top: 1px solid var(--p-line);
   display: grid;
+  /* The card's width, so a long name in large text can't push Send off the screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   color: var(--p-ink);
   text-align: left;
@@ -1614,6 +1616,7 @@
   font-weight: 650;
   cursor: pointer;
   text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .comment-attached-reaction {
