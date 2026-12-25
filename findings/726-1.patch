@@ -1,0 +1,24 @@
+diff --git a/frontend/src/bodyMeasurementHistory.test.ts b/frontend/src/bodyMeasurementHistory.test.ts
+index ce21a538..c9316187 100644
+--- a/frontend/src/bodyMeasurementHistory.test.ts
++++ b/frontend/src/bodyMeasurementHistory.test.ts
+@@ -409,3 +409,19 @@ describe('bodyweight change amounts', () => {
+     expect(weightChangeAmount(change(80.004, 80.001), 'kg', 2)).toBe('<0.01');
+   });
+ });
++
++it('keeps a rapid loss grey even when it returns to the maintenance band', () => {
++  const history = [
++    { day: '2026-10-20', weight_kg: 83 },
++    { day: '2026-10-19', weight_kg: 90 },
++  ];
++  const goal = {
++    start_date: '2026-01-01',
++    start_weight_kg: 83,
++    target_weight_kg: 83,
++    maintenance_min_kg: 82,
++    maintenance_max_kg: 84,
++  };
++  const [row] = bodyHistoryWithWeightChanges(history, [goal], (item) => item.day);
++  expect(row.weight_change?.status).toBe('neutral');
++});
