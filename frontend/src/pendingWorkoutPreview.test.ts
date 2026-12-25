@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  dashboardWithoutWorkout,
   dashboardWithPreview,
   isPendingWorkoutId,
   pendingWorkoutPreview,
@@ -269,54 +268,5 @@ describe('Home figures counted on this device', () => {
       'pending:sunday',
       'pending:saturday',
     ]);
-  });
-});
-
-describe('without a workout deleted here', () => {
-  const deleted = {
-    ...pendingWorkoutPreview(completion(), [bench, run], [])!,
-    id: 'gone',
-    workout_date: '2026-10-19',
-  };
-  const day = (workout_date: string, ...ids: string[]) =>
-    ({
-      workout_date,
-      categories: ['push'],
-      workout_count: ids.length,
-      set_count: ids.length * workingSetCount,
-      workouts: ids.map((id) => ({ id })),
-    }) as unknown as DashboardData['heatmap'][number];
-  const workingSetCount = dashboardWithPreview(
-    { recommendation: null } as unknown as DashboardData,
-    deleted,
-    DEFAULT_WORKOUT_TYPES,
-    '2026-10-20',
-    true,
-  ).heatmap[0].set_count;
-  const server = (...heatmap: DashboardData['heatmap']) =>
-    ({
-      heatmap,
-      history: { total_workouts: 10, strength_workouts: 8 },
-    }) as unknown as DashboardData;
-
-  it('takes it off its day, and off the totals', () => {
-    const next = dashboardWithoutWorkout(
-      server(day('2026-10-18', 'other'), day('2026-10-19', 'gone', 'kept')),
-      deleted,
-    );
-    expect(next.heatmap).toEqual([day('2026-10-18', 'other'), day('2026-10-19', 'kept')]);
-    expect(next.history).toEqual({ total_workouts: 9, strength_workouts: 7 });
-  });
-
-  it('leaves a day without workouts out, as the server does', () => {
-    const next = dashboardWithoutWorkout(server(day('2026-10-19', 'gone')), deleted);
-    expect(next.heatmap).toEqual([]);
-  });
-
-  it('changes nothing once the server no longer counts it, or on an older dashboard', () => {
-    const counted = server(day('2026-10-19', 'kept'));
-    expect(dashboardWithoutWorkout(counted, deleted)).toBe(counted);
-    const bare = { recommendation: null } as unknown as DashboardData;
-    expect(dashboardWithoutWorkout(bare, deleted)).toBe(bare);
   });
 });

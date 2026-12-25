@@ -2,12 +2,12 @@
 
 /**
  * Requests that change nothing the account's own reads show: the live workout's draft, other
- * members' things, sign-in, this device's notifications, and looking something over before it is
- * saved. A workout being logged sends its draft all the time; counting it would make every saved
- * copy look old.
+ * members' things, sign-in, this device's notifications, which tips were seen, and looking
+ * something over before it is saved. The app sends some of these by itself, at every opening or all
+ * through a workout; counting them would make every saved copy look old.
  */
 const NOT_OWN_DATA =
-  /^\/api\/(active-workout|admin|app-notices|auth|feedback|notifications|sessions|sharing|train-together|youtube)\b|\/(preview|scan|seen)$/;
+  /^\/api\/(active-workout|admin|app-notices|auth|feedback|notifications|sessions|sharing|tips|train-together|youtube)\b|\/(preview|scan|seen)$/;
 
 /** Whether a confirmed change sent to `path` can make the account's saved copies outdated. */
 export function changesOwnData(path: string): boolean {

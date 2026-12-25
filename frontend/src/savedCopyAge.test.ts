@@ -14,7 +14,7 @@ describe('a saved copy and the last confirmed save', () => {
     expect(isFromBeforeSave(1000, 9000, 3000)).toBe(false);
   });
 
-  it('counts changes of the account’s own data, not what a live workout sends all the time', () => {
+  it('counts changes of the account’s own data, not what the app sends by itself', () => {
     for (const path of [
       '/api/workouts/one',
       '/api/exercises/one/merge',
@@ -30,6 +30,8 @@ describe('a saved copy and the last confirmed save', () => {
       '/api/notifications/subscriptions',
       '/api/sharing/friends/one/kudos',
       '/api/train-together/one',
+      '/api/tips?account=one&generation=0',
+      '/api/app-notices',
       '/api/profile/unlocks/seen',
       '/api/workouts/import/preview',
       '/api/cardio/scan',

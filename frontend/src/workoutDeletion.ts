@@ -1,6 +1,7 @@
 import type { FinishedWorkout } from './finishedWorkoutQueue';
 import { isPendingWorkoutId } from './pendingWorkoutPreview';
-import type { Exercise, HeatmapDay, WorkoutCategory } from './types';
+import { isStrengthWorkout } from './trainingSummary';
+import type { DashboardData, Exercise, HeatmapDay, TrackedWorkout, WorkoutCategory } from './types';
 
 // Plain functions with no React or browser APIs: the web and the native app (mobile/) both
 // decide here whether a saved workout can change and how its deletion shows before it is sent.
@@ -174,4 +175,36 @@ export function heatmapWithoutWorkouts(
       },
     ];
   });
+}
+
+/**
+ * The dashboard without the deleted workouts it still counts: off their days and the totals. Its
+ * other figures follow with the server's answer.
+ */
+export function dashboardWithoutWorkouts(
+  dashboard: DashboardData,
+  deleted: readonly TrackedWorkout[],
+  exerciseByName?: ExerciseByName,
+): DashboardData {
+  // Dashboards cached by earlier releases can lack newer lists.
+  const { heatmap = [], recent_workouts: recent, history } = dashboard;
+  const held = deleted.filter(({ id }) =>
+    heatmap.some((day) => day.workouts?.some((workout) => workout.id === id)),
+  );
+  if (!held.length) return dashboard;
+  const ids = held.map(({ id }) => id);
+  return {
+    ...dashboard,
+    heatmap: heatmapWithoutWorkouts(heatmap, ids, exerciseByName),
+    ...(recent && { recent_workouts: recent.filter(({ id }) => !ids.includes(id)) }),
+    ...(history && {
+      history: {
+        ...history,
+        total_workouts: history.total_workouts - held.length,
+        ...(history.strength_workouts != null && {
+          strength_workouts: history.strength_workouts - held.filter(isStrengthWorkout).length,
+        }),
+      },
+    }),
+  };
 }

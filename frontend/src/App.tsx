@@ -163,11 +163,12 @@ import { finishedWorkoutKey, readFinishedWorkouts } from './finishedWorkoutQueue
 import { useDeferredDelete } from './useDeferredDelete';
 import { usePendingCommentSender } from './pendingComments';
 import {
+  dashboardWithoutWorkouts,
   queuedWorkoutIds,
   WORKOUT_SYNCING_MESSAGE,
   workoutBlockedWhileSyncing,
 } from './workoutDeletion';
-import { dashboardWithoutWorkout, isPendingWorkoutId } from './pendingWorkoutPreview';
+import { isPendingWorkoutId } from './pendingWorkoutPreview';
 import {
   dashboardWithPreviews,
   waitingWorkoutPreviews,
@@ -776,11 +777,7 @@ function AppContent() {
   const shownDashboard = useMemo(() => {
     if (!dashboard) return dashboard;
     const uncounted = deletedWorkouts.filter((deleted) => deleted.uncounted);
-    return [
-      ...uncounted.map((deleted) => deleted.workout),
-      ...(deletionPending ? [deletionPending] : []),
-    ].reduce(
-      dashboardWithoutWorkout,
+    return dashboardWithoutWorkouts(
       dashboardWithPreviews(
         dashboard,
         [...awaitingDashboard, ...finishedPreviews],
@@ -788,6 +785,11 @@ function AppContent() {
         localDate(),
         cardioPreferences,
       ),
+      [
+        ...uncounted.map((deleted) => deleted.workout),
+        ...(deletionPending ? [deletionPending] : []),
+      ],
+      (name) => exercises.find((exercise) => exercise.name === name),
     );
   }, [
     awaitingDashboard,
@@ -795,6 +797,7 @@ function AppContent() {
     dashboard,
     deletedWorkouts,
     deletionPending,
+    exercises,
     finishedPreviews,
     workoutTypes.types,
   ]);

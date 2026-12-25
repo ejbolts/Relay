@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { HeatmapDay, WorkoutCategory } from './types';
+import type { DashboardData, HeatmapDay, WorkoutCategory } from './types';
 import {
+  dashboardWithoutWorkouts,
   heatmapWithoutWorkouts,
   queuedWorkoutIds,
   workoutBlockedWhileSyncing,
@@ -55,6 +56,36 @@ describe('heatmapWithoutWorkouts', () => {
     ]);
     expect(heatmapWithoutWorkouts(days, [])).toBe(days);
     expect(heatmapWithoutWorkouts(days, ['elsewhere'])).toEqual(days);
+  });
+});
+
+describe('dashboardWithoutWorkouts', () => {
+  const lift = (id: string) => ({ id, movements: [{ exercise: { kind: 'strength' } }] }) as never;
+  const run = (id: string) => ({ id, movements: [{ exercise: { kind: 'cardio' } }] }) as never;
+  const dashboard = () =>
+    ({
+      heatmap: [
+        day('2026-11-20', [workout('a', 'upper', 5), workout('b', 'cardio', 1, 'run')]),
+        day('2026-11-21', [workout('c', 'upper', 4)]),
+      ],
+      recent_workouts: [{ id: 'c' }, { id: 'a' }],
+      history: { total_workouts: 10, strength_workouts: 8 },
+    }) as unknown as DashboardData;
+
+  it('takes them off their days, the recent ones and the totals', () => {
+    const next = dashboardWithoutWorkouts(dashboard(), [run('b'), lift('c')]);
+    expect(next.heatmap.map((item) => item.workouts.map(({ id }) => id))).toEqual([['a']]);
+    expect(next.heatmap[0].categories).toEqual(['upper']);
+    expect(next.recent_workouts.map(({ id }) => id)).toEqual(['a']);
+    expect(next.history).toEqual({ total_workouts: 8, strength_workouts: 7 });
+  });
+
+  it('changes nothing once the server no longer counts them, or on an older dashboard', () => {
+    const counted = dashboard();
+    expect(dashboardWithoutWorkouts(counted, [lift('elsewhere')])).toBe(counted);
+    expect(dashboardWithoutWorkouts(counted, [])).toBe(counted);
+    const bare = { recommendation: null } as unknown as DashboardData;
+    expect(dashboardWithoutWorkouts(bare, [lift('c')])).toBe(bare);
   });
 });
 
