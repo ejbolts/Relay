@@ -39,13 +39,13 @@ describe('the weight a set is compared with', () => {
     const own = { suggested: { weight_kg: 60, reps: 8 } };
     expect(asks([row(62.5, own), suggested(25)], 0)).toBeNull();
     expect(asks([row(60, own), suggested(25)], 0)).toBeNull();
-    // Older drafts only know that nobody has changed it.
-    expect(asks([row(60, { fromPrevious: true }), row(25)], 0)).toBeNull();
     // On its own, with nothing beside it to compare with.
     expect(asks([suggested(320)], 0)).toBeNull();
   });
 
   it('still questions a slip in typing', () => {
+    // Left unticked in a saved workout, which is being edited or resumed: nobody suggested it.
+    expect(asks([row(60), row(600), row(60)], 1)).toBe('Is 600 kg intended?');
     const typed = row(600, { suggested: { weight_kg: 60, reps: 8 } });
     expect(asks([typed, suggested(25)], 0)).toBe('Is 600 kg intended?');
     expect(asks([typed, suggested(60)], 0)).toBe('Is 600 kg intended?');
