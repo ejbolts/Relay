@@ -1,0 +1,19 @@
+diff --git a/frontend/src/finishLines.test.ts b/frontend/src/finishLines.test.ts
+index 772a2ddd..e70aaa28 100644
+--- a/frontend/src/finishLines.test.ts
++++ b/frontend/src/finishLines.test.ts
+@@ -536,3 +536,14 @@ describe('the one next step', () => {
+     expect(finishTip(only, [], ranged)).toBeNull();
+   });
+ });
++
++it('recognises a new working record matching a warm-up from before resume', () => {
++  const bench = exerciseOf();
++  const warmup = { ...setOf([105, 5]), warmup: true, set_type: 'warmup' as const };
++  const lifts = linesFor({
++    resumedWorkoutId: 'resumed',
++    workouts: [workout(9, bench, [warmup], 'resumed'), workout(1, bench, [setOf([100, 5])])],
++    movements: [draft(bench, [warmup, setOf([105, 5])])],
++  });
++  expect(said(lifts)).toEqual(['* Bench Press: 105 kg × 5 · beat 100 kg × 5']);
++});
