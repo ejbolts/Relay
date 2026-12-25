@@ -1,5 +1,5 @@
+import { FollowNotifications } from './FollowNotifications';
 import { Icon } from './Icon';
-import { NotificationsBell } from './NotificationsBell';
 import { ProfileAvatar } from './ProfileAvatar';
 import { profileBadgeText, profileButtonLabel } from './profileButton';
 import type { User } from './types';
@@ -64,7 +64,7 @@ export function AccountHeaderActions({
 }) {
   return (
     <div className="account-header-actions">
-      <NotificationsBell active={active} />
+      <FollowNotifications active={active} />
       {onOpenProfile && (
         <ProfileButton
           onClick={onOpenProfile}

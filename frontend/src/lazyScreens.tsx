@@ -9,12 +9,7 @@
 import type { ComponentProps } from 'react';
 import { readFriendConnectionsAhead } from './friendConnections';
 import { lazyComponent, type LazyOptions } from './lazyComponent';
-import {
-  DialogLoadFailed,
-  LoadFailed,
-  NotificationsLoading,
-  ScreenSkeleton,
-} from './lazyFallbacks';
+import { DialogLoadFailed, LoadFailed, ScreenSkeleton } from './lazyFallbacks';
 import { readTimelineAhead } from './timeline';
 
 /** A tab or full screen: its outline while it downloads. */
@@ -53,12 +48,6 @@ export const WorkoutComments = lazyComponent(
 export const WorkoutReactionPeople = lazyComponent(
   () => import('./WorkoutReactionPeople').then((module) => module.WorkoutReactionPeople),
   dialog(),
-);
-
-// The rows of the notifications bell, which sits beside Settings on every tab.
-export const FollowNotificationList = lazyComponent(
-  () => import('./FollowNotifications').then((module) => module.FollowNotificationList),
-  { placeholder: () => <NotificationsLoading />, failed: () => <LoadFailed />, soon: true },
 );
 
 // Tabs and screens.

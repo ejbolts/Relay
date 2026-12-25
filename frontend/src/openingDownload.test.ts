@@ -35,7 +35,6 @@ const opening = withImports('./App.tsx', withImports('./main.tsx'));
 // that Home uses, however small, brings the whole file back into the opening download.
 it.each([
   ['TrendChart.tsx', 'the full trend chart; the cards have small ones of their own'],
-  ['FollowNotifications.tsx', 'the rows of the inbox'],
   ['ZoomablePhoto.tsx', 'zooming in the photo viewer'],
   ['bundledReleaseHistory.ts', "the text of What's new"],
   ['PasswordChangeRequired.tsx', 'the form after a password reset'],
