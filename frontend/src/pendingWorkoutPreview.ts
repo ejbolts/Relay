@@ -237,7 +237,8 @@ function calendarDay(
     ],
     workout_count: current.workout_count + 1,
     set_count: current.set_count + setCount,
-    workouts: [...current.workouts, entry],
+    // The one just finished comes first, as the server lists the sessions of a day.
+    workouts: [entry, ...current.workouts],
   };
 }
 

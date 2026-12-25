@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import random
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 import pytest
 from conftest import make_user
@@ -29,6 +29,7 @@ from app.relative_strength import BodyweightHistory, body_load
 from app.training_blocks import training_blocks
 from app.training_metrics import estimated_one_rep_max, is_pr_eligible, is_working_set
 from app.weight_factors import normalising_factors
+from app.workout_order import oldest_first
 
 
 def from_every_set(db, user_id, start=date.min, end=date.max):
@@ -36,10 +37,8 @@ def from_every_set(db, user_id, start=date.min, end=date.max):
     factors = normalising_factors(db, user_id)
     bodyweights = BodyweightHistory(db, user_id)
     sessions = defaultdict(list)
-    for saved in db.scalars(
-        select(TrainingWorkout)
-        .where(TrainingWorkout.user_id == user_id)
-        .order_by(TrainingWorkout.workout_date, TrainingWorkout.created_at)
+    for saved in oldest_first(
+        db.scalars(select(TrainingWorkout).where(TrainingWorkout.user_id == user_id))
     ):
         if not start <= saved.workout_date < end or saved.workout_date > date.today():
             continue
@@ -55,12 +54,11 @@ def from_every_set(db, user_id, start=date.min, end=date.max):
                 estimate *= factors.get(lift, {}).get(item.machine_photo_id, 1)
                 best[lift] = max(best.get(lift, 0), estimate if is_pr_eligible(item) else 0)
         for lift, estimate in best.items():
-            sessions[lift].append((saved.workout_date, saved.id, estimate))
+            sessions[lift].append((saved.workout_date, estimate))
     answer = []
     for lift, trained in sessions.items():
-        trained.sort()
-        last_day, _, latest = trained[-1]
-        lifted = [(day, round(value, 1)) for day, _, value in trained if value]
+        last_day, latest = trained[-1]
+        lifted = [(day, round(value, 1)) for day, value in trained if value]
         trend = {}
         for day, value in lifted:
             if day >= lifted[-1][0] - timedelta(days=56):
@@ -165,6 +163,8 @@ def save_random_history(db, seed):
                 name=f"Session {number}",
                 workout_date=today - timedelta(days=days_ago),
                 category="push",
+                start_time=(start := pick.choice([None, time(7), time(18)])),
+                end_time=start and start.replace(minute=45),
                 created_at=datetime(2026, 1, 1) + timedelta(minutes=pick.randint(0, 10**6)),
                 movements=[
                     WorkoutMovement(

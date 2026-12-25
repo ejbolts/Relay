@@ -1,4 +1,5 @@
 import { loadKind, type LoadKind } from './relativeStrength';
+import { newestFirst } from './workoutOrder';
 import { formatWeight, formatWeightNumber, weightFromKg, type WeightUnit } from './weightUnits';
 import type {
   Exercise,
@@ -423,7 +424,7 @@ export function sessionTemplateFor(
   unit: WeightUnit = 'kg',
   workoutTypeId: string | null = null,
 ): SessionTemplate | null {
-  const source = workouts
+  const source = newestFirst(workouts)
     .filter(
       (workout) =>
         workout.category === category &&
@@ -438,8 +439,7 @@ export function sessionTemplateFor(
     .sort(
       (left, right) =>
         right.workout_date.localeCompare(left.workout_date) ||
-        workingSets(right).length - workingSets(left).length ||
-        right.created_at.localeCompare(left.created_at),
+        workingSets(right).length - workingSets(left).length,
     )[0];
   if (!source) return null;
   return { ...sessionTemplateFromWorkout(source, unit), category };

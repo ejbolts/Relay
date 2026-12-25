@@ -77,6 +77,7 @@ from .relative_strength import (
 )
 from .user_settings import stored_setting
 from .weight_factors import normalising_factors
+from .workout_order import ORDER_COLUMNS, newest_first
 
 EPLEY_FORMULA = "Epley: weight × (1 + reps ÷ 30), reps 1–30"
 
@@ -586,18 +587,17 @@ def summary_workouts(
     if end is not None:
         scope.append(TrainingWorkout.workout_date <= end)
     connection = db.connection()
-    workout_rows = connection.execute(
-        select(
-            TrainingWorkout.id,
-            TrainingWorkout.name,
-            TrainingWorkout.workout_date,
-            TrainingWorkout.category,
-            TrainingWorkout.workout_type_id,
-            TrainingWorkout.duration_minutes,
+    workout_rows = newest_first(
+        connection.execute(
+            select(
+                *ORDER_COLUMNS,
+                TrainingWorkout.name,
+                TrainingWorkout.category,
+                TrainingWorkout.workout_type_id,
+                TrainingWorkout.duration_minutes,
+            ).where(*scope)
         )
-        .where(*scope)
-        .order_by(TrainingWorkout.workout_date.desc(), TrainingWorkout.created_at.desc())
-    ).all()
+    )
     movement_rows = connection.execute(
         select(WorkoutMovement.id, WorkoutMovement.workout_id, WorkoutMovement.exercise_id)
         .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)

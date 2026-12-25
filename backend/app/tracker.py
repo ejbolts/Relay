@@ -243,6 +243,7 @@ from .training_split import (
 )
 from .training_time import is_cardio_only_workout, training_time_totals
 from .weight_factors import normalising_factors
+from .workout_order import LAST_SAVED_FIRST, ORDER_COLUMNS, newest_first, some_oldest_first
 from .workout_photos import (
     MAX_PHOTOS_PER_WORKOUT,
     delete_workout_photo_files,
@@ -1542,15 +1543,15 @@ def machine_photo_workouts(photo_id: str, db: Session, user: User) -> list[Train
         )
         .where(movement_machine_photos.c.machine_photo_id == photo_id)
     )
-    workouts = list(
+    workouts = some_oldest_first(
+        db,
         db.scalars(
             select(TrainingWorkout)
             .where(TrainingWorkout.user_id == user.id, TrainingWorkout.id.in_(pinned_workout_ids))
             .options(*workout_options())
-            .order_by(TrainingWorkout.workout_date.desc(), TrainingWorkout.created_at.desc())
-        )
+        ),
     )
-    return with_trained_with(db, user, workouts)
+    return with_trained_with(db, user, workouts[::-1])
 
 
 @router.get("/exercises/{exercise_id}/machine-photos", response_model=list[MachinePhotoUsageRead])
@@ -1583,19 +1584,21 @@ def last_used_machine_photos(
 ) -> list[MachinePhoto]:
     if not get_owned(db, Exercise, exercise_id, user.id):
         raise HTTPException(status_code=404, detail="Exercise was not found.")
-    movement_id = db.scalar(
-        select(WorkoutMovement.id)
-        .join(TrainingWorkout, WorkoutMovement.workout_id == TrainingWorkout.id)
-        .join(
-            movement_machine_photos,
-            movement_machine_photos.c.movement_id == WorkoutMovement.id,
+    sessions = {
+        row.id: row
+        for row in db.execute(
+            select(*ORDER_COLUMNS, WorkoutMovement.id.label("movement_id"))
+            .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
+            .join(
+                movement_machine_photos,
+                movement_machine_photos.c.movement_id == WorkoutMovement.id,
+            )
+            .where(WorkoutMovement.exercise_id == exercise_id, TrainingWorkout.user_id == user.id)
         )
-        .where(WorkoutMovement.exercise_id == exercise_id, TrainingWorkout.user_id == user.id)
-        .order_by(TrainingWorkout.workout_date.desc(), TrainingWorkout.created_at.desc())
-        .limit(1)
-    )
-    if not movement_id:
+    }
+    if not sessions:
         return []
+    last = some_oldest_first(db, sessions.values())[-1]
     return list(
         db.scalars(
             select(MachinePhoto)
@@ -1604,7 +1607,7 @@ def last_used_machine_photos(
                 movement_machine_photos.c.machine_photo_id == MachinePhoto.id,
             )
             .where(
-                movement_machine_photos.c.movement_id == movement_id,
+                movement_machine_photos.c.movement_id == last.movement_id,
                 MachinePhoto.user_id == user.id,
             )
             .order_by(MachinePhoto.created_at)
@@ -2922,13 +2925,12 @@ def workouts_between(
         select(TrainingWorkout)
         .where(TrainingWorkout.user_id == user_id)
         .options(*workout_options())
-        .order_by(TrainingWorkout.workout_date.desc(), TrainingWorkout.created_at.desc())
     )
     if start is not None:
         query = query.where(TrainingWorkout.workout_date >= start)
     if end is not None:
         query = query.where(TrainingWorkout.workout_date <= end)
-    return list(db.scalars(query))
+    return newest_first(db.scalars(query))
 
 
 def workouts_by_id(db: Session, ids: list[str]) -> list[TrainingWorkout]:
@@ -3126,6 +3128,18 @@ def exercise_history_baselines(
         )
     )
     config = training_blocks(db, user.id)
+    # Two sessions of a day come as they were saved; the latest is the one done last. Rarely two
+    # were saved the other way round, so the rows are only read into a list then.
+    saved_places: dict[str, int] = {}
+    saved = db.execute(
+        select(*ORDER_COLUMNS)
+        .where(TrainingWorkout.user_id == user.id, TrainingWorkout.workout_date < before)
+        .order_by(*LAST_SAVED_FIRST)
+    ).all()
+    if (done := newest_first(saved)) != saved:
+        places = {workout.id: place for place, workout in enumerate(done)}
+        rows = sorted(rows, key=lambda row: places.get(row.workout_id, -1))
+        saved_places = {workout.id: place for place, workout in enumerate(saved)}
     block_weights = defaultdict(lambda: defaultdict(dict))
     bodyweights = BodyweightHistory(db, user.id)
     relative_bests = {}
@@ -3146,9 +3160,17 @@ def exercise_history_baselines(
             scopes = scopes_by_day[day] = (fresh_start_on(config, day), block_on(config, day))
         return scopes
 
+    best_places: dict[tuple, int] = {}
+
     def keep_best(bests: dict, key, candidate: BestSet | None) -> None:
         # Rows run newest first, so a tie keeps the earlier set that first reached it.
         if candidate is not None and (key not in bests or candidate[0] >= bests[key][0]):
+            if saved_places:
+                # Within a day that is the set saved first, which holds the record.
+                holder, place = (id(bests), key), saved_places.get(row.workout_id, -1)
+                if key in bests and candidate[0] == bests[key][0] and place < best_places[holder]:
+                    return
+                best_places[holder] = place
             bests[key] = candidate
 
     fresh_weights: dict[str, dict[date, dict[float, int]]] = defaultdict(lambda: defaultdict(dict))
@@ -4329,8 +4351,7 @@ def exercise_library_progress(
             lifts.c.first_trained,
             Exercise.name.label("exercise_name"),
             Exercise.equipment,
-            TrainingWorkout.workout_date,
-            TrainingWorkout.id.label("workout_id"),
+            *ORDER_COLUMNS,
         )
         .select_from(lifts)
         .join(TrainingWorkout, TrainingWorkout.user_id == lifts.c.user_id)
@@ -4347,14 +4368,15 @@ def exercise_library_progress(
     # weights, as the progress chart's "All machines" view does.
     factors = normalising_factors(db, user.id)
     bodyweights = BodyweightHistory(db, user.id)
-    sessions: dict[str, dict[tuple[date, str], float]] = defaultdict(dict)
+    sessions: dict[str, dict[str, float]] = defaultdict(dict)
     session_counts: dict[str, int] = {}
+    workouts: dict[str, Row] = {}
     # Oldest lift first: Home follows the first of the lifts trained equally often. Asking the
     # database for the order makes it choose a slower way through the workouts.
     for row in sorted(rows, key=lambda row: row.first_trained):
         exercise_id = row.exercise_id
         session_counts[exercise_id] = row.session_count
-        key = (row.workout_date, row.workout_id)
+        workouts[row.id] = row
         assisted = body_load(row.exercise_name, row.equipment).assisted
         lifted = (
             lifted_weight(row, row.workout_date, True, bodyweights)
@@ -4364,16 +4386,21 @@ def exercise_library_progress(
         estimate = estimated_one_rep_max(lifted, row.reps or 0) if is_pr_eligible(row) else 0.0
         if exercise_id in factors and row.machine_photo_id:
             estimate *= factors[exercise_id].get(row.machine_photo_id, 1.0)
-        sessions[exercise_id][key] = max(sessions[exercise_id].get(key, 0), estimate)
+        sessions[exercise_id][row.id] = max(sessions[exercise_id].get(row.id, 0), estimate)
     summaries = []
+    done = some_oldest_first(db, workouts.values())
+    places = {workout.id: place for place, workout in enumerate(done)}
     for exercise_id, values in sessions.items():
-        points = sorted(values.items())
-        last_date, _ = points[-1][0]
-        latest = round(points[-1][1], 1) or None
+        points = [
+            (workouts[workout_id].workout_date, values[workout_id])
+            for workout_id in sorted(values, key=places.__getitem__)
+        ]
+        last_date, last_estimate = points[-1]
+        latest = round(last_estimate, 1) or None
         # The sparkline covers the eight weeks up to the lift's latest estimate, so lifts that
         # have not been trained recently keep their trend. Best per calendar day keeps repeated
         # sessions from crowding it.
-        estimated = [(workout_date, value) for (workout_date, _), value in points if value > 0]
+        estimated = [(workout_date, value) for workout_date, value in points if value > 0]
         start = estimated[-1][0] - timedelta(days=56) if estimated else last_date
         daily: dict[date, float] = {}
         for workout_date, value in estimated:
@@ -4535,30 +4562,32 @@ def exercise_progress(
     movements = list(db.scalars(movement_query))
     bodyweights = BodyweightHistory(db, user.id)
     assisted = body_load(exercise.name, exercise.equipment).assisted
-    grouped: dict[tuple[date, str], list[WorkoutSet]] = defaultdict(list)
-    by_machine: dict[tuple[date, str, str | None], list[WorkoutSet]] = defaultdict(list)
+    grouped: dict[str, list[WorkoutSet]] = defaultdict(list)
+    by_machine: dict[str, dict[str | None, list[WorkoutSet]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
     for movement in movements:
         working = [item for item in movement.sets if is_working_set(item)]
-        grouped[(movement.workout.workout_date, movement.workout_id)].extend(working)
+        grouped[movement.workout_id].extend(working)
         for item in working:
-            machine_id = item.machine_photo_id
-            by_machine[(movement.workout.workout_date, movement.workout_id, machine_id)].append(
-                item
-            )
+            by_machine[movement.workout_id][item.machine_photo_id].append(item)
+    workouts = some_oldest_first(db, {movement.workout for movement in movements})
     points = [
-        progress_point(workout_date, workout_id, sets, bodyweights, assisted)
-        for (workout_date, workout_id), sets in sorted(grouped.items())
-        if sets
+        progress_point(workout.workout_date, workout.id, sets, bodyweights, assisted)
+        for workout in workouts
+        if (sets := grouped[workout.id])
     ]
     machine_points = [
         MachineProgressPoint(
-            **progress_point(workout_date, workout_id, sets, bodyweights, assisted).model_dump(),
+            **progress_point(
+                workout.workout_date, workout.id, sets, bodyweights, assisted
+            ).model_dump(),
             machine_photo_id=machine_id,
         )
-        for (workout_date, workout_id, machine_id), sets in sorted(
-            by_machine.items(), key=lambda item: (item[0][0], item[0][1], item[0][2] or "")
+        for workout in workouts
+        for machine_id, sets in sorted(
+            by_machine[workout.id].items(), key=lambda item: item[0] or ""
         )
-        if sets
     ]
     return ExerciseProgressRead(
         exercise=exercise,

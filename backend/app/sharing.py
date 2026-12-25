@@ -32,7 +32,7 @@ from sqlalchemy import and_, case, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from . import friend_activity
+from . import friend_activity, workout_order
 from .account_limits import limit_save_rate
 from .accounts import no_store
 from .auth import AppSettings, CurrentUser, as_utc, get_current_user
@@ -95,7 +95,7 @@ from .profile_sex import Sex, known_sex
 from .reactions import ordered_counts, reaction_key
 from .read_cache import conditional_read, generations
 from .relative_strength import BodyweightHistory
-from .tracker import training_preferences, workout_options, zone2_week
+from .tracker import training_preferences, workout_options, workouts_by_id, zone2_week
 from .tracker_schemas import (
     HeatmapDay,
     MachinePhotoRead,
@@ -1080,17 +1080,16 @@ def _day_categories(
 def shared_consistency(db: Session, user_id: str) -> SharedConsistencyRead:
     # Calendar history must not depend on the paginated/filtered shared workout list.
     # Project lightweight rows instead of hydrating full workout/set/photo graphs that are cleared.
-    workout_rows = db.execute(
-        select(
-            TrainingWorkout.id,
-            TrainingWorkout.workout_date,
-            TrainingWorkout.category,
-            TrainingWorkout.workout_type_id,
+    # Within a day, match Home's order so a mixed day's colours sit in the same places.
+    workout_rows = workout_order.newest_first(
+        db.execute(
+            select(
+                *workout_order.ORDER_COLUMNS,
+                TrainingWorkout.category,
+                TrainingWorkout.workout_type_id,
+            ).where(TrainingWorkout.user_id == user_id, TrainingWorkout.is_sample.is_(False))
         )
-        .where(TrainingWorkout.user_id == user_id, TrainingWorkout.is_sample.is_(False))
-        # Within a day, match Home's order so a mixed day's colours sit in the same places.
-        .order_by(TrainingWorkout.workout_date, TrainingWorkout.created_at.desc())
-    ).all()
+    )
     catalog = workout_type_catalog(db, user_id)
     builtin_types = {item.id: item for item in catalog if not item.is_custom}
     custom_types = {item.id: item for item in catalog if item.is_custom}
@@ -1401,16 +1400,14 @@ def shared_workouts_data(
     elif kind == "strength":
         owned.append(~is_cardio_only_workout())
     total = db.scalar(select(func.count(TrainingWorkout.id)).where(*owned)) or 0
-    workouts = list(
-        db.scalars(
-            select(TrainingWorkout)
-            .where(*owned)
-            .options(*workout_options())
-            .order_by(TrainingWorkout.workout_date.desc(), TrainingWorkout.created_at.desc())
-            .offset(offset)
-            .limit(limit)
-        )
-    )
+    workout_ids = db.scalars(
+        select(TrainingWorkout.id)
+        .where(*owned)
+        .order_by(*workout_order.LAST_SAVED_FIRST)
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    workouts = workouts_by_id(db, workout_order.in_order(db, workout_ids, *owned))
     records = (
         db.scalars(
             select(PersonalRecord)
@@ -1779,22 +1776,19 @@ def _latest_workout_subquery(user_ids):
 def latest_workouts(db: Session, user_ids) -> list[tuple[TrainingWorkout, User, ProfileSharing]]:
     """Each member's newest real workout, newest first."""
     newest = _latest_workout_subquery(user_ids)
-    return [
-        tuple(row)
-        for row in db.execute(
-            select(TrainingWorkout, User, ProfileSharing)
-            .join(newest, newest.c.id == TrainingWorkout.id)
-            .join(User, User.id == TrainingWorkout.user_id)
-            .join(ProfileSharing, ProfileSharing.user_id == TrainingWorkout.user_id)
-            .where(newest.c.position == 1)
-            .options(*workout_options())
-            .order_by(
-                TrainingWorkout.workout_date.desc(),
-                TrainingWorkout.created_at.desc(),
-                TrainingWorkout.id.desc(),
-            )
-        ).all()
-    ]
+    rows = db.execute(
+        select(TrainingWorkout.id, User, ProfileSharing)
+        .join(newest, newest.c.id == TrainingWorkout.id)
+        .join(User, User.id == TrainingWorkout.user_id)
+        .join(ProfileSharing, ProfileSharing.user_id == TrainingWorkout.user_id)
+        .where(newest.c.position == 1)
+        .order_by(*workout_order.LAST_SAVED_FIRST)
+    ).all()
+    members = {member.id: (member, sharing) for _, member, sharing in rows}
+    latest = workout_order.in_order(
+        db, [row.id for row in rows], TrainingWorkout.is_sample.is_(False)
+    )
+    return [(workout, *members[workout.user_id]) for workout in workouts_by_id(db, latest)]
 
 
 PresenceSnapshot = dict[str, FriendPresence | None]
@@ -1874,7 +1868,9 @@ def friend_feed_data(
     # Friends working out now come first, most recently started first; the rest stay newest first.
     candidates.sort(key=live_since)
     selected = candidates[:limit]
-    selected_ids = [workout_id for workout_id, _, _ in selected]
+    selected_ids = workout_order.in_order(
+        db, [workout_id for workout_id, _, _ in selected], TrainingWorkout.is_sample.is_(False)
+    )
     hydrated = (
         {
             workout.id: workout
@@ -1888,7 +1884,9 @@ def friend_feed_data(
         else {}
     )
     rows = [
-        (hydrated[wid], member, sharing) for wid, member, sharing in selected if wid in hydrated
+        (hydrated[workout_id], member, sharing)
+        for workout_id, (_, member, sharing) in zip(selected_ids, selected, strict=True)
+        if workout_id in hydrated
     ]
     reactions = reaction_summaries(db, user.id, [workout.id for workout, _, _ in rows])
     with_trained_with(db, user, [workout for workout, _, _ in rows])
@@ -1938,13 +1936,8 @@ def workout_timeline_data(
     limit: int,
 ) -> TimelineRead:
     require_sharing(db, user)
-    newest_first = (
-        TrainingWorkout.workout_date.desc(),
-        TrainingWorkout.created_at.desc(),
-        TrainingWorkout.id.desc(),
-    )
     rows = db.execute(
-        select(TrainingWorkout, User)
+        select(TrainingWorkout.id, User)
         .join(User, User.id == TrainingWorkout.user_id)
         .where(
             or_(
@@ -1953,15 +1946,17 @@ def workout_timeline_data(
             ),
             TrainingWorkout.is_sample.is_(False),
         )
-        .options(*workout_options())
-        .order_by(*newest_first)
+        .order_by(*workout_order.LAST_SAVED_FIRST)
         .offset(offset)
         # One more than the page, to know whether another page follows.
         .limit(limit + 1)
     ).all()
     has_more = len(rows) > limit
-    rows = rows[:limit]
-    workout_ids = [workout.id for workout, _ in rows]
+    members = {member.id: member for _, member in rows[:limit]}
+    workout_ids = workout_order.in_order(
+        db, [workout_id for workout_id, _ in rows[:limit]], TrainingWorkout.is_sample.is_(False)
+    )
+    rows = [(workout, members[workout.user_id]) for workout in workouts_by_id(db, workout_ids)]
     sharings = {
         sharing.user_id: sharing
         for sharing in db.scalars(

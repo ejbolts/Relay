@@ -1,3 +1,4 @@
+import { newestFirst } from './workoutOrder';
 import { createSuggestedWorkoutSet, isLoggedWorkingSet } from './workoutSets';
 import type {
   ExerciseHistoryBaseline,
@@ -26,14 +27,9 @@ export function recentExerciseHistory(
   /** The exercise's latest session before the loaded workouts, if any. */
   older: ExerciseHistoryBaseline['latest'] = null,
 ): ExerciseHistoryEntry[] {
-  const newestFirst = [...workouts].sort(
-    (left, right) =>
-      right.workout_date.localeCompare(left.workout_date) ||
-      right.created_at.localeCompare(left.created_at),
-  );
   const entries: ExerciseHistoryEntry[] = [];
 
-  for (const workout of newestFirst) {
+  for (const workout of newestFirst(workouts)) {
     if (workout.id === excludedWorkoutId) continue;
     for (const movement of workout.movements) {
       if (movement.exercise.id !== exerciseId) continue;

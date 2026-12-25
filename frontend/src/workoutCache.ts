@@ -2,6 +2,7 @@ import { captureAccountCacheScope, type AccountCacheScope } from './accountCache
 import { offerSavedAnswer } from './confirmedAnswers';
 import { clearOffline, deleteOffline, readOffline, writeOffline } from './offlineStore';
 import type { DashboardData, TrackedWorkout } from './types';
+import { newestFirst } from './workoutOrder';
 
 const WORKOUT_CACHE_KEY = 'workouts-v2';
 export const DASHBOARD_CACHE_KEY = 'dashboard-v2';
@@ -86,7 +87,8 @@ export function cachedWorkoutsSince(
   since: string,
 ): TrackedWorkout[] | null {
   if (!cached || cached.since > since) return null;
-  return cached.workouts.filter((workout) => workout.workout_date >= since);
+  // Sorted here too: a copy can come from a server that sorted the sessions of a day differently.
+  return newestFirst(cached.workouts.filter((workout) => workout.workout_date >= since));
 }
 
 /** Cached workouts from `since` onwards, when the cache is current and reaches back that far. */
