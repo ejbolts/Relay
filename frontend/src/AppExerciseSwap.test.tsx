@@ -471,6 +471,19 @@ describe('removing an exercise mid-workout', () => {
     expect(toastText()).toBeNull();
   });
 
+  it('gives focus to the Resume button after Undo over another screen', async () => {
+    addSecondExercise();
+    await act(async () => root.render(<App />));
+    keepToasts();
+    await click(removeButton(1));
+    await click(button('Minimise workout'));
+    await vi.waitFor(() => expect(window.location.hash).not.toBe('#log'));
+    toastButton('Undo')!.focus();
+    await click(toastButton('Undo')!);
+    await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Resume active workout');
+  });
+
   it('gives focus to the exercise that Undo brought back', async () => {
     addSecondExercise();
     await act(async () => root.render(<App />));

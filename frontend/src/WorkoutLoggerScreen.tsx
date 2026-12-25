@@ -1242,13 +1242,18 @@ export function WorkoutLogger({
     closeExercisePicker();
   }
 
-  /** After an Undo, whose button goes with its toast: focus moves to what came back. */
+  /**
+   * After an Undo, whose button goes with its toast: focus moves to what came back, or to the
+   * button that opens the minimised workout, which it is in.
+   */
   function focusExercise(movementKey: string | undefined) {
     window.requestAnimationFrame(() =>
       focusIfLost(
-        [...(movementStackRef.current?.querySelectorAll<HTMLElement>('[data-flip-key]') ?? [])]
-          .find((card) => card.dataset.flipKey === movementKey)
-          ?.querySelector('.movement-overflow > summary'),
+        screenVisible
+          ? [...(movementStackRef.current?.querySelectorAll<HTMLElement>('[data-flip-key]') ?? [])]
+              .find((card) => card.dataset.flipKey === movementKey)
+              ?.querySelector('.movement-overflow > summary')
+          : document.querySelector('.app-tab-start'),
       ),
     );
   }
