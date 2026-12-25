@@ -17,7 +17,7 @@
   gap: 0.625rem 0.5rem;
 }
 
-@media (max-width: 21.39rem) {
+@media (max-width: 22.39rem) {
   .logger-screen .cardio-set-fields > label:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
@@ -25,7 +25,7 @@
 
 /* Otherwise three. One field alone in the last row would leave a hole, so seven stand as 3 + 2 + 2
    and eight as 3 + 3 + 2. */
-@media (min-width: 21.4rem) {
+@media (min-width: 22.4rem) {
   .logger-screen .cardio-set-fields {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
@@ -133,8 +133,4 @@
   width: 0.8em;
   display: inline-block;
   text-align: center;
-}
-
-.logger-screen .cardio-entry .cardio-set-screenshot-actions > :is(label, button) {
-  padding-inline: 0.25rem;
 }
