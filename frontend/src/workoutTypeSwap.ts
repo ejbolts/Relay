@@ -14,6 +14,7 @@ import type {
 import { splitDayTemplate } from './upNextSession';
 import type { WeightUnit } from './weightUnits';
 import type { WorkoutDraftMovement } from './workoutMovements';
+import { dissolveLoneSupersets } from './workoutSupersets';
 
 // Changing a live workout's type part-way through. Plain functions with no React or browser APIs:
 // the web logger and the native app (mobile/) both use them.
@@ -151,23 +152,21 @@ export function applyWorkoutTypeSwap(
   drafts: WorkoutDraftMovement[],
 ): WorkoutDraftMovement[] {
   const removed = new Set(swap.removed.map((movement) => movement.key));
-  // Work logged or added since the question was asked stays too.
+  // Work logged or added since the question was asked stays too, and is not brought in again.
   const stays = movements.filter((movement) => logged(movement) || !removed.has(movement.key));
-  const waiting = [...stays.filter((movement) => !logged(movement)), ...drafts];
+  const here = new Set(stays.map((movement) => movement.exercise.id));
+  const waiting = [
+    ...stays.filter((movement) => !logged(movement)),
+    ...drafts.filter((movement) => !here.has(movement.exercise.id)),
+  ];
   const place = (movement: WorkoutDraftMovement) => {
     const index = swap.planned.indexOf(movement.exercise.id);
     return index < 0 ? swap.planned.length : index;
   };
-  const next = [
+  return dissolveLoneSupersets([
     ...stays.filter(logged),
     ...waiting.sort((first, second) => place(first) - place(second)),
-  ];
-  const groupSize = (key: string) => next.filter((item) => item.supersetKey === key).length;
-  return next.map((movement) =>
-    movement.supersetKey && groupSize(movement.supersetKey) < 2
-      ? { ...movement, supersetKey: null }
-      : movement,
-  );
+  ]);
 }
 
 const names = (items: { exercise: { name: string } }[]) =>

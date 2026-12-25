@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 from test_active_workouts import PATH, draft, put
-from test_workout_save_sessions import payload_for
+from test_workout_save_sessions import lone_superset, payload_for
 
 from app import tracker, workout_auto_save
 from app.database import SessionLocal
@@ -229,6 +229,17 @@ def test_the_apps_own_cutoff_and_the_setting_both_apply(client):
     # The app's cutoff is five hours from the start (four from now).
     assert save_due(client, timedelta(hours=3, minutes=50)) == []
     assert len(save_due(client, timedelta(hours=4, minutes=1))) == 1
+
+
+def test_saves_a_workout_left_running_with_a_superset_of_one(client):
+    enable(client, 60)
+    value = draft()
+    value["movements"][0]["supersetKey"] = "pair-a"
+    put(client, value, autoSave=lone_superset(client, client_session_id=value["clientSessionId"]))
+    assert len(save_due(client)) == 1
+    [workout] = client.get("/api/workouts").json()
+    assert workout["client_session_id"] == value["clientSessionId"]
+    assert workout["movements"][0]["superset_group_id"] is None
 
 
 def test_without_a_prepared_workout_or_after_a_refusal_it_waits_for_the_owner(client):
