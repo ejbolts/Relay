@@ -590,7 +590,6 @@ export function WorkoutLogger({
   }
   const [pickerOpen, setPickerOpen] = useState(false);
   const movementStackRef = useRef<HTMLDivElement>(null);
-  const errorRef = useRef<HTMLDivElement>(null);
   const animateAddedMovements = useFlipAnimation(
     movementStackRef,
     movements.map((movement) => movement.key).join('|'),
@@ -646,7 +645,19 @@ export function WorkoutLogger({
     unsaved: unsavedChanges && !saving,
     onDiscard: onClose,
   });
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorMessage] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  /** Says why the workout isn't saved. The buttons that save can be far below the message. */
+  const setError = (message: string | null) => {
+    setErrorMessage(message);
+    if (message === null) return;
+    window.requestAnimationFrame(() =>
+      errorRef.current?.scrollIntoView?.({
+        block: 'center',
+        behavior: motionReduced() ? 'auto' : 'smooth',
+      }),
+    );
+  };
   const [machineAssignmentError, setMachineAssignmentError] = useState<string | null>(null);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(Boolean(initialWorkout));
@@ -1638,17 +1649,6 @@ export function WorkoutLogger({
     void finishWorkout();
   }
 
-  /** Says why the workout isn't saved. The buttons that save can be far below the message. */
-  function showError(message: string) {
-    setError(message);
-    window.requestAnimationFrame(() =>
-      errorRef.current?.scrollIntoView?.({
-        block: 'center',
-        behavior: motionReduced() ? 'auto' : 'smooth',
-      }),
-    );
-  }
-
   /** Resolves true once the workout is handed over for saving. */
   async function finishWorkout(inactiveEndAt?: number): Promise<boolean> {
     if (savingRef.current || preparingFinishRef.current) return false;
@@ -1662,7 +1662,7 @@ export function WorkoutLogger({
         persistDraftRef.current();
         sharedFields = await sharedWorkoutFinishFields();
       } catch (reason) {
-        showError(reason instanceof Error ? reason.message : 'Could not sync this workout.');
+        setError(reason instanceof Error ? reason.message : 'Could not sync this workout.');
         return false;
       } finally {
         preparingFinishRef.current = false;
@@ -1674,7 +1674,7 @@ export function WorkoutLogger({
       return false;
     }
     if (check.kind === 'blocked') {
-      showError(check.message);
+      setError(check.message);
       return false;
     }
     savingRef.current = true;
@@ -1686,7 +1686,7 @@ export function WorkoutLogger({
       return true;
     } catch (saveError) {
       savingRef.current = false;
-      showError(saveError instanceof Error ? saveError.message : 'Could not save the workout.');
+      setError(saveError instanceof Error ? saveError.message : 'Could not save the workout.');
       setSaving(false);
       return false;
     }
