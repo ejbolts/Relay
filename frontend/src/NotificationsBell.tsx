@@ -20,7 +20,6 @@ import {
   unreadNotificationReferences,
 } from './notificationReadState';
 import { useOpeningSettled } from './openingSettled';
-import { PaginationControls } from './PaginationControls';
 import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
 import { PopupDialog } from './PopupDialog';
 import {
@@ -146,7 +145,6 @@ export function NotificationsBell({ active }: { active: boolean }) {
   // Notices that were unread while the sheet has been open. Opening it marks them read, but
   // they keep their dot until the sheet is opened again.
   const [freshKeys, setFreshKeys] = useState<ReadonlySet<string>>(() => new Set());
-  const list = useRef<HTMLUListElement>(null);
   const bell = useRef<HTMLButtonElement>(null);
   const restoreBellFocus = useRef(false);
   const [resetRequests, setResetRequests] = useState<PasswordResetRequest[]>(
@@ -444,21 +442,15 @@ export function NotificationsBell({ active }: { active: boolean }) {
             releaseUnread={releaseUnread}
             freshKeys={freshKeys}
             busy={busy}
-            list={list}
+            page={currentPage}
+            pageCount={pageCount}
+            onPageChange={setPage}
             onClose={() => setOpen(false)}
             onOpenRelease={() => {
               announcement?.readNotice();
               setReleaseOpen(true);
             }}
             onRespond={(person, action) => void respond(person, action)}
-          />
-          <PaginationControls
-            currentPage={currentPage}
-            totalPages={pageCount}
-            onPageChange={setPage}
-            label="notifications"
-            className="is-sheet-footer"
-            scrollTarget={list}
           />
         </PopupDialog>
       )}

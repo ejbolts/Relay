@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import { useRef } from 'react';
 import { requestAdminAccountFocus } from './adminAccountFocus';
 import { reactionEmoji } from './friendFeedData';
 import { Icon } from './Icon';
@@ -12,6 +12,7 @@ import {
   NOTIFICATIONS_EMPTY,
   type NotificationRow,
 } from './notificationInbox';
+import { PaginationControls } from './PaginationControls';
 import { ProfileAvatar } from './ProfileAvatar';
 import { formatReleaseDate } from './releaseMetadata';
 import { requestSharedProfile } from './sharedProfileRequest';
@@ -91,7 +92,9 @@ export function FollowNotificationList({
   releaseUnread,
   freshKeys,
   busy,
-  list,
+  page,
+  pageCount,
+  onPageChange,
   onClose,
   onOpenRelease,
   onRespond,
@@ -106,11 +109,15 @@ export function FollowNotificationList({
   /** Notices that were unread while the sheet has been open. */
   freshKeys: ReadonlySet<string>;
   busy: boolean;
-  list: RefObject<HTMLUListElement | null>;
+  page: number;
+  pageCount: number;
+  onPageChange: (page: number) => void;
   onClose: () => void;
   onOpenRelease: () => void;
   onRespond: (person: SharingConnection, action: 'accept' | 'decline') => void;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+
   function openPerson(person: SharingConnection) {
     onClose();
     requestSharedProfile(person);
@@ -128,246 +135,258 @@ export function FollowNotificationList({
     <>
       {!items && !failed && <NotificationsLoading />}
       {items && rows.length === 0 && <p className="shared-card-empty">{NOTIFICATIONS_EMPTY}</p>}
-      <ul className="follow-notification-list" ref={list}>
-        {rows.map((row) =>
-          row.kind === 'release' ? (
-            <li key={`release-${row.item.version}`} className="release-notification-row">
-              <span className="release-notification-icon" aria-hidden="true">
-                <Icon name="sparkle" />
-              </span>
-              <div className="follow-notification-copy">
-                <p>
-                  <strong>Relay {row.item.version}</strong>
-                  {releaseUnread && <span className="release-notification-new">New</span>}
-                </p>
-                <p>{row.item.title}</p>
-                {row.item.date && (
-                  <span className="follow-notification-date release-notification-date">
-                    <time dateTime={row.item.date}>{formatReleaseDate(row.item.date)}</time>
+      {rows.length > 0 && (
+        <>
+          <ul className="follow-notification-list" ref={list}>
+            {rows.map((row) =>
+              row.kind === 'release' ? (
+                <li key={`release-${row.item.version}`} className="release-notification-row">
+                  <span className="release-notification-icon" aria-hidden="true">
+                    <Icon name="sparkle" />
                   </span>
-                )}
-              </div>
-              <button
-                type="button"
-                className="pulse-button secondary small release-notification-view"
-                aria-label={`View Relay ${row.item.version} release notes`}
-                onClick={() => {
-                  onClose();
-                  onOpenRelease();
-                }}
-              >
-                View
-              </button>
-            </li>
-          ) : row.kind === 'weekly-review' ? (
-            <li
-              key={`weekly-review-${row.item.weekStart}`}
-              className="release-notification-row weekly-review-notification-row"
-            >
-              <span className="release-notification-icon" aria-hidden="true">
-                <Icon name="trend" />
-              </span>
-              <div className="follow-notification-copy">
-                <p>
-                  <strong>Weekly review</strong>
-                  {row.item.unread && <span className="release-notification-new">New</span>}
-                </p>
-                <p>
-                  {dayMonth(row.item.weekStart)} – {dayMonth(row.item.weekEnd)}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="pulse-button secondary small release-notification-view"
-                aria-label="View last week's review"
-                onClick={() => {
-                  onClose();
-                  requestWeeklyReview();
-                }}
-              >
-                View
-              </button>
-            </li>
-          ) : row.kind === 'password-reset' ? (
-            <li
-              key={`password-reset-${row.item.user_id}`}
-              className="release-notification-row password-reset-notification-row"
-            >
-              <span className="release-notification-icon" aria-hidden="true">
-                <Icon name="key" />
-              </span>
-              <div className="follow-notification-copy">
-                <p>
-                  <strong>{row.item.display_name}</strong>
-                  {ADMIN_REQUEST_TEXT['password-reset']}
-                  <NotificationDate since={row.item.requested_at} />
-                </p>
-              </div>
-              <button
-                type="button"
-                className="pulse-button secondary small release-notification-view"
-                aria-label={`Review ${row.item.display_name}’s password reset request`}
-                onClick={() => {
-                  onClose();
-                  requestAdminAccountFocus(row.item.user_id);
-                }}
-              >
-                Review
-              </button>
-            </li>
-          ) : row.kind === 'username-reminder' ? (
-            <li
-              key={`username-reminder-${row.item.user_id}`}
-              className="release-notification-row username-reminder-notification-row"
-            >
-              <span className="release-notification-icon" aria-hidden="true">
-                <Icon name="user" />
-              </span>
-              <div className="follow-notification-copy">
-                <p>
-                  <strong>{row.item.display_name}</strong>
-                  {ADMIN_REQUEST_TEXT['username-reminder']}
-                  <NotificationDate since={row.item.requested_at} />
-                </p>
-              </div>
-              <button
-                type="button"
-                className="profile-secondary release-notification-view"
-                aria-label={`Review ${row.item.display_name}’s username request`}
-                onClick={() => {
-                  onClose();
-                  requestAdminAccountFocus(row.item.user_id);
-                }}
-              >
-                Review
-              </button>
-            </li>
-          ) : row.kind === 'comment' ? (
-            <li
-              key={`comment-${row.item.notice_id}`}
-              className={`is-openable${fresh(notificationReference(row)) ? ' is-new' : ''}`}
-            >
-              <PersonAvatar person={row.item} onOpen={openPerson} />
-              <div className="follow-notification-copy">
-                <p>
-                  <strong>
-                    <PersonName person={row.item} onOpen={openPerson} />
-                  </strong>
-                  {commentNoticeText(row.item.kind).verb}
-                  <OpenWorkoutButton
-                    name={row.item.workout_name}
-                    label={`Open ${row.item.display_name}’s ${
-                      commentNoticeText(row.item.kind).noun
-                    } on ${row.item.workout_name}`}
-                    onOpen={() => openComment(row.item)}
-                  />
-                  <NotificationDate since={row.item.since} />
-                </p>
-                <p>{row.item.body}</p>
-              </div>
-              {row.item.reaction && (
-                <span className="follow-notification-emoji">
-                  {reactionEmoji(row.item.reaction)}
-                </span>
-              )}
-              {row.item.kind !== 'comment_reaction' && (
-                <button
-                  type="button"
-                  className="follow-notification-reply"
-                  aria-label={`Reply to ${row.item.display_name}`}
-                  title="Reply"
-                  onClick={() => openComment(row.item)}
-                >
-                  <Icon name="reply" />
-                </button>
-              )}
-            </li>
-          ) : row.kind === 'request' ? (
-            <li
-              key={`request-${row.item.id}`}
-              className={fresh(notificationReference(row)) ? 'is-new' : undefined}
-            >
-              <PersonAvatar person={row.item} onOpen={openPerson} />
-              <div className="follow-notification-copy">
-                <p>
-                  <strong>
-                    <PersonName person={row.item} onOpen={openPerson} />
-                  </strong>{' '}
-                  sent you a friend request
-                  <NotificationDate since={row.item.since} />
-                </p>
-                <div className="follow-notification-actions">
+                  <div className="follow-notification-copy">
+                    <p>
+                      <strong>Relay {row.item.version}</strong>
+                      {releaseUnread && <span className="release-notification-new">New</span>}
+                    </p>
+                    <p>{row.item.title}</p>
+                    {row.item.date && (
+                      <span className="follow-notification-date release-notification-date">
+                        <time dateTime={row.item.date}>{formatReleaseDate(row.item.date)}</time>
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
-                    className="profile-primary"
-                    disabled={busy}
-                    aria-label={`Accept ${row.item.display_name}`}
-                    onClick={() => onRespond(row.item, 'accept')}
-                  >
-                    Accept
-                  </button>
-                  <button
-                    type="button"
-                    className="profile-secondary"
-                    disabled={busy}
-                    aria-label={`Decline ${row.item.display_name}`}
-                    onClick={() => onRespond(row.item, 'decline')}
-                  >
-                    Decline
-                  </button>
-                </div>
-              </div>
-            </li>
-          ) : row.kind === 'reaction' ? (
-            <li
-              key={`reaction-${row.item.workout_id}-${row.item.id}`}
-              className={`is-openable${fresh(notificationReference(row)) ? ' is-new' : ''}`}
-            >
-              <PersonAvatar person={row.item} onOpen={openPerson} />
-              <div className="follow-notification-copy">
-                <p>
-                  <strong>
-                    <PersonName person={row.item} onOpen={openPerson} />
-                  </strong>{' '}
-                  reacted to{' '}
-                  <OpenWorkoutButton
-                    name={row.item.workout_name}
-                    label={`Open ${row.item.display_name}’s reaction on ${row.item.workout_name}`}
-                    onOpen={() => {
+                    className="pulse-button secondary small release-notification-view"
+                    aria-label={`View Relay ${row.item.version} release notes`}
+                    onClick={() => {
                       onClose();
-                      requestWorkoutFocus(notificationWorkoutFocus(row)!);
+                      onOpenRelease();
                     }}
-                  />
-                  <NotificationDate since={row.item.since} />
-                </p>
-              </div>
-              <span
-                className="follow-notification-emoji"
-                aria-label={`Reacted ${reactionEmoji(row.item.reaction)}`}
-              >
-                {reactionEmoji(row.item.reaction)}
-              </span>
-            </li>
-          ) : (
-            <li
-              key={`accepted-${row.item.id}`}
-              className={fresh(notificationReference(row)) ? 'is-new' : undefined}
-            >
-              <PersonAvatar person={row.item} onOpen={openPerson} />
-              <div className="follow-notification-copy">
-                <p>
-                  <strong>
-                    <PersonName person={row.item} onOpen={openPerson} />
-                  </strong>{' '}
-                  accepted your friend request
-                  <NotificationDate since={row.item.since} />
-                </p>
-              </div>
-              <Icon name="user" />
-            </li>
-          ),
-        )}
-      </ul>
+                  >
+                    View
+                  </button>
+                </li>
+              ) : row.kind === 'weekly-review' ? (
+                <li
+                  key={`weekly-review-${row.item.weekStart}`}
+                  className="release-notification-row weekly-review-notification-row"
+                >
+                  <span className="release-notification-icon" aria-hidden="true">
+                    <Icon name="trend" />
+                  </span>
+                  <div className="follow-notification-copy">
+                    <p>
+                      <strong>Weekly review</strong>
+                      {row.item.unread && <span className="release-notification-new">New</span>}
+                    </p>
+                    <p>
+                      {dayMonth(row.item.weekStart)} – {dayMonth(row.item.weekEnd)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="pulse-button secondary small release-notification-view"
+                    aria-label="View last week's review"
+                    onClick={() => {
+                      onClose();
+                      requestWeeklyReview();
+                    }}
+                  >
+                    View
+                  </button>
+                </li>
+              ) : row.kind === 'password-reset' ? (
+                <li
+                  key={`password-reset-${row.item.user_id}`}
+                  className="release-notification-row password-reset-notification-row"
+                >
+                  <span className="release-notification-icon" aria-hidden="true">
+                    <Icon name="key" />
+                  </span>
+                  <div className="follow-notification-copy">
+                    <p>
+                      <strong>{row.item.display_name}</strong>
+                      {ADMIN_REQUEST_TEXT['password-reset']}
+                      <NotificationDate since={row.item.requested_at} />
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="pulse-button secondary small release-notification-view"
+                    aria-label={`Review ${row.item.display_name}’s password reset request`}
+                    onClick={() => {
+                      onClose();
+                      requestAdminAccountFocus(row.item.user_id);
+                    }}
+                  >
+                    Review
+                  </button>
+                </li>
+              ) : row.kind === 'username-reminder' ? (
+                <li
+                  key={`username-reminder-${row.item.user_id}`}
+                  className="release-notification-row username-reminder-notification-row"
+                >
+                  <span className="release-notification-icon" aria-hidden="true">
+                    <Icon name="user" />
+                  </span>
+                  <div className="follow-notification-copy">
+                    <p>
+                      <strong>{row.item.display_name}</strong>
+                      {ADMIN_REQUEST_TEXT['username-reminder']}
+                      <NotificationDate since={row.item.requested_at} />
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="profile-secondary release-notification-view"
+                    aria-label={`Review ${row.item.display_name}’s username request`}
+                    onClick={() => {
+                      onClose();
+                      requestAdminAccountFocus(row.item.user_id);
+                    }}
+                  >
+                    Review
+                  </button>
+                </li>
+              ) : row.kind === 'comment' ? (
+                <li
+                  key={`comment-${row.item.notice_id}`}
+                  className={`is-openable${fresh(notificationReference(row)) ? ' is-new' : ''}`}
+                >
+                  <PersonAvatar person={row.item} onOpen={openPerson} />
+                  <div className="follow-notification-copy">
+                    <p>
+                      <strong>
+                        <PersonName person={row.item} onOpen={openPerson} />
+                      </strong>
+                      {commentNoticeText(row.item.kind).verb}
+                      <OpenWorkoutButton
+                        name={row.item.workout_name}
+                        label={`Open ${row.item.display_name}’s ${
+                          commentNoticeText(row.item.kind).noun
+                        } on ${row.item.workout_name}`}
+                        onOpen={() => openComment(row.item)}
+                      />
+                      <NotificationDate since={row.item.since} />
+                    </p>
+                    <p>{row.item.body}</p>
+                  </div>
+                  {row.item.reaction && (
+                    <span className="follow-notification-emoji">
+                      {reactionEmoji(row.item.reaction)}
+                    </span>
+                  )}
+                  {row.item.kind !== 'comment_reaction' && (
+                    <button
+                      type="button"
+                      className="follow-notification-reply"
+                      aria-label={`Reply to ${row.item.display_name}`}
+                      title="Reply"
+                      onClick={() => openComment(row.item)}
+                    >
+                      <Icon name="reply" />
+                    </button>
+                  )}
+                </li>
+              ) : row.kind === 'request' ? (
+                <li
+                  key={`request-${row.item.id}`}
+                  className={fresh(notificationReference(row)) ? 'is-new' : undefined}
+                >
+                  <PersonAvatar person={row.item} onOpen={openPerson} />
+                  <div className="follow-notification-copy">
+                    <p>
+                      <strong>
+                        <PersonName person={row.item} onOpen={openPerson} />
+                      </strong>{' '}
+                      sent you a friend request
+                      <NotificationDate since={row.item.since} />
+                    </p>
+                    <div className="follow-notification-actions">
+                      <button
+                        type="button"
+                        className="profile-primary"
+                        disabled={busy}
+                        aria-label={`Accept ${row.item.display_name}`}
+                        onClick={() => onRespond(row.item, 'accept')}
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        className="profile-secondary"
+                        disabled={busy}
+                        aria-label={`Decline ${row.item.display_name}`}
+                        onClick={() => onRespond(row.item, 'decline')}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              ) : row.kind === 'reaction' ? (
+                <li
+                  key={`reaction-${row.item.workout_id}-${row.item.id}`}
+                  className={`is-openable${fresh(notificationReference(row)) ? ' is-new' : ''}`}
+                >
+                  <PersonAvatar person={row.item} onOpen={openPerson} />
+                  <div className="follow-notification-copy">
+                    <p>
+                      <strong>
+                        <PersonName person={row.item} onOpen={openPerson} />
+                      </strong>{' '}
+                      reacted to{' '}
+                      <OpenWorkoutButton
+                        name={row.item.workout_name}
+                        label={`Open ${row.item.display_name}’s reaction on ${row.item.workout_name}`}
+                        onOpen={() => {
+                          onClose();
+                          requestWorkoutFocus(notificationWorkoutFocus(row)!);
+                        }}
+                      />
+                      <NotificationDate since={row.item.since} />
+                    </p>
+                  </div>
+                  <span
+                    className="follow-notification-emoji"
+                    aria-label={`Reacted ${reactionEmoji(row.item.reaction)}`}
+                  >
+                    {reactionEmoji(row.item.reaction)}
+                  </span>
+                </li>
+              ) : (
+                <li
+                  key={`accepted-${row.item.id}`}
+                  className={fresh(notificationReference(row)) ? 'is-new' : undefined}
+                >
+                  <PersonAvatar person={row.item} onOpen={openPerson} />
+                  <div className="follow-notification-copy">
+                    <p>
+                      <strong>
+                        <PersonName person={row.item} onOpen={openPerson} />
+                      </strong>{' '}
+                      accepted your friend request
+                      <NotificationDate since={row.item.since} />
+                    </p>
+                  </div>
+                  <Icon name="user" />
+                </li>
+              ),
+            )}
+          </ul>
+          <PaginationControls
+            currentPage={page}
+            totalPages={pageCount}
+            onPageChange={onPageChange}
+            label="notifications"
+            className="is-sheet-footer"
+            scrollTarget={list}
+          />
+        </>
+      )}
     </>
   );
 }
