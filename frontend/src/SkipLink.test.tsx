@@ -9,9 +9,10 @@ let host: HTMLDivElement;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  // jsdom lays nothing out; everything outside a hidden panel counts as shown.
-  vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
-    return { length: this.closest('[hidden]') ? 0 : 1 } as DOMRectList;
+  // jsdom lays nothing out, so everything gets a height except what the app would not show.
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const height = this.closest('[hidden]') ? 0 : this.matches('.sr-only') ? 1 : 40;
+    return { height } as DOMRect;
   });
   host = document.createElement('div');
   document.body.append(host);
@@ -57,6 +58,7 @@ it('goes past the header of the screen on show, not of one kept hidden', async (
         <section>
           {header}
           <div hidden />
+          <p className="sr-only" />
           <div id="content">
             <button>First</button>
           </div>
@@ -65,6 +67,28 @@ it('goes past the header of the screen on show, not of one kept hidden', async (
     </>,
   );
   expect(focused.id).toBe('content');
+});
+
+it('goes into the live workout, not to the screen still showing behind it', async () => {
+  const focused = await skipOver(
+    <>
+      <div className="cached-tab-panel" inert>
+        <section>
+          {header}
+          <div id="behind" />
+        </section>
+      </div>
+      <div className="cached-tab-panel">
+        <section>
+          <header className="live-workout-header">
+            <button>Minimise workout</button>
+          </header>
+          <div id="logger" />
+        </section>
+      </div>
+    </>,
+  );
+  expect(focused.id).toBe('logger');
 });
 
 it('goes to the top of a screen without a header, or to the page while one is opening', async () => {

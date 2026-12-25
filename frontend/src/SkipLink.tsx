@@ -1,12 +1,14 @@
 import { QUIET_FOCUS_ATTRIBUTE } from './dialogFocus';
 import './skipLink.css';
 
-const shown = (element: Element) => element.getClientRects().length > 0;
+/** Leaves out hidden parts, empty slots and lines that are only there for a screen reader. */
+const shown = (element: Element) => element.getBoundingClientRect().height > 1;
 
 /** Where the screen on show starts: after its header's buttons, or at its top without any. */
 function contentStart(): HTMLElement | null {
   const main = document.querySelector<HTMLElement>('main');
-  const screen = main?.querySelector(':scope > .cached-tab-panel:not([hidden])');
+  // Behind the live workout the screen it was opened from still shows, but takes no focus.
+  const screen = main?.querySelector(':scope > .cached-tab-panel:not([hidden], [inert])');
   const header = [
     ...(screen?.querySelectorAll('header.page-header, .live-workout-header') ?? []),
   ].find(shown);
