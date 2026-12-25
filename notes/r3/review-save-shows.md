@@ -24,3 +24,5 @@ In progress, started 09:42 UTC. Own list from the diff, before reading the build
 - F1, tried: one line `loadRequestRef.current += 1` in `showSessions` cures it (39 min stays, cnat.mjs).
 - Point 7, the unknown dialog: on reopening the app the **Weekly review** popup opens now and then although the account has it as seen this week (head: 1 of 5 reopenings, no save involved). App.tsx:2696-2704 does not wait for `appNotices.ready`. Not from E2's lines; base not yet compared.
 - Accounts: sign out and in as somebody else with an edit saved and all reads under way (9 s): 0 workouts of the first account on screen (26 s, 5x a second), 0 in the copies; only the time of the last save stays.
+- Fine: a save refused (422), failed (500, 503) or with its answer lost keeps the editor open with the typed value and an error, the list keeps the old number (that is the truth), after a lost answer the saved value follows. A delete refused (409, 500) shows the workout again with a notice.
+- Fine: two tabs, a change from another device (0.5-0.7 s) and a clock put 1 h back, 1 h on and right again: each newer change arrives on screen and in the copy (dev2.mjs).
