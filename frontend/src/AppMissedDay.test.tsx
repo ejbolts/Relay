@@ -167,7 +167,7 @@ afterEach(async () => {
 
 describe('logging a missed day', { timeout: 30_000 }, () => {
   it('starts from the missed workout and saves it on its day, with no time', async () => {
-    await press(/Oct 12, 2026, Push missed/);
+    await press(/Oct 12, 2026\W+Push missed/);
     await press('Log workout');
     expect(readActiveWorkoutDraft()).toMatchObject({
       workoutDate: '2026-10-12',
@@ -187,7 +187,7 @@ describe('logging a missed day', { timeout: 30_000 }, () => {
   });
 
   it('saves and shows a time that was typed in, not the time spent typing', async () => {
-    await press(/Oct 12, 2026, Push missed/);
+    await press(/Oct 12, 2026\W+Push missed/);
     await press('Log workout');
     await addTime('45');
     expect(document.querySelector('.workout-header-time-button')?.textContent).toBe('45min');
@@ -212,7 +212,7 @@ describe('logging a missed day', { timeout: 30_000 }, () => {
       await press('Workout options');
       return found;
     };
-    await press(/Oct 12, 2026, Push missed/);
+    await press(/Oct 12, 2026\W+Push missed/);
     await press('Log workout');
     await press(/Add set/);
     await press(/^Complete set 1/);
@@ -234,7 +234,7 @@ describe('logging a missed day', { timeout: 30_000 }, () => {
     expect(live.workoutDate).toBe('2026-10-14');
     await press(/Minimise workout/);
     vi.setSystemTime(new Date('2026-10-14T17:20:00'));
-    await press(/Oct 12, 2026, Push missed/);
+    await press(/Oct 12, 2026\W+Push missed/);
     await press('Log workout');
     expect(readActiveWorkoutDraft()?.clientSessionId).toBe(live.clientSessionId);
     await press('Cancel & create new');
