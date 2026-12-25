@@ -251,6 +251,36 @@ describe('editing a past workout', () => {
     expect(toast()?.textContent).toContain('Workout saved');
   });
 
+  it('shows the saved workout on its calendar day while the figures are still the older ones', async () => {
+    const before = savedWorkout({ workout_date: today() });
+    const older = {
+      recommendation: null,
+      heatmap: [
+        {
+          workout_date: before.workout_date,
+          categories: [before.category],
+          workout_count: 1,
+          set_count: 1,
+          workouts: [{ ...before, exercises: [] }],
+        },
+      ],
+    } as unknown as DashboardData;
+    vi.mocked(api.dashboard).mockResolvedValueOnce(older);
+    await openCard([before]);
+    await act(async () => button('Edit', container.querySelector('.workout-actions')!).click());
+    vi.mocked(api.dashboard).mockImplementation(() => new Promise(() => undefined));
+    const saved = { ...before, duration_minutes: 150, notes: 'Felt strong' };
+    vi.mocked(api.updateWorkout).mockResolvedValue(saved);
+    vi.mocked(api.listWorkouts).mockResolvedValue([saved]);
+    await act(async () => type(notes(), 'Felt strong'));
+    await act(async () => button('Save', container).click());
+    await settle();
+    const day = () => container.querySelector<HTMLElement>(`[data-date="${before.workout_date}"]`);
+    await vi.waitFor(() => expect(day()).not.toBeNull());
+    await act(async () => day()!.click());
+    expect(document.querySelector('dialog[open]')!.textContent).toContain('2h 30min');
+  });
+
   it('stays in the editor with the changes when the save fails', async () => {
     vi.mocked(api.updateWorkout).mockRejectedValueOnce(new Error('Could not reach the server.'));
     await editSavedWorkout();

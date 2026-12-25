@@ -223,7 +223,7 @@ import {
 } from './homePendingReads';
 import { checkConnectionNow, isSavedCopy, isUsingSavedData } from './connectionStatus';
 import { PullRefresh } from './PullRefresh';
-import { useConfirmedSaves, useWithoutDeleted } from './useConfirmedSaves';
+import { useConfirmedSaves, useWithConfirmedSaves } from './useConfirmedSaves';
 import { primeBodyGoalsFromDevice } from './bodyScreenData';
 import { useBodyScreenPrefetch } from './useBodyScreenPrefetch';
 import { reloadPullRefreshParts } from './pullToRefresh';
@@ -504,11 +504,11 @@ function AppContent() {
   };
   const [readWorkouts, setWorkouts] = useState<TrackedWorkout[]>([]);
   const confirmedSaves = useConfirmedSaves(user?.id ?? null);
-  // What was read can be older than a deletion here, which stays out of every screen.
-  const { dashboard, workouts } = useWithoutDeleted(
+  // What was read can be older than a deletion or a change made here.
+  const { dashboard, workouts } = useWithConfirmedSaves(
     readDashboard,
     readWorkouts,
-    confirmedSaves.deletions,
+    confirmedSaves,
     exercises,
   );
   // Workouts and calendar days are loaded from this date onwards; older ones load on demand.
@@ -1908,7 +1908,7 @@ function AppContent() {
       finished: counts ? queued.finished : null,
       isNew: counts && resumedId === null,
       unlisted: true,
-      uncounted: counts,
+      uncounted: true,
       refresh: refreshGenerationRef.current,
     });
     setWorkouts((current) => upsertWorkoutByRecency(current, saved));

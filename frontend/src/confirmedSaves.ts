@@ -1,8 +1,9 @@
 import { captureAccountCacheScope } from './accountCacheScope';
 import type { FinishedWorkout } from './finishedWorkoutQueue';
 import { readOffline, writeOffline } from './offlineStore';
+import { calendarDay, placeDay } from './pendingWorkoutPreview';
 import { isStrengthWorkout } from './trainingSummary';
-import type { DashboardData, Exercise, TrackedWorkout } from './types';
+import type { DashboardData, Exercise, HeatmapDay, TrackedWorkout, WorkoutType } from './types';
 import { heatmapWithoutWorkouts } from './workoutDeletion';
 
 // A save leaves the finished-workout queue as soon as the server confirms it, but the lists and
@@ -92,6 +93,52 @@ export function dashboardWithoutDeleted(
   };
 }
 
+/** The calendar with a workout as it was saved since, on its day and at its place there. */
+function heatmapWithChange(
+  heatmap: HeatmapDay[],
+  workout: TrackedWorkout,
+  exercises: readonly Exercise[],
+  types: WorkoutType[],
+): HeatmapDay[] {
+  const isIt = ({ id }: { id: string }) => id === workout.id;
+  const before = heatmap.find((day) => day.workouts?.some(isIt));
+  if (!before) return heatmap;
+  const rest = heatmapWithoutWorkouts(heatmap, [workout.id], (name) =>
+    exercises.find((exercise) => exercise.name === name),
+  );
+  const date = workout.workout_date;
+  const day = calendarDay(
+    rest.find((item) => item.workout_date === date),
+    workout,
+    types,
+  );
+  const others = day.workouts.filter((item) => !isIt(item));
+  const place = before.workout_date === date ? before.workouts.findIndex(isIt) : others.length;
+  return placeDay(rest, {
+    ...day,
+    workouts: [...others.slice(0, place), ...day.workouts.filter(isIt), ...others.slice(place)],
+  });
+}
+
+/**
+ * A dashboard that can be older than these changes to saved workouts, with its calendar as they
+ * were saved. Its other figures follow with the server's answer.
+ */
+export function dashboardWithChanges(
+  dashboard: DashboardData,
+  saves: readonly ConfirmedSave[],
+  exercises: readonly Exercise[],
+  types: WorkoutType[],
+): DashboardData {
+  const { heatmap } = dashboard;
+  if (!heatmap) return dashboard;
+  const next = saves.reduce(
+    (days, save) => (save.isNew ? days : heatmapWithChange(days, save.workout, exercises, types)),
+    heatmap,
+  );
+  return next === heatmap ? dashboard : { ...dashboard, heatmap: next };
+}
+
 /** The reads that can include a confirmed save. */
 export type ConfirmingRead = 'dashboard' | 'workouts';
 
@@ -101,7 +148,8 @@ export function withConfirmedSave(
   save: ConfirmedSave,
 ): ConfirmedSave[] {
   const earlier = saves.find((item) => item.workout.id === save.workout.id);
-  const counting = earlier?.uncounted && !earlier.deleted && !save.uncounted ? earlier : save;
+  const edits = !save.finished && !save.deleted;
+  const counting = earlier?.uncounted && !earlier.deleted && edits ? earlier : save;
   return [
     ...saves.filter((item) => item.workout.id !== save.workout.id),
     { ...counting, workout: save.workout, unlisted: save.unlisted, refresh: save.refresh },

@@ -196,7 +196,7 @@ function displayTypes(workout: TrackedWorkout, types: WorkoutType[]): WorkoutTyp
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
 
-function calendarDay(
+export function calendarDay(
   current: HeatmapDay | undefined,
   workout: TrackedWorkout,
   types: WorkoutType[],
@@ -291,7 +291,7 @@ function weekDay(
 }
 
 /** Puts `day` in place of the same date, or at the newest end of a list ordered either way. */
-function placeDay<T extends { workout_date: string }>(days: T[], day: T): T[] {
+export function placeDay<T extends { workout_date: string }>(days: T[], day: T): T[] {
   const index = days.findIndex((item) => item.workout_date === day.workout_date);
   if (index >= 0) return days.map((item, position) => (position === index ? day : item));
   const newestFirst = days.length > 1 && days[0].workout_date > days[days.length - 1].workout_date;

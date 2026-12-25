@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   afterServerAnswer,
+  dashboardWithChanges,
   dashboardWithoutDeleted,
   deletedSave,
   ON_ITS_WAY,
@@ -12,6 +13,7 @@ import {
   type ConfirmingRead,
 } from './confirmedSaves';
 import type { DashboardData, Exercise, TrackedWorkout } from './types';
+import { useWorkoutTypes } from './workoutTypesContext';
 
 /** The saves the server confirmed that its lists or figures on this device may not hold yet. */
 export function useConfirmedSaves(userId: string | null) {
@@ -107,17 +109,25 @@ export function useConfirmedSaves(userId: string | null) {
   return { ...actions, uncounted, deletions };
 }
 
-/** The dashboard and the workouts as read, without what was deleted here since. */
-export function useWithoutDeleted(
+/** The dashboard and the workouts as read, with what was deleted or changed here since. */
+export function useWithConfirmedSaves(
   dashboard: DashboardData | null,
   workouts: TrackedWorkout[],
-  deletions: readonly ConfirmedSave[],
+  { deletions, uncounted }: Pick<ReturnType<typeof useConfirmedSaves>, 'deletions' | 'uncounted'>,
   exercises: readonly Exercise[],
 ) {
+  const { types } = useWorkoutTypes();
   return {
     dashboard: useMemo(
-      () => dashboard && dashboardWithoutDeleted(dashboard, deletions, exercises),
-      [dashboard, deletions, exercises],
+      () =>
+        dashboard &&
+        dashboardWithChanges(
+          dashboardWithoutDeleted(dashboard, deletions, exercises),
+          uncounted,
+          exercises,
+          types,
+        ),
+      [dashboard, deletions, exercises, types, uncounted],
     ),
     workouts: useMemo(() => workoutsWithoutDeleted(workouts, deletions), [deletions, workouts]),
   };

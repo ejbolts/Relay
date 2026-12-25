@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   afterServerAnswer,
+  dashboardWithChanges,
   dashboardWithoutDeleted,
   deletedSave,
   ON_ITS_WAY,
@@ -60,6 +61,10 @@ describe('what the server still has to include', () => {
       save('run', { workout: edited.workout, refresh: 3 }),
     ]);
     expect(withConfirmedSave([], edited)).toEqual([edited]);
+    const uncounted = { ...edited, uncounted: true };
+    expect(withConfirmedSave([save('run')], uncounted)).toEqual([
+      save('run', { workout: edited.workout, refresh: 3 }),
+    ]);
   });
 
   it('keeps a deletion in place of the save before it, until the server’s answers include it', () => {
@@ -80,7 +85,7 @@ describe('what the server still has to include', () => {
 });
 
 describe('what was read before a deletion', () => {
-  const movement = (kind: string) => ({ exercise: { kind } });
+  const movement = (kind: string) => ({ exercise: { kind }, sets: [] });
   const lift = { id: 'lift', movements: [movement('strength')] } as unknown as TrackedWorkout;
   const run = { id: 'run', movements: [movement('cardio')] } as unknown as TrackedWorkout;
   const entry = (id: string, category: string, set_count: number) => ({
@@ -126,6 +131,40 @@ describe('what was read before a deletion', () => {
     expect(dashboardWithoutDeleted(read, [counted], [])).toBe(read);
     const bare = { recommendation: null } as unknown as DashboardData;
     expect(dashboardWithoutDeleted(bare, [deletedSave(lift, 1)], [])).toBe(bare);
+  });
+
+  it('shows a changed one on the calendar as it was saved, at its own place', () => {
+    const changed = (changes: Partial<TrackedWorkout>) => ({
+      ...run,
+      name: 'Long run',
+      duration_minutes: 95,
+      workout_date: '2026-11-20',
+      ...changes,
+    });
+    const read = dashboard();
+    read.heatmap[0].workouts.reverse();
+    const edit = (workout: TrackedWorkout) => [{ ...deletedSave(workout, 1), deleted: undefined }];
+    const names = (next: DashboardData) =>
+      next.heatmap.map((item) => [
+        item.workout_date,
+        item.workout_count,
+        ...item.workouts.map(({ name, duration_minutes }) => [name, duration_minutes]),
+      ]);
+    const same = dashboardWithChanges(read, edit(changed({})), [], []);
+    expect(names(same)).toEqual([
+      ['2026-11-20', 2, ['Long run', 95], [undefined, undefined]],
+      ['2026-11-21', 1, [undefined, undefined]],
+    ]);
+    // To another day, which can be empty.
+    const moved = dashboardWithChanges(read, edit(changed({ workout_date: '2026-11-22' })), [], []);
+    expect(names(moved)).toEqual([
+      ['2026-11-20', 1, [undefined, undefined]],
+      ['2026-11-21', 1, [undefined, undefined]],
+      ['2026-11-22', 1, ['Long run', 95]],
+    ]);
+    // A new workout is counted elsewhere, and one the calendar has not loaded stays out of it.
+    expect(dashboardWithChanges(read, [{ ...edit(run)[0], isNew: true }], [], [])).toBe(read);
+    expect(dashboardWithChanges(read, edit(changed({ id: 'older' })), [], [])).toBe(read);
   });
 
   it('leaves it out of the list, until the server itself has listed again', () => {
