@@ -5,6 +5,7 @@ import {
   lowerIsBetter,
   personalBestProgressPoint,
   progressPointsForChart,
+  weeklyProgressPoints,
 } from './progressChart';
 import type { ProgressPoint } from './types';
 import { KG_TO_LB } from './weightUnits';
@@ -129,6 +130,21 @@ describe('the best of a lift that logs help', () => {
     // On any other lift the latest session at the best weight still counts.
     const lifted = [help('2026-01-02', 20, 12, 0.25), help('2026-01-03', 20, 8, 0.25)];
     expect(personalBestProgressPoint(lifted, 'best_weight_kg')?.workout_date).toBe('2026-01-03');
+  });
+
+  it('charts the least help of each week, and the heaviest set of any other lift', () => {
+    // Monday to Sunday, then the next Monday.
+    const week = [
+      help('2026-01-05', 20, 8, 0.75),
+      help('2026-01-07', 10, 5, 0.9),
+      help('2026-01-09', 10, 9, 0.9),
+      help('2026-01-11', 30, 12, 0.6),
+      help('2026-01-12', 40, 8, 0.5),
+    ];
+    const days = (lowest: boolean) =>
+      weeklyProgressPoints(week, 'best_weight_kg', lowest).map((item) => item.workout_date);
+    expect(days(true)).toEqual(['2026-01-09', '2026-01-12']);
+    expect(days(false)).toEqual(['2026-01-11', '2026-01-12']);
   });
 
   it('says no help in words', () => {

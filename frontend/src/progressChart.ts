@@ -1,5 +1,6 @@
 import { dateRangeForDates, type TimeRange } from './dateRanges';
 import { countedWeight, loadKind } from './relativeStrength';
+import { weeklyBestPoints } from './trainingSummary';
 import type { Exercise, ProgressPoint } from './types';
 import { formatWeight, type WeightUnit } from './weightUnits';
 
@@ -77,6 +78,13 @@ export function bestSetLabel(
       : `${approx}${formatWeight(point.best_weight_kg, unit)}`;
   return `${weight} × ${point.best_reps}`;
 }
+
+/** Each week's best session, by the same rule as the best of all of them. */
+export const weeklyProgressPoints = <T extends ProgressPoint>(
+  points: T[],
+  metric: ProgressMetric,
+  lowest: boolean,
+) => weeklyBestPoints(points, (point, best) => beatsPoint(point, best, metric, lowest));
 
 export function progressPointsForChart<T extends ProgressPoint>(
   points: T[],
