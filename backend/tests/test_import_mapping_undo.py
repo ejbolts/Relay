@@ -543,3 +543,43 @@ def test_undoing_many_workouts_takes_no_more_queries_than_undoing_a_few(client):
         counts.append(counter.count)
     # One by one, each workout took more than ten.
     assert counts[1] - counts[0] <= 2, counts
+
+
+def test_a_split_accepted_during_undo_retains_its_exercise(client, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor, wait
+
+    from fastapi.testclient import TestClient
+
+    from app import routines
+
+    batch = upload(client, csv_file(row(exercise="Hammer thing"))).json()
+    exercise_id = exercise(client, "Hammer thing")["id"]
+    validate = routines.validate_content
+    started = []
+
+    def undo_on_another_device():
+        device = TestClient(client.app)
+        device.cookies = client.cookies
+        try:
+            return undo(device, batch["batch_id"]).status_code
+        finally:
+            device.close()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+
+        def undo_after_validation(*args):
+            validate(*args)
+            # The undo ends here, or it waits for this save and ends after it.
+            started.append(pool.submit(undo_on_another_device))
+            wait(started, timeout=1)
+
+        monkeypatch.setattr(routines, "validate_content", undo_after_validation)
+        response = client.post("/api/routines", json=split_with(exercise_id))
+        completed = [item.result() for item in started]
+    assert completed == [200]
+    if response.status_code == 201:
+        assert response.json()["days"][0]["movements"], (completed, response.json())
+        saved = client.get("/api/routines").json()
+        assert saved[0]["days"][0]["movements"], (completed, saved)
+    else:
+        assert response.status_code in (409, 422, 503)
