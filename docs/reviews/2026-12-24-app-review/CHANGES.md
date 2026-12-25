@@ -680,7 +680,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** It says only "In progress" and "Ended", so choosing the other device drops sets nobody mentioned.
 - **Plan:** The list that already compares two open workouts also compares with the finished one. Builds on D17.
 - **Done when:** With one side ended, every set that would go is named before the choice, readable at every phone size.
-- **Status:** Corrected, in a second review.
+- **Status:** Pull request open: [#731](https://github.com/ejbolts/Relay/pull/731).
 
 ### D22. All changes together open as fast as before
 
