@@ -17,6 +17,7 @@ import {
 } from './workoutDraft';
 import { readStoredRestTimer, writeStoredRestTimer } from './liveRestTimer';
 import type { ActiveWorkoutDraft } from './workoutDraft';
+import { localDate } from './utils';
 import { createWorkoutSet } from './workoutSets';
 
 // Another device finishes the workout while this one, offline, has logged more in it. The whole
@@ -246,7 +247,7 @@ it('asks about sets logged offline when another device finished the workout, and
 
 it('keeps the running rest when the person keeps this device', async () => {
   finishedElsewhere([8]);
-  const draft = workout([8, 9, 10]);
+  const draft = { ...workout([8, 9, 10]), workoutDate: localDate() };
   writeActiveWorkoutDraft(draft);
   writeStoredRestTimer({
     sessionId: draft.clientSessionId!,
@@ -404,7 +405,7 @@ it('asks without the finished workout when that takes too long', async () => {
 
 it('opens a different finished version for review with its own sets', async () => {
   finishedElsewhere([8]);
-  const draft = workout([8, 9, 10]);
+  const draft = { ...workout([8, 9, 10]), workoutDate: localDate() };
   const payload = payloadOf(draft, { active_workout_revision: 5 });
   const pendingSave = { userId: user.id, workoutId: null, finishedAt: Date.now(), payload };
   expect(addFinishedWorkout({ ...draft, pendingSave })).toBe(true);

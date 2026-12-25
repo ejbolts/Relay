@@ -323,7 +323,7 @@ it('shows friend requests on Friends with a count, and keeps the search between 
   labelled('Accept Jamie Sample').focus();
   await click(labelled('Accept Jamie Sample'));
   expect(accept).toHaveBeenCalledWith('jamie');
-  await act(async () => new Promise((resolve) => requestAnimationFrame(resolve)));
+  await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
   expect(document.activeElement).toBe(host.querySelector('[aria-label="Find friends"]'));
   expect(host.textContent).not.toContain('Friend requests');
   expect(tab('Friends').querySelector('.segmented-badge')).toBeNull();

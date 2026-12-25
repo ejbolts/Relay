@@ -88,8 +88,9 @@ export function writeStoredRestTimer(
 }
 
 /**
- * The rest to show for `sessionId`, or for the workout that started then, after a reload: still counting down, paused, or finished
- * while the app was closed, which shows the "go" prompt for the next set.
+ * The rest to show for `sessionId` after a reload: still counting down, paused, or finished while
+ * the app was closed, which shows the "go" prompt for the next set. A workout kept over another
+ * device's version goes on under a new id, so the same `startedAt` counts as the same workout.
  */
 export function restoreRestTimer(
   stored: StoredRestTimer | null,

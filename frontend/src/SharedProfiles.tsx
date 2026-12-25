@@ -856,9 +856,9 @@ export function FindPanel({
     } catch (reason) {
       setActionError(authErrorMessage(reason));
     } finally {
+      // The person's row goes once the list is read again, and the button just used with it.
+      focusIfLost(panel.current);
       setBusyId(null);
-      // The person's row moves or goes, and its buttons with it.
-      window.requestAnimationFrame(() => focusIfLost(panel.current));
     }
   }
 

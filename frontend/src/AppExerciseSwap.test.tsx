@@ -478,7 +478,7 @@ describe('removing an exercise mid-workout', () => {
     await click(removeButton(1));
     toastButton('Undo')!.focus();
     await click(toastButton('Undo')!);
-    await act(async () => new Promise((resolve) => requestAnimationFrame(resolve)));
+    await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     expect(document.activeElement?.closest('.movement-card')).toBe(
       container.querySelectorAll('.movement-card')[1],
     );

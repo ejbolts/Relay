@@ -863,7 +863,7 @@ it('holds the place of "No previous session" on Home while the workouts are on t
   expect(line()?.textContent).toContain('No previous session of this type yet.');
   expect(line()?.classList.contains('is-pending')).toBe(true);
   expect(line()?.getAttribute('aria-hidden')).toBe('true');
-  await act(async () => workouts.resolve([]));
+  await act(async () => workouts.answer([]));
   expect(line()?.classList.contains('is-pending')).toBe(false);
   expect(line()?.hasAttribute('aria-hidden')).toBe(false);
 });
