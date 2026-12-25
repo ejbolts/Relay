@@ -324,6 +324,8 @@ export function finishedWorkoutInput(
         completed: item.completed,
       })),
       superset_key: movement.supersetKey,
+      ...(movement.cardioMetrics &&
+        movement.exercise.kind === 'cardio' && { cardio_metrics: movement.cardioMetrics }),
     })),
   };
 }

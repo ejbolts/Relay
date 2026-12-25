@@ -141,6 +141,10 @@ def check_account_total(
         raise refuse(user, name, message)
 
 
+# The note's length in CardioSessionCreate.
+CARDIO_NOTE_CHARACTERS = 2_000
+
+
 def _longest(values) -> int:
     return max((len(value) for value in values if value), default=0)
 
@@ -155,6 +159,9 @@ def check_workout_size(
     allowed_workout_note = limits.workout_note_characters
     allowed_exercise_note = limits.exercise_note_characters
     allowed_set_note = limits.set_note_characters
+    if len(payload.movements) == 1 and payload.movements[0].cardio_metrics is not None:
+        # The cardio form's note, sent as a workout: as long as POST /api/cardio takes it.
+        allowed_exercise_note = max(allowed_exercise_note, CARDIO_NOTE_CHARACTERS)
     if existing is not None:
         movements = existing.movements
         allowed_exercises = max(allowed_exercises, len(movements))

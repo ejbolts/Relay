@@ -47,4 +47,20 @@ describe('Home cardio goal card', () => {
     expect(render({ zone: 4, style: 'ring' })).toContain('Weekly goal reached');
     expect(render({ zone: null, style: 'progress' }, [])).toContain('Set a weekly goal in Cardio');
   });
+
+  it('does not ask for a goal while it is unknown whether there is one', () => {
+    const card = (missing: 'waiting' | 'failed', items: CardioGoalWeek[] = []) =>
+      renderToStaticMarkup(
+        <CardioGoalCard
+          goals={items}
+          settings={{ zone: null, style: 'progress' }}
+          daysLeft={null}
+          missing={missing}
+          onOpen={vi.fn()}
+        />,
+      );
+    expect(card('waiting')).toContain('Loading your cardio goals');
+    expect(card('failed')).toContain('Your cardio goals could not be loaded.');
+    expect(card('waiting', goals)).toContain('1 of 2 goals reached');
+  });
 });
