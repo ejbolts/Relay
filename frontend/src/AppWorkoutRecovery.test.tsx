@@ -3332,6 +3332,9 @@ describe('durable workout completion', () => {
   });
 
   it('sums up a resumed workout, with its new records, once it has saved again', async () => {
+    const earlier = remoteWorkout();
+    earlier.movements[0].sets[0].weight_kg = 75;
+    vi.mocked(api.listWorkouts).mockResolvedValue([earlier]);
     writeActiveWorkoutDraft(
       storedDraft({ resumingWorkoutId: 'existing', previousDurationMinutes: 35 }),
     );
@@ -3366,17 +3369,17 @@ describe('durable workout completion', () => {
       )!;
     expect(button('Share').disabled).toBe(true);
     expect(button('Resume workout').disabled).toBe(true);
+    // Named at once, as far as this device knows.
+    const lifts = () => finishedPopup()!.querySelector('.finished-workout-lifts')?.textContent;
+    expect(lifts()).toMatch(/^Bench press80\skg\s×\s8 · best since \d+\s\w+$/);
 
     const saved = { ...remoteWorkout(), id: 'existing' };
-    vi.mocked(api.listWorkouts).mockResolvedValue([saved]);
+    vi.mocked(api.listWorkouts).mockResolvedValue([saved, earlier]);
     await act(async () => save(saved));
     await vi.waitFor(() => expect(button('Share').disabled).toBe(false));
     expect(button('Resume workout').disabled).toBe(false);
-    await vi.waitFor(() =>
-      expect(finishedPopup()!.querySelector('.finished-workout-records')?.textContent).toContain(
-        bench.name,
-      ),
-    );
+    // The server knows it is a record: said in the same line, and nowhere else.
+    await vi.waitFor(() => expect(lifts()).toMatch(/^Bench pressRecord: 80\skg\s×\s8 · new best$/));
     expect(toasts()).toEqual([]);
   });
 
