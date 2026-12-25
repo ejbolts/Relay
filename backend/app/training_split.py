@@ -124,7 +124,6 @@ class SplitProgress:
     next_date: date
     # Past days whose planned workout was not done, with every type the day planned.
     missed: tuple[tuple[date, list[str]], ...] = ()
-    any_order_from: date | None = None
 
 
 class SplitDay(NamedTuple):
@@ -238,8 +237,7 @@ def follow_progress(
     # A day skipped after today's workout is logged takes effect tomorrow, where it is saved.
     if progressed and (shift := shift_on.get(today + timedelta(days=1))) is not None:
         index = shift.step
-    next_date = today + timedelta(days=1) if progressed else today
-    return SplitProgress(index, next_date, tuple(missed), any_order_from)
+    return SplitProgress(index, today + timedelta(days=1) if progressed else today, tuple(missed))
 
 
 def calendar_missed_days(
@@ -295,11 +293,10 @@ def split_progress(
 ) -> SplitProgress | None:
     if split.progression != "workouts":
         return None
-    from_day = first_any_order_day(db)
     if today < split.start_date:
-        return SplitProgress(0, split.start_date, any_order_from=from_day)
+        return SplitProgress(0, split.start_date)
     logged = logged_split_workouts(db, user_id, split.start_date, today)
-    return follow_progress(split, logged, today, shifts, from_day)
+    return follow_progress(split, logged, today, shifts, first_any_order_day(db))
 
 
 def split_read(
@@ -330,7 +327,7 @@ def split_read(
             if day >= since
         ],
         shift=shifts[-1] if shifts else None,
-        any_order_from=progress.any_order_from if progress else None,
+        any_order_from=first_any_order_day(db) if progress else None,
     )
 
 
