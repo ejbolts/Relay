@@ -269,6 +269,52 @@ describe('which lifts are listed', () => {
     ]);
   });
 
+  it('recognises a new working record matching a warm-up from before resume', () => {
+    const warmup = { ...setOf([105, 5]), warmup: true, set_type: 'warmup' as const };
+    const lifts = linesFor({
+      resumedWorkoutId: 'resumed',
+      workouts: [workout(9, bench, [warmup], 'resumed'), workout(1, bench, [setOf([100, 5])])],
+      movements: [draft(bench, [warmup, setOf([105, 5])])],
+    });
+    expect(said(lifts)).toEqual(['* Bench Press: 105 kg × 5 · beat 100 kg × 5']);
+  });
+
+  it.each([
+    ['a warm-up', { warmup: true, set_type: 'warmup' }],
+    ['a drop set', { set_type: 'drop' }],
+    ['a missed set', { failed: true, target_reps: 8 }],
+    ['a set not ticked', { completed: false }],
+  ] as const)('says that %s from before resume became a record', (_, was) => {
+    const before = workout(9, bench, [{ ...setOf([105, 5]), ...was }], 'resumed');
+    const lifts = linesFor({
+      resumedWorkoutId: 'resumed',
+      workouts: [before, workout(1, bench, [setOf([100, 5])])],
+      movements: [draft(bench, [setOf([105, 5])])],
+    });
+    expect(said(lifts)).toEqual(['* Bench Press: 105 kg × 5 · beat 100 kg × 5']);
+  });
+
+  it('counts sets with the same numbers before and after resume', () => {
+    // The record was the first of them, and was said then. The same weight on a machine that
+    // counts for more is a better lift, and comes after it.
+    const resumed = {
+      resumedWorkoutId: 'resumed',
+      factors: new Map([[bench.id, { heavy: 1.2 }]]),
+      workouts: [
+        workout(9, bench, [setOf([105, 5])], 'resumed'),
+        workout(1, bench, [setOf([100, 5])]),
+      ],
+    };
+    const twice = [setOf([105, 5]), setOf([105, 5])];
+    expect(linesFor({ ...resumed, movements: [draft(bench, twice)] })).toEqual([]);
+    const heavier = [setOf([105, 5]), setOf([105, 5, 'heavy'])];
+    expect(said(linesFor({ ...resumed, movements: [draft(bench, heavier)] }))).toHaveLength(1);
+    // A warm-up with those numbers is not the set that was said.
+    const warmup = { ...setOf([105, 5]), warmup: true, set_type: 'warmup' as const };
+    const warmed = [warmup, setOf([105, 5])];
+    expect(linesFor({ ...resumed, movements: [draft(bench, warmed)] })).toEqual([]);
+  });
+
   it('leaves out sets not ticked, warm-ups and missed reps', () => {
     const warmup = { ...setOf([120, 5]), set_type: 'warmup' as const, warmup: true };
     const missed = { ...setOf([130, 2]), failed: true, target_reps: 5 };
