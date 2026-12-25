@@ -407,7 +407,12 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
             youtube_credentials = decrypt_credentials(settings, youtube_connection)
         except YouTubeConnectionError:
             pass
-    profile_photo_filename = user.profile_photo_filename
+    # Nobody else saves from here on: a photo added after these lists are read would lose its row
+    # below and leave its files behind.
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    profile_photo_filename = db.scalar(
+        select(User.profile_photo_filename).where(User.id == user_id)
+    )
     photo_files = [
         (row.full_filename, row.thumbnail_filename)
         for row in db.execute(
@@ -486,8 +491,6 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
     session_events.changed(user_id)
     if requested:
         presence.hub.admin_requests_changed()
-    if youtube_credentials:
-        revoke_credentials(youtube_credentials)
 
     for full_filename, thumbnail_filename in photo_files:
         delete_machine_photo_files(settings, full_filename, thumbnail_filename)
@@ -499,6 +502,9 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
     if rest_timers is not None:
         for endpoint in endpoints:
             rest_timers.cancel_endpoint(endpoint)
+    # Last, as it waits for Google: the account's files are gone by then.
+    if youtube_credentials:
+        revoke_credentials(youtube_credentials)
 
 
 def browser_bootstrap_allowed(settings: Settings) -> bool:
@@ -847,6 +853,16 @@ def stop_badge_challenge(key: str, user: CurrentUser, db: DbDependency) -> Badge
     return stop_challenge(db, user, key)
 
 
+def current_profile_photo(db: Session, user: User) -> str | None:
+    """The photo this save replaces, which another device may have added since the request began.
+
+    Nobody else saves between this and the commit, so no photo is replaced unnoticed.
+    """
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    db.refresh(user, ["profile_photo_filename"])
+    return user.profile_photo_filename
+
+
 @profile_router.put("/photo", response_model=UserRead)
 def upload_profile_photo(
     user: CurrentUser,
@@ -867,9 +883,9 @@ def upload_profile_photo(
         )
     except PhotoValidationError as error:
         raise api_error(error.status_code, error.code, error.message) from error
-    previous = user.profile_photo_filename
-    user.profile_photo_filename = filename
     try:
+        previous = current_profile_photo(db, user)
+        user.profile_photo_filename = filename
         db.commit()
     except Exception:
         db.rollback()
@@ -882,7 +898,7 @@ def upload_profile_photo(
 
 @profile_router.delete("/photo", response_model=UserRead)
 def delete_profile_photo(user: CurrentUser, db: DbDependency, settings: AppSettings) -> UserRead:
-    previous = user.profile_photo_filename
+    previous = current_profile_photo(db, user)
     user.profile_photo_filename = None
     db.commit()
     delete_profile_photo_file(settings, previous)
