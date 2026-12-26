@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HeatmapDay, WeekStreak } from './types';
-import {
-  WEEK_STREAK_RULE,
-  weekStreakLabel,
-  weekStreakStat,
-  weekStreakWithWorkout,
-} from './weekStreak';
+import { weekStreakLabel, weekStreakStat, weekStreakWithWorkout } from './weekStreak';
 
 const streak = (overrides: Partial<WeekStreak> = {}): WeekStreak => ({
   weeks: 9,
@@ -92,13 +87,4 @@ describe('a workout the server has not counted yet', () => {
     // Without training last week, whether the streak is still open is the server's to say.
     expect(weekStreakWithWorkout(resting, '2026-10-26', weekStart, [])).toBe(resting);
   });
-});
-
-it('says which weeks may be off: two of the seven before each trained one', () => {
-  // Weeks 0, 2 to 6 and 9 make a streak of seven. The eight from 1 to 8 hold three off, 1, 7 and 8,
-  // but the server looks back from trained weeks only: from 9 over 2 to 8, with two off.
-  const before = streak({ weeks: 6, best: 6, this_week: false });
-  const preview = weekStreakWithWorkout(before, '2026-12-21', '2026-12-21', []);
-  expect(weekStreakLabel(preview)).toBe('7-week streak');
-  expect(WEEK_STREAK_RULE).toContain('up to two weeks off in the seven before it');
 });

@@ -48,7 +48,7 @@ def read(days, today=YEAR_END, week_start="monday"):
         ((30, 31, 32), (19, 30)),
         # Two, two, two and one, spread over the year.
         ((10, 11, 25, 26, 38, 39, 51), (45, 45)),
-        # Two weeks away, then ill five weeks later.
+        # Two weeks away, then ill five weeks later: week 38 looks back as far as 31, and finds two.
         ((30, 31, 37), (49, 49)),
         # Ill again a week sooner: the third week off in eight, so the first one is left behind.
         ((30, 31, 36), (19, 34)),
