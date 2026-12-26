@@ -1,0 +1,18 @@
+diff --git a/backend/tests/test_border_time_off.py b/backend/tests/test_border_time_off.py
+index ccac3d8e..32f6a1d4 100644
+--- a/backend/tests/test_border_time_off.py
++++ b/backend/tests/test_border_time_off.py
+@@ -341,3 +341,13 @@ def test_the_logged_day_borders_ask_more_of_each_tier():
+     assert [border.target for border in tiers] == [7, 30, 100] and spans == [21, 90, 200]
+     # Hundred Days always holds a Locked In: three windows of 90 days cover its 200.
+     assert ceil(200 / 90) * 29 < 100
++
++
++def test_monday_club_explains_which_eight_mondays_it_checks(client):
++    # Mondays 1 through 8 include three misses (1, 7 and 8). The next trained
++    # Monday, 9, looks back only as far as 2. Keep the award and explain why.
++    trained = [0, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14]
++    log_days(client.user["id"], weeks(trained, 1))
++    club = read(client, MONDAY + timedelta(weeks=14))["monday-club"]
++    assert club.unlocked and club.streak.best == 12
++    assert "in any eight" not in club.requirement
