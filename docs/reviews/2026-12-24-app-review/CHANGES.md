@@ -807,7 +807,7 @@ These start on a second machine, after the lists above. Each one is a fault that
   away without a word. The released app does this too.
 - **Plan:** The rule that decides whether to look first also counts later sets of the same session. Shared rule, same dialog.
 - **Done when:** The example asks before it saves, and random edits against the server's own record rule find no missed loss.
-- **Status:** Pull request open: [#757](https://github.com/ejbolts/Relay/pull/757), after #713, #728 and #741.
+- **Status:** Pull request open: [#757](https://github.com/ejbolts/Relay/pull/757), after #713 and #741.
 
 ### E11. The same pounds are never a record over themselves
 

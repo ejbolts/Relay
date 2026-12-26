@@ -3,7 +3,7 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
-- **26 Dec, 02:20 UTC:** the outside review of 16 more pull requests left two faults, both fixed by the second machine: E10
+- **26 Dec, 02:15 UTC:** the outside review of 16 more pull requests left two faults, both fixed by the second machine: E10
   (#757) and E11 (#758). 83 pull requests are open, all green. By number, with #678 last, there is still no conflict, and
   370 related server tests and 175 related web tests pass on everything together. Release #720 only together with #758.
 - **25 Dec, 16:30 UTC: finished.** 81 pull requests are open, #676 to #756, all green and without conflicts. The owner merges
