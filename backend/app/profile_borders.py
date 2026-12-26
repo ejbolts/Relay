@@ -43,7 +43,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from .cardio_estimates import is_on_foot
 from .exercise_aliases import canonical_exercise_name
+from .former_records import former_records
 from .imported_entries import imported_ids
+from .member_day import latest_day, member_today
 from .models import (
     BodyMeasurement,
     CardioSession,
@@ -629,7 +631,7 @@ def find_border(key: str | None, today: date | None = None) -> Border | None:
         return None
     if key in BORDERS_BY_KEY:
         return BORDERS_BY_KEY[key]
-    today = today or date.today()
+    today = today or member_today()
     if (match := EVENT_KEY.match(key)) and (event := EVENTS_BY_SLUG.get(match[1])):
         year = int(match[2])
         starts = event.window(year).starts
@@ -906,7 +908,7 @@ def counted_entries(
 
 def border_stats(db: Session, user: User, today: date | None = None) -> Stats:
     """The account's number for every border metric, from the history it logged in Relay."""
-    today = today or date.today()
+    today = today or member_today()
     return load_border_history(db, user, today).stats_on(today)
 
 
@@ -1153,6 +1155,23 @@ def load_border_history(
         # A deleted workout no longer dates an exercise's first log or best.
         movement_rows = [row for row in movement_rows if row[0] != without]
         strength_records = [row for row in strength_records if row[1] != without]
+    rival_days = old_rival_days(movement_rows, strength_records, skipped_workouts)
+    # Training from before the present record rule keeps what its records earned then, while the
+    # lift is still in the workout.
+    day_of = {(row[2], row[0]): row[1] for row in movement_rows}
+    if former_strength := [
+        (*record, day_of[record]) for record in former_records(db, user.id) if record in day_of
+    ]:
+        every = {*strength_records, *former_strength}
+        record_counts = [
+            (wid, day, count) for (wid, day), count in Counter(row[1:] for row in every).items()
+        ]
+        pr_sources = sorted({*pr_sources, *((day, wid) for _, wid, day in former_strength)})
+        rival_days += [
+            day
+            for day in old_rival_days(movement_rows, former_strength, skipped_workouts)
+            if day not in rival_days
+        ]
     return BorderHistory(
         week_of,
         workouts,
@@ -1176,7 +1195,7 @@ def load_border_history(
             if workout_id not in skipped_workouts
         ],
         workout_routines(movement_rows, skipped_workouts),
-        old_rival_days(movement_rows, strength_records, skipped_workouts),
+        rival_days,
         body_weights,
         lifting.set_body_weights,
         lifting.region_days,
@@ -1959,10 +1978,12 @@ def sync_unlock_dates(
     stale = (
         stored.keys() if checked_keys is None else stored.keys() & checked_keys
     ) - unlocked_keys
+    kept = still_earned(db, user, stale)
+    stale -= kept
     missing = [border for border in unlocked if border.key not in stored]
     if missing:
         # Every border that can be unlocked needs logged activity; today covers the rest.
-        dates = history.dates() or [date.today()]
+        dates = history.dates() or [member_today()]
         stats_on = cache(history.stats_on)
         for border in missing:
             if first_date := first_rule_date(border, history):
@@ -2009,7 +2030,21 @@ def sync_unlock_dates(
         user.profile_border = None
     if missing or stale:
         db.commit()
-    return {key: stored[key] for key in unlocked_keys}
+    return {key: stored[key] for key in unlocked_keys | kept}
+
+
+def still_earned(db: Session, user: User, keys: set[str]) -> set[str]:
+    """The borders among `keys` that training up to the latest day anywhere earns.
+
+    The account can be read in two days at once (see member_day): by another device, or by a
+    friend abroad. The one in the earlier day takes back nothing the later one has earned.
+    """
+    if not keys:
+        return set()
+    day = latest_day()
+    stats = load_border_history(db, user, day).stats_on(day)
+    borders = (find_border(key, day) for key in keys)
+    return {border.key for border in borders if border and is_unlocked(border, stats, user.sex)}
 
 
 def borders_for(
@@ -2021,7 +2056,7 @@ def borders_for(
     borders. Limited editions whose window has closed are listed only where they were earned.
     A caller that already loaded the account's history to `today` can pass it in.
     """
-    today = today or date.today()
+    today = today or member_today()
     history = history or load_border_history(db, user, today)
     stats = history.stats_on(today)
     unit = preferred_weight_unit(db, user.id)
@@ -2038,6 +2073,7 @@ def borders_for(
     for border, read in zip(catalogue, reads, strict=True):
         read.unlocked_on = dates.get(border.key)
         if read.unlocked_on is not None:
+            read.unlocked = True
             read.unlocked_workout_id = border_source(
                 history, sources, read.unlocked_on, border, user.sex
             )
@@ -2061,7 +2097,9 @@ def reconcile_worn_border(db: Session, user: User, history: BorderHistory) -> No
     if not key:
         return
     border = find_border(key)
-    if border and is_unlocked(border, history.stats_on(date.today()), user.sex):
+    if border and is_unlocked(border, history.stats_on(member_today()), user.sex):
+        return
+    if still_earned(db, user, {key}):
         return
     user.profile_border = None
     db.execute(
@@ -2075,10 +2113,9 @@ def can_wear(db: Session, user: User, key: str, today: date | None = None) -> bo
     border = find_border(key, today)
     if border is None:
         return False
-    today = today or date.today()
+    today = today or member_today()
     if border.window and border.window.status(today) == "upcoming":
         return False
     history = load_border_history(db, user, today)
     unlocked = is_unlocked(border, history.stats_on(today), user.sex)
-    sync_unlock_dates(db, user, history, [border] if unlocked else [], {key})
-    return unlocked
+    return key in sync_unlock_dates(db, user, history, [border] if unlocked else [], {key})

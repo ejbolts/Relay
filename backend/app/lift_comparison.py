@@ -25,6 +25,7 @@ from .auth import CurrentUser
 from .errors import api_error
 from .exercise_aliases import canonical_exercise_name
 from .exercise_merge import exercise_aliases
+from .member_day import member_today
 from .models import (
     Exercise,
     ExerciseKind,
@@ -111,7 +112,7 @@ def best_lifts(
     conditions = [
         TrainingWorkout.user_id.in_(user_ids),
         TrainingWorkout.is_sample.is_(False),
-        TrainingWorkout.workout_date <= date.today(),
+        TrainingWorkout.workout_date <= member_today(),
         Exercise.kind == ExerciseKind.STRENGTH,
         WorkoutSet.completed.is_(True),
         WorkoutSet.weight_kg > 0,

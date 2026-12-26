@@ -464,13 +464,7 @@ def test_cached_bodies_are_the_bytes_fastapi_sends(client, cleared_cache, monkey
 def test_a_new_day_or_process_changes_the_key(client, cleared_cache, monkeypatch):
     log_bench(client, 100)
     etag = fresh_etag(client, PERSONAL_RECORDS)
-
-    class Tomorrow(date):
-        @classmethod
-        def today(cls):
-            return date(2099, 1, 1)
-
-    monkeypatch.setattr(read_cache, "date", Tomorrow)
+    monkeypatch.setattr(read_cache, "member_today", lambda: date(2099, 1, 1))
     assert fresh_etag(client, PERSONAL_RECORDS) != etag
     monkeypatch.undo()
     assert fresh_etag(client, PERSONAL_RECORDS) == etag

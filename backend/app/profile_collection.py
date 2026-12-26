@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .errors import api_error
+from .member_day import member_today
 from .models import User
 from .profile_badges import BADGES, BadgeKind, BadgesRead, badges_for, sync_badges
 from .profile_borders import (
@@ -43,7 +44,7 @@ class ProfileCollectionRead(BaseModel):
 
 def collection_for(db: Session, user: User, today: date | None = None) -> ProfileCollectionRead:
     """The bodies of GET /api/profile/borders and /badges, from one load of the history."""
-    today = today or date.today()
+    today = today or member_today()
     history = read_border_history(db, user, today)
     return ProfileCollectionRead(
         borders=borders_for(db, user, today, history),
@@ -133,7 +134,7 @@ def collection_progress(
 
     An end after today is read as today; a range wholly after today has nothing in it.
     """
-    today = today or date.today()
+    today = today or member_today()
     if start > today:
         return CollectionProgressRead(start=start, end=end, earned=[], progressed=[])
     through = min(end, today)

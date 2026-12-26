@@ -63,9 +63,12 @@ const saved: TrackedWorkout = {
 };
 
 /** What the editor saves for it: through the same steps, untouched unless `change` does. */
-function edited(change: (input: WorkoutInput) => void = () => undefined): WorkoutInput {
+function edited(
+  change: (input: WorkoutInput) => void = () => undefined,
+  workout: TrackedWorkout = saved,
+): WorkoutInput {
   let key = 0;
-  const movements = savedWorkoutMovements(saved, () => `key-${(key += 1)}`);
+  const movements = savedWorkoutMovements(workout, () => `key-${(key += 1)}`);
   const input = finishedWorkoutInput(
     {
       movements,
@@ -158,6 +161,50 @@ describe('editCanCostAwards', () => {
     ['another machine', ({ sets }) => Object.assign(sets[2], { machine_photo_id: 'other' })],
   ])('asks for %s', (_, change) => {
     expect(inMovement(0, change)).toBe(true);
+  });
+
+  it('asks for another weight either way on a lift that logs help', () => {
+    const pullUp = movement('pull-up', [
+      { reps: 8, weight_kg: 20 },
+      { reps: 8, weight_kg: 0 },
+    ]);
+    pullUp.exercise = { ...pullUp.exercise, name: 'Assisted pull-up' };
+    const workout = { ...saved, movements: [pullUp] };
+    const asks = (index: number, fields: SetFields) =>
+      editCanCostAwards(
+        workout,
+        edited((input) => Object.assign(input.movements[0].sets[index], fields), workout),
+        { ...latest, workouts: [workout, day('2026-11-20', pullUp)] },
+      );
+    // More help can cost a record, less of it lowers the volume, and an empty weight says nothing.
+    expect(asks(0, { weight_kg: 60 })).toBe(true);
+    expect(asks(0, { weight_kg: 10 })).toBe(true);
+    expect(asks(1, { weight_kg: null })).toBe(true);
+    expect(asks(0, { reps: 9 })).toBe(false);
+    expect(asks(0, { notes: 'Strict' })).toBe(false);
+  });
+
+  it('asks for more reps than records compare, but not once they were past it', () => {
+    const reps = (from: number, to: number) => {
+      const workout = { ...saved, movements: [movement('bench', [{ reps: from, weight_kg: 20 }])] };
+      const more = edited(
+        (input) => Object.assign(input.movements[0].sets[0], { reps: to }),
+        workout,
+      );
+      return editCanCostAwards(workout, more, latest);
+    };
+    expect(reps(28, 32)).toBe(true);
+    expect(reps(28, 30)).toBe(false);
+    expect(reps(32, 40)).toBe(false);
+  });
+
+  it('asks for a distance that makes a run too fast to count', () => {
+    const over = (distance_km: number) =>
+      inMovement(1, ({ sets }) => Object.assign(sets[0], { distance_km }));
+    // 25 minutes: 10 km is 2:30 per km.
+    expect(over(10)).toBe(false);
+    expect(over(11)).toBe(true);
+    expect(over(52)).toBe(true);
   });
 
   it('asks for less cardio, and for a slower time over the same distance', () => {
@@ -283,6 +330,38 @@ describe('editCanCostAwards for more in the first session of an exercise', () =>
   ])('asks when an earlier session with %s may have left no best', (_, fields) => {
     const before = day('2026-11-20', movement('bench', [{ reps: 5, weight_kg: 95, ...fields }]));
     expect(inMovement(0, heavier, { ...latest, workouts: [saved, before] })).toBe(true);
+  });
+
+  it('asks when only some of its sets have a body weight, whatever came before', () => {
+    const sets = [
+      { reps: 5, weight_kg: 60 },
+      { reps: 5, weight_kg: 105, bodyweight_kg: null },
+    ];
+    const workout = { ...saved, movements: [movement('bench', sets)] };
+    const more = edited(({ movements }) => {
+      movements[0].sets[0].weight_kg = 110;
+    }, workout);
+    expect(editCanCostAwards(workout, more, latest)).toBe(true);
+  });
+
+  it.each<[string, Partial<Exercise>, number | null, boolean]>([
+    ['an empty weight is a best', { equipment: 'Bodyweight' }, null, false],
+    ['help is a best', { name: 'Assisted pull-up' }, 20, false],
+    ['as much help as the body is none', { name: 'Assisted pull-up' }, 80, true],
+  ])('knows a best on pull-ups: %s', (_, exercise, weight_kg, asks) => {
+    const pullUp = (...reps: number[]) => {
+      const item = movement(
+        'pull-up',
+        reps.map((count) => ({ reps: count, weight_kg })),
+      );
+      return { ...item, exercise: { ...item.exercise, ...exercise } };
+    };
+    const workout = { ...saved, movements: [pullUp(5, 8)] };
+    const more = edited(({ movements }) => {
+      movements[0].sets[0].reps = 9;
+    }, workout);
+    const held = { ...latest, workouts: [workout, day('2026-11-20', pullUp(5))] };
+    expect(editCanCostAwards(workout, more, held)).toBe(asks);
   });
 });
 
