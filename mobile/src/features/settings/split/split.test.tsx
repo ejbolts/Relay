@@ -161,6 +161,16 @@ async function show(element: ReactElement) {
   );
 }
 
+/**
+ * Opens the exercise picker for the open day. Its button is off until the exercise list has
+ * loaded, and pressing it before that does nothing.
+ */
+async function pressAddExercise() {
+  const button = () => screen.getAllByRole('button', { name: 'Add exercise' })[0];
+  await waitFor(() => expect(button()).toBeEnabled(), { timeout: 5000 });
+  await fireEvent.press(button());
+}
+
 describe('the split library', () => {
   it('leads with the active split and its week, collapses exercises by default, and marks saved templates', async () => {
     await show(<SplitLibraryScreen />);
@@ -397,9 +407,8 @@ describe('the split editor', () => {
   it('picks existing exercises only, as the web routine editor does', async () => {
     mockParams = { id: 'ppl' };
     await show(<SplitEditorScreen />);
-    await fireEvent.press((await screen.findAllByRole('button', { name: 'Add exercise' }))[0]);
-    // The picker sheet can take over a second to mount while the whole suite runs.
-    const search = await screen.findByLabelText('Search exercises', {}, { timeout: 4000 });
+    await pressAddExercise();
+    const search = await screen.findByLabelText('Search exercises');
     await fireEvent.changeText(search, 'Zercher');
     expect(screen.queryByRole('button', { name: 'Create new exercise' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Create / })).toBeNull();
@@ -570,10 +579,8 @@ describe('the splits setup guide', () => {
     expect(coachHighlight()).toBe('split.days');
     // Next waits until a day plans an exercise.
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-    await fireEvent.press((await screen.findAllByRole('button', { name: 'Add exercise' }))[0]);
-    await fireEvent.press(
-      await screen.findByRole('checkbox', { name: 'Bench press' }, { timeout: 4000 }),
-    );
+    await pressAddExercise();
+    await fireEvent.press(await screen.findByRole('checkbox', { name: 'Bench press' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Add 1' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText('Give an exercise a rep range')).toBeTruthy();

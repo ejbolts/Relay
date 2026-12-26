@@ -88,6 +88,8 @@ jest.mock('../../ui/prompts', () => ({
 jest.mock('../../ui/Toast', () => ({
   showToast: jest.fn(),
   ToastHost: () => null,
+  // The logger's tips ask this every half second while it is open.
+  toastShowing: () => false,
   toastAccount: () => mockAccount,
   toastAccountFor: () => mockAccount,
   isToastAccountCurrent: (account: string) => account === mockAccount,
