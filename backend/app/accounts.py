@@ -7,8 +7,10 @@ import re
 import shutil
 import threading
 from datetime import date, datetime
+from functools import partial
 from typing import Annotated, Literal
 
+from anyio import from_thread
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
@@ -53,6 +55,7 @@ from .config import Settings
 from .database import get_db
 from .errors import api_error
 from .expo_push import remove_account_tokens, remove_session_tokens
+from .member_day import member_today
 from .models import (
     AccountBackup,
     ActiveWorkoutReminder,
@@ -337,14 +340,13 @@ def claim_legacy_data(db: Session, user: User) -> None:
 
 
 def seed_new_account(db: Session, settings: Settings, user: User) -> None:
-    """Give a new account the default exercise catalog and, optionally, sample data."""
+    """Give a new account the default exercise catalog and, optionally, sample data (no commit)."""
     seed_default_exercises(db, user.id)
     if settings.seed_sample_data and seed_sample_workouts(db, user.id):
         seed_sample_body_measurements(db, user.id)
         sync_all_workout_cardio_sessions(db, user.id)
         rebuild_personal_records(db, user.id)
         bump_workout_cache_revision(db, user.id)
-        db.commit()
 
 
 def create_user(
@@ -355,7 +357,7 @@ def create_user(
     display_name: str,
     password: str,
     force_admin: bool = False,
-) -> User:
+) -> UserRead:
     """Create an account. The first account becomes admin and claims all legacy data."""
     username = normalize_username(username)
     password_hash = hash_password(password)
@@ -383,12 +385,16 @@ def create_user(
             # A unique starting revision stops one account's cached snapshot from ever being
             # mistaken for another's on a shared browser.
             bump_workout_cache_revision(db, user.id)
-            db.commit()
+            db.flush()
         except IntegrityError as error:
             db.rollback()
             raise UsernameTakenError from error
-    seed_new_account(db, settings, user)
-    return user
+        seed_new_account(db, settings, user)
+        answer = user_to_read(db, user, settings)
+        # The only commit, and the last step that can fail: a refused sign-up leaves nothing
+        # behind, so the username is still free when it is sent again.
+        db.commit()
+    return answer
 
 
 def delete_account(db: Session, settings: Settings, user: User, app_state=None) -> None:
@@ -573,7 +579,7 @@ def register(
             throttle.record_failure(ip_key)
             raise api_error(403, "invalid_invite_code", "That invite code is not valid.")
     try:
-        user = create_user(
+        return create_user(
             db,
             settings,
             username=payload.username,
@@ -586,7 +592,6 @@ def register(
         ) from error
     except DisplayNameTakenError as error:
         raise display_name_taken() from error
-    return user_to_read(db, user, settings)
 
 
 @auth_router.post("/login", response_model=LoginRead)
@@ -750,7 +755,7 @@ def update_profile(
 def profile_borders(
     request: Request, response: Response, user: CurrentUser, db: DbDependency
 ) -> Response:
-    today = date.today()
+    today: date = member_today()
     return conditional_read(
         request,
         response,
@@ -805,7 +810,7 @@ class BadgePins(BaseModel):
 def profile_badges(
     request: Request, response: Response, user: CurrentUser, db: DbDependency
 ) -> Response:
-    today = date.today()
+    today: date = member_today()
     return conditional_read(
         request,
         response,
@@ -844,7 +849,7 @@ def stop_badge_challenge(key: str, user: CurrentUser, db: DbDependency) -> Badge
 
 
 @profile_router.put("/photo", response_model=UserRead)
-async def upload_profile_photo(
+def upload_profile_photo(
     user: CurrentUser,
     db: DbDependency,
     settings: AppSettings,
@@ -852,8 +857,14 @@ async def upload_profile_photo(
 ) -> UserRead:
     limits = load_account_limits(db, settings)
     try:
-        filename = await store_profile_photo(
-            upload=file, settings=settings, max_bytes=limits.photo_upload_megabytes * 1024 * 1024
+        # This handler waits for the database, so it keeps to a worker thread.
+        filename = from_thread.run(
+            partial(
+                store_profile_photo,
+                upload=file,
+                settings=settings,
+                max_bytes=limits.photo_upload_megabytes * 1024 * 1024,
+            )
         )
     except PhotoValidationError as error:
         raise api_error(error.status_code, error.code, error.message) from error

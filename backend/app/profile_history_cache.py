@@ -41,13 +41,22 @@ _lock = Lock()
 _recent: OrderedDict[str, Entry] = OrderedDict()
 
 
-def _size(value: object) -> int:
-    """Conservative retained size, counting even repeated dates, identifiers and rows."""
-    size = getsizeof(value)
-    if isinstance(value, (list, tuple, frozenset)):
-        size += sum(map(_size, value))
-    elif isinstance(value, dict):
-        size += sum(map(_size, value.keys())) + sum(map(_size, value.values()))
+def _size(history: object) -> int:
+    """Retained size, counting each object once however many rows hold it."""
+    size = 0
+    seen: set[int] = set()
+    waiting = [history]
+    while waiting:
+        value = waiting.pop()
+        if id(value) in seen:
+            continue
+        seen.add(id(value))
+        size += getsizeof(value)
+        if isinstance(value, dict):
+            waiting.extend(value.keys())
+            waiting.extend(value.values())
+        elif isinstance(value, (list, tuple, frozenset)):
+            waiting.extend(value)
     return size
 
 

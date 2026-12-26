@@ -16,6 +16,7 @@ import {
   useState,
 } from 'react';
 import type { ContextType, ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ApiError,
   api,
@@ -177,6 +178,7 @@ import { PendingWorkoutSaveCard } from './PendingWorkoutSaveCard';
 import { AppNoticesContext, useAppNotices, useAppNoticesContext } from './appNotices';
 import { launchPromptAllowed, type LaunchPrompt } from './launchPrompts';
 import { useWorkoutConflictPrompt, WorkoutEditDiscarded } from './useWorkoutConflictPrompt';
+import { WorkoutEditKeptOpen } from './editAwardLoss';
 import { loggerSessionKey, nextLoggerSession, type LoggerSession } from './loggerSession';
 import { LiveWorkoutSheet, FinishedWorkoutPopup } from './lazyScreens';
 import { multiMachineExerciseId } from './machineUsage';
@@ -1759,7 +1761,10 @@ function AppContent() {
         wasEditing || resumedId ? 'Saving workout changes…' : 'Saving workout…',
         () =>
           editingWorkout
-            ? conflictPrompt.saveEdit(editingWorkout, payload)
+            ? conflictPrompt.saveEdit(editingWorkout, payload, {
+                workouts,
+                since: historyStartRef.current,
+              })
             : resumedId
               ? api.updateWorkout(resumedId, payload)
               : api.createWorkout(payload),
@@ -1771,6 +1776,11 @@ function AppContent() {
         leaveWorkoutEditor();
         void refreshData({ silent: true });
         return;
+      }
+      if (error instanceof WorkoutEditKeptOpen) {
+        // They may have left while the server was looking. Shown before the editor takes focus.
+        flushSync(() => setTab('log'));
+        throw error;
       }
       if (currentTabRef.current !== 'log')
         showToast({
