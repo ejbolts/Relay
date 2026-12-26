@@ -7,7 +7,7 @@ count, so nothing earned before celebrations existed, or before the account was 
 
 A border or badge whose training is deleted loses its row, so earning it again is celebrated
 again. The app says which day each one it showed was earned, so word of the first that arrives late
-doesn't hide the second.
+doesn't hide one earned on another day.
 """
 
 from __future__ import annotations
