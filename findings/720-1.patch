@@ -1,0 +1,17 @@
+diff --git a/backend/tests/test_record_rule.py b/backend/tests/test_record_rule.py
+index 78d43512..477fa296 100644
+--- a/backend/tests/test_record_rule.py
++++ b/backend/tests/test_record_rule.py
+@@ -478,3 +478,12 @@ def test_a_warmup_or_missed_empty_set_is_still_no_record(client):
+         ],
+     )
+     assert record_values(client) == {}
++
++
++def test_repeating_167_lb_after_a_typed_set_is_not_a_record(client):
++    name = "Sample Press"
++    make(client, name)
++    typed = 167 / 2.2046226218
++    log(client, START, {name: (typed, 8)})
++    imported = log(client, START + timedelta(days=1), {name: (round(typed, 3), 8)})
++    assert imported not in record_values(client)
