@@ -216,13 +216,14 @@ def test_the_texts_say_what_each_border_asks(client):
         "seven-straight": "Log a workout, cardio or weigh-in on 7 days within any three weeks",
         "locked-in": "Log a workout, cardio or weigh-in on 30 days within any 90 days",
         "hundred-days": "Log a workout, cardio or weigh-in on 100 days within any 200 days",
-        "monday-club": "Train on 12 Mondays, each with up to two missed in the seven before it",
-        "iron-habit": "Work out 4 or more days a week for 16 weeks, "
-        "each with up to two lighter weeks in the seven before it",
-        "iron-legion": "Work out 5 or more days a week for 26 weeks, "
-        "each with up to two lighter weeks in the seven before it",
-        "four-seasons": "Train on 4 or more days a month for 12 months, "
-        "each with up to two missed in the eleven before it",
+        "monday-club": "Train on 12 Mondays. "
+        "Once you start, you can miss up to two of the seven before each one.",
+        "iron-habit": "Work out 4 or more days a week for 16 weeks. "
+        "Once you start, up to two of the seven before each one can be lighter.",
+        "iron-legion": "Work out 5 or more days a week for 26 weeks. "
+        "Once you start, up to two of the seven before each one can be lighter.",
+        "four-seasons": "Train on 4 or more days a month for 12 months. "
+        "Once you start, you can miss up to two of the eleven before each one.",
     }
 
 
@@ -351,5 +352,5 @@ def test_monday_club_explains_which_mondays_may_be_missed(client):
     club = read(client, MONDAY + timedelta(weeks=14))["monday-club"]
     assert club.unlocked and club.streak.best == 12
     assert club.requirement == (
-        "Train on 12 Mondays, each with up to two missed in the seven before it"
+        "Train on 12 Mondays. Once you start, you can miss up to two of the seven before each one."
     )
