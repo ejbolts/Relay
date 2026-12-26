@@ -13,10 +13,10 @@ Seven borders asked for training or logging without a single gap. One rest day, 
 | Seven Strong (was Seven Straight) | 7 logged days in a row | 7 within any three weeks |
 | Locked In | 30 in a row | 30 within any 90 days |
 | Hundred Days | 100 in a row | 100 within any 200 days |
-| Monday Club (was Never Miss a Monday) | 12 Mondays in a row | 12, up to two missed in any eight |
-| Iron Habit | 16 weeks of 4+ days in a row | 16 such weeks, up to two lighter in any eight |
-| Iron Legion | 26 weeks of 5+ days in a row | 26 such weeks, up to two lighter in any eight |
-| Four Seasons | 12 months of 4+ days in a row | 12 such months, up to two missed in any twelve |
+| Monday Club (was Never Miss a Monday) | 12 Mondays in a row | 12; once you start, up to two of the seven before each one can be missed |
+| Iron Habit | 16 weeks of 4+ days in a row | 16 such weeks; up to two of the seven before each one can be lighter |
+| Iron Legion | 26 weeks of 5+ days in a row | 26 such weeks; up to two of the seven before each one can be lighter |
+| Four Seasons | 12 months of 4+ days in a row | 12 such months; up to two of the eleven before each one can be missed |
 
 **Everybody keeps what they earned.** Every new rule is wider than the old one, so whoever met the old rule meets the new one. A held border keeps its date and stays worn or pinned. Holders who have not opened their Collection yet get the date of the old rule.
 
@@ -30,7 +30,7 @@ The same person: before, one missed day put them back to 0 of 100.
 
 | Monday Club | Four Seasons, dark |
 | --- | --- |
-| <img width="250" alt="Monday Club at 2 of 12 Mondays" src="collection-monday-club-after-390x844.jpg"> | <img width="250" alt="Four Seasons at 3 of 12 months" src="collection-four-seasons-after-dark-390x844.jpg"> |
+| <img width="250" alt="Monday Club at 2 of 12 Mondays" src="collection-monday-club-wording-390x844.jpg"> | <img width="250" alt="Four Seasons at 3 of 12 months" src="collection-four-seasons-wording-dark-390x844.jpg"> |
 
 ## How it was checked
 
