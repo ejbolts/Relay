@@ -792,6 +792,19 @@ it.each([
   expect(outline.classList.contains('today-screen')).toBe(false);
 });
 
+it('does not call the log empty under cardio saved without a workout', async () => {
+  vi.mocked(api.dashboard).mockResolvedValue({
+    ...dashboard,
+    total_cardio_sessions: 1,
+    cardio_dates_without_workout: [localDate()],
+  } as unknown as DashboardData);
+  await open(await signedIn('rev-1'));
+  await openTab('Training');
+  expect(host.textContent).toContain('1 cardio logged');
+  expect(host.textContent).toContain('No workouts yet');
+  expect(host.textContent).not.toContain('Your log is empty');
+});
+
 it('keeps an account with nothing in it as it was', async () => {
   await open(await signedIn('rev-1'));
   expect(problem()).toBeUndefined();

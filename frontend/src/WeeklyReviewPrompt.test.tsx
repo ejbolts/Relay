@@ -102,6 +102,18 @@ it('opens last week once at the start of a new week and remembers that it did', 
   expect(popup()).toBeNull();
 });
 
+it('opens after a week with only cardio saved without a workout', async () => {
+  await render({ workouts: [], records: [] });
+  expect(popup()).toBeNull();
+  await render({
+    workouts: [],
+    records: [],
+    dashboard: { ...dashboard(), cardio_dates_without_workout: ['2026-11-04'] },
+  });
+  expect(popup()?.textContent).toContain('Workouts0');
+  expect(popup()?.textContent).toContain('Zone 240 / 150 min');
+});
+
 it('does not open again in a later session of the same week', async () => {
   markWeeklyReviewShown(`user-${account}`, '2026-11-09');
   await render();

@@ -74,6 +74,7 @@ function shown(
   return {
     card: card?.querySelector('strong')?.textContent,
     average: card?.querySelector('em')?.textContent,
+    bars: card?.querySelectorAll('.pulse-sparkbars i').length,
     line: page(false).textContent?.match(/\d+ workouts?( · \d+ cardio)?/)?.[0] ?? null,
   };
 }
@@ -107,8 +108,16 @@ it('says 0 only once everything that could hold cardio is here', () => {
     average: '8-wk avg –',
   });
   // One is known from the workouts, but there may be more.
-  expect(shown(null, [ran], { dashboard: 'failed' }).card).toBe('–');
-  expect(shown(dashboard([]), [ran]).card).toBe('1');
+  expect(shown(null, [ran], { dashboard: 'failed' })).toMatchObject({
+    card: '–',
+    bars: 0,
+    line: '0 workouts',
+  });
+  expect(shown(dashboard([]), [ran])).toMatchObject({
+    card: '1',
+    bars: 8,
+    line: '0 workouts · 1 cardio',
+  });
   expect(shown(days, [], { workouts: 'waiting' })).toMatchObject({ card: 'Loading', line: null });
   expect(shown(days, [], { workouts: 'failed' })).toMatchObject({ card: '–', line: null });
 });

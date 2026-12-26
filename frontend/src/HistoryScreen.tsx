@@ -802,7 +802,7 @@ export function HistoryScreen({
                 homeReads?.wait === 'opening' && <LoadingState message="Loading your workouts…" />}
               {!dashboardMissing && !workoutsMissing && !workouts.length && !hasOlder && (
                 <EmptyState
-                  title="Your log is empty"
+                  title={cardioTotal ? 'No workouts yet' : 'Your log is empty'}
                   body="Your completed workouts will show up here."
                   action="Start a workout"
                   onAction={() => onStartWorkout()}
