@@ -2,7 +2,7 @@
 import { act, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useFlipAnimation, useHeightAnimation } from './motionHooks';
+import { afterHeightGlide, useFlipAnimation, useHeightAnimation } from './motionHooks';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -133,5 +133,40 @@ describe('useHeightAnimation', () => {
     await act(async () => setRows(3));
     document.documentElement.removeAttribute('data-reduce-motion');
     expect(animate).not.toHaveBeenCalled();
+  });
+});
+
+describe('afterHeightGlide', () => {
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+
+  afterEach(() => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations;
+  });
+
+  it('waits for the glide of a card around the element, and can be called off', async () => {
+    let finish = () => {};
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const running = [
+      { id: 'height', finished },
+      { id: 'other', finished: new Promise(() => {}) },
+    ];
+    Object.assign(HTMLElement.prototype, {
+      getAnimations(this: HTMLElement) {
+        return this === container ? running : [];
+      },
+    });
+    const inside = container.appendChild(document.createElement('div'));
+    const then = vi.fn();
+    const calledOff = vi.fn();
+    afterHeightGlide(inside, then);
+    afterHeightGlide(inside, calledOff)();
+    await settle();
+    expect(then).not.toHaveBeenCalled();
+    finish();
+    await settle();
+    expect(then).toHaveBeenCalledOnce();
+    expect(calledOff).not.toHaveBeenCalled();
   });
 });

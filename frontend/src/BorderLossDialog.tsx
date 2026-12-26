@@ -19,21 +19,29 @@ const NO_USER: AvatarUser = {
 
 const METALS = { 1: 'Bronze', 2: 'Silver', 3: 'Gold' } as const;
 
+const WORDING = {
+  delete: { title: 'Delete this workout?', keep: 'Keep workout', confirm: 'Delete workout' },
+  save: { title: 'Save these changes?', keep: 'Keep editing', confirm: 'Save anyway' },
+} as const;
+
 /**
- * Confirms deleting a workout that is holding up borders or badges the account has. Most people
- * know them by sight rather than by name, so each border is shown around the account's own photo
- * and each badge as its medal.
+ * Confirms deleting or correcting a workout that is holding up borders or badges the account has.
+ * Most people know them by sight rather than by name, so each border is shown around the account's
+ * own photo and each badge as its medal.
  */
 export function BorderLossDialog({
+  action = 'delete',
   borders,
   badges = [],
   returnFocus,
   onCancel,
   onConfirm,
 }: {
-  /** The borders the delete would take away, in the order the app lists them. */
+  /** What it asks about: deleting the workout, or saving changes to it. */
+  action?: keyof typeof WORDING;
+  /** The borders that would go, in the order the app lists them. */
   borders: LostBorder[];
-  /** The badges it would take away, after the borders. */
+  /** The badges that would go, after the borders. */
   badges?: LostBadge[];
   /** The control to focus again on closing, when the step this replaced opened from it. */
   returnFocus?: RefObject<HTMLElement | null>;
@@ -42,10 +50,11 @@ export function BorderLossDialog({
 }) {
   const user = useUserSession().user ?? NO_USER;
   const messageId = useId();
+  const wording = WORDING[action];
 
   return (
     <PopupDialog
-      title="Delete this workout?"
+      title={wording.title}
       role="alertdialog"
       className="border-loss-dialog"
       describedBy={messageId}
@@ -54,14 +63,14 @@ export function BorderLossDialog({
       actions={
         <>
           <button type="button" className="keep-workout-button" autoFocus onClick={onCancel}>
-            Keep workout
+            {wording.keep}
           </button>
           <button
             type="button"
             className="popup-primary-action is-danger delete-workout-button"
             onClick={onConfirm}
           >
-            Delete workout
+            {wording.confirm}
           </button>
         </>
       }

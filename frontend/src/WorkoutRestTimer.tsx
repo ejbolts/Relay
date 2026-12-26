@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
-import { restOvertimeLabel, type RestNextSet } from './restComplete';
+import type { RestNextSet } from './restComplete';
+import { RestOvertime, RingingBell } from './RestOvertime';
 import { restTimerProgress } from './restProgress';
 import { useRestSecondsShown } from './restTimer';
 import { formatSeconds } from './utils';
@@ -50,6 +51,7 @@ export function WorkoutHeaderMeta({
   onTogglePause,
   onEditTime,
 }: {
+  /** A fixed time. Without it or a live clock, a time can still be added. */
   durationLabel?: string;
   liveClock?: LiveWorkoutClock;
   paused?: boolean;
@@ -62,15 +64,19 @@ export function WorkoutHeaderMeta({
     ? paused
       ? formatSeconds(liveSeconds)
       : `Live ${formatSeconds(liveSeconds)}`
-    : (durationLabel ?? '');
+    : (durationLabel ?? (onEditTime ? 'Add time' : ''));
   const label = `${paused ? 'Resume' : 'Pause'} workout`;
   return (
-    <span className={`workout-header-meta${paused ? ' is-paused' : ''}`}>
+    <span
+      className={`workout-header-meta${paused ? ' is-paused' : liveClock ? '' : ' is-untimed'}`}
+    >
       {onEditTime ? (
         <button
           type="button"
           className="workout-header-duration workout-header-time-button"
-          aria-label={`Correct workout time, ${resolvedLabel}`}
+          aria-label={
+            liveClock || durationLabel ? `Correct workout time, ${resolvedLabel}` : undefined
+          }
           onClick={onEditTime}
         >
           {resolvedLabel}
@@ -265,25 +271,6 @@ export function WorkoutTimerDock({
       </strong>
     </button>
   );
-}
-
-/** The bell icon, ringing in short bursts (still when motion is reduced). */
-export function RingingBell() {
-  return (
-    <span className="ringing-bell" aria-hidden="true">
-      <Icon name="bell" />
-    </span>
-  );
-}
-
-/** Time since the rest ended, such as "+0:12", updated every second. */
-export function RestOvertime({ endedAt, className }: { endedAt: number; className?: string }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  return <strong className={className}>{restOvertimeLabel(endedAt, now)}</strong>;
 }
 
 /**

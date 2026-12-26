@@ -66,6 +66,13 @@ export const VISIBILITY_CONFIRM: Record<ProfileVisibility, string> = {
   public: 'Make my profile public',
 };
 
+/** What still applies while another visibility waits for its confirm button. */
+export const VISIBILITY_UNCHANGED: Record<ProfileVisibility, string> = {
+  private: 'Not changed yet. Your profile is still private.',
+  followers: 'Not changed yet. Your profile is still friends only.',
+  public: 'Not changed yet. Your profile is still public.',
+};
+
 export const LIVE_OPTIONS: Array<{ key: LiveChoice; label: string }> = [
   { key: 'share_online_status', label: 'Online status' },
   { key: 'share_live_workouts', label: 'Live workouts' },
@@ -99,6 +106,14 @@ export function choicesFrom(settings: SharingSettings): SharingChoices {
     share_online_status: settings.share_online_status,
     share_live_workouts: settings.share_live_workouts,
   };
+}
+
+/** Whether the server holds exactly these choices, when a save's own answer never arrived. */
+export function choicesStored(settings: SharingSettings, choices: SharingChoices): boolean {
+  const stored = choicesFrom(settings);
+  return (Object.keys(stored) as Array<keyof SharingChoices>).every(
+    (key) => stored[key] === choices[key],
+  );
 }
 
 /**

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, revisionAfterSave, SAVED_COPY_AFTER_MS } from './api';
+import { api, ApiError, isConnectionFailure, revisionAfterSave, SAVED_COPY_AFTER_MS } from './api';
 import {
   connectionState,
   isSavedCopy,
@@ -10,6 +10,7 @@ import {
 } from './connectionStatus';
 import { LAST_USER_KEY } from './deviceAccount';
 import { clearOffline, replaceOfflineBackend, type OfflineBackend } from './offlineStore';
+import { requestFailureText, UNREACHABLE_TEXT } from './requestErrors';
 import { readWorkoutCache, writeWorkoutCache } from './workoutCache';
 import { CLIENT_VERSION_HEADER } from './clientVersion';
 import type { Exercise, TrackedWorkout } from './types';
@@ -73,6 +74,17 @@ afterEach(() => {
 });
 
 describe('account reads without a connection', () => {
+  it('says when what the account has seen comes from a saved copy', async () => {
+    const seen = { release_seen: '1.4.0', weekly_review_seen: '2026-11-09' };
+    fetchMock.mockResolvedValueOnce(json(seen));
+    expect(await api.getAppNotices()).toEqual(seen);
+    // Offline, or slower than the wait: the copy, which another device may have overtaken.
+    await vi.waitFor(async () => {
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      expect(await api.getAppNotices()).toEqual({ ...seen, saved: true });
+    });
+  });
+
   it('answers from the saved copy when the server cannot be reached, then recovers', async () => {
     await saveExercisesOnline([bench]);
 
@@ -169,7 +181,7 @@ describe('account reads without a connection', () => {
 
   it('reports the real failure when nothing was saved, and never hides server refusals', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await expect(api.getWorkoutTypes()).rejects.toThrow('Failed to fetch');
+    await expect(api.getWorkoutTypes()).rejects.toThrow(UNREACHABLE_TEXT);
 
     await saveExercisesOnline([bench]);
     fetchMock.mockResolvedValueOnce(
@@ -180,12 +192,39 @@ describe('account reads without a connection', () => {
     await expect(api.listExercises()).rejects.toThrow('Server error');
   });
 
+  it.each([
+    ['no connection', () => Promise.reject(new TypeError('Failed to fetch'))],
+    [
+      'no answer in time',
+      () => Promise.reject(new DOMException('signal timed out', 'TimeoutError')),
+    ],
+    ['a sign-in page of the network in between', () => Promise.resolve(new Response('<html>'))],
+  ])('says %s in plain words, still as a connection failure', async (_, answer) => {
+    fetchMock.mockImplementationOnce(answer);
+    const failure: unknown = await api.getWorkoutTypes().catch((reason: unknown) => reason);
+    expect((failure as Error).message).toBe(UNREACHABLE_TEXT);
+    expect(isConnectionFailure(failure)).toBe(true);
+  });
+
+  it('gives an answer without a reason plain words and its code', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('Internal Server Error', { status: 500 }));
+    await expect(api.getWorkoutTypes()).rejects.toMatchObject({
+      message: requestFailureText(500),
+      status: 500,
+    });
+    fetchMock.mockResolvedValueOnce(new Response('<html>', { status: 413 }));
+    await expect(api.exportWorkouts()).rejects.toMatchObject({
+      message: requestFailureText(413),
+      status: 413,
+    });
+  });
+
   it('does not offer one account’s saved copy to the next account on this device', async () => {
     await saveExercisesOnline([bench]);
     signIn('other-account');
 
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await expect(api.listExercises()).rejects.toThrow('Failed to fetch');
+    await expect(api.listExercises()).rejects.toThrow(UNREACHABLE_TEXT);
   });
 });
 
@@ -205,6 +244,28 @@ describe('workout history without a connection', () => {
     signIn('different-account');
     resolve(new Response('Sample account A CSV'));
     await rejected;
+  });
+
+  it.each([
+    ['signing out', () => api.auth.logoutSession()],
+    ['signing out everywhere', () => api.auth.logout()],
+    ['deleting the account', () => api.deleteAccount('sample password')],
+  ])('takes the answer to %s after the session is known to have ended', async (_, ask) => {
+    const late = async (leave: () => void) => {
+      let resolve!: (value: Response) => void;
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => (resolve = r)));
+      signIn();
+      const pending = ask();
+      await clearOffline();
+      leave();
+      resolve(new Response(null, { status: 204 }));
+      return pending;
+    };
+    await expect(late(() => localStorage.removeItem(LAST_USER_KEY))).resolves.toBeUndefined();
+    // Not once another account has signed in here: its data must not be cleared.
+    await expect(late(() => signIn('different-account'))).rejects.toMatchObject({
+      code: 'account_changed',
+    });
   });
 
   it('does not expire the new sign-in when an old request returns 401', async () => {
@@ -264,7 +325,7 @@ describe('workout history without a connection', () => {
     resolve(json([bench]));
     await rejected;
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await expect(api.listExercises()).rejects.toThrow('Failed to fetch');
+    await expect(api.listExercises()).rejects.toThrow(UNREACHABLE_TEXT);
   });
 
   it('uses the saved snapshot when the revision check fails, if it reaches back far enough', async () => {
@@ -273,7 +334,7 @@ describe('workout history without a connection', () => {
 
     expect(await api.listWorkouts('2026-08-01')).toEqual([recent]);
     expect(isUsingSavedData()).toBe(true);
-    await expect(api.listWorkouts('2026-01-01')).rejects.toThrow('Failed to fetch');
+    await expect(api.listWorkouts('2026-01-01')).rejects.toThrow(UNREACHABLE_TEXT);
   });
 
   it('tells the saved snapshot apart from one the server confirmed is current', async () => {
@@ -397,7 +458,7 @@ describe('workout saves across page closure', () => {
       controller.abort();
       throw new TypeError('Failed to fetch');
     });
-    await expect(api.createWorkout(payload, controller.signal)).rejects.toThrow('Failed to fetch');
+    await expect(api.createWorkout(payload, controller.signal)).rejects.toThrow(UNREACHABLE_TEXT);
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 });

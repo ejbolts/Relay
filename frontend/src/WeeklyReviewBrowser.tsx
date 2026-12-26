@@ -1,5 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { api } from './api';
 import { Icon } from './Icon';
+import { useTrainingBlocks } from './trainingBlocksContext';
+import type { BodyWeightGoal } from './types';
+import { useUserSession } from './userContext';
 import type { WeightUnit } from './weightUnits';
 import { weeklyReview, type WeeklyReviewData } from './weeklyReview';
 import { reviewWeekName as weekName, reviewWeeksLimit } from './weeklyReviewDisplay';
@@ -9,6 +13,8 @@ import { WeeklyReviewSummary } from './WeeklyReviewSummary';
 import './muscleSets.css';
 
 export type { WeeklyReviewData } from './weeklyReview';
+
+const NO_GOALS: BodyWeightGoal[] = [];
 
 /** One week's review with arrows to step through the earlier weeks and this week so far. */
 export function WeeklyReviewBrowser({
@@ -36,6 +42,31 @@ export function WeeklyReviewBrowser({
   const [requestedWeeksAgo, setWeeksAgo] = useState(initialWeeksAgo);
   const limit = reviewWeeksLimit(muscleWeeks.length);
   const weeksAgo = Math.min(requestedWeeksAgo, limit);
+  const { blocks } = useTrainingBlocks().config;
+  const { user } = useUserSession();
+  const [goals, setGoals] = useState(NO_GOALS);
+  useEffect(() => {
+    let current = true;
+    let answered = false;
+    // This device's copy first, so a change of weight has its colour offline and on a slow link.
+    void api.saved
+      .bodyWeightGoals()
+      .then((copy) => {
+        if (current && copy && !answered) setGoals(copy);
+      })
+      .catch(() => undefined);
+    api
+      .listBodyWeightGoals()
+      .then((loaded) => {
+        answered = true;
+        if (current) setGoals(loaded);
+      })
+      // Without the goals a change of weight stays neutral and a block's other reasons still apply.
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, []);
   const review = useMemo(
     () =>
       weeklyReview({
@@ -46,6 +77,9 @@ export function WeeklyReviewBrowser({
         muscleGoal,
         muscleGoals,
         cardioWeeks,
+        blocks,
+        bodyGoals: goals,
+        sex: user?.sex,
         today,
         weekStartDay,
         weeksAgo,
@@ -58,6 +92,9 @@ export function WeeklyReviewBrowser({
       muscleGoal,
       muscleGoals,
       cardioWeeks,
+      blocks,
+      goals,
+      user?.sex,
       today,
       weekStartDay,
       weeksAgo,
@@ -99,6 +136,7 @@ export function WeeklyReviewBrowser({
         <WeeklyReviewBlock
           workouts={workouts}
           records={records}
+          goals={goals}
           today={today}
           weekStartDay={weekStartDay}
         />

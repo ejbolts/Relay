@@ -1,8 +1,10 @@
 import type { CSSProperties } from 'react';
-import { cardioGoalStatus, trackedCardioGoals } from './cardioZones';
+import { cardioGoalStatus, trackedCardioGoals, zoneMinutes } from './cardioZones';
+import { missingFigures, type MissingRead } from './homePendingReads';
 import { Meter } from './PulseCharts';
 import type { CardioGoalCardSettings } from './homeLayout';
 import type { CardioGoalWeek } from './types';
+import { WholeParts } from './WholeParts';
 import './cardioZones.css';
 
 /** A fluid ring fills its cell; its viewBox keeps the stroke proportional. */
@@ -46,16 +48,26 @@ export function CardioGoalCard({
   goals,
   settings,
   daysLeft,
+  missing = null,
   onOpen,
 }: {
   goals: CardioGoalWeek[];
   settings: CardioGoalCardSettings;
   daysLeft: number | null;
+  /** Set while the goals are still on their way, or could not be loaded. */
+  missing?: MissingRead | null;
   onOpen: () => void;
 }) {
   const tracked = trackedCardioGoals(goals, settings);
   const single = tracked.length === 1 ? tracked[0] : null;
   const title = single ? `Zone ${single.zone} cardio` : 'Cardio zone goals';
+  if (missing && !goals.length)
+    return (
+      <button type="button" className="pulse-card pulse-mini cardio-goal-card" onClick={onOpen}>
+        <span>{title}</span>
+        <p>{missingFigures(missing, 'cardio goals')}</p>
+      </button>
+    );
   return (
     <button
       type="button"
@@ -68,7 +80,7 @@ export function CardioGoalCard({
           <span className={`home-cardio-goal${goal.complete ? ' complete' : ''}`} key={goal.zone}>
             <b>Zone {goal.zone}</b>{' '}
             <small>
-              {goal.completed_minutes} / {goal.goal_minutes} min
+              {zoneMinutes(goal)} / {goal.goal_minutes} min
             </small>
           </span>
         ))
@@ -77,7 +89,7 @@ export function CardioGoalCard({
           <span className="cardio-goal-ring-single">
             <span className="cardio-goal-ring-value">
               <Ring goal={single} size={64} />
-              <strong>{single.completed_minutes}</strong>
+              <strong>{zoneMinutes(single)}</strong>
             </span>
             <small>of {single.goal_minutes} min</small>
           </span>
@@ -100,7 +112,7 @@ export function CardioGoalCard({
                   <b>Z{goal.zone}</b>
                 </span>
                 <small>
-                  {goal.completed_minutes}/{goal.goal_minutes}
+                  {zoneMinutes(goal)}/{goal.goal_minutes}
                 </small>
               </span>
             ))}
@@ -109,7 +121,7 @@ export function CardioGoalCard({
       ) : single ? (
         <>
           <strong>
-            {single.completed_minutes}
+            {zoneMinutes(single)}
             <small> / {single.goal_minutes} min</small>
           </strong>
           <Meter
@@ -124,7 +136,7 @@ export function CardioGoalCard({
             <span className={`home-cardio-goal${goal.complete ? ' complete' : ''}`}>
               <b>Zone {goal.zone}</b>{' '}
               <small>
-                {goal.completed_minutes} / {goal.goal_minutes} min
+                {zoneMinutes(goal)} / {goal.goal_minutes} min
               </small>
             </span>
             <Meter
@@ -135,7 +147,9 @@ export function CardioGoalCard({
           </span>
         ))
       )}
-      <p>{cardioGoalStatus(tracked, daysLeft)}</p>
+      <p>
+        <WholeParts text={cardioGoalStatus(tracked, daysLeft)} />
+      </p>
     </button>
   );
 }

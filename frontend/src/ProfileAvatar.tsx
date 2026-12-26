@@ -1,33 +1,32 @@
 import { useRef, useState } from 'react';
-import { avatarSrcSet } from './imageCopies';
+import { avatarImage } from './imageCopies';
 import { ProfileBorderArt } from './ProfileBorderArt';
 import { hasProfileBorderArt, profileBorderGrade } from './profileBorderShapes';
 import { profileInitial } from './profileDisplay';
+import { lazyComponent } from './lazyComponent';
 import { PopupDialog } from './PopupDialog';
 import type { User } from './types';
-import { ZoomablePhoto } from './ZoomablePhoto';
 import './profilePhotoViewer.css';
+
+// Avatars are all over Home; the code that zooms a photo is only for the viewer. Until it is in,
+// the viewer shows the photo as it is.
+const ZoomablePhoto = lazyComponent(
+  () => import('./ZoomablePhoto').then((module) => module.ZoomablePhoto),
+  { placeholder: StillPhoto, failed: StillPhoto },
+);
+
+function StillPhoto({ src, alt, onError }: { src: string; alt: string; onError: () => void }) {
+  return (
+    <div className="zoomable-photo">
+      <img src={src} alt={alt} draggable={false} onError={onError} />
+    </div>
+  );
+}
 
 export type AvatarUser = Pick<
   User,
   'display_name' | 'username' | 'profile_photo_url' | 'profile_border'
 >;
-
-// Avatars drawn larger than a list's: they always use the full 512 px photo.
-const LARGE_AVATAR = /\b(unlock-avatar|today-profile-avatar|border-(loss|preview|info)-avatar)\b/;
-// Avatars in lists and rails, at most 3.25rem across (see the stylesheets).
-const LIST_AVATAR =
-  /\b(small|tt-with-face|border-tile-avatar|weekly-review-earned-avatar|profile-button-initial)\b/;
-
-/**
- * How wide the avatar is drawn, so the browser picks the small copy only where it covers it on
- * this screen; none for large avatars. Other avatars, animated profile headers included, are at
- * most 4.5rem across.
- */
-function avatarSizes(className: string) {
-  if (LARGE_AVATAR.test(className)) return null;
-  return LIST_AVATAR.test(className) ? '3.25rem' : '4.5rem';
-}
 
 /**
  * The account's photo, or its initial when there is no photo or it cannot load, inside the
@@ -36,11 +35,18 @@ function avatarSizes(className: string) {
 export function ProfileAvatar({
   user,
   className,
+  size,
   viewable = false,
   animated = false,
 }: {
   user: AvatarUser;
   className: string;
+  /**
+   * How wide the stylesheet draws the avatar, in rem (the widest, where that varies): a small one
+   * then loads the small copy of the photo. Left out for the large avatars, and for the tiles
+   * beside one, which always use the full photo.
+   */
+  size?: number;
   viewable?: boolean;
   /** Lets the border move. Meant for the few large avatars, not for lists. */
   animated?: boolean;
@@ -50,7 +56,6 @@ export function ProfileAvatar({
   const [viewerFailed, setViewerFailed] = useState(false);
   const viewButton = useRef<HTMLButtonElement>(null);
   const url = user.profile_photo_url ?? null;
-  const sizes = avatarSizes(className);
   const showPhoto = url !== null && url !== failedUrl;
   const border = hasProfileBorderArt(user.profile_border) ? user.profile_border : null;
   // The art's grade sets how far a frame reaches, so layouts can make room for it.
@@ -65,9 +70,7 @@ export function ProfileAvatar({
     <span className={classes.filter(Boolean).join(' ')} aria-hidden="true">
       {showPhoto ? (
         <img
-          src={url}
-          srcSet={sizes ? avatarSrcSet(url) : undefined}
-          sizes={sizes ?? undefined}
+          {...avatarImage(url, size)}
           alt=""
           loading={animated ? undefined : 'lazy'}
           decoding="async"

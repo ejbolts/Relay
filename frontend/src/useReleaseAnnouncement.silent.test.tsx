@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import shipped from '../release.json';
+import { parseRelease, releaseHead } from './releaseMetadata';
 import { useReleaseAnnouncement } from './useReleaseAnnouncement';
 
 const notes = vi.hoisted(() => ({ version: '' }));
@@ -22,6 +23,12 @@ vi.mock('../release.json', async (importOriginal) => {
     },
   };
 });
+// The two parts the app loads of it: what the first file knows, and the text (vite.config.ts).
+vi.mock('../release.json?head', async () => {
+  const { default: release } = await import('../release.json');
+  return { default: releaseHead(parseRelease(release)!) };
+});
+vi.mock('../release.json?notes', () => import('../release.json'));
 
 let root: Root;
 let container: HTMLDivElement;
@@ -73,8 +80,10 @@ it('shows the followed release’s notes, without the held-back changes, to an a
   await render('missed-it', { ready: true, notices: null, record });
   expect(announcement.open).toBe(true);
   expect(announcement.release.version).toBe(notes.version);
-  expect(announcement.release).not.toHaveProperty('silentChanges');
-  expect(announcement.release.changes).not.toContain('**Exercises:** The help button is back.');
+  const { bundledRelease } = await import('./bundledReleaseHistory');
+  expect(bundledRelease.version).toBe(notes.version);
+  expect(bundledRelease.changes).toEqual(shipped.changes);
+  expect(bundledRelease).not.toHaveProperty('silentChanges');
   await act(async () => announcement.dismiss());
   expect(record).toHaveBeenCalledWith({ release_seen: notes.version });
 });

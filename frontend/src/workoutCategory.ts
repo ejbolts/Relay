@@ -73,6 +73,13 @@ export function workoutNameForCategory(category: WorkoutCategory): string {
   return automaticWorkoutNames[category];
 }
 
+/** Whether the app gave the workout its name, so that finishing can give it another. */
+export function isAutomaticWorkoutName(name: string, category: WorkoutCategory): boolean {
+  return (
+    name.trim() === '' || strengthWorkoutName(name.trim()) === workoutNameForCategory(category)
+  );
+}
+
 export function finalizeWorkoutIdentity(
   exercises: CategorizedExercise[],
   currentCategory: WorkoutCategory,
@@ -96,13 +103,12 @@ export function finalizeWorkoutIdentity(
     ? (inferWorkoutCategory(exercises) ?? currentCategory)
     : currentCategory;
   const trimmedName = currentName.trim();
-  const hasAutomaticName =
-    trimmedName === '' ||
-    strengthWorkoutName(trimmedName) === workoutNameForCategory(currentCategory);
   return {
     category,
     name: mixedWorkoutName(
-      hasAutomaticName ? workoutNameForCategory(category) : trimmedName,
+      isAutomaticWorkoutName(trimmedName, currentCategory)
+        ? workoutNameForCategory(category)
+        : trimmedName,
       exercises,
     ),
   };

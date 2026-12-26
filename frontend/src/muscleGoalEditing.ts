@@ -1,6 +1,6 @@
+import { exerciseSetCredits } from './exerciseSetCredits';
 import { setCredits } from './muscleSetRows';
 import type { MuscleSetGoals } from './muscleSetGoals';
-import { exerciseSetCredits } from './splitTargets';
 import type { Exercise, WeeklyMuscleContribution } from './types';
 
 // Editing per-muscle weekly set goals, from Home's Sets per muscle card and the goals list.

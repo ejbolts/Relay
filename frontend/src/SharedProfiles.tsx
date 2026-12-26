@@ -1,11 +1,21 @@
 import { useWeightUnit } from './trainingPreferencesContext';
 import { bodyGoalTarget, maintenanceRange } from './bodyMeasurementHistory';
 import { formatWeight, weightFromKg, type WeightUnit } from './weightUnits';
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
 import { clipBodyWeightGoalPath } from './bodyTrend';
 import { Icon } from './Icon';
+import { LoadProblem } from './LoadProblem';
 import { ProfileAvatar } from './ProfileAvatar';
 import { SharedBorderAvatar } from './SharedBorderAvatar';
 import { SharedCollectionDialog } from './SharedCollectionDialog';
@@ -40,7 +50,7 @@ import { PopupDialog } from './PopupDialog';
 import { RoutinePanel } from './RoutinePanel';
 import { HeadToHeadCard } from './LiftComparison';
 import { formatMemberSince } from './profileDisplay';
-import { TrendChart, type GoalPath } from './PulseCharts';
+import { TrendChart, type GoalPath } from './TrendChart';
 import type { FriendConnectionsState } from './friendConnections';
 import {
   blockConfirmation,
@@ -67,6 +77,7 @@ import {
   type InviteResult,
   type SharedHistoryTab as HistoryTab,
 } from './sharedProfileDisplay';
+import { focusIfLost } from './dialogFocus';
 import { byLiveActivity, useNow } from './presence';
 import { dayMonth } from './trainingSummary';
 import { useGoalRemoval } from './useGoalRemoval';
@@ -97,7 +108,6 @@ import type {
   SharedWorkoutPage,
   SharingConnection,
   TrackedWorkout,
-  User,
   WorkoutReactions,
   WorkoutType,
 } from './types';
@@ -141,19 +151,6 @@ export function SharingLocked({
       <p>{SHARING_LOCKED.body}</p>
       <button type="button" className="profile-primary" onClick={onChooseSharing}>
         {SHARING_LOCKED.action}
-      </button>
-    </section>
-  );
-}
-
-export function LoadProblem({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <section className="settings-panel panel">
-      <p className="inline-error" role="alert">
-        {message}
-      </p>
-      <button type="button" className="profile-secondary" onClick={onRetry}>
-        Try again
       </button>
     </section>
   );
@@ -292,6 +289,8 @@ function ProfileFriendControl({
       setError(authErrorMessage(reason));
     } finally {
       setBusy(false);
+      // Accept, Decline and Add friend go once answered; the button beside them stays.
+      window.requestAnimationFrame(() => focusIfLost(trigger.current));
     }
   }
 
@@ -505,7 +504,11 @@ function FriendRow({
         aria-label={onOpen ? `Open ${person.display_name}'s profile` : undefined}
         onClick={onOpen}
       >
-        <ProfileAvatar className="shared-profile-avatar small" user={avatarUser(person)} />
+        <ProfileAvatar
+          className="shared-profile-avatar small"
+          size={2.4}
+          user={avatarUser(person)}
+        />
         <span className="shared-connection-copy">
           <strong>{person.display_name}</strong>
           {detail && <small>{detail}</small>}
@@ -599,7 +602,7 @@ export function PeopleSearch({
         }}
       >
         <label className="sr-only" htmlFor={id}>
-          Account name or UUID
+          Profile name or UUID
         </label>
         <input
           id={id}
@@ -607,7 +610,7 @@ export function PeopleSearch({
           value={input}
           maxLength={100}
           autoComplete="off"
-          placeholder="Account name or UUID"
+          placeholder="Name or UUID"
           onChange={(event) => {
             const next = event.target.value;
             setInput(next);
@@ -629,7 +632,7 @@ export function PeopleSearch({
         </button>
       </form>
       <p className="shared-card-empty">
-        Search by display name, username or full UUID. Only shared profiles appear.
+        Search by profile name, username or full UUID. Only shared profiles appear.
       </p>
       {state === 'loading' && (
         <p className="sharing-loading" role="status">
@@ -812,6 +815,7 @@ export function FindPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [searchVersion, setSearchVersion] = useState(0);
+  const panel = useRef<HTMLElement>(null);
   const now = useNow(connections?.friends.some((friend) => friend.presence) ?? false);
 
   function blockedGroup(blocked: SharingConnection[]) {
@@ -852,6 +856,8 @@ export function FindPanel({
     } catch (reason) {
       setActionError(authErrorMessage(reason));
     } finally {
+      // The person's row goes once the list is read again, and the button just used with it.
+      focusIfLost(panel.current);
       setBusyId(null);
     }
   }
@@ -889,8 +895,10 @@ export function FindPanel({
   ];
   return (
     <section
+      ref={panel}
       className="settings-panel panel sharing-connections find-panel"
       aria-label="Find friends"
+      tabIndex={-1}
     >
       {actionError && (
         <p className="inline-error" role="alert">
@@ -1161,11 +1169,13 @@ export interface SharedWorkoutListProps {
 
 function SharedConsistencyCalendar({
   data,
+  own,
   selectedDate,
   onDayClick,
   onOpenSplits,
 }: {
   data: SharedConsistency;
+  own: boolean;
   selectedDate?: string | null;
   onDayClick: (date: string) => void;
   onOpenSplits?: () => void;
@@ -1183,7 +1193,8 @@ function SharedConsistencyCalendar({
   const firstWorkout = firstTrainingDay(data.heatmap);
   return (
     <ConsistencyCard
-      streak={data.current_streak}
+      streak={data.week_streak}
+      own={own}
       trainingDays={data.training_days}
       weeks={consistencyWeeks(firstWorkout, today)}
       onOpenSplits={onOpenSplits}
@@ -1305,7 +1316,10 @@ export function SharedProfileScreen({
   active?: boolean;
   /** Your own profile loads while hidden, but only once this is true. */
   preloadReady?: boolean;
-  ownProfile?: { user: User; onSaved: (user: User) => void };
+  ownProfile?: Pick<
+    ComponentProps<typeof ProfileIdentity>,
+    'user' | 'workouts' | 'onSaved' | 'openCollection' | 'onCollectionClosed'
+  >;
   /** Opened from a friend QR code or invite link. */
   invite?: boolean;
   onLoaded?: (profile: SharedProfile) => void;
@@ -1638,11 +1652,8 @@ export function SharedProfileScreen({
 
   const ownIdentity =
     ownProfile?.user.id === profileId ? (
-      <ProfileIdentity
-        user={ownProfile.user}
-        onSaved={ownProfile.onSaved}
-        onChooseSharing={onChooseSharing}
-      >
+      // The key keeps it, and a Collection or editor opened in it, when the profile loads.
+      <ProfileIdentity key="identity" {...ownProfile} onChooseSharing={onChooseSharing}>
         {profile?.is_you && <ProfileStats profile={profile} />}
       </ProfileIdentity>
     ) : null;
@@ -1740,6 +1751,7 @@ export function SharedProfileScreen({
             ) : (
               <ProfileAvatar
                 className="profile-avatar"
+                size={4.5}
                 user={avatarUser(profile)}
                 viewable
                 animated
@@ -1829,6 +1841,7 @@ export function SharedProfileScreen({
             <SharedConsistencyCalendar
               key={profile.id}
               data={profile.consistency}
+              own={profile.is_you}
               selectedDate={sharedFiltersDay(filters)}
               onOpenSplits={profile.is_you ? onOpenSplits : undefined}
               onDayClick={(date) => {

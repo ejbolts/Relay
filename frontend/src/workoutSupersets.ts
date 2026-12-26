@@ -1,3 +1,5 @@
+export { dissolveLoneSupersets } from './loneSupersets';
+
 export type SupersetMovement = {
   key: string;
   supersetKey: string | null;

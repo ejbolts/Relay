@@ -24,7 +24,12 @@ async function open(id: string, yours: WorkoutReactionKind | null = null) {
           accountDeleted: vi.fn(),
         }}
       >
-        <EmojiReactionSheet title="React" yours={yours} onChoose={onChoose} onClose={vi.fn()} />
+        <EmojiReactionSheet
+          subject="Alex’s Leg day"
+          yours={yours}
+          onChoose={onChoose}
+          onClose={vi.fn()}
+        />
       </UserContext.Provider>,
     ),
   );
@@ -89,6 +94,14 @@ it('puts the emojis an account used last on top, on this device', async () => {
   // Another account on this device has its own.
   await open('ben');
   expect(quick().title).toBe('Quick reactions');
+});
+
+it('names whose workout it is, on a line of its own when both do not fit', async () => {
+  await open('ann');
+  const title = sheet().querySelector('h2')!;
+  expect(title.textContent).toBe('React to Alex’s Leg day');
+  expect(title.querySelector('.whole-part')?.textContent).toBe('Alex’s Leg day');
+  expect(sheet().querySelector('[aria-label="Close React to Alex’s Leg day"]')).not.toBeNull();
 });
 
 it('shows five rows that scroll sideways, by wheel or by category', async () => {

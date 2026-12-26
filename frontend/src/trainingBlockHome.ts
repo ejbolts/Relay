@@ -1,4 +1,4 @@
-import { trainedWeeks, WEEKS_BEFORE_FIRST_BLOCK } from './trainingBlockSuggestion';
+import { trainedWeeks, WEEKS_BEFORE_FIRST_BLOCK } from './trainedWeeks';
 import { blockDay, blockOn, blockProgress } from './trainingBlocks';
 import type { TrackedWorkout, TrainingBlock } from './types';
 
@@ -43,11 +43,14 @@ export function blockWeekLabel(block: TrainingBlock, today: string) {
   return week > weeks ? `Week ${week} · planned ${weeks}` : `Week ${week} of ${weeks}`;
 }
 
-/** "8 weeks · ended 9 Aug", once the planned end has passed. */
+/**
+ * "8 weeks · planned to 9 Aug", once the planned end has passed. The block itself runs until the
+ * next one starts, as its summary says.
+ */
 export function blockEndedLabel(
   block: TrainingBlock & { planned_end_date: string },
   today: string,
 ) {
   const { weeks } = blockProgress(block, today);
-  return `${weeks} week${weeks === 1 ? '' : 's'} · ended ${dayIn(block.planned_end_date, today)}`;
+  return `${weeks} week${weeks === 1 ? '' : 's'} · planned to ${dayIn(block.planned_end_date, today)}`;
 }

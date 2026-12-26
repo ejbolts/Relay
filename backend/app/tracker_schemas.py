@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date, datetime, time
 from typing import Annotated, Literal
 from uuid import UUID
@@ -18,6 +19,7 @@ from pydantic import (
 from .cardio_zones import CardioGoalWeek, CardioPreferences
 from .exercise_aliases import alternative_exercise_names
 from .machine_settings import MachineSetting, NumericMachineSetting
+from .member_day import member_today
 from .models import (
     ExerciseKind,
     MuscleRole,
@@ -115,7 +117,7 @@ class ExerciseRead(BaseModel):
     @computed_field
     @property
     def partial_sets_enabled(self) -> bool:
-        return partial_sets_enabled_on(self, date.today())
+        return partial_sets_enabled_on(self, member_today())
 
     @computed_field
     @property
@@ -138,6 +140,14 @@ class ExerciseRead(BaseModel):
             MuscleSetCreditRead(muscle_name=name, sets=sets)
             for name, sets in muscle_credits(self, include_partial=True)
         ]
+
+
+class ListedExerciseRead(ExerciseRead):
+    """An exercise of the list, also as the answer to a change to it."""
+
+    # Each machine's multiplier to the exercise's reference machine while its weights are
+    # normalised, by machine photo id; null while they are not. Apps check live records with it.
+    machine_factors: dict[str, float] | None = None
 
 
 class ExercisePartialSetsUpdate(BaseModel):
@@ -287,12 +297,24 @@ class WorkoutSetCreate(BaseModel):
         return self
 
 
+class WorkoutCardioMetrics(BaseModel):
+    """What the cardio form logs that no set has a place for."""
+
+    average_power_watts: int | None = Field(default=None, ge=1, le=3_000)
+    average_mets: float | None = Field(default=None, gt=0, le=50)
+    elevation_gain_m: float | None = Field(default=None, ge=0, le=30_000)
+
+
 class WorkoutMovementCreate(BaseModel):
     exercise_id: str
     notes: str | None = Field(default=None, max_length=2_000)
     machine_photo_ids: list[str] = Field(default_factory=list, max_length=20)
     machine_settings: list[NumericMachineSetting] = Field(default_factory=list, max_length=20)
     superset_key: str | None = Field(default=None, max_length=50)
+    # Sent by the cardio form, even with every metric empty: it marks the exercise as a session
+    # logged there. Only a session not saved before starts from it, so an edit that leaves it out
+    # or sends null keeps the saved metrics, whatever release it comes from.
+    cardio_metrics: WorkoutCardioMetrics | None = None
     sets: list[WorkoutSetCreate] = Field(min_length=1, max_length=100)
 
     @field_validator("notes", mode="before")
@@ -343,6 +365,8 @@ class TrainingWorkoutCreate(BaseModel):
     client_session_id: UUID | None = None
     active_workout_revision: int | None = Field(default=None, ge=1)
     active_workout_session_id: UUID | None = None
+    # Set when no save of this live workout was ever answered, so there is no revision to name.
+    active_workout_unanswered: bool = False
     name: str = Field(min_length=1, max_length=200)
     workout_date: date
     category: WorkoutCategory
@@ -360,6 +384,19 @@ class TrainingWorkoutCreate(BaseModel):
     @classmethod
     def clean_strings(cls, value: str | None) -> str | None:
         return value.strip() or None if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def end_lone_supersets(self) -> TrainingWorkoutCreate:
+        """Ungroup an exercise whose superset partners were removed.
+
+        Installed apps still send such a group. It ends here, before the workout is compared or
+        stored, so sending the same save again after a lost answer matches what was saved.
+        """
+        sizes = Counter(movement.superset_key for movement in self.movements)
+        for movement in self.movements:
+            if movement.superset_key is not None and sizes[movement.superset_key] < 2:
+                movement.superset_key = None
+        return self
 
     @model_validator(mode="after")
     def require_completed_set(self) -> TrainingWorkoutCreate:
@@ -514,6 +551,8 @@ class BlockStatsRead(BaseModel):
     start_date: date
     deload: bool = False
     workout_count: int
+    # Without cardio-only workouts, as every count shown as "Workouts".
+    strength_workout_count: int | None = None
     set_count: int
     volume_kg: float
     # Weight and volume PRs dated inside the block, as listed when browsing it.
@@ -550,6 +589,9 @@ class StrengthBestRead(BaseModel):
     reps: int
     bodyweight_kg: float | None = None
     workout_date: date
+    # What the set's weight was multiplied by to compare it, for a normalised machine. Always 1
+    # unless the read asked for normalised bests.
+    machine_factor: float = 1.0
 
 
 class HistoryBestRead(CardioBestsRead):
@@ -585,12 +627,17 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
     estimate_best: StrengthBestRead | None = None
     exercise_id: str
     best_weight_kg: float | None
+    # The most weight lifted for at least one repetition, as logged, whatever kind of set it was.
+    # best_weight_kg leaves out the sets that earn no record: warm-ups, drop sets, missed targets.
+    heaviest_weight_kg: float | None = None
     reps_by_weight: list[WeightRepsRead]
     latest: ExerciseLatestSessionRead | None
 
 
 class CalendarExerciseRead(BaseModel):
     exercise_name: str
+    # Cardio entries are in set_count too, for older apps; newer ones name cardio instead.
+    kind: ExerciseKind | None = None
     set_count: int
     bodyweight_kg: float | None
 
@@ -1063,6 +1110,8 @@ class SplitMissedDay(BaseModel):
     workout_type_id: str
     # Every type the missed day planned, ``workout_type_id`` first.
     workout_type_ids: list[str] = Field(default_factory=list)
+    # The split day it was, so an app can offer that day's own exercises. Added in 1.5.0.
+    step: int | None = None
 
 
 class SplitShift(BaseModel):
@@ -1157,13 +1206,31 @@ class CardioWeekRead(BaseModel):
     goals: list[CardioGoalWeek]
 
 
+class WeekStreakRead(BaseModel):
+    """Weeks trained in a row; ``week_streak.py`` says which weeks off a streak allows."""
+
+    # Trained weeks in the streak still open; 0 when none is.
+    weeks: int = 0
+    # Trained weeks in the longest streak so far.
+    best: int = 0
+    # Whether the current week is trained, so one more session can't add to ``weeks``.
+    this_week: bool = False
+
+
 class DashboardRead(BaseModel):
     cardio_goals: list[CardioGoalWeek]
     workouts_this_week: int
+    # Without cardio-only workouts, whose sessions are counted as cardio.
+    strength_workouts_this_week: int | None = None
     sets_this_week: int
     volume_this_week_kg: float
+    # Days in a row, for apps from before ``week_streak``.
     current_streak: int
+    week_streak: WeekStreakRead | None = None
     total_cardio_sessions: int
+    # Days of sessions older apps saved without a workout. Apps count a week's cardio from its
+    # workouts and add these.
+    cardio_dates_without_workout: list[date] = []
     cardio_minutes_this_week: int
     cardio_energy_periods: list[CardioEnergyPeriodRead]
     heatmap: list[HeatmapDay]

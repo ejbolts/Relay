@@ -11,9 +11,11 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, text, update
+from test_auth import named
 from test_profile_borders import (  # backdates_allowed applies to these tests too
     BENCH,
     backdates_allowed,  # noqa: F401
+    borders,
     set_sex,
     workout,
 )
@@ -88,6 +90,48 @@ def test_new_borders_and_badges_are_listed_until_they_are_seen(client):
     assert [item["key"] for item in unlocks(client)] == ["bench-club-3"]
 
 
+def test_log_n_workouts_says_that_cardio_counts_where_the_account_has_cardio_only_workouts(client):
+    celebrate_from(client, day(-1))
+    lift = [{"weight_kg": 30, "reps": 5}]
+    for offset in range(3):
+        workout(client, day(offset), BENCH, lift)
+    # A run beside lifting is not a workout of its own, so both counts agree.
+    run = {"exercise_id": named(client, "Running")["id"], "sets": [{"duration_seconds": 1800}]}
+    bench = {"exercise_id": named(client, BENCH)["id"], "sets": lift}
+    workout(client, day(3), movements=[bench, run])
+    listed = borders(client)
+    assert listed["first-steps"]["progress"]["unit"] == "workouts"
+
+    workout(client, day(4), movements=[run])
+    listed = borders(client)
+    # Five workouts for the border, four under "Workouts": the reward says why.
+    assert listed["first-steps"]["unlocked"]
+    assert listed["first-steps"]["requirement"] == "Log 5 workouts, cardio included"
+    assert listed["regular"]["requirement"] == "Log 50 workouts"
+    assert listed["regular"]["progress"] == {
+        "current": 5,
+        "target": 50,
+        "unit": "incl. cardio",
+    }
+    assert [item["requirement"] for item in unlocks(client) if item["key"] == "first-steps"] == [
+        "Log 5 workouts, cardio included"
+    ]
+    # The weekly review says the same of the week they were in.
+    week = client.get(
+        "/api/profile/collection/progress", params={"start": day(0), "end": day(4)}
+    ).json()["progressed"]
+    units = {item["key"]: item["unit"] for item in week}
+    assert units["regular"] == "incl. cardio"
+    assert "incl. cardio" not in {unit for key, unit in units.items() if key != "regular"}
+    # Only this number stands beside "Workouts".
+    assert not any(
+        "cardio included" in item["requirement"]
+        or "incl. cardio" in (item["progress"] or {}).get("unit", "")
+        for item in listed.values()
+        if item["family"] != "workouts"
+    )
+
+
 @pytest.mark.auth_flow
 def test_a_new_account_celebrates_from_the_day_before_it_was_made(client):
     with SessionLocal() as db:
@@ -143,6 +187,25 @@ def test_marking_unknown_or_other_accounts_unlocks_changes_nothing(client, other
     seen(other_client, ["first-steps"], ["first-pr"])
     seen(client, ["no-such-border"], ["no-such-badge"])
     assert "first-steps" in [item["key"] for item in unlocks(client)]
+
+
+def test_marking_seen_for_an_account_that_is_not_signed_in_saves_nothing(client, other_client):
+    celebrate_from(client, day(-1))
+    for offset in range(5):
+        workout(client, day(offset))
+    assert "first-steps" in [item["key"] for item in unlocks(client)]
+
+    # The app names the account it showed them to, but someone else is signed in by now.
+    named = {"borders": ["first-steps"], "badges": [], "account": other_client.user["id"]}
+    refused = client.post("/api/profile/unlocks/seen", json=named)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == "unlocks_account_mismatch"
+    assert "first-steps" in [item["key"] for item in unlocks(client)]
+
+    # The account's own list is saved, as is one from an older app, which names no account.
+    named["account"] = client.user["id"]
+    assert client.post("/api/profile/unlocks/seen", json=named).status_code == 204
+    assert "first-steps" not in [item["key"] for item in unlocks(client)]
 
 
 def test_unlock_celebrations_migration_adds_and_removes_its_columns():

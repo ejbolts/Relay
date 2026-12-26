@@ -1,6 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { EXPAND_EASING, HEIGHT_ANIMATION_ID } from './heightAnimation';
 import { motionReduced } from './motion';
 import { usePanelShown } from './panelShown';
+
+export { useHeightAnimation } from './heightAnimation';
 
 const ACTIVE_CHILD =
   ':scope > .active, :scope > [aria-checked="true"], :scope > [aria-selected="true"]';
@@ -152,7 +155,6 @@ export function useFlipAnimation(
   }, []);
 }
 
-const EXPAND_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const EXPAND_ANIMATION_ID = 'expand';
 
 /**
@@ -212,64 +214,6 @@ export function useExpandAnimation(containerRef: RefObject<HTMLElement | null>) 
       }
     });
     heights.current = next;
-  });
-}
-
-const HEIGHT_ANIMATION_ID = 'height';
-
-/**
- * Glides an element to its new height whenever `key` changes, so a card that gains or loses rows
- * grows or shrinks and what follows it slides instead of jumping.
- */
-export function useHeightAnimation(ref: RefObject<HTMLElement | null>, key: string) {
-  const height = useRef<number | null>(null);
-  const previousKey = useRef(key);
-  const panelShown = usePanelShown();
-
-  useLayoutEffect(() => {
-    const element = ref.current;
-    const changed = previousKey.current !== key;
-    previousKey.current = key;
-    if (!element || !panelShown || element.offsetWidth === 0) {
-      // Hidden or unmounted elements measure as zero; start fresh once visible.
-      height.current = null;
-      return;
-    }
-    const running = element
-      .getAnimations?.()
-      .find((animation) => animation.id === HEIGHT_ANIMATION_ID);
-    if (!changed) {
-      // Mid-animation sizes are transient; keep where a running resize is heading.
-      if (!running) height.current = element.offsetHeight;
-      return;
-    }
-
-    const from = running ? element.getBoundingClientRect().height : height.current;
-    running?.cancel();
-    const to = element.offsetHeight;
-    height.current = to;
-    if (
-      from === null ||
-      Math.abs(from - to) < 1 ||
-      motionReduced() ||
-      typeof element.animate !== 'function'
-    ) {
-      return;
-    }
-
-    element.style.overflow = 'clip';
-    const resize = element.animate([{ height: `${from}px` }, { height: `${to}px` }], {
-      duration: 340,
-      easing: EXPAND_EASING,
-      id: HEIGHT_ANIMATION_ID,
-    });
-    const release = () => {
-      if (!element.getAnimations().some((animation) => animation.id === HEIGHT_ANIMATION_ID)) {
-        element.style.overflow = '';
-      }
-    };
-    resize.onfinish = release;
-    resize.oncancel = release;
   });
 }
 
@@ -347,4 +291,28 @@ export function useCollapseAnimation(ref: RefObject<HTMLElement | null>, expande
       });
     };
   });
+}
+
+/**
+ * Calls `then` once any height glide of the elements around `element` has ended, so that it finds
+ * everything where it will stay. Returns a function that calls it off.
+ */
+export function afterHeightGlide(element: HTMLElement, then: () => void): () => void {
+  let cancelled = false;
+  // A change made in the same update starts its glide by the next frame.
+  const frame = window.requestAnimationFrame(() => {
+    const glides: Promise<unknown>[] = [];
+    for (let around: HTMLElement | null = element; around; around = around.parentElement) {
+      for (const animation of around.getAnimations?.() ?? []) {
+        if (animation.id === HEIGHT_ANIMATION_ID) glides.push(animation.finished);
+      }
+    }
+    void Promise.allSettled(glides).then(() => {
+      if (!cancelled) then();
+    });
+  });
+  return () => {
+    cancelled = true;
+    window.cancelAnimationFrame(frame);
+  };
 }

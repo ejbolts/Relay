@@ -9,14 +9,16 @@ import {
 /**
  * Corrects the live workout clock, for a workout whose timer was started late or left running.
  * The clock keeps counting from the time entered, and a finished workout starts that long before
- * it ends.
+ * it ends. A workout logged after its day has no clock: there it sets the whole duration.
  */
 export function WorkoutTimeEditor({
+  title = 'Workout time so far',
   elapsedSeconds,
   savedMinutes = 0,
   onSave,
   onClose,
 }: {
+  title?: string;
   /** The whole workout's training time so far, including minutes saved before a resume. */
   elapsedSeconds: number;
   /** Minutes a resumed workout already saved: the total can't go below them. */
@@ -40,7 +42,7 @@ export function WorkoutTimeEditor({
 
   return (
     <PopupDialog
-      title="Workout time so far"
+      title={title}
       className="workout-time-editor"
       onClose={onClose}
       actions={

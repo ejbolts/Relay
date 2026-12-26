@@ -104,9 +104,10 @@ describe('the shared synchronizer', () => {
       { read: failing, put: failing },
       draft('37be7007-c0dc-4df2-932f-eb40d4a5ecbc'),
     );
-    // No revision was ever agreed, but the session still lets the save end its live copy.
+    // No revision was ever agreed, so the server is to refuse it when it has a live copy.
     await expect(offline.sync.finishFields()).resolves.toEqual({
       active_workout_session_id: '37be7007-c0dc-4df2-932f-eb40d4a5ecbc',
+      active_workout_unanswered: true,
     });
     const refused = harness(
       { read: failing, put: failing, connectionFailure: () => false },
@@ -160,6 +161,7 @@ describe('a finished workout on a flaky link', () => {
     expect(sync.status).toBe('offline');
     expect(await sync.finishFields()).toEqual({
       active_workout_session_id: finishedId,
+      active_workout_unanswered: true,
     });
     // The link is back as the queue announces the finished workout, which happens before
     // the finish clears it from the active draft.

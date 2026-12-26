@@ -116,6 +116,11 @@
   line-height: 1.45;
 }
 
+/* Two even lines on the narrowest phones, rather than its last word alone. */
+.sharing-unchanged {
+  text-wrap: balance;
+}
+
 .profile-sharing .sharing-start {
   margin: 0 0 0.9rem;
 }
@@ -979,13 +984,17 @@
   font-size: 0.75rem;
 }
 
-@container (max-width: 280px) {
-  .friend-activity-open .shared-profile-avatar.small {
+@container (max-width: 17.5rem) {
+  .friend-activity-open .presence-avatar {
     display: none;
   }
   .friend-activity-copy b {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .friend-activity-session {
     display: grid;
@@ -997,6 +1006,17 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     white-space: normal;
+  }
+}
+/* A third of a phone's width: "Fairweather" stays whole. */
+@container (max-width: 7.5rem) {
+  .friend-activity-copy b {
+    font-size: 0.875rem;
+  }
+}
+@container (max-width: 6.25rem) {
+  .friend-activity-copy b {
+    font-size: 0.75rem;
   }
 }
 
@@ -1046,8 +1066,8 @@
   margin-left: 0.4rem;
   border-radius: 999px;
   padding: 0 0.3rem;
-  background: var(--p-danger);
-  color: #fff;
+  background: var(--p-danger-fill);
+  color: var(--p-on-danger);
   font-size: 0.6875rem;
   font-weight: 700;
   line-height: 1;
@@ -1226,34 +1246,40 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+  /* While its height glides, the rows keep theirs: neither squeezed nor stretched. */
+  grid-auto-rows: max-content;
   gap: 0.4rem 0.5rem;
   min-width: 0;
   container-type: inline-size;
 }
 
+/* The workout's name shares its line with the reactions; the grey line below has the whole width. */
 .friend-card-session {
-  min-width: 0;
-  flex: 1;
-  display: grid;
-  gap: 0.15rem;
+  display: contents;
+}
+
+.friend-card-session .friend-card-title {
   grid-column: 1;
   grid-row: 1;
+  /* A little lower than the icons, nearer to its grey line. */
+  margin-top: 0.25rem;
 }
 
 .friend-card-meta {
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.3rem;
   min-width: 0;
+  /* Close under the name, but clear of the buttons' tap areas. */
+  margin-top: -0.625rem;
   color: var(--p-muted);
   font-size: 0.6875rem;
-  white-space: nowrap;
 }
 
 .friend-card-meta > span:last-child {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .friend-card-meta .friend-activity-kind {
@@ -1413,7 +1439,7 @@
   grid-column: 2;
   grid-row: 1;
   justify-content: flex-end;
-  max-width: 55cqi;
+  max-width: 68cqi;
   margin: 0 -0.5rem 0 0;
 }
 
@@ -1442,6 +1468,28 @@
 .friend-activity-session-row :is(.friend-react-picker, .workout-discussion-thread) {
   grid-column: 1 / -1;
   min-width: 0;
+}
+
+/* On a card half the row wide, the buttons get the line under the workout. */
+@container (max-width: 13rem) {
+  .friend-card-session .friend-card-title {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  .friend-card-meta {
+    flex-wrap: wrap;
+    margin-top: -0.25rem;
+  }
+  .friend-card-meta > span:last-child {
+    display: contents;
+  }
+  .friend-activity-session-row .workout-discussion-actions {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-content: flex-start;
+    max-width: none;
+    margin: -0.375rem -0.5rem -0.5rem;
+  }
 }
 /* A profile workout's reaction and comment icons sit under its name, in line with it. */
 .history-card-social {
@@ -1485,6 +1533,13 @@
   gap: 0.75rem;
   color: var(--p-ink);
   text-align: left;
+}
+
+/* Where opened comments, and their button once they close, come to rest: above the tab bar. The
+   page's own scroll padding keeps them clear of the tab bar and the headers. */
+.workout-comments,
+.discussion-comments-button {
+  scroll-margin-bottom: 1rem;
 }
 
 .comment-delete-dialog > p {
@@ -1949,8 +2004,31 @@
 }
 
 .presence-dot.workout {
+  border-width: 0;
+  background: none;
+}
+
+/* Like the live dot's pulse in pulse.css: a disc growing 6px past the dot, and the dot over it. */
+.presence-dot.workout::before,
+.presence-dot.workout::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
   background: var(--p-accent);
-  animation: presence-pulse 1.8s ease-out infinite;
+  content: '';
+}
+
+.presence-dot.workout::before {
+  --ripple-start: 0.52;
+  --ripple-strength: 0.6;
+  inset: -6px;
+  opacity: 0;
+  animation: ripple 1.8s ease-out infinite;
+}
+
+.presence-dot.workout::after {
+  border: 2.5px solid;
+  border-color: inherit;
 }
 
 .friend-activity-list .presence-dot,
@@ -2028,17 +2106,6 @@
   background: var(--p-surface-2);
 }
 
-@keyframes presence-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--p-accent) 60%, transparent);
-  }
-
-  70%,
-  100% {
-    box-shadow: 0 0 0 6px transparent;
-  }
-}
-
 @keyframes presence-blink {
   50% {
     opacity: 0.4;
@@ -2046,7 +2113,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .presence-dot.workout,
+  .presence-dot.workout::before,
   .friend-activity-kind.live::before {
     animation: none;
   }

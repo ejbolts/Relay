@@ -125,3 +125,37 @@ def test_rejected_workout_does_not_reserve_its_session(client):
 
 def test_session_ids_must_be_valid_uuids(client):
     assert client.post("/api/workouts", json=payload_for(client, "invalid")).status_code == 422
+
+
+def lone_superset(client, **fields):
+    """What an installed app sends after one of a superset's two exercises was removed."""
+    payload = {**payload_for(client), **fields}
+    payload["movements"][0]["superset_key"] = "pair-a"
+    return payload
+
+
+def test_a_superset_of_one_saves_as_an_exercise_on_its_own(client):
+    created = client.post("/api/workouts", json=lone_superset(client))
+    assert created.status_code == 201, created.text
+    assert created.json()["movements"][0]["superset_group_id"] is None
+
+    edited = client.put(
+        f"/api/workouts/{created.json()['id']}", json=lone_superset(client, notes="Edited")
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["notes"] == "Edited"
+    assert edited.json()["movements"][0]["superset_group_id"] is None
+
+
+def test_groups_of_two_stay_when_another_group_ends(client):
+    strength = [item for item in client.get("/api/exercises").json() if item["kind"] == "strength"]
+    payload = payload_for(client)
+    [movement] = payload["movements"]
+    payload["movements"] = [
+        {**movement, "exercise_id": item["id"], "superset_key": key}
+        for item, key in zip(strength, ["alone", "pair", "pair", None], strict=False)
+    ]
+    saved = client.post("/api/workouts", json=payload).json()
+    groups = [item["superset_group_id"] for item in saved["movements"]]
+    assert groups[0] is None and groups[3] is None
+    assert groups[1] is not None and groups[1] == groups[2]

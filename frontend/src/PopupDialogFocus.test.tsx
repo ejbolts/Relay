@@ -95,6 +95,40 @@ describe('PopupDialog focus', () => {
     expect(document.activeElement).toBe(opener());
   });
 
+  it("gives focus to a menu's button when the menu closed around the item that opened it", async () => {
+    function Menu() {
+      const [open, setOpen] = useState(false);
+      const menu = useRef<HTMLDetailsElement>(null);
+      return (
+        <details ref={menu}>
+          <summary>More</summary>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+              menu.current!.open = false;
+            }}
+          >
+            Swap exercise
+          </button>
+          {open && (
+            <PopupDialog title="Swap exercise" onClose={() => setOpen(false)}>
+              <p>List</p>
+            </PopupDialog>
+          )}
+        </details>
+      );
+    }
+    await act(async () => root.render(<Menu />));
+    container.querySelector('details')!.open = true;
+    const item = container.querySelector<HTMLButtonElement>('details button')!;
+    item.focus();
+    await act(async () => item.click());
+    await act(async () => document.querySelector<HTMLElement>('.popup-dialog-close')!.click());
+    expect(document.querySelector('dialog')).toBeNull();
+    expect(document.activeElement).toBe(container.querySelector('summary'));
+  });
+
   it('returns to a tapped control even when the browser did not focus it, as in Safari', async () => {
     await act(async () => root.render(<Harness />));
     (document.activeElement as HTMLElement | null)?.blur();

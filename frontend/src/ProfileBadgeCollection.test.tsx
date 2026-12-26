@@ -10,6 +10,7 @@ import { LAST_USER_KEY } from './deviceAccount';
 import { ProfileBadge } from './ProfileBadge';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { ProfileBorderPicker } from './ProfileBorderPicker';
+import { holdUnits } from './profileBorderLabels';
 import {
   badgeEarnedLabel,
   badgeGoalLabel,
@@ -373,7 +374,7 @@ describe('Badges tab', () => {
     expect(tiers[0].getAttribute('aria-pressed')).toBe('true');
     await press(tiers[2]);
     expect(preview().querySelector('strong')?.textContent).toBe('First Half Marathon');
-    expect(preview().textContent).toContain('Run First Half Marathon');
+    expect(preview().textContent).toContain(holdUnits('Run First Half Marathon'));
     expect(preview().querySelector('.badge-preview-art.is-locked')).not.toBeNull();
     // The tile still shows the family's best tier earned.
     expect(tile('First 5 km').getAttribute('aria-pressed')).toBe('true');

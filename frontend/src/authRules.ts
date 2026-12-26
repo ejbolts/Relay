@@ -1,6 +1,10 @@
 // Sign-in, password and profile rules shared by the web and the native app (mobile/). Keep this
 // file free of packages and browser APIs: the app bundles it as it is.
 
+import { authErrorText, type ServerError } from './authErrorText';
+
+export { authErrorText, type ServerError };
+
 export const MIN_PASSWORD_LENGTH = 10;
 export const USERNAME_HINT =
   '3–32 letters, numbers, dots, underscores or hyphens. Start with a letter or number.';
@@ -102,47 +106,6 @@ export function passwordChangeError(
   if (passwordError) return `New password: ${passwordError.toLowerCase()}`;
   if (fields.next !== fields.confirm) return 'The new passwords do not match.';
   return null;
-}
-
-/** An answer from the server: its HTTP status, the error code it sent and its message. */
-export interface ServerError {
-  status: number;
-  code?: string;
-  message: string;
-}
-
-/** Friendly, specific copy for each error code the auth and profile endpoints can return. */
-export function authErrorText(error: ServerError): string {
-  switch (error.code) {
-    case 'invalid_credentials':
-      return 'That username and password do not match. Check them and try again.';
-    case 'too_many_attempts':
-      return 'Too many attempts. Wait a few minutes before trying again.';
-    case 'username_taken':
-      return 'An account with that username already exists. Try signing in instead.';
-    case 'display_name_taken':
-      return 'Another account already uses that name. Add a surname, initial or nickname.';
-    case 'username_locked':
-      return 'Only an administrator can change your username.';
-    case 'registration_closed':
-      return 'New accounts are not being accepted right now.';
-    case 'setup_required':
-      return 'This server is not set up yet. Its owner needs to set an invite code or create the first account.';
-    case 'invalid_invite_code':
-      return 'That invite code is not valid. Check it and try again.';
-    case 'invalid_password':
-      return 'That password is not correct.';
-    case 'password_unchanged':
-      return 'Choose a different password from the temporary one.';
-    case 'account_disabled':
-      return 'This account has been disabled. Contact the person who runs this server.';
-    case 'not_authenticated':
-      return 'Your session has ended. Sign in again to continue.';
-  }
-  if (error.status === 422) return 'Check your details and try again.';
-  if (error.status === 429) return 'Too many attempts. Wait a few minutes before trying again.';
-  if (error.status >= 500) return 'The server had a problem. Try again in a moment.';
-  return error.message;
 }
 
 /** In Settings the current password is the one being checked, so say so. */

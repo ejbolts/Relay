@@ -24,6 +24,7 @@ import {
 } from './presence';
 import type { FriendFeed, FriendFeedItem, WorkoutReactions } from './types';
 import { localDate } from './utils';
+import { WholeParts } from './WholeParts';
 
 type ActivityState =
   | { kind: 'loading' }
@@ -298,7 +299,11 @@ export function FriendsActivityCard({
                   className="friend-activity-open"
                   onClick={() => onOpenFriend(item.friend)}
                 >
-                  <PresenceAvatar user={{ ...item.friend, username: '' }} status={status} />
+                  <PresenceAvatar
+                    user={{ ...item.friend, username: '' }}
+                    status={status}
+                    size={2.4}
+                  />
                   {live ? (
                     <span className="friend-activity-copy">
                       <b>{item.friend.display_name}</b>
@@ -335,13 +340,15 @@ export function FriendsActivityCard({
                           {session.cardio ? 'Cardio' : 'Strength'}
                         </span>
                         <span>
-                          {[
-                            relativeDay(item.workout.workout_date, today),
-                            loggedTime(item.workout.created_at),
-                            session.detail,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
+                          <WholeParts
+                            text={[
+                              relativeDay(item.workout.workout_date, today),
+                              loggedTime(item.workout.created_at),
+                              session.detail,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          />
                         </span>
                       </div>
                     </div>

@@ -17,7 +17,8 @@ import { optimisePhoto } from './photoOptimise';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
-import { ProfileBorderPicker, type CollectionTab } from './ProfileBorderPicker';
+import { ProfileBorderPicker, type CollectionPlace } from './ProfileBorderPicker';
+import { ProfileNextReward } from './ProfileNextReward';
 import { ProfilePhotoCrop } from './ProfilePhotoCrop';
 import { DEFAULT_PHOTO_CROP, type PhotoCrop } from './profilePhotoGeometry';
 import { useToast } from './Toast';
@@ -25,18 +26,26 @@ import { motionReduced } from './motion';
 import { usePanelShown } from './panelShown';
 import { formatMemberSince, SEX_LABELS } from './profileDisplay';
 import { SexMark } from './SexMark';
-import type { Sex, User } from './types';
+import type { Sex, TrackedWorkout, User } from './types';
 import { SettingsNavigationContext } from './settingsNavigationContext';
 
 /** Identity is read-only until Edit profile; photo and text drafts share Save and Cancel. */
 export function ProfileIdentity({
   user,
+  workouts = null,
   onSaved,
+  openCollection = null,
+  onCollectionClosed,
   onChooseSharing,
   children,
 }: {
   user: User;
+  /** The account's loaded workouts, whose pace picks the next reward; null until they are. */
+  workouts?: TrackedWorkout[] | null;
   onSaved: (user: User) => void;
+  /** Opens the Collection there without a tap here; `onCollectionClosed` ends the request. */
+  openCollection?: CollectionPlace | null;
+  onCollectionClosed?: () => void;
   /** Shows the friend QR code button, which can lead to the sharing choices. */
   onChooseSharing?: () => void;
   children?: ReactNode;
@@ -53,12 +62,18 @@ export function ProfileIdentity({
   const [sex, setSex] = useState<Sex | null>(null);
   const [confirmingSex, setConfirmingSex] = useState(false);
   const sexConfirmed = useRef(false);
-  // The collection dialog, the tab and badge it opened at, and the control to refocus after it.
+  // The collection dialog, what it opened at, and the control to refocus after it.
   const [collection, setCollection] = useState<{
-    tab: CollectionTab;
-    badge: string | null;
+    place: CollectionPlace | null;
     opener: HTMLElement | null;
   } | null>(null);
+  useEffect(() => {
+    if (openCollection) setCollection({ place: openCollection, opener: null });
+  }, [openCollection]);
+  function closeCollection() {
+    setCollection(null);
+    onCollectionClosed?.();
+  }
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [cropSource, setCropSource] = useState<File | string | null>(null);
@@ -238,6 +253,7 @@ export function ProfileIdentity({
           >
             <ProfileAvatar
               className="profile-avatar"
+              size={4.5}
               user={{ ...user, profile_photo_url: photoUrl }}
             />
             <Icon name="edit" />
@@ -251,11 +267,9 @@ export function ProfileIdentity({
             aria-label={
               user.profile_border_name ? `Borders, wearing ${user.profile_border_name}` : 'Borders'
             }
-            onClick={(event) =>
-              setCollection({ tab: 'borders', badge: null, opener: event.currentTarget })
-            }
+            onClick={(event) => setCollection({ place: null, opener: event.currentTarget })}
           >
-            <ProfileAvatar className="profile-avatar" user={user} animated />
+            <ProfileAvatar className="profile-avatar" size={4.5} user={user} animated />
           </button>
         )}
         <div className="profile-summary-copy">
@@ -288,10 +302,17 @@ export function ProfileIdentity({
         )}
       </div>
       {!editing && (
-        <ProfileBadgeRow
-          badges={user.profile_badges ?? []}
-          onOpen={(opener) => setCollection({ tab: 'borders', badge: null, opener })}
-        />
+        <>
+          <ProfileBadgeRow
+            badges={user.profile_badges ?? []}
+            onOpen={(opener) => setCollection({ place: null, opener })}
+          />
+          <ProfileNextReward
+            user={user}
+            workouts={workouts}
+            onOpen={(key, opener) => setCollection({ place: { tab: 'borders', key }, opener })}
+          />
+        </>
       )}
       {editing && (
         <>
@@ -340,7 +361,7 @@ export function ProfileIdentity({
           )}
           <form className="profile-form" noValidate onSubmit={(event) => void save(event)}>
             <label className="auth-field" htmlFor={`${id}-name`}>
-              <span>Name</span>
+              <span>Profile name</span>
               <input
                 ref={nameInput}
                 id={`${id}-name`}
@@ -394,7 +415,8 @@ export function ProfileIdentity({
                     ))}
                   </div>
                   <small id={`${id}-sex-hint`} className="auth-hint">
-                    Only an administrator can change this once saved.
+                    Also sets your strength standard. Only an administrator can change this once
+                    saved.
                   </small>
                 </>
               )}
@@ -451,15 +473,16 @@ export function ProfileIdentity({
         <ProfileBorderPicker
           user={user}
           onSaved={onSaved}
-          initialTab={collection.tab}
-          initialBadge={collection.badge}
+          initialTab={collection.place?.tab}
+          initialBorder={collection.place?.tab === 'borders' ? collection.place.key : null}
+          initialBadge={collection.place?.tab === 'badges' ? collection.place.key : null}
           onClose={() => {
             const opener = collection.opener;
-            setCollection(null);
+            closeCollection();
             requestAnimationFrame(() => opener?.focus());
           }}
           onSetSex={() => {
-            setCollection(null);
+            closeCollection();
             requestedFocus.current = '.profile-sex-field [role="radio"]';
             edit();
           }}

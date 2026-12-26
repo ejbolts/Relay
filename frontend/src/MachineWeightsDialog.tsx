@@ -40,7 +40,7 @@ import {
   type CoachTarget,
 } from './setupGuideCoach';
 import { exitGuide, finishGuide, useActiveGuide } from './setupGuides';
-import { TrendChart, type TrendPoint } from './PulseCharts';
+import { TrendChart, type TrendPoint } from './TrendChart';
 import { FRESH_START_MARKER_LABEL } from './freshStartView';
 import { useLatestFreshStart } from './trainingBlocksContext';
 import type { ExerciseProgress, MachineWeight, WeightMapping } from './types';

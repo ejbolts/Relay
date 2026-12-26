@@ -4,9 +4,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { publishFriendActivity } from './presence';
-import { readFriendConnectionsAhead, useFriendConnections } from './friendConnections';
+import { useFriendConnections } from './friendConnections';
 import { clearReadAheads, readAhead, takeReadAhead } from './readAhead';
-import { readTimelineAhead, useTimeline } from './timeline';
+import { readFriendConnectionsAhead, readTimelineAhead } from './socialReadAhead';
+import { useTimeline } from './timeline';
 import type { FriendConnections, Timeline } from './types';
 
 let root: Root;

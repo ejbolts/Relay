@@ -7,10 +7,10 @@
  * Each waits for the complete stylesheet in `appStyles.ts` order before rendering.
  */
 import type { ComponentProps } from 'react';
-import { readFriendConnectionsAhead } from './friendConnections';
+import { CardioWeekStripCard } from './CardioWeekStripCard';
 import { lazyComponent, type LazyOptions } from './lazyComponent';
 import { DialogLoadFailed, LoadFailed, ScreenSkeleton } from './lazyFallbacks';
-import { readTimelineAhead } from './timeline';
+import { readFriendConnectionsAhead, readTimelineAhead } from './socialReadAhead';
 
 /** A tab or full screen: its outline while it downloads. */
 const screen = { placeholder: () => <ScreenSkeleton />, failed: () => <LoadFailed /> };
@@ -77,7 +77,7 @@ export const SettingsScreen = lazyComponent(
 );
 export const HistoryScreen = lazyComponent(
   () => import('./HistoryScreen').then((module) => module.HistoryScreen),
-  { ...screen, soon: true },
+  { ...screen, placeholder: () => <ScreenSkeleton screen="training" />, soon: true },
 );
 export const SharedWorkoutHistory = lazyComponent(
   () => import('./HistoryScreen').then((module) => module.SharedWorkoutHistory),
@@ -97,7 +97,7 @@ export const SocialScreen = lazyComponent(
 );
 export const BodyCompositionScreen = lazyComponent(
   () => import('./BodyCompositionScreen').then((module) => module.BodyCompositionScreen),
-  screen,
+  { ...screen, placeholder: () => <ScreenSkeleton screen="body" /> },
 );
 export const ProfileScreen = lazyComponent(
   () => import('./ProfileScreen').then((module) => module.ProfileScreen),
@@ -115,10 +115,15 @@ export const CardioScreen = lazyComponent(
   () => import('./CardioScreen').then((module) => module.CardioScreen),
   screen,
 );
-/** Cardio's week at the top of Sessions: part of that screen, so it has no outline of its own. */
+/** Cardio's week at the top of Sessions: in its place at once for an account known to have one. */
 export const CardioWeekStrip = lazyComponent(
   () => import('./CardioScreen').then((module) => module.CardioScreen),
-  { ...panel, soon: true },
+  {
+    ...panel,
+    placeholder: ({ hasCardio, onLog, onTrend }) =>
+      hasCardio && <CardioWeekStripCard strip={null} onLog={onLog} onTrend={onTrend} />,
+    soon: true,
+  },
 );
 export const LiftLeaderboardCard = lazyComponent(
   () => import('./LiftComparison').then((module) => module.LiftLeaderboardCard),
@@ -173,6 +178,12 @@ export const TrainTogetherStartSheet = lazyComponent(
 export const TrainTogetherPartnerView = lazyComponent(
   () => import('./TrainTogetherPartnerView').then((module) => module.TrainTogetherPartnerView),
   panel,
+);
+
+// Asked when saving changes to a workout would cost a border or badge.
+export const BorderLossDialog = lazyComponent(
+  () => import('./BorderLossDialog').then((module) => module.BorderLossDialog),
+  { failed: (props) => <DialogLoadFailed onClose={props.onCancel} /> },
 );
 
 // Exercises, training blocks and settings.
@@ -234,13 +245,15 @@ export const UnlockCelebrations = lazyComponent(
   () => import('./UnlockSpotlight').then((module) => module.UnlockCelebrations),
   { needed: ({ ready }) => ready, soon: true },
 );
-// What's new brings the earlier releases' notes with it.
+// What's new brings its text with it: this release's notes and the earlier ones.
 export const ReleaseAnnouncement = lazyComponent(
   () =>
     Promise.all([import('./ReleaseAnnouncement'), import('./bundledReleaseHistory')]).then(
-      ([{ ReleaseAnnouncement: Announcement }, { bundledHistory }]) =>
-        function ReleaseAnnouncementWithHistory(props: ComponentProps<typeof Announcement>) {
-          return <Announcement history={bundledHistory} {...props} />;
+      ([{ ReleaseAnnouncement: Announcement }, { bundledRelease, bundledHistory }]) =>
+        function BundledReleaseAnnouncement(
+          props: Omit<ComponentProps<typeof Announcement>, 'release' | 'history'>,
+        ) {
+          return <Announcement release={bundledRelease} history={bundledHistory} {...props} />;
         },
     ),
   dialog(),

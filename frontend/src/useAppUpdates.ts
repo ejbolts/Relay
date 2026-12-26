@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import releaseMetadata from '../release.json';
 import {
   checkForAppUpdate,
   isAppUpdateAvailable,
@@ -7,6 +6,7 @@ import {
   refreshApp,
   subscribeAppUpdates,
 } from './appUpdates';
+import { CLIENT_VERSION } from './clientVersion';
 import { fetchRelease, watchReleases } from './releaseAnnouncements';
 import type { Release } from './releaseMetadata';
 
@@ -33,8 +33,8 @@ export function useAppUpdates() {
   const available = workerAvailable || availableRelease !== null;
 
   function acceptRelease(release: Release) {
-    setAvailableRelease(release.version !== releaseMetadata.version ? release : null);
-    if (release.version !== releaseMetadata.version) {
+    setAvailableRelease(release.version !== CLIENT_VERSION ? release : null);
+    if (release.version !== CLIENT_VERSION) {
       void checkForAppUpdate().catch(() => {
         // Keep the notification available; the refresh action can retry the download.
       });
@@ -52,9 +52,7 @@ export function useAppUpdates() {
         if (!release) throw new Error('Release information is unavailable');
         acceptRelease(release);
         setStatus(
-          release.version !== releaseMetadata.version || isAppUpdateAvailable()
-            ? 'available'
-            : 'current',
+          release.version !== CLIENT_VERSION || isAppUpdateAvailable() ? 'available' : 'current',
         );
       } catch {
         setStatus('error');

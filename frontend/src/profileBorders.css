@@ -97,6 +97,15 @@
   }
 }
 
+/* Behind the open workout nobody sees a border move, so it waits. Home is inert too while it is
+   edited or the workout is dragged down, but then it is in view. */
+body:not(.live-workout-sheet-dragging)
+  [inert]:not(.home-section-content)
+  .profile-border-art.is-animated
+  [class^='profile-border-'] {
+  animation-play-state: paused !important;
+}
+
 @keyframes profile-border-glow {
   from {
     opacity: 0.4;
@@ -195,9 +204,12 @@
   }
 }
 
-/* Borders dialog: the border being looked at stays put while the list scrolls. */
+/* Borders dialog: the title and tabs stay put, everything under them scrolls. Their spacing stays
+   the same with larger text, which leaves the height to the list. */
 .popup-dialog.border-picker {
-  width: min(calc(100% - 1.5rem), 560px);
+  /* The browser's own margin at normal text, which would grow with the text. */
+  width: min(calc(100% - 38px), 560px);
+  max-width: none;
   overflow: hidden;
   overflow: clip;
 }
@@ -207,8 +219,15 @@
   flex-direction: column;
 }
 
-.border-picker > header {
+.popup-dialog.border-picker > header {
   flex-shrink: 0;
+  gap: 0.25rem;
+  padding: min(1rem, 16px);
+}
+
+.border-picker .popup-dialog-close {
+  width: min(2.75rem, 44px);
+  height: min(2.75rem, 44px);
 }
 
 .border-picker-loading {
@@ -222,24 +241,26 @@
   margin: 0;
 }
 
+/* The picture keeps its size with larger text; the copy goes under it when it gets too narrow. */
 .border-preview {
-  flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1rem;
+  justify-content: center;
+  gap: 0.5rem min(1rem, 16px);
   border-bottom: 1px solid var(--p-line);
-  padding: 1rem;
+  padding: min(1rem, 16px);
 }
 
 .border-preview-avatar.profile-avatar {
-  width: 5.25rem;
-  height: 5.25rem;
+  width: min(5.25rem, 84px);
+  height: min(5.25rem, 84px);
   margin: 0.55rem;
-  font-size: 2rem;
+  font-size: min(2rem, 32px);
 }
 
 .border-preview-copy {
-  flex: 1;
+  flex: 1 1 6.9rem;
   min-width: 0;
   display: grid;
   gap: 0.4rem;
@@ -343,12 +364,19 @@
   color: var(--p-ink-2);
   font-size: 0.875rem;
   line-height: 1.4;
+  /* No single word left on the last line. */
+  text-wrap: pretty;
 }
 
 .border-preview-unlocked {
   color: var(--p-muted);
   font-size: 0.8125rem;
   font-weight: 600;
+}
+
+/* The date stays whole, with its button. */
+.border-preview-unlocked > span {
+  white-space: nowrap;
 }
 
 /* Beside the unlock date: opens the workout that earned it. */
@@ -406,6 +434,89 @@
   font-size: 0.75rem;
 }
 
+/* The level after one already earned, set apart from what the earned one says above it. */
+.border-next-level {
+  margin-top: 0.35rem;
+  text-wrap: balance;
+}
+
+/* The next reward, on the own profile and the finish pop-up: the photo in its border beside three
+   short rows. The amount and the count part onto two lines before either breaks. */
+.next-reward {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--p-ink-2);
+  font: inherit;
+  text-align: left;
+}
+
+.next-reward .next-reward-avatar.profile-avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0.4rem 0.25rem;
+  font-size: 1rem;
+}
+
+.next-reward-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.next-reward-name {
+  font-size: 0.875rem;
+}
+
+.next-reward-name strong {
+  color: var(--p-ink);
+  font-weight: 650;
+}
+
+.next-reward-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 0.75rem;
+  color: var(--p-muted);
+  font-size: 0.75rem;
+}
+
+.next-reward > .pulse-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  color: var(--p-muted);
+}
+
+/* The narrowest phones need its room for the amount and the count to share a line. */
+@media (max-width: 374px) {
+  .next-reward > .pulse-icon {
+    display: none;
+  }
+}
+
+.profile-identity .next-reward-count {
+  margin: -0.4rem 0 0;
+  color: var(--p-muted);
+  font-size: 0.8125rem;
+}
+
+/* In the finish pop-up it sits on a card, as the tips there do. */
+.finished-workout-body .next-reward {
+  border: 1px solid var(--p-line);
+  border-radius: 14px;
+  padding: 0.5rem 0.75rem 0.5rem 0.5rem;
+  background: var(--p-surface-2);
+}
+
 /* A streak border's current or ended run, then its best. */
 .border-streak {
   display: grid;
@@ -436,12 +547,13 @@
   width: auto;
   min-height: 2.5rem;
   justify-self: start;
-  padding: 0.4rem 1.1rem;
+  padding: 0.4rem 0.8rem;
   font-size: 0.875rem;
 }
 
 .border-preview-copy .text-link {
   justify-self: start;
+  text-align: left;
 }
 
 .border-preview-actions {
@@ -464,14 +576,79 @@
   height: 1.05rem;
 }
 
-/* An auto basis, not flex: 1's 0%: older iOS Safari sized a 0% list to nothing in this
+/* The chosen border's details and the list, in one scroll (CollectionScroll).
+   An auto basis, not flex: 1's 0%: older iOS Safari sized a 0% list to nothing in this
    max-height-only dialog, so only the preview showed. */
-.border-groups {
+.border-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  /* CollectionScroll keeps the list's place, as Safari has no scroll anchoring. */
+  overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+
+/* CollectionScroll measures these as they change. The reduced-motion rule gives everything a 0.01 ms
+   transition, which would leave the old height in place while it measures. */
+.border-details,
+.border-preview,
+.border-groups {
+  transition: none;
+}
+
+/* Fills the details up to a whole pixel: Chrome does not pass a swipe on to the list from a box
+   whose end lies a fraction of a pixel further. */
+.border-details {
+  padding-bottom: var(--details-fill, 0);
+}
+
+/* The details brought down over the list, after a choice further down, and put away again. Taller
+   than the list's room, they scroll by themselves. */
+.border-scroll:is(.is-called, .is-leaving) {
+  --room: calc(var(--details-room) - 24px);
+}
+
+.border-scroll:is(.is-called, .is-leaving) .border-details {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  max-height: var(--room);
+  overflow: hidden auto;
+  background: var(--p-surface);
+  box-shadow: 0 14px 24px -12px rgb(0 0 0 / 40%);
+}
+
+/* The height the details give up, so the list keeps its place. Not a margin of the details: near
+   the end of the list that would push them up. */
+.border-scroll:is(.is-called, .is-leaving) .border-groups {
+  margin-top: max(0px, var(--details-height) - var(--room));
+}
+
+.border-scroll.is-called .border-details {
+  animation: border-details-in 0.2s ease-out;
+}
+
+.border-scroll.is-leaving .border-details {
+  animation: border-details-out 0.18s ease-in forwards;
+}
+
+@keyframes border-details-in {
+  from {
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes border-details-out {
+  to {
+    transform: translateY(-100%);
+  }
+}
+
+/* Its own formatting context: a heading's margin must not join the details' above, whose changes
+   would then move the list. */
+.border-groups {
+  display: flow-root;
   padding: 0 0.75rem 1.25rem;
 }
 
@@ -482,6 +659,12 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.border-group-choice {
+  min-height: 44px;
+  margin: -0.35rem 0.25rem 0.25rem;
+  text-align: left;
 }
 
 .border-group ul {
@@ -599,29 +782,52 @@
   background: var(--p-accent);
 }
 
-/* Tier switcher in the preview. */
-/* Up to five tiers: they wrap rather than widen the dialog on a narrow phone. */
-.border-tiers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
+/* Tier switcher: one row across the top of the preview, where six tiers fit on the narrowest
+   phone and the row stays put as the details below it change. */
+.border-preview:has(.border-tiers) {
+  position: relative;
+  padding-top: 3rem;
 }
 
-.border-tiers button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-  min-width: 2.2rem;
-  min-height: 2rem;
+.border-tiers {
+  position: absolute;
+  top: 0.125rem;
+  right: min(0.5rem, 8px);
+  left: min(0.5rem, 8px);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 3.5rem);
   justify-content: center;
-  border: 1px solid var(--p-line-strong);
+}
+
+/* The whole 44 px cell takes the tap; the pill inside it is smaller. */
+.border-tiers button {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  flex-wrap: wrap;
+  place-content: center;
+  align-items: center;
+  gap: 0 0.2rem;
+  height: 2.75rem;
+  border: 0;
   border-radius: 999px;
-  padding: 0 0.45rem;
-  background: var(--p-surface-2);
+  padding: 0 0.25rem;
+  background: none;
   color: var(--p-muted);
   font: inherit;
   font-size: 0.75rem;
   font-weight: 700;
+}
+
+.border-tiers button::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0.375rem 0.125rem;
+  border: 1px solid var(--p-line-strong);
+  border-radius: inherit;
+  background: var(--p-surface-2);
+  content: '';
 }
 
 .border-tiers button.is-earned {
@@ -629,9 +835,12 @@
 }
 
 .border-tiers button[aria-pressed='true'] {
+  color: var(--p-ink);
+}
+
+.border-tiers button[aria-pressed='true']::before {
   border-color: var(--p-accent);
   background: var(--p-accent-soft);
-  color: var(--p-ink);
 }
 
 .border-tiers .pulse-icon {
@@ -681,7 +890,7 @@
 }
 
 .border-preview-avatar.profile-avatar.avatar-bordered {
-  margin: 1.1rem;
+  margin: min(1.1rem, 17.6px);
 }
 
 /* Another member's border, opened from the chip on their profile. */

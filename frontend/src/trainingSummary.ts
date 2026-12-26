@@ -1,3 +1,4 @@
+import { loadKind, type LoadKind } from './relativeStrength';
 import { formatWeight, formatWeightNumber, weightFromKg, type WeightUnit } from './weightUnits';
 import type {
   Exercise,
@@ -7,6 +8,7 @@ import type {
   TrackedSet,
   TrackedWorkout,
   WorkoutCategory,
+  WorkoutHistorySummary,
 } from './types';
 import { isCompletedWorkingSet } from './workoutSets';
 import { mixedWorkoutName } from './workoutCategory';
@@ -102,7 +104,7 @@ export function workoutVolumeKg(workout: TrackedWorkout): number {
  * time, mirroring how the backend writes the cardio-session ledger (so cardio done after
  * strength counts too).
  */
-export function cardioSessionCount(workout: TrackedWorkout): number {
+export function cardioSessionCount(workout: Pick<TrackedWorkout, 'movements'>): number {
   return workout.movements.filter(
     (movement) =>
       movement.exercise.kind === 'cardio' &&
@@ -121,12 +123,16 @@ export interface WeeklyTotals {
   volumeKg: number;
 }
 
-/** Totals for the last `weeks` weeks, oldest first, ending with the week containing `today`. */
+/**
+ * Totals for the last `weeks` weeks, oldest first, ending with the week containing `today`.
+ * `cardioDates` are the days of cardio without a workout (`cardio_dates_without_workout`).
+ */
 export function weeklyTrainingTotals(
   workouts: TrackedWorkout[],
   today: string,
   weekStartDay: number,
   weeks = 12,
+  cardioDates: readonly string[] = [],
 ): WeeklyTotals[] {
   const currentWeek = weekStartFor(today, weekStartDay);
   const buckets = Array.from({ length: weeks }, (_, index) => ({
@@ -143,8 +149,12 @@ export function weeklyTrainingTotals(
     if (!bucket) continue;
     if (isStrengthWorkout(workout)) bucket.workouts += 1;
     bucket.cardioSessions += cardioSessionCount(workout);
-    bucket.sets += workingSets(workout).length;
+    bucket.sets += strengthSets(workout).length;
     bucket.volumeKg += workoutVolumeKg(workout);
+  }
+  for (const date of cardioDates) {
+    const bucket = date <= today && byStart.get(weekStartFor(date, weekStartDay));
+    if (bucket) bucket.cardioSessions += 1;
   }
   return buckets;
 }
@@ -310,16 +320,18 @@ export function isTopSetCandidate(item: TrackedSet): boolean {
 }
 
 /**
- * Heaviest completed working set, preferring more reps at equal weight. A set with a missed rep
- * still counts for volume, but is the top set only when no other set qualifies.
+ * Heaviest completed working set, preferring more reps at equal weight; on a lift that logs help,
+ * the one with the least. A set with a missed rep still counts for volume, but is the top set only
+ * when no other set qualifies.
  */
-export function topWorkingSet(sets: TrackedSet[]): TrackedSet | null {
+export function topWorkingSet(sets: TrackedSet[], kind: LoadKind = 'plain'): TrackedSet | null {
   const working = sets.filter(isCompletedWorkingSet);
   const candidates = working.some(isTopSetCandidate) ? working.filter(isTopSetCandidate) : working;
   return candidates.reduce<TrackedSet | null>((best, item) => {
     if (item.weight_kg === null) return best;
     if (!best || best.weight_kg === null) return item;
-    if (item.weight_kg > best.weight_kg) return item;
+    if (kind === 'help' ? item.weight_kg < best.weight_kg : item.weight_kg > best.weight_kg)
+      return item;
     if (item.weight_kg === best.weight_kg && (item.reps ?? 0) > (best.reps ?? 0)) return item;
     return best;
   }, null);
@@ -331,7 +343,7 @@ export function latestTopSets(workouts: TrackedWorkout[], today: string): Map<st
   for (const workout of workouts) {
     if (workout.workout_date > today) continue;
     for (const movement of workout.movements) {
-      const top = topWorkingSet(movement.sets);
+      const top = topWorkingSet(movement.sets, loadKind(movement.exercise));
       const known = latest.get(movement.exercise.id);
       if (top && (!known || workout.workout_date > known.date)) {
         latest.set(movement.exercise.id, { date: workout.workout_date, set: top });
@@ -473,16 +485,21 @@ export interface WorkoutWeekGroup {
   workouts: TrackedWorkout[];
   /** Workouts other than cardio-only ones. */
   strengthWorkouts: number;
-  /** Workouts that only logged cardio. */
-  cardioWorkouts: number;
+  /** Cardio sessions, in workouts too, as Home and the weekly review count them. */
+  cardioSessions: number;
   /** Working sets of strength exercises. */
   sets: number;
   volumeKg: number;
 }
 
+/**
+ * A list's workouts by week. `cardioDates` are the days of cardio without a workout: they have no
+ * entry to list, but count in the week they fall in, as on Home.
+ */
 export function groupWorkoutsByWeek(
   workouts: TrackedWorkout[],
   weekStartDay: number,
+  cardioDates: readonly string[] = [],
 ): WorkoutWeekGroup[] {
   const groups: WorkoutWeekGroup[] = [];
   for (const workout of workouts) {
@@ -493,29 +510,65 @@ export function groupWorkoutsByWeek(
         weekStart,
         workouts: [],
         strengthWorkouts: 0,
-        cardioWorkouts: 0,
+        cardioSessions: 0,
         sets: 0,
         volumeKg: 0,
       };
       groups.push(group);
     }
     group.workouts.push(workout);
-    if (isCardioOnlyWorkout(workout)) group.cardioWorkouts += 1;
-    else group.strengthWorkouts += 1;
+    if (isStrengthWorkout(workout)) group.strengthWorkouts += 1;
+    group.cardioSessions += cardioSessionCount(workout);
     group.sets += strengthSets(workout).length;
     group.volumeKg += workoutVolumeKg(workout);
+  }
+  if (cardioDates.length) {
+    const byStart = new Map(groups.map((group) => [group.weekStart, group]));
+    for (const date of cardioDates) {
+      const group = byStart.get(weekStartFor(date, weekStartDay));
+      if (group) group.cardioSessions += 1;
+    }
   }
   return groups;
 }
 
-/** "4 workouts · 3 cardio · 66 sets · 24.1 t": a week's strength workouts, cardio and sets. */
+/**
+ * "1 workout · 2 cardio logged": the whole log's two totals, as Home's profile card counts them.
+ * `loaded` covers workouts the summary doesn't include yet.
+ */
+export function loggedTotals(
+  history: WorkoutHistorySummary | null,
+  cardioSessions: number | null,
+  loaded: Pick<TrackedWorkout, 'movements'>[],
+): string {
+  const words = (value: number) =>
+    `${value.toLocaleString('en-GB')} ${value === 1 ? 'workout' : 'workouts'}`;
+  // Servers before the split count send only the sum of both.
+  if (history && history.strength_workouts == null)
+    return `${words(Math.max(history.total_workouts, loaded.length))} logged`;
+  const strength = Math.max(
+    history?.strength_workouts ?? 0,
+    loaded.filter(isStrengthWorkout).length,
+  );
+  const cardio = Math.max(
+    cardioSessions ?? 0,
+    loaded.reduce((total, workout) => total + cardioSessionCount(workout), 0),
+  );
+  const parts = [
+    strength || !cardio ? words(strength) : null,
+    cardio ? `${cardio.toLocaleString('en-GB')} cardio` : null,
+  ].filter(Boolean);
+  return `${parts.join(' · ')} logged`;
+}
+
+/** "4 workouts · 3 cardio · 66 sets · 24.1 t": a week's workouts, cardio sessions and sets. */
 export function weekGroupSummary(group: WorkoutWeekGroup, unit: WeightUnit = 'kg'): string {
   const count = (value: number, word: string) => `${value} ${word}${value === 1 ? '' : 's'}`;
   return [
-    group.strengthWorkouts || !group.cardioWorkouts
+    group.strengthWorkouts || !group.cardioSessions
       ? count(group.strengthWorkouts, 'workout')
       : null,
-    group.cardioWorkouts ? `${group.cardioWorkouts} cardio` : null,
+    group.cardioSessions ? `${group.cardioSessions} cardio` : null,
     group.sets ? count(group.sets, 'set') : null,
     group.volumeKg > 0 ? formatListVolume(group.volumeKg, unit) : null,
   ]

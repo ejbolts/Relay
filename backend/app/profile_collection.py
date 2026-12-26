@@ -14,10 +14,12 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .errors import api_error
+from .member_day import member_today
 from .models import User
 from .profile_badges import BADGES, BadgeKind, BadgesRead, badges_for, sync_badges
 from .profile_borders import (
     BORDERS,
+    INCL_CARDIO,
     Border,
     BorderProgress,
     BordersRead,
@@ -25,6 +27,7 @@ from .profile_borders import (
     _read,
     borders_for,
     limited_borders,
+    says_cardio_counts,
     value_of,
 )
 from .profile_history_cache import read_border_history
@@ -43,7 +46,7 @@ class ProfileCollectionRead(BaseModel):
 
 def collection_for(db: Session, user: User, today: date | None = None) -> ProfileCollectionRead:
     """The bodies of GET /api/profile/borders and /badges, from one load of the history."""
-    today = today or date.today()
+    today = today or member_today()
     history = read_border_history(db, user, today)
     return ProfileCollectionRead(
         borders=borders_for(db, user, today, history),
@@ -133,7 +136,7 @@ def collection_progress(
 
     An end after today is read as today; a range wholly after today has nothing in it.
     """
-    today = today or date.today()
+    today = today or member_today()
     if start > today:
         return CollectionProgressRead(start=start, end=end, earned=[], progressed=[])
     through = min(end, today)
@@ -173,16 +176,22 @@ def collection_progress(
     unit = preferred_weight_unit(db, user.id)
     day_before = start - timedelta(days=1)
     now, then = history.stats_on(through), history.stats_on(day_before)
+    reads = [
+        (border, _read(border, now, user.sex, unit, through))
+        for border in (*limited_borders(through), *BORDERS)
+        if _open_during(border, start, through)
+    ]
+    earned_tier = {border.family: border.tier for border, read in reads if read.unlocked}
     seen: set[str] = set()
     progressed: list[CollectionProgressItem] = []
-    for border in (*limited_borders(through), *BORDERS):
+    for border, current in reads:
         family = border.family or border.key
-        if family in seen or not _open_during(border, start, through):
+        if family in seen or current.unlocked:
             continue
-        current = _read(border, now, user.sex, unit, through)
-        if current.unlocked:
+        # A tier can be earned without the ones below it: Eight Seasons without Four.
+        if border.family and border.tier < earned_tier.get(family, 0):
             continue
-        # The family's lowest locked tier is the one to show, moved or not.
+        # The family's lowest locked tier above those is the one to show, moved or not.
         seen.add(family)
         progress = current.progress
         if progress is None or current.needs_sex:
@@ -208,7 +217,7 @@ def collection_progress(
                 before=before.current,
                 current=progress.current,
                 target=progress.target,
-                unit=progress.unit,
+                unit=INCL_CARDIO if says_cardio_counts(border, history) else progress.unit,
                 kind=kind,
             )
         )

@@ -243,3 +243,31 @@ it('opens a linked workout at an exercise from the feed, centred and outlined', 
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   }
 });
+
+it('brings a session you tap back into view when a longer one above it closes', async () => {
+  await render({ workouts: workouts.slice(0, 2) });
+  const cards = [...host.querySelectorAll<HTMLElement>('.history-card')];
+  const summary = (card: HTMLElement) =>
+    card.querySelector<HTMLButtonElement>('.history-card-summary')!;
+  const scrollIntoView = vi.fn();
+  Object.assign(HTMLElement.prototype, { scrollIntoView });
+  let top = 120;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+    () => ({ top }) as DOMRect,
+  );
+  try {
+    await act(async () => summary(cards[0]).click());
+    expect(cards[0].classList.contains('open')).toBe(true);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    // The first one's sets go, and the second is suddenly above the screen.
+    top = -900;
+    await act(async () => summary(cards[1]).click());
+    expect(cards[0].classList.contains('open')).toBe(false);
+    expect(scrollIntoView.mock.contexts).toEqual([summary(cards[1])]);
+    await act(async () => summary(cards[1]).click());
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.restoreAllMocks();
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  }
+});

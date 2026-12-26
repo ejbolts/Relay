@@ -96,18 +96,3 @@ export function watchReleases(
     clearInterval(interval);
   };
 }
-
-export function canShowReleaseAnnouncement({
-  loading,
-  tab,
-  hasOtherDialog,
-  signingIn = false,
-}: {
-  loading: boolean;
-  tab: string;
-  hasOtherDialog: boolean;
-  /** The sign-in screen is still animating away; data can finish loading before it ends. */
-  signingIn?: boolean;
-}): boolean {
-  return !loading && !signingIn && tab !== 'log' && tab !== 'videos' && !hasOtherDialog;
-}

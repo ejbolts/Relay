@@ -1,8 +1,11 @@
 import { bodyGoalKind } from './bodyMeasurementHistory';
 import { isAllTimeRecord } from './recordScope';
+import { ownWorkouts, trainedWeeks, WEEKS_BEFORE_FIRST_BLOCK } from './trainedWeeks';
 import { blockOn } from './trainingBlocks';
-import { daysBetween, weekStartFor } from './trainingSummary';
+import { daysBetween } from './trainingSummary';
 import type { BodyWeightGoal, PersonalRecord, TrackedWorkout, TrainingBlock } from './types';
+
+export { trainedWeeks, WEEKS_BEFORE_FIRST_BLOCK } from './trainedWeeks';
 
 /** Why now is a natural moment to start a training block. */
 export type BlockSuggestion =
@@ -11,8 +14,6 @@ export type BlockSuggestion =
   | { reason: 'stalled'; weeks: number }
   | { reason: 'no-block'; weeks: number };
 
-/** Weeks of training before the first block is worth offering at all. */
-export const WEEKS_BEFORE_FIRST_BLOCK = 4;
 /** This many days without training, just ended, reads as the start of something new. */
 const RETURN_DAYS_OFF = 10;
 /** How recent the return, or the new goal, must be to still be the moment. */
@@ -20,17 +21,6 @@ const RECENT_DAYS = 14;
 /** A block this young is the new phase; nothing more is suggested on top of it. */
 const NEW_BLOCK_DAYS = 21;
 const STALL_DAYS = 21;
-
-const real = (workouts: TrackedWorkout[]) => workouts.filter((workout) => !workout.is_sample);
-
-/**
- * How many different weeks hold at least one of the person's own workouts. Weeks start on
- * `weekStartDay` (Date#getDay numbering), so they match the weeks the rest of the app shows.
- */
-export function trainedWeeks(workouts: TrackedWorkout[], weekStartDay = 1): number {
-  return new Set(real(workouts).map((workout) => weekStartFor(workout.workout_date, weekStartDay)))
-    .size;
-}
 
 /** The day the weight goal last changed direction (losing, gaining, maintaining), if it has. */
 export function goalDirectionChangedOn(goals: BodyWeightGoal[]): string | null {
@@ -63,7 +53,7 @@ export function blockSuggestion({
   const current = blockOn(blocks, today);
   if (current && daysBetween(current.start_date, today) < NEW_BLOCK_DAYS) return null;
 
-  const dates = [...new Set(real(workouts).map((workout) => workout.workout_date))]
+  const dates = [...new Set(ownWorkouts(workouts).map((workout) => workout.workout_date))]
     .filter((date) => date <= today)
     .sort();
   // Back from a break: the latest run of days off between two training days, when the return

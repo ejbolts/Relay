@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useWorkoutTypes } from './workoutTypesContext';
-import { calendarLegendTypes } from './workoutTypes';
+import { calendarDayTypes, calendarLegendTypes } from './workoutTypes';
 import { entriesInMonths } from './calendarRange';
 import { splitCalendarDays } from './trainingSplit';
 import { PlannedDaySheet } from './lazyScreens';
 import type { PlannedStart } from './PlannedDaySheet';
 // W3 (mobile Home): the calendar's day rule, shared with the app.
-import { calendarDayTarget } from './plannedDay';
+import { calendarDayTarget, missedDayOn, type MissedDay } from './plannedDay';
 import type { DashboardData, TrackedWorkout, TrainingSplit, WorkoutTypeColors } from './types';
 import {
   WeekStrip,
@@ -54,7 +54,7 @@ export function InteractiveWorkoutCalendar({
   onOpenWorkout?: (workout: TrackedWorkout) => void;
   /** Starts a workout on the date, pre-filled from a planned split day when given one. */
   onStartWorkout: (workoutDate: string, start?: PlannedStart) => void;
-  onReplaceActiveWorkout: (workoutDate: string) => void;
+  onReplaceActiveWorkout: (workoutDate: string, start?: PlannedStart) => void;
   onEditSplit?: () => void;
   /** The legend's switched-off types, when the screen also filters its own list by them. */
   hiddenCategories?: ReadonlySet<string>;
@@ -62,7 +62,11 @@ export function InteractiveWorkoutCalendar({
 }) {
   const [selectedDay, setSelectedDay] = useState<DashboardData['heatmap'][number] | null>(null);
   const [pendingWorkoutDate, setPendingWorkoutDate] = useState<string | null>(null);
+  /** The missed day's plan to start once replacing the live workout is confirmed. */
+  const [pendingStart, setPendingStart] = useState<PlannedStart | null>(null);
   const [plannedDate, setPlannedDate] = useState<string | null>(null);
+  /** The workout `plannedDate` missed, when it is a past day. */
+  const [missedDay, setMissedDay] = useState<MissedDay | null>(null);
   // Every type shows by default; tapping one in the legend greys it out in the calendar.
   const { types } = useWorkoutTypes();
   const [ownHiddenCategories, setOwnHiddenCategories] = useState<ReadonlySet<string>>(
@@ -91,12 +95,26 @@ export function InteractiveWorkoutCalendar({
   };
 
   // Today with a split, and every later day, show the plan and start it today; a past day
-  // logs a missed session on that date.
+  // logs a session on that date, from its plan when the split's workout was missed.
   const openDay = (workoutDate: string, entry: DashboardData['heatmap'][number] | undefined) => {
     const target = calendarDayTarget(workoutDate, today, !!entry, !!split?.enabled);
     if (entry) setSelectedDay(entry);
-    else if (target === 'planned') setPlannedDate(workoutDate);
-    else setPendingWorkoutDate(workoutDate);
+    else if (target === 'planned') openPlan(workoutDate, null);
+    else createOn(workoutDate);
+  };
+  const openPlan = (workoutDate: string, missed: MissedDay | null) => {
+    setMissedDay(missed);
+    setPlannedDate(workoutDate);
+  };
+  const createOn = (workoutDate: string, logged?: DashboardData['heatmap'][number]) => {
+    const loggedTypeIds = logged ? calendarDayTypes(logged, types).map((type) => type.id) : [];
+    const missed = missedDayOn(split, workoutDate, today, types, loggedTypeIds);
+    if (missed) openPlan(workoutDate, missed);
+    else askToCreate(workoutDate, null);
+  };
+  const askToCreate = (workoutDate: string, start: PlannedStart | null) => {
+    setPendingStart(start);
+    setPendingWorkoutDate(workoutDate);
   };
 
   return (
@@ -143,7 +161,7 @@ export function InteractiveWorkoutCalendar({
           onClose={() => setSelectedDay(null)}
           onStartWorkout={(workoutDate) => {
             setSelectedDay(null);
-            setPendingWorkoutDate(workoutDate);
+            createOn(workoutDate, selectedDay);
           }}
           onEditWorkout={(workoutId) => {
             const workout = workouts.find((item) => item.id === workoutId);
@@ -167,6 +185,7 @@ export function InteractiveWorkoutCalendar({
           key={plannedDate}
           date={plannedDate}
           today={today}
+          missed={missedDay}
           split={split}
           workouts={workouts}
           categoryColors={categoryColors}
@@ -174,7 +193,9 @@ export function InteractiveWorkoutCalendar({
           onClose={() => setPlannedDate(null)}
           onStart={(start) => {
             setPlannedDate(null);
-            onStartWorkout(today, start ?? undefined);
+            // A missed day is logged on its own date; anything else starts today.
+            if (missedDay && activeWorkout) askToCreate(missedDay.date, start);
+            else onStartWorkout(missedDay?.date ?? today, start ?? undefined);
           }}
           onResume={() => {
             setPlannedDate(null);
@@ -197,8 +218,9 @@ export function InteractiveWorkoutCalendar({
           onConfirm={() => {
             const workoutDate = pendingWorkoutDate;
             setPendingWorkoutDate(null);
-            if (activeWorkout) onReplaceActiveWorkout(workoutDate);
-            else onStartWorkout(workoutDate);
+            const start = pendingStart ?? undefined;
+            if (activeWorkout) onReplaceActiveWorkout(workoutDate, start);
+            else onStartWorkout(workoutDate, start);
           }}
         />
       )}

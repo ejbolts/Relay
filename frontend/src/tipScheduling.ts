@@ -48,6 +48,8 @@ export type ShownNudge = {
 export const TIP_REQUEST_MS = 120_000;
 /** How long the app must be quiet before a tip appears. */
 export const TIP_QUIET_MS = 1500;
+/** How long the screen must have been left alone too: no finger on it, no scrolling. */
+export const TIP_STILL_MS = 600;
 /** How long a nudge stays up by itself. */
 export const NUDGE_VISIBLE_MS = 12_000;
 /** How long a nudge must stay visible before an interruption counts as a showing. */

@@ -17,35 +17,50 @@
 }
 
 .popup-dialog {
-  --popup-pad: 1rem;
+  /* Capped, like the header's gap and buttons below: large text needs the room for its words. */
+  --popup-pad: min(1rem, 20px);
   --popup-radius: 24px;
+}
+
+/* The browser's own limit is "100% - 6px - 2em", which takes a fifth of a phone with large text. */
+:where(.popup-dialog) {
+  max-width: calc(100% - 6px - min(2em, 32px));
 }
 
 /* Sizes */
 .popup-dialog--compact {
-  width: min(calc(100% - 2rem), 24rem);
+  width: min(calc(100% - min(2rem, 32px)), 24rem);
 }
 
 .popup-dialog--regular {
-  width: min(calc(100% - 2rem), 30rem);
+  width: min(calc(100% - min(2rem, 32px)), 30rem);
 }
 
 .popup-dialog--wide {
-  width: min(calc(100% - 2rem), 42rem);
+  width: min(calc(100% - min(2rem, 32px)), 42rem);
 }
 
 /* Header: optional back chevron, the title taking the free space, header actions, then close. */
 .popup-dialog-heading {
   flex: 1 1 auto;
   min-width: 0;
+  /* A title of two lines shares its words between them, rather than leaving one on its own. */
+  text-wrap: balance;
+}
+@media (max-width: 343px) {
+  /* Too narrow to keep a name to one line: it shares the title's two lines instead of taking three. */
+  .popup-dialog-heading .whole-part {
+    display: inline;
+  }
 }
 
 .popup-dialog-close,
 .popup-dialog-back {
   display: grid;
   flex: none;
-  width: 2.75rem;
-  height: 2.75rem;
+  /* Full size for a finger; with large text it leaves the room to the title. */
+  width: min(2.75rem, 48px);
+  height: min(2.75rem, 48px);
   place-items: center;
   border: 1px solid var(--p-line);
   border-radius: 12px;
@@ -88,6 +103,22 @@
     background: var(--p-surface-3);
     color: var(--p-ink);
   }
+}
+
+/* Words of a title wrap before they reach the buttons beside it, and a label wraps in its button. */
+.popup-dialog > header {
+  gap: min(1rem, 16px);
+  padding-inline: var(--popup-pad);
+}
+
+.popup-dialog > header h2 {
+  overflow-wrap: anywhere;
+}
+
+.popup-dialog-footer > button {
+  padding-inline: min(1rem, 16px);
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* Footer from the `actions` prop: sticky at the bottom, primary on top when stacked on a phone. */
@@ -292,9 +323,11 @@
 }
 
 .popup-dialog--screen > header {
-  gap: 0.75rem;
-  padding: calc(0.5rem + env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.75rem
-    max(0.75rem, env(safe-area-inset-left));
+  --screen-pad: min(0.75rem, 12px);
+  gap: var(--screen-pad);
+  padding: calc(0.5rem + env(safe-area-inset-top))
+    max(var(--screen-pad), env(safe-area-inset-right)) 0.75rem
+    max(var(--screen-pad), env(safe-area-inset-left));
   background: color-mix(in srgb, var(--p-page) 96%, transparent);
 }
 

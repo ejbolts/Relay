@@ -1,6 +1,7 @@
 import type { FinishedWorkout } from './finishedWorkoutQueue';
 import { isPendingWorkoutId } from './pendingWorkoutPreview';
-import type { Exercise, HeatmapDay, WorkoutCategory } from './types';
+import { cardioSessionCount, isStrengthWorkout } from './trainingSummary';
+import type { DashboardData, Exercise, HeatmapDay, TrackedWorkout, WorkoutCategory } from './types';
 
 // Plain functions with no React or browser APIs: the web and the native app (mobile/) both
 // decide here whether a saved workout can change and how its deletion shows before it is sent.
@@ -128,6 +129,32 @@ function approximateDayLook(
     typeIds.add(custom ?? item.category);
   }
   return { categories, typeIds };
+}
+
+/**
+ * The dashboard's totals and calendar without a workout whose deletion waits for its Undo, so they
+ * agree with the lists, which no longer show it.
+ */
+export function dashboardWithoutWorkout(
+  dashboard: DashboardData,
+  workout: TrackedWorkout,
+): DashboardData {
+  const { history, total_cardio_sessions: cardio, heatmap } = dashboard;
+  const strength = isStrengthWorkout(workout) ? 1 : 0;
+  return {
+    ...dashboard,
+    ...(cardio != null && {
+      total_cardio_sessions: Math.max(0, cardio - cardioSessionCount(workout)),
+    }),
+    heatmap: heatmap && heatmapWithoutWorkouts(heatmap, [workout.id]),
+    history: history && {
+      ...history,
+      total_workouts: Math.max(0, history.total_workouts - 1),
+      ...(history.strength_workouts != null && {
+        strength_workouts: Math.max(0, history.strength_workouts - strength),
+      }),
+    },
+  };
 }
 
 /**
