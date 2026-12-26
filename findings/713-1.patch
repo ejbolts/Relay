@@ -1,0 +1,25 @@
+diff --git a/frontend/src/editAwardLoss.test.ts b/frontend/src/editAwardLoss.test.ts
+index bffd59fb..bb06af25 100644
+--- a/frontend/src/editAwardLoss.test.ts
++++ b/frontend/src/editAwardLoss.test.ts
+@@ -260,3 +260,20 @@ describe('awardsAtStake', () => {
+     expect(awardsAtStake(null)).toBeNull();
+   });
+ });
++
++it('checks a heavier first set that can erase the only later PR in that session', () => {
++  const bench = movement('bench', [
++    { reps: 5, weight_kg: 60 },
++    { reps: 5, weight_kg: 65 },
++  ]);
++  const original = { ...saved, movements: [bench] };
++  const change = edited();
++  change.movements = [
++    {
++      ...change.movements[0],
++      machine_photo_ids: [],
++      sets: [{ ...bench.sets[0], weight_kg: 70 }, bench.sets[1]],
++    },
++  ];
++  expect(editCanCostAwards(original, change, { ...latest, workouts: [original] })).toBe(true);
++});
