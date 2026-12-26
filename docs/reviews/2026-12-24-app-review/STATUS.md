@@ -7,7 +7,7 @@ Where this review stands, so a new session can continue from here. Base: `develo
   Home (#761, after #733). The commits for checking again are in round 6 of [`OUTSIDE-REVIEW.md`](OUTSIDE-REVIEW.md). Also
   new: #759, three native tests that failed by chance, and #760, one server test that fails with the FastAPI of 25 December.
   **86 pull requests are open. Order: #760 first, then by number, #678 last.** Merged for real in that order, there is no
-  conflict. On that version all 6,010 web and 1,321 native tests pass; the full server run is being repeated on it. Types,
+  conflict. On that version every test passes: 2,668 on the server, 6,010 on the web and 1,321 of the native app. Types,
   lint and format are clean. Late rewards, the new words and a cardio-only account were tried in the app with everything merged.
   Before #761 was in, the full run also showed two test-only commits of #751 and #752 missing from the earlier trial copy;
   the pull requests themselves were right. Nothing is merged or deployed.
