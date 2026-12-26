@@ -226,6 +226,29 @@ def test_a_record_over_the_same_pounds_is_corrected_and_its_badge_kept(client):
     assert badges(client)["first-pr"] == str(START + timedelta(days=1))
 
 
+def test_pounds_on_a_quarter_kilogram_are_no_record_over_themselves(client):
+    # 167 lb typed is stored as 75.749926 kg. An import rounds it up to 75.75 kg.
+    make(client, "Sample Press")
+    log(client, START, {"Sample Press": (167 / 2.2046226218, 8)})
+    import_csv(client, f"{START + timedelta(days=1)},Sample Press,,167,8,,,,FALSE\n")
+    assert record_values(client) == {}
+    # Half a pound more is one.
+    more = log(client, START + timedelta(days=2), {"Sample Press": (167.5 / 2.2046226218, 8)})
+    assert set(record_values(client)) == {more}
+
+
+def test_a_badge_from_pounds_on_a_quarter_kilogram_is_kept(client):
+    # 619.5 lb is the other way round: an import rounds it down to 281 kg.
+    import_csv(client, f"{START},Sample Press,,619.5,9,,,,FALSE\n")
+    again = log(client, START + timedelta(days=1), {"Sample Press": (619.5 / 2.2046226218, 9)})
+    assert record_values(client) == {}
+    assert "first-pr" not in badges(client)
+    as_before_the_rule(client, ("Sample Press", again))
+    start_server()
+    assert record_values(client) == {}
+    assert badges(client)["first-pr"] == str(START + timedelta(days=1))
+
+
 def test_everyone_else_earns_them_under_the_present_rule(client):
     more_help(client)
     as_before_the_rule(client)

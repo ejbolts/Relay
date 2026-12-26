@@ -111,13 +111,16 @@ export function loadRatio(
 }
 
 /**
- * A weight as typing it in the app stores it. An import rounds pounds to grams and typing them
- * doesn't, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other. Weights on a
- * quarter kilogram are left alone: those are kilograms. The server's `typed_weight` is the same.
+ * One value for a weight, however it was entered. An import rounds pounds to grams and typing them
+ * doesn't, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other: both count as
+ * typed. Weights on a quarter kilogram are kilograms and stay as they are. 167 lb comes within a
+ * gram of one, so both its forms count as 75.75 kg. The server's `typed_weight` is the same.
  */
 export function typedWeight(kg: number): number {
+  const grams = Math.round(kg * 1000) / 1000;
+  if ((grams * 4) % 1 === 0) return grams;
   const typed = Math.round(kg * KG_TO_LB * 2) / 2 / KG_TO_LB;
-  return (kg * 4) % 1 !== 0 && Math.round(typed * 1000) / 1000 === kg ? typed : kg;
+  return Math.round(typed * 1000) / 1000 === kg ? typed : kg;
 }
 
 /**

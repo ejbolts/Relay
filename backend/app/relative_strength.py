@@ -66,11 +66,15 @@ def is_assisted(name: str, equipment: str | None) -> bool:
 
 
 def typed_weight(kg: float) -> float:
-    """A weight as typing it in the app stores it. An import rounds pounds to grams and typing them
-    does not, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other. Weights on
-    a quarter kilogram are left alone: those are kilograms."""
+    """One value for a weight, however it was entered. An import rounds pounds to grams and typing
+    them does not, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other: both
+    count as typed. Weights on a quarter kilogram are kilograms and stay as they are. 167 lb comes
+    within a gram of one, so both its forms count as 75.75 kg."""
+    grams = floor(kg * 1000 + 0.5) / 1000
+    if not grams * 4 % 1:
+        return grams
     typed = floor(kg * KG_TO_LB * 2 + 0.5) / 2 / KG_TO_LB
-    return typed if kg * 4 % 1 and floor(typed * 1000 + 0.5) / 1000 == kg else kg
+    return typed if floor(typed * 1000 + 0.5) / 1000 == kg else kg
 
 
 class BodyLoad(NamedTuple):

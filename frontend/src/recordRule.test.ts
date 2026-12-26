@@ -143,6 +143,20 @@ describe('which sets can be a record', () => {
     }
     for (let kg = 0; kg <= 400; kg += 0.25) expect(typedWeight(kg)).toBe(kg);
   });
+
+  it('gives every half pound one value, typed or imported, and never two weights the same', () => {
+    const values = [];
+    for (let pounds = 0.5; pounds <= 2000; pounds += 0.5) {
+      const typed = weightToKg(pounds, 'lb');
+      const value = typedWeight(typed);
+      expect(typedWeight(Math.round(typed * 1000) / 1000)).toBe(value);
+      expect(Math.abs(value - typed)).toBeLessThan(0.00051);
+      values.push(value);
+    }
+    expect(new Set(values).size).toBe(values.length);
+    // On a quarter kilogram to the gram, so it can't be told from kilograms.
+    expect(typedWeight(weightToKg(167, 'lb'))).toBe(75.75);
+  });
 });
 
 describe('an assisted lift in the live workout', () => {
