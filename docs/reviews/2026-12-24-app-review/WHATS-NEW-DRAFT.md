@@ -24,7 +24,7 @@ fields into `frontend/release.json` and leave its other fields as they are. A li
     "**Set rows:** Every control is bigger, a second tap by accident no longer unticks a set, and lighter sets start at the weight you did last time.",
     "**Home:** One card switches between this week and your training calendar, a finished workout shows as done, and new accounts start with fewer cards.",
     "**Back:** Back goes to where you came from, and closes an open menu or pop-up first.",
-    "**Weekly streak:** On the web, your streak now counts weeks. One workout or cardio session keeps a week, and two weeks off in any eight are fine.",
+    "**Weekly streak:** On the web, your streak now counts weeks. One workout or cardio session keeps a week. Once a streak starts, you can miss up to two of the seven weeks before each one.",
     "**Time to rest:** Seven borders now leave room for rest days, illness and holidays, and the weekly review no longer paints a lighter week red. You keep every border you have.",
     "**More to earn:** New borders and badges for 500 and 1,000 workouts and for years of training. Your profile shows the next one you'll reach by training as you do now.",
     "**Before you save:** If correcting a workout would cost you a border or badge, Relay shows which and asks first.",

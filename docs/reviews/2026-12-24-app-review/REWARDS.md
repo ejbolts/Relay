@@ -42,17 +42,17 @@ Turning up for years reaches Legendary at most. Mythic is only for ability.
 | Seven Straight, renamed **Seven Strong** | 7 days in a row | 7 days within any three weeks |
 | Locked In | 30 days in a row | 30 days within any three months |
 | Hundred Days | 100 days in a row | 100 days within any 200 days (about 3.5 days a week, so still a stretch) |
-| Never Miss a Monday, renamed **Monday Club** | 12 Mondays in a row | 12 Mondays, with up to two missed in any eight |
-| Iron Habit, Iron Legion | 4 or 5 days a week, 16 or 26 weeks straight | The same weeks, with up to two lighter weeks in any eight |
-| Four Seasons | 12 months in a row | 12 months, with up to two missed in any twelve |
+| Never Miss a Monday, renamed **Monday Club** | 12 Mondays in a row | 12 Mondays; once you start, up to two of the seven before each one can be missed |
+| Iron Habit, Iron Legion | 4 or 5 days a week, 16 or 26 weeks straight | The same weeks; up to two of the seven before each one can be lighter |
+| Four Seasons | 12 months in a row | 12 months; up to two of the eleven before each one can be missed |
 
 The two names change only because the old ones would no longer be true. The first three also stop rewarding a weigh-in every
 day for 100 days.
 
 ### The streak counts weeks, by the same rule
 
-> A week counts when you train at least once. Two weeks off in any eight are allowed. With a third, the streak starts
-> again from the weeks that still fit the rule.
+> A week counts when you train at least once. Once a streak starts, up to two of the seven weeks before each
+> one that counts can be missed. With a third, the streak starts again from the weeks that still fit the rule.
 
 Nobody has to tell the app that they are ill or away. A paused streak shows no warning and no countdown. After a
 break your best streak stays visible beside the new one, and nobody ever sees a zero.

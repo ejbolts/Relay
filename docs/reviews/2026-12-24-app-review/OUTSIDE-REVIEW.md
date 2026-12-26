@@ -385,6 +385,57 @@ are in `develop` too and have a pull request of their own:
 - **Also fixed:** with #720 alone, restoring a backup could take away an earned Old Rival. Release the two together.
 - **Remaining risk:** kilograms that another app already rounded to two decimals still count a little lower.
 
+## Round 6, 26 December
+
+What was left of the four findings. **To check again, use these commits:**
+
+| Found in | Fixed in | Branch                          | Commit with the change | Head       |
+| -------- | -------- | ------------------------------- | ---------------------- | ---------- |
+| #681     | #681     | `feature/keep-unlocked-rewards` | `c87a7d28`             | `7486da53` |
+| #680     | #680     | `feature/weekly-streak`         | `38c01359`             | `2201fc87` |
+| #680     | #749     | `feature/loose-ends-together`   | `031c6a2b`             | `031c6a2b` |
+| #686     | #686     | `feature/rewards-allow-rest`    | `a9fee6b7`             | `140ff71d` |
+| #686     | #705     | `feature/rewards-for-years`     | `6bb1970d`             | `2ca28d63` |
+| #733     | open     | `feature/cardio-only-home`      | being built            | -          |
+
+#749 has the new words in the release note, #705 has them in a test. The heads differ from the commits because #760 was
+merged into these branches, see the end of this round.
+
+### #681 Late word hid a reward that was earned again
+
+- **Cause:** the app told the server which borders and badges it had shown, but not which day each was earned. Word that
+  arrived after the training was deleted and done again also marked the new one as seen.
+- **Change:** the request carries the day (`unlocks`: kind, key and `unlocked_on`), and the server marks only a reward
+  earned on that day. The keys are still sent beside it for an older server, and older apps that send only keys work as
+  before.
+- **Before and after:** four server tests fail without the fix. They cover a late answer, the same answer twice, a second
+  device, several rewards of which one is out of date, and an older app, each for borders and badges where that differs.
+  `681-1.patch` sends the old request on purpose, so it still fails: without a day the server cannot tell the two apart.
+- **In the app:** with the request held back, a workout deleted and done again a day later, both rewards were celebrated
+  again, once. The same steps with the old request showed nothing.
+- **Remaining risk:** training logged again for the same day is the same reward. An app version from before this change sends no
+  day, so for it the old fault can still happen.
+
+### #680 and #686 "Two in any eight" is not the rule
+
+- **Cause:** the rule looks back from weeks (Mondays, months) that count, so eight weeks that end on a week off can hold
+  three. The words promised less.
+- **Change:** only words. "Once you start, you can miss up to two of the seven before each one", on Home, in the profile's help, in
+  the Collection, in a friend's border, in the release note and in `mobile/PARITY.md`. No calculation and no earned reward changes.
+- **Checked:** a reviewer compared the words with the rule on every history of 13 weeks and 14 months, and on 8,000
+  random ones. An earlier version of the sentence was wrong for the start of a run; the reviewer found that.
+- **Also fixed:** with text at 200 %, a friend's border popup cut the sentence off.
+- `680-1.patch` passes now. `686-1.patch` no longer applies, because a test of the same case stands in its place; its own
+  test passes too when it is added at the end of the file.
+
+### #760 One server test failed with today's FastAPI
+
+- **Cause:** FastAPI 0.168.5 of 25 December reads a route's types on its first request. One test had put a class of its own
+  in the place of `date` by then. GitHub installs the newest version, so Backend checks fail on `develop` too.
+- **Change:** four lines in that test, `feature/tests-with-newer-fastapi`, `32fc2874`. The app doesn't change.
+- **Merge it first.** Otherwise Backend checks fail until #716 is in, which changes the same test. #716 already contains #760, so the
+  two don't conflict.
+
 ## Also changed by these reviews
 
 Because of these findings, every later change was tested with lost answers, a second device and a save at every point in

@@ -374,12 +374,12 @@ training, "regular" the one with a year. They show the difference between two ve
 
 ### C1. A streak that counts weeks
 
-- **Change:** Home's week card and the profile show a streak in weeks. One session keeps a week, and two
-  weeks off in any eight are allowed.
+- **Change:** Home's week card and the profile show a streak in weeks. One session keeps a week, and once
+  a streak starts, up to two of the seven weeks before each one that counts can be missed.
 - **Why:** The daily streak ends on every rest day, so somebody training Monday, Wednesday and Friday never gets past
   one. 3 of 15 sample people who train see a streak today; all 15 would.
 - **Plan:** One pure rule on the server, sent as an added field; the old field stays for installed apps. At most two
-  weeks off in any eight, so that training once every third week does not build a streak. No flame, no countdown, no
+  weeks off in the eight up to each week that counts, so that training once every third week does not build a streak. No flame, no countdown, no
   "keep it alive".
 - **Done when:** A holiday, an illness, a late entry and a Sunday week start all give the expected number, and the card's
   heading no longer wraps at 320 to 440 px.

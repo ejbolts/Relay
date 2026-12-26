@@ -14,7 +14,6 @@
 | **Two people sharing one phone.** When another account signs in, a workout still open and not sent yet is discarded, although the question at sign-out says it will be sent later (finished workouts, check-ins, reactions and comments do wait) | Set the open workout aside for its owner, as the finished ones are. The README documents today's behaviour, so it is not changed here |
 | **Cardio counts for "Log N workouts".** A cardio-only session counts for these borders, as those from the logger always did; Relay now says "cardio included" beside the number | Keep it. If only lifting should count, decide before 1.5.0 is released: after that, whoever earned a border this way keeps it |
 | **What's new has over 100 lines** once everything is merged | Use the shorter text in [`WHATS-NEW-DRAFT.md`](WHATS-NEW-DRAFT.md) after the last merge |
-| **Three tests of the native app fail now and then**, on `develop` too (`swapMachine.test.tsx`, `savedWorkouts.test.tsx`, `split.test.tsx`), and can turn Mobile checks red on any pull request | Allow a small change to these tests; this review may not touch the native app |
 | **Power Clean, Snatch and Clean and Jerk** in #676 give the forearms and upper back no credit | A small follow-up after #676; it only changes the weekly sets per muscle |
 
 ## Good ideas left for later
@@ -35,7 +34,6 @@
 | Styles loaded per screen | A first visit downloads every screen's styles (91 KB) before Home, which uses 6% of them. On a poor connection that is about 1.7 s of the 7.2 s until Home (worked out, not measured). It changes the order of the styles everywhere, so it is safest on its own, once these pull requests are merged |
 | Import rows written in bulk, so that others' saves never wait | The next step if a refused save is ever seen during an import |
 | One accessibility pass: arrow keys in the calendar, a skip link, headings on overlay screens | Best done once navigation has settled |
-| A mobile test that fails now and then: `split.test.tsx`, "picks existing exercises only" | On #720 the exercise picker did not open within its 4 seconds, although no mobile code differed from the run before, which passed. The cause is not known; this review does not change the native app or its tests |
 
 ## Decided against
 
