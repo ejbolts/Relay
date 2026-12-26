@@ -528,7 +528,7 @@ export interface CardioWeek {
   goals: CardioGoalWeek[];
 }
 
-/** Weeks trained in a row; a streak allows two weeks off in any eight. */
+/** Weeks trained in a row, each with up to two weeks off in the seven before it. */
 export interface WeekStreak {
   /** Trained weeks in the streak still open; 0 when none is. */
   weeks: number;

@@ -15,7 +15,7 @@ export function weekStreakLabel(streak: WeekStreak | null | undefined): string |
 
 /** What makes a streak, for someone whose own has changed. */
 export const WEEK_STREAK_RULE =
-  'A streak counts the weeks with a workout or cardio, and allows two weeks off in any eight.';
+  'A streak counts the weeks with a workout or cardio, each with up to two weeks off in the seven before it.';
 
 /**
  * The streak above a training calendar: the open one, with a longer earlier one as `best`, or the
