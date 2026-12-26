@@ -80,7 +80,7 @@ def test_the_levels_continue_their_families(client):
                 rarity,
                 f"Train on 4 or more days a month for {months} months"
                 + (
-                    ", each with up to two missed in the eleven before it"
+                    ". Once you start, you can miss up to two of the eleven before each one."
                     if key == "four-seasons"
                     else ". Breaks never set it back."
                 ),
