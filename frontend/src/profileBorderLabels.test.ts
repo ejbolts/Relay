@@ -12,8 +12,12 @@ describe('holdUnits', () => {
 
   it('leaves no word alone on the last line, and joins no more than two', () => {
     expect(
-      holdUnits('Train on 12 Mondays, each with up to two missed in the seven before it'),
-    ).toBe('Train on 12\u00a0Mondays, each with up to two missed in the seven before\u00a0it');
+      holdUnits(
+        'Train on 12 Mondays. Once you start, you can miss up to two of the seven before each one.',
+      ),
+    ).toBe(
+      'Train on 12\u00a0Mondays. Once you start, you can miss up to two of the seven before each\u00a0one.',
+    );
     expect(holdUnits('Rest')).toBe('Rest');
   });
 });
