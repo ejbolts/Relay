@@ -3,11 +3,14 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
-- **26 Dec, 04:15 UTC:** the last findings of the outside review. #681 now tells the server the day of each reward it showed;
-  #680 and #686 say what a streak and four borders really allow (words only). Commits for checking again are in round 6 of
-  [`OUTSIDE-REVIEW.md`](OUTSIDE-REVIEW.md). New: #759, three native tests that failed by chance, and #760, one server test
-  that fails with the FastAPI of 25 December. **Merge #760 first:** without it, Backend checks fail on `develop` until #716
-  is in. Being built by the second machine: cardio on its own on Home (#733). Then everything together is tested once more.
+- **26 Dec, 04:45 UTC:** the last findings of the outside review are fixed: #681, the words of #680 and #686, and cardio on
+  Home (#761, after #733). The commits for checking again are in round 6 of [`OUTSIDE-REVIEW.md`](OUTSIDE-REVIEW.md). Also
+  new: #759, three native tests that failed by chance, and #760, one server test that fails with the FastAPI of 25 December.
+  **86 pull requests are open. Order: #760 first, then by number, #678 last.** Merged for real in that order, there is no
+  conflict. On that version all 6,010 web and 1,321 native tests pass; the full server run is being repeated on it. Types,
+  lint and format are clean. Late rewards, the new words and a cardio-only account were tried in the app with everything merged.
+  Before #761 was in, the full run also showed two test-only commits of #751 and #752 missing from the earlier trial copy;
+  the pull requests themselves were right. Nothing is merged or deployed.
 - **26 Dec, 02:15 UTC:** the outside review of 16 more pull requests left two faults, both fixed by the second machine: E10
   (#757) and E11 (#758). 83 pull requests are open, all green. By number, with #678 last, there is still no conflict, and
   370 related server tests and 175 related web tests pass on everything together. Release #720 only together with #758.
