@@ -16,6 +16,7 @@ import {
   borderTimeBadge,
   borderTimeLabel,
   shownTier,
+  tileName,
 } from './profileBorderProgress';
 import type {
   ProfileBadges,
@@ -120,9 +121,12 @@ async function open(loaded: ProfileBorders | Promise<ProfileBorders> = borders) 
 const dialog = () => document.querySelector<HTMLDialogElement>('dialog.border-picker')!;
 const tile = (name: string) =>
   [...dialog().querySelectorAll<HTMLButtonElement>('.border-tile')].find(
-    (item) => item.querySelector('.border-tile-name')?.textContent === name,
+    (item) => item.querySelector('.border-tile-name')?.textContent === tileName(name),
   )!;
 const preview = () => dialog().querySelector('.border-preview-copy')!;
+/** The requirement as it reads: its numbers are held to their units by no-break spaces. */
+const requirement = () =>
+  preview().querySelector('.border-preview-requirement')!.textContent!.replaceAll('\u00a0', ' ');
 const press = (element: Element) =>
   act(async () => element.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 
@@ -186,6 +190,18 @@ describe('borderProgressLabel', () => {
   });
 });
 
+describe('tileName', () => {
+  it('holds a tier to the word before it and leaves other names alone', () => {
+    expect(tileName('Bench Club III')).toBe('Bench Club\u00a0III');
+    expect(tileName('Living Legend')).toBe('Living Legend');
+    expect(tileName('Christmas 2026')).toBe('Christmas 2026');
+  });
+
+  it('lets Cardiomaniac break in two, so its numeral never stands alone', () => {
+    expect(tileName('Cardiomaniac III')).toBe('Cardio\u00admaniac\u00a0III');
+  });
+});
+
 describe('ProfileBorderPicker', () => {
   it('lists every border by group and starts on the first one earned', async () => {
     await open();
@@ -203,7 +219,7 @@ describe('ProfileBorderPicker', () => {
     expect(tile('First Steps').getAttribute('aria-label')).toBe('First Steps, unlocked');
     expect(tile('Centurion').getAttribute('aria-label')).toBe('Centurion, locked');
     expect(tile('Centurion').querySelector('.profile-border-art')).not.toBeNull();
-    expect(preview().textContent).toContain('Log 5 workouts');
+    expect(requirement()).toBe('Log 5 workouts');
     expect(preview().querySelector('.border-wear')?.textContent).toBe('Wear border');
     // An earned border is previewed at full strength.
     expect(dialog().querySelector('.border-preview-avatar.is-locked')).toBeNull();
@@ -212,7 +228,7 @@ describe('ProfileBorderPicker', () => {
   it('shows progress for a locked border instead of a way to wear it', async () => {
     await open();
     await press(tile('Centurion'));
-    expect(preview().textContent).toContain('Log 100 workouts');
+    expect(requirement()).toBe('Log 100 workouts');
     expect(preview().querySelector('.border-wear')).toBeNull();
     const bar = preview().querySelector('[role=progressbar]')!;
     expect(bar.getAttribute('aria-valuetext')).toBe('29 / 100 workouts');
@@ -255,7 +271,7 @@ describe('ProfileBorderPicker', () => {
   it('sends a strength border without a sex to the profile editor', async () => {
     await open();
     await press(tile('Bench Club'));
-    expect(preview().textContent).toContain('Bench press 100 kg (men) or 50 kg (women)');
+    expect(requirement()).toBe('Bench press 100 kg (men) or 50 kg (women)');
     expect(preview().querySelector('[role=progressbar]')).toBeNull();
     await press(
       [...preview().querySelectorAll('button')].find(
@@ -339,6 +355,31 @@ describe('tiered borders', () => {
     expect(family.querySelector('[data-border="deadlift-club-2"]')).not.toBeNull();
   });
 
+  it('numbers a family of six and draws its newest tiers', async () => {
+    const names = [
+      ['first-steps', 'First Steps'],
+      ['regular', 'Regular'],
+      ['centurion', 'Centurion'],
+      ['veteran', 'Veteran'],
+      ['old-guard', 'Old Guard'],
+      ['living-legend', 'Living Legend'],
+    ];
+    await open({
+      ...tiered,
+      borders: names.map(([key, name], index) =>
+        border({ key, name, family: 'workouts', tier: index + 1, unlocked: index < 5 }),
+      ),
+    });
+    const tiers = [...preview().querySelectorAll<HTMLButtonElement>('.border-tiers button')];
+    expect(tiers.map((item) => item.textContent)).toEqual(['I', 'II', 'III', 'IV', 'V', 'VI']);
+
+    for (const [index, key] of ['old-guard', 'living-legend'].entries()) {
+      await press(tiers[index + 4]);
+      const art = dialog().querySelector(`.border-preview-avatar [data-border="${key}"]`);
+      expect(art?.querySelector('text')?.textContent).toBe(['V', 'VI'][index]);
+    }
+  });
+
   it('steps through a family from the preview, with progress towards a locked tier', async () => {
     await open(tiered);
     const tierButtons = () => [
@@ -354,7 +395,7 @@ describe('tiered borders', () => {
 
     await press(tierButtons()[2]);
     expect(preview().textContent).toContain('Deadlift Club III');
-    expect(preview().textContent).toContain('Deadlift 220 kg');
+    expect(requirement()).toBe('Deadlift 220 kg');
     expect(preview().querySelector('[role=progressbar]')?.getAttribute('aria-valuetext')).toBe(
       '185 / 220 kg',
     );

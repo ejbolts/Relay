@@ -24,7 +24,6 @@ from .models import (
     PersonalRecord,
     TrainingWorkout,
     User,
-    WorkoutMovement,
 )
 from .profile_badges import BADGES, BadgeKind, found_badges, pinned_keys
 from .profile_borders import (
@@ -44,7 +43,7 @@ from .training_metrics import (
     personal_record_events,
     preferred_weight_unit,
     record_reading,
-    workout_query,
+    replay_workouts,
 )
 from .weight_factors import normalising_factors
 
@@ -100,14 +99,11 @@ def records_without(
     factors = normalising_factors(db, user_id)
     # The body weights the stored records were worked out with (see rebuild_personal_records).
     bodyweights = BodyweightHistory(db, user_id)
-    others = db.scalars(
-        workout_query(user_id).where(
-            TrainingWorkout.id != workout.id,
-            TrainingWorkout.id.in_(
-                select(WorkoutMovement.workout_id).where(WorkoutMovement.exercise_id.in_(exercises))
-            ),
-        )
-    ).all()
+    others = [
+        other
+        for other in replay_workouts(db, user_id, date.min, exercise_ids=exercises)
+        if other.id != workout.id
+    ]
     # (exercise id, workout id, day, sample, kind) for each counted record.
     rows = [
         (
@@ -117,9 +113,8 @@ def records_without(
             event.workout.is_sample,
             event.record_type,
         )
-        for event in personal_record_events(list(others), bodyweights, factors)
-        if event.movement.exercise_id in exercises
-        and event.record_type in AWARD_RECORDS
+        for event in personal_record_events(others, bodyweights, factors)
+        if event.record_type in AWARD_RECORDS
         and record_reading(
             event, unit, bodyweights.on(event.workout.workout_date, event.item.bodyweight_kg)
         ).value

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { authErrorMessage } from './authForm';
+import { CollectionScroll } from './CollectionScroll';
 import { CollectionTiers } from './CollectionTiers';
 import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
@@ -13,10 +14,11 @@ import {
   badgeSets,
   shownBadgeTier,
 } from './profileBadges';
-import { RARITY_LABELS, borderUnlockedLabel } from './profileBorderLabels';
-import { borderSets, shownTier } from './profileBorderProgress';
+import { RARITY_LABELS, borderUnlockedLabel, holdUnits } from './profileBorderLabels';
+import { borderSets, shownTier, tileName } from './profileBorderProgress';
 import type { CollectionTab } from './ProfileBorderPicker';
 import type { ProfileBorder, SharedCollection } from './types';
+import { UnlockDate } from './UnlockWorkoutButton';
 
 /** A member's borders and badges, as a friend sees them: what they earned, and when. */
 export function SharedCollectionDialog({
@@ -136,75 +138,159 @@ export function SharedCollectionDialog({
           )}
         </div>
       ) : tab === 'borders' ? (
-        <>
-          {border && (
-            <section className="border-preview" aria-label="Selected border">
-              <ProfileAvatar
-                className={`profile-avatar border-preview-avatar${
-                  border.unlocked ? '' : ' is-locked'
-                }`}
-                user={{ ...member, profile_border: border.key }}
-                animated
-              />
-              <div className="border-preview-copy" aria-live="polite">
-                <p className="border-preview-name">
-                  <strong>{border.name}</strong>
-                  <span className={`border-rarity ${border.rarity}`}>
-                    {RARITY_LABELS[border.rarity]}
-                  </span>
-                </p>
-                <CollectionTiers
-                  tiers={
-                    groups.flatMap(([, sets]) => sets).find((set) => set.includes(border)) ?? []
-                  }
-                  selected={border.key}
-                  onSelect={setBorderKey}
+        <CollectionScroll
+          key="borders"
+          details={
+            border && (
+              <section className="border-preview" aria-label="Selected border">
+                <ProfileAvatar
+                  className={`profile-avatar border-preview-avatar${
+                    border.unlocked ? '' : ' is-locked'
+                  }`}
+                  user={{ ...member, profile_border: border.key }}
+                  animated
                 />
-                {border.requirement && (
-                  <p className="border-preview-requirement">{border.requirement}</p>
-                )}
-                <p className="border-preview-unlocked">
-                  {border.unlocked
-                    ? (borderUnlockedLabel(border.unlocked_on) ?? 'Unlocked')
-                    : 'Not unlocked yet'}
-                </p>
-              </div>
+                <div className="border-preview-copy" aria-live="polite">
+                  <p className="border-preview-name">
+                    <strong>{border.name}</strong>
+                    <span className={`border-rarity ${border.rarity}`}>
+                      {RARITY_LABELS[border.rarity]}
+                    </span>
+                  </p>
+                  <CollectionTiers
+                    tiers={
+                      groups.flatMap(([, sets]) => sets).find((set) => set.includes(border)) ?? []
+                    }
+                    selected={border.key}
+                    onSelect={setBorderKey}
+                  />
+                  {border.requirement && (
+                    <p className="border-preview-requirement">{holdUnits(border.requirement)}</p>
+                  )}
+                  <UnlockDate
+                    label={
+                      border.unlocked
+                        ? (borderUnlockedLabel(border.unlocked_on) ?? 'Unlocked')
+                        : 'Not unlocked yet'
+                    }
+                  />
+                </div>
+              </section>
+            )
+          }
+        >
+          {groups.map(([group, sets]) => (
+            <section key={group} className="border-group" aria-label={group}>
+              <h3>{group}</h3>
+              <ul>
+                {sets.map((set) => {
+                  const shown = shownTier(set, member.profile_border ?? null);
+                  return (
+                    <li key={shown.family ?? shown.key}>
+                      <button
+                        type="button"
+                        className={`border-tile${shown.unlocked ? '' : ' is-locked'}`}
+                        aria-pressed={set.some((tier) => tier.key === borderKey)}
+                        aria-label={`${shown.name}, ${shown.unlocked ? 'unlocked' : 'locked'}`}
+                        onClick={() => setBorderKey(shown.key)}
+                      >
+                        <span className="border-tile-art">
+                          <ProfileAvatar
+                            className="profile-avatar border-tile-avatar"
+                            user={{ ...member, profile_border: shown.key }}
+                          />
+                          {!shown.unlocked && (
+                            <span className="border-tile-badge">
+                              <Icon name="lock" />
+                            </span>
+                          )}
+                        </span>
+                        <span className="border-tile-name">{tileName(shown.name)}</span>
+                        {set.length > 1 && (
+                          <span className="border-tile-pips" aria-hidden="true">
+                            {set.map((tier) => (
+                              <i
+                                key={tier.key}
+                                className={tier.unlocked ? 'is-earned' : undefined}
+                              />
+                            ))}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </section>
-          )}
-          <div className="border-groups">
-            {groups.map(([group, sets]) => (
+          ))}
+        </CollectionScroll>
+      ) : (
+        <CollectionScroll
+          key="badges"
+          details={
+            badge && (
+              <section className="border-preview badge-preview" aria-label="Selected badge">
+                <ProfileBadge
+                  badge={badge}
+                  locked={!badge.earned_on}
+                  className="badge-preview-art"
+                />
+                <div className="border-preview-copy" aria-live="polite">
+                  <p className="border-preview-name">
+                    <strong>{badge.name}</strong>
+                    <span className="badge-kind">{badgeKindLabel(badge)}</span>
+                  </p>
+                  <CollectionTiers
+                    tiers={badgeFamilies.find((set) => set.includes(badge)) ?? []}
+                    selected={badge.key}
+                    onSelect={setBadgeKey}
+                  />
+                  <p className="border-preview-requirement">{holdUnits(badge.requirement)}</p>
+                  <UnlockDate label={badgeEarnedLabel(badge.earned_on) ?? 'Not earned yet'} />
+                </div>
+              </section>
+            )
+          }
+        >
+          {BADGE_GROUPS.map(
+            ([group, belongs]) =>
+              [group, badgeFamilies.filter((set) => belongs(set[0].kind))] as const,
+          )
+            .filter(([, sets]) => sets.length > 0)
+            .map(([group, sets]) => (
               <section key={group} className="border-group" aria-label={group}>
                 <h3>{group}</h3>
                 <ul>
                   {sets.map((set) => {
-                    const shown = shownTier(set, member.profile_border ?? null);
+                    const item = shownBadgeTier(set);
                     return (
-                      <li key={shown.family ?? shown.key}>
+                      <li key={item.family ?? item.key}>
                         <button
                           type="button"
-                          className={`border-tile${shown.unlocked ? '' : ' is-locked'}`}
-                          aria-pressed={set.some((tier) => tier.key === borderKey)}
-                          aria-label={`${shown.name}, ${shown.unlocked ? 'unlocked' : 'locked'}`}
-                          onClick={() => setBorderKey(shown.key)}
+                          className={`border-tile badge-tile${item.earned_on ? '' : ' is-locked'}`}
+                          aria-pressed={set.some((tier) => tier.key === badgeKey)}
+                          aria-label={`${item.name}, ${item.earned_on ? 'earned' : 'locked'}`}
+                          onClick={() => setBadgeKey(item.key)}
                         >
                           <span className="border-tile-art">
-                            <ProfileAvatar
-                              className="profile-avatar border-tile-avatar"
-                              user={{ ...member, profile_border: shown.key }}
+                            <ProfileBadge
+                              badge={item}
+                              locked={!item.earned_on}
+                              className="badge-tile-art"
                             />
-                            {!shown.unlocked && (
+                            {!item.earned_on && (
                               <span className="border-tile-badge">
                                 <Icon name="lock" />
                               </span>
                             )}
                           </span>
-                          <span className="border-tile-name">{shown.name}</span>
+                          <span className="border-tile-name">{item.name}</span>
                           {set.length > 1 && (
                             <span className="border-tile-pips" aria-hidden="true">
                               {set.map((tier) => (
                                 <i
                                   key={tier.key}
-                                  className={tier.unlocked ? 'is-earned' : undefined}
+                                  className={tier.earned_on ? 'is-earned' : undefined}
                                 />
                               ))}
                             </span>
@@ -216,83 +302,7 @@ export function SharedCollectionDialog({
                 </ul>
               </section>
             ))}
-          </div>
-        </>
-      ) : (
-        <>
-          {badge && (
-            <section className="border-preview badge-preview" aria-label="Selected badge">
-              <ProfileBadge badge={badge} locked={!badge.earned_on} className="badge-preview-art" />
-              <div className="border-preview-copy" aria-live="polite">
-                <p className="border-preview-name">
-                  <strong>{badge.name}</strong>
-                  <span className="badge-kind">{badgeKindLabel(badge)}</span>
-                </p>
-                <CollectionTiers
-                  tiers={badgeFamilies.find((set) => set.includes(badge)) ?? []}
-                  selected={badge.key}
-                  onSelect={setBadgeKey}
-                />
-                <p className="border-preview-requirement">{badge.requirement}</p>
-                <p className="border-preview-unlocked">
-                  {badgeEarnedLabel(badge.earned_on) ?? 'Not earned yet'}
-                </p>
-              </div>
-            </section>
-          )}
-          <div className="border-groups">
-            {BADGE_GROUPS.map(
-              ([group, belongs]) =>
-                [group, badgeFamilies.filter((set) => belongs(set[0].kind))] as const,
-            )
-              .filter(([, sets]) => sets.length > 0)
-              .map(([group, sets]) => (
-                <section key={group} className="border-group" aria-label={group}>
-                  <h3>{group}</h3>
-                  <ul>
-                    {sets.map((set) => {
-                      const item = shownBadgeTier(set);
-                      return (
-                        <li key={item.family ?? item.key}>
-                          <button
-                            type="button"
-                            className={`border-tile badge-tile${item.earned_on ? '' : ' is-locked'}`}
-                            aria-pressed={set.some((tier) => tier.key === badgeKey)}
-                            aria-label={`${item.name}, ${item.earned_on ? 'earned' : 'locked'}`}
-                            onClick={() => setBadgeKey(item.key)}
-                          >
-                            <span className="border-tile-art">
-                              <ProfileBadge
-                                badge={item}
-                                locked={!item.earned_on}
-                                className="badge-tile-art"
-                              />
-                              {!item.earned_on && (
-                                <span className="border-tile-badge">
-                                  <Icon name="lock" />
-                                </span>
-                              )}
-                            </span>
-                            <span className="border-tile-name">{item.name}</span>
-                            {set.length > 1 && (
-                              <span className="border-tile-pips" aria-hidden="true">
-                                {set.map((tier) => (
-                                  <i
-                                    key={tier.key}
-                                    className={tier.earned_on ? 'is-earned' : undefined}
-                                  />
-                                ))}
-                              </span>
-                            )}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))}
-          </div>
-        </>
+        </CollectionScroll>
       )}
     </PopupDialog>
   );
