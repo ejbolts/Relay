@@ -1,9 +1,9 @@
 # Report on the outside review
 
-Another reviewer looked at these pull requests twice on 24 December and twice on 25 December, and passed on 21 faults. The
-later ones are in [Round 3](#round-3-25-december) and [Round 4](#round-4-25-december). Each one was reproduced with a
-failing test before the fix, fixed in the pull request that owns the code, and then checked by somebody who had not built
-it. Nothing was merged. The release version stays 1.5.0.
+Another reviewer looked at these pull requests twice on 24 December, twice on 25 December and once on 26 December, and
+passed on 23 faults. The later ones are in [Round 3](#round-3-25-december), [Round 4](#round-4-25-december) and
+[Round 5](#round-5-26-december). Each one was reproduced with a failing test before the fix, fixed in the pull request that
+owns the code (those of round 5 in one of their own), and then checked by somebody who had not built it. Nothing was merged. The release version stays 1.5.0.
 
 ## Ready to merge, in this order
 
@@ -357,6 +357,33 @@ who didn't build it.
 - **Before and after:** seven new tests fail without the fix. The check resumed 20,000 random workouts and found a rare
   repeat with matched machines, 19 times. None is left.
 - **Remaining risk:** none found.
+
+## Round 5, 26 December
+
+Reviews of 16 more pull requests: #705, #706, #709, #712, #713, #716, #720, #722, #724, #726, #728, #729, #730, #738, #741
+and #742. The faults in #722, #726, #730 and #741 were already fixed, and the reviewer confirmed that. Two were open. Both
+are in `develop` too and have a pull request of their own:
+
+| Found in | Fixed in | Head       | State             |
+| -------- | -------- | ---------- | ----------------- |
+| #713     | #757     | `573af759` | fixed and checked |
+| #720     | #758     | `a27faccf` | fixed and checked |
+
+### #757 Raising an earlier set took First PR away without a question
+
+- **Cause:** a bigger set was only expected to cost a reward when the exercise was done again on a later day.
+- **Change:** a later set of the same session counts too, and so do more than 30 reps and a run that is too fast.
+- **Before and after:** in 7,529 random edits that cost a record, #713 alone missed 1,021. None of 4,253 is missed now.
+- **Remaining risk:** an assisted lift on a matched machine whose earlier help exceeded the body weight is not asked about.
+
+### #758 Repeating 167 lb was a new record
+
+- **Cause:** pounds that round to a quarter kilogram, and those finer than half a pound, were compared as stored. The same
+  goes for the body weight.
+- **Change:** all of them compare as one weight. No stored weight changes, and nobody loses a reward.
+- **Before and after:** each case fails without the fix. Server and app agree on 881,000 weights and 200,000 sets.
+- **Also fixed:** with #720 alone, restoring a backup could take away an earned Old Rival. Release the two together.
+- **Remaining risk:** kilograms that another app already rounded to two decimals still count a little lower.
 
 ## Also changed by these reviews
 

@@ -799,3 +799,21 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Done when:** Started at 23:00 with an hour's pause, it reads 23:00 to 23:45 for 45 minutes, in the right order among that day's
   workouts; a workout typed in for another day still saves no times.
 - **Status:** Pull request open: [#755](https://github.com/ejbolts/Relay/pull/755), after #724 and #746.
+
+### E10. Raising an earlier set asks before it costs a badge
+
+- **Change:** Relay also asks when a bigger set, more than 30 reps or a run too fast to be true would cost a border or badge.
+- **Why:** Found by the outside review of #713: with 60 and then 65 kg in a first session, correcting the 60 to 70 took First PR
+  away without a word. The released app does this too.
+- **Plan:** The rule that decides whether to look first also counts later sets of the same session. Shared rule, same dialog.
+- **Done when:** The example asks before it saves, and random edits against the server's own record rule find no missed loss.
+- **Status:** Pull request open: [#757](https://github.com/ejbolts/Relay/pull/757), after #713, #728 and #741.
+
+### E11. The same pounds are never a record over themselves
+
+- **Change:** A set in pounds counts the same whether it was typed or imported, and so does the body weight it is compared with.
+- **Why:** Found by the outside review of #720: 167 lb is 75.7499 kg when typed and 75.75 kg when imported, so a repeat was a
+  record. Its check found that a restored backup could take away Old Rival with #720 alone.
+- **Plan:** Compare such weights as equal and leave the stored ones alone. Whoever earned a reward through such a set keeps it.
+- **Done when:** Server and app agree on every half pound to 2,000 lb, a repeat is a tie, and holders keep reward and date.
+- **Status:** Pull request open: [#758](https://github.com/ejbolts/Relay/pull/758), after #720. Release #720 only together with it.
