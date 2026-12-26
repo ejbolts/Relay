@@ -404,6 +404,9 @@ export function TodayScreen({
     needsSplitUpdate,
   } = useUpNextSession(data?.recommendation, workouts, today);
   const latestSets = useMemo(() => latestTopSets(workouts, today), [workouts, today]);
+  const reads = homeReads?.reads ?? HOME_READS_SHOWN;
+  const dashboardMissing = missingRead(reads, 'dashboard');
+  const workoutsMissing = missingRead(reads, 'workouts');
   const {
     workoutsThisWeek,
     cardioSessionsThisWeek,
@@ -413,7 +416,8 @@ export function TodayScreen({
     averageCardioSessions,
   } = homeActivityStats({
     weeks,
-    haveWorkouts: workouts.length > 0,
+    // An empty list counts as loaded only where the reads say so.
+    haveWorkouts: workouts.length > 0 || (!!homeReads && !workoutsMissing),
     data,
     workoutWeeks,
     cardioWeeks,
@@ -452,9 +456,8 @@ export function TodayScreen({
     [thisWeekSets, earlierWeekSets, today],
   );
   const strengthRecordCount = useMemo(() => prSetCount(personalRecords), [personalRecords]);
-  const reads = homeReads?.reads ?? HOME_READS_SHOWN;
-  const dashboardMissing = missingRead(reads, 'dashboard');
-  const workoutsMissing = missingRead(reads, 'workouts');
+  // Cardio is counted from the workouts and, for sessions saved without one, the dashboard.
+  const cardioMissing = workoutsMissing ?? dashboardMissing;
   const recordsMissing = missingRead(reads, 'records');
   const checkInsMissing = missingRead(reads, 'checkIns');
   /** Known from the dashboard alone, so a new account need not wait for its (empty) lists. */
@@ -739,23 +742,23 @@ export function TodayScreen({
       <button type="button" className="pulse-kpi" onClick={onOpenCardio} data-guide-target="cardio">
         <span>Cardio sessions</span>
         <strong>
-          {workoutsMissing ? (
-            <PendingValue failed={workoutsMissing === 'failed'} />
+          {cardioMissing ? (
+            <PendingValue failed={cardioMissing === 'failed'} />
           ) : (
             (cardioSessionsThisWeek ?? '–')
           )}
         </strong>
         <em>
-          {workoutsMissing ? (
+          {cardioMissing ? (
             <>
-              {cardioWeeks}-wk avg <PendingValue failed={workoutsMissing === 'failed'} />
+              {cardioWeeks}-wk avg <PendingValue failed={cardioMissing === 'failed'} />
             </>
           ) : (
             activityAverageLabel(averageCardioSessions, cardioWeeks)
           )}
         </em>
         <SparkBars
-          values={workoutsMissing ? [] : cardioHistory}
+          values={cardioMissing ? [] : cardioHistory}
           label={`Cardio sessions per week, last ${cardioWeeks} weeks`}
         />
       </button>
@@ -792,7 +795,7 @@ export function TodayScreen({
       <WeekCard
         counts={weekCounts(folds, {
           workouts: workoutsMissing ? null : workoutsThisWeek,
-          cardio: workoutsMissing ? null : cardioSessionsThisWeek,
+          cardio: cardioMissing ? null : cardioSessionsThisWeek,
         })}
         streak={weekStreakLabel(data?.week_streak)}
         week={dashboardMissing ? <MissingLine state={dashboardMissing} name="week" /> : thisWeek}

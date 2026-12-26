@@ -336,6 +336,8 @@ export function lastWeekReview(
     loaded: boolean;
     /** The dashboard's current week of sets starts here. */
     dashboardWeekStart: string | null;
+    /** Days of cardio without a workout (`cardio_dates_without_workout`), logged by the person. */
+    cardioDates?: readonly string[];
   },
 ): LastWeekReview {
   const weekStartDay = weekStartDayFrom(input.dashboardWeekStart);
@@ -356,14 +358,11 @@ export function lastWeekReview(
       })
     : null;
   const lastWeekEnd = addDays(currentStart, -1);
+  const inLastWeek = (date: string) =>
+    review !== null && date >= review.weekStart && date <= lastWeekEnd;
   const loggedItself =
-    review !== null &&
-    input.workouts.some(
-      (workout) =>
-        !workout.is_sample &&
-        workout.workout_date >= review.weekStart &&
-        workout.workout_date <= lastWeekEnd,
-    );
+    input.workouts.some((workout) => !workout.is_sample && inLastWeek(workout.workout_date)) ||
+    (input.cardioDates ?? []).some(inLastWeek);
   return {
     currentStart,
     weekStartDay,

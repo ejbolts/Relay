@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { reviewHasActivity, weeklyReview, type WeeklyReviewInput } from './weeklyReview';
+import {
+  lastWeekReview,
+  reviewHasActivity,
+  weeklyReview,
+  type WeeklyReviewInput,
+} from './weeklyReview';
 import { reviewCardioWeek, reviewRecord, reviewSet, reviewWorkout } from './weeklyReviewFixtures';
 import type { TrainingBlock } from './types';
 
@@ -367,5 +372,43 @@ describe('weeklyReview', () => {
       [false, false, false],
     );
     expect(deloads()).toEqual([false, false, false]);
+  });
+});
+
+describe('last week’s review', () => {
+  const offered = (input: Partial<Parameters<typeof lastWeekReview>[0]>) =>
+    lastWeekReview({
+      loaded: true,
+      dashboardWeekStart: '2026-12-21',
+      workouts: [],
+      records: [],
+      measurements: [],
+      muscleWeeks: [],
+      muscleGoal: 10,
+      cardioWeeks: [
+        { week_start: '2026-12-21', total_minutes: 0, goals: [] },
+        { week_start: '2026-12-14', total_minutes: 45, goals: [] },
+      ],
+      today: '2026-12-26',
+      ...input,
+    });
+
+  it('is there after a week of cardio saved without a workout', () => {
+    const { available, review } = offered({ cardioDates: ['2026-12-16'] });
+    expect(available).toBe(true);
+    expect(review?.cardio?.totalMinutes).toBe(45);
+    // Cardio of this week or the week before that one is not last week's.
+    expect(offered({ cardioDates: ['2026-12-13', '2026-12-21'] }).available).toBe(false);
+    expect(offered({}).available).toBe(false);
+    // Never drawn from an older dashboard.
+    expect(
+      offered({ cardioDates: ['2026-12-16'], dashboardWeekStart: '2026-12-14' }).available,
+    ).toBe(false);
+  });
+
+  it('still leaves out a week of sample workouts only', () => {
+    const lifted = reviewWorkout('own', '2026-12-16', [reviewSet(100, 5)]);
+    expect(offered({ workouts: [lifted] }).available).toBe(true);
+    expect(offered({ workouts: [{ ...lifted, is_sample: true }] }).available).toBe(false);
   });
 });

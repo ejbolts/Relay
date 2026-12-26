@@ -17,7 +17,8 @@ import {
   weekCounts,
   weekSummary,
 } from './homeStats';
-import type { BodyMeasurement, DashboardData } from './types';
+import { weeklyTrainingTotals } from './trainingSummary';
+import type { BodyMeasurement, DashboardData, TrackedWorkout } from './types';
 
 const measurement = (
   measurement_date: string,
@@ -32,6 +33,17 @@ const measurement = (
   is_sample: false,
   created_at: '',
 });
+
+const movement = (kind: 'strength' | 'cardio', set: object) => ({
+  exercise: { id: kind, name: kind, kind },
+  sets: [{ order_index: 0, set_type: 'normal', completed: true, ...set }],
+});
+const workout = (date: string, movements: object[]) =>
+  ({ id: date, workout_date: date, category: 'push', movements }) as unknown as TrackedWorkout;
+const lift = movement('strength', { reps: 5, weight_kg: 100 });
+const run = movement('cardio', { duration_seconds: 1800 });
+const liftOnly = (date: string) => workout(date, [lift]);
+const liftAndRun = (date: string) => workout(date, [lift, run]);
 
 describe('Home activity stats', () => {
   const weeks = [1, 2, 3, 4].map((count, index) => ({
@@ -57,6 +69,52 @@ describe('Home activity stats', () => {
     expect(stats.averageCardioSessions).toBe(5);
     expect(activityAverageLabel(stats.averageWorkouts, 2)).toBe('2-wk avg 3.5');
     expect(activityAverageLabel(null, 8)).toBe('This week');
+  });
+
+  it('counts cardio saved without a workout, also in an account with no workouts', () => {
+    const today = '2026-12-26';
+    const activity = (
+      workouts: TrackedWorkout[],
+      data: Pick<DashboardData, 'workouts_this_week' | 'cardio_dates_without_workout'> | null,
+    ) =>
+      homeActivityStats({
+        weeks: weeklyTrainingTotals(workouts, today, 1, 12, data?.cardio_dates_without_workout),
+        haveWorkouts: true,
+        data,
+        workoutWeeks: 2,
+        cardioWeeks: 2,
+      });
+    const dashboard = (dates?: string[]) => ({
+      // The server still counts a workout whose deletion waits for its Undo.
+      workouts_this_week: 1,
+      cardio_dates_without_workout: dates,
+    });
+    const cardioOnly = activity([], dashboard(['2026-12-15', '2026-12-23', '2026-12-23']));
+    expect(cardioOnly.workoutsThisWeek).toBe(0);
+    expect(cardioOnly.cardioSessionsThisWeek).toBe(2);
+    expect(cardioOnly.cardioHistory).toEqual([1, 2]);
+    // Nothing this week is a real zero, also from a server that doesn't send the days.
+    expect(activity([], dashboard(['2026-12-15'])).cardioSessionsThisWeek).toBe(0);
+    expect(activity([], dashboard()).cardioSessionsThisWeek).toBe(0);
+    // A run inside a workout and one on its own are two sessions, each counted once.
+    const mixed = [liftAndRun('2026-12-24')];
+    expect(activity(mixed, dashboard(['2026-12-23'])).cardioSessionsThisWeek).toBe(2);
+    expect(activity(mixed, dashboard([])).cardioSessionsThisWeek).toBe(1);
+  });
+
+  it('says no cardio only once the dashboard has said so', () => {
+    const today = '2026-12-26';
+    const withoutDashboard = (workouts: TrackedWorkout[]) =>
+      homeActivityStats({
+        weeks: weeklyTrainingTotals(workouts, today, 1),
+        haveWorkouts: true,
+        data: null,
+        workoutWeeks: 1,
+        cardioWeeks: 1,
+      }).cardioSessionsThisWeek;
+    expect(withoutDashboard([])).toBeNull();
+    expect(withoutDashboard([liftOnly('2026-12-24')])).toBeNull();
+    expect(withoutDashboard([liftAndRun('2026-12-24')])).toBe(1);
   });
 
   it('falls back to the dashboard before any workouts load', () => {
