@@ -1,0 +1,30 @@
+diff --git a/frontend/src/weekStreak.test.ts b/frontend/src/weekStreak.test.ts
+index 5a93dc8a..526c1438 100644
+--- a/frontend/src/weekStreak.test.ts
++++ b/frontend/src/weekStreak.test.ts
+@@ -1,6 +1,11 @@
+ import { describe, expect, it } from 'vitest';
+ import type { HeatmapDay, WeekStreak } from './types';
+-import { weekStreakLabel, weekStreakStat, weekStreakWithWorkout } from './weekStreak';
++import {
++  WEEK_STREAK_RULE,
++  weekStreakLabel,
++  weekStreakStat,
++  weekStreakWithWorkout,
++} from './weekStreak';
+ 
+ const streak = (overrides: Partial<WeekStreak> = {}): WeekStreak => ({
+   weeks: 9,
+@@ -88,3 +93,12 @@ describe('a workout the server has not counted yet', () => {
+     expect(weekStreakWithWorkout(resting, '2026-10-26', weekStart, [])).toBe(resting);
+   });
+ });
++
++it('explains that the eight-week window ends on a trained week', () => {
++  // Trained weeks 0, 2–6 and 9 give seven. Weeks 1–8 include three weeks off,
++  // but week 8 was off, so that window is never checked.
++  const before = streak({ weeks: 6, best: 6, this_week: false });
++  const preview = weekStreakWithWorkout(before, '2026-12-21', '2026-12-21', []);
++  expect(weekStreakLabel(preview)).toBe('7-week streak');
++  expect(WEEK_STREAK_RULE).not.toContain('in any eight');
++});
