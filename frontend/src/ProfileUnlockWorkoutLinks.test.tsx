@@ -140,7 +140,7 @@ describe('Collection unlock links', () => {
 
     const unlocked = preview().querySelector('.border-preview-unlocked')!;
     expect(unlocked.textContent).toBe('Unlocked 12 Sep 2026');
-    expect(link()?.parentElement).toBe(unlocked);
+    expect(link()?.closest('p')).toBe(unlocked);
     expect(link()?.getAttribute('aria-label')).toBe('Open the workout that unlocked First Steps');
 
     await click(link()!);

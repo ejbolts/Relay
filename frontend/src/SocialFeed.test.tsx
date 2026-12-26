@@ -4,6 +4,7 @@ import type { Root } from 'react-dom/client';
 import { createToastRoot, toastText } from './toastTestUtils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from './api';
+import { requestFailureText } from './requestErrors';
 import { SocialFeed } from './SocialFeed';
 import { requestWorkoutFocus } from './workoutFocus';
 import type {
@@ -495,9 +496,7 @@ it('asks a private account to share first, and offers a retry when loading fails
     .mockResolvedValueOnce({ items: [item(workout('w1'))], has_more: false });
   timeline.mockClear();
   await render();
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
-    'The server had a problem. Try again in a moment.',
-  );
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(requestFailureText(500));
   await click(button(host, 'Try again'));
   expect(timeline).toHaveBeenCalledTimes(2);
   expect(cards()).toHaveLength(1);

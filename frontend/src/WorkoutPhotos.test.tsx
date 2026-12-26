@@ -56,13 +56,16 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('shows an empty box at the photo’s shape instead of a broken image', async () => {
+it('says a photo could not load, at the photo’s own shape', async () => {
   await render([photo('a')]);
   await fail(0);
 
   const [tile] = tiles();
   expect(tile.querySelector('img')).toBeNull();
-  expect(tile.getAttribute('aria-label')).toBeTruthy();
+  expect(tile.textContent).toBe('Photo could not loadTry again');
+  expect(tile.getAttribute('aria-label')).toBe(
+    'Photo 1 of 1 of Alex’s Leg day could not load. Try again',
+  );
   expect(
     container
       .querySelector<HTMLElement>('.workout-photos')!
@@ -77,6 +80,34 @@ it('keeps the other photos and loads new ones', async () => {
 
   await render([photo('c'), photo('b')]);
   expect(tiles().map((tile) => !!tile.querySelector('img'))).toEqual([true, true]);
+});
+
+it('uses short words on the small tiles', async () => {
+  await render([photo('a'), photo('b'), photo('c')]);
+  await fail(0);
+  await fail(1);
+  expect(tiles().map((tile) => tile.textContent)).toEqual([
+    'Photo could not loadTry again',
+    'Not loaded',
+    '',
+  ]);
+});
+
+it('tries a photo again when tapped, and opens it, so its owner can still remove it', async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  await render([photo('a'), photo('b')]);
+  await fail(0);
+  await fail(1);
+  await act(async () => tiles()[0].click());
+  expect(tiles().map((tile) => !!tile.querySelector('img'))).toEqual([true, false]);
+  expect(document.querySelector('.workout-photo-viewer img')!.getAttribute('src')).toBe(
+    '/api/workout-photos/a',
+  );
 });
 
 it('tries the photos again when the connection changes', async () => {

@@ -54,11 +54,10 @@ async function render({
   goals?: BodyWeightGoal[];
 } = {}) {
   vi.spyOn(api.trainingBlocks, 'get').mockResolvedValue({ blocks });
-  vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue(goals);
   await act(async () =>
     root.render(
       <TrainingBlocksProvider>
-        <WeeklyReviewBlock workouts={workouts} records={records} today={TODAY} />
+        <WeeklyReviewBlock workouts={workouts} records={records} goals={goals} today={TODAY} />
       </TrainingBlocksProvider>,
     ),
   );

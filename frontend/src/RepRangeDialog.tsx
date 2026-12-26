@@ -3,14 +3,13 @@ import { api } from './api';
 import { PopupDialog } from './PopupDialog';
 import { REP_RANGE_PRESETS, repRangeKey, repRangeLabel } from './repProgression';
 import { activeRoutineWithout, suggestedRepRange, withRepRange } from './routineRepRange';
-import type { Routine } from './types';
 
 /** Gives a planned exercise a rep range without opening the split editor. */
 export function RepRangeDialog({
   exerciseId,
   exerciseName,
   reps,
-  routine,
+  routineId,
   onClose,
   onSaved,
 }: {
@@ -18,9 +17,10 @@ export function RepRangeDialog({
   exerciseName: string;
   /** The reps the exercise has been stuck at, used to suggest a range with room above them. */
   reps: number;
-  routine: Routine;
+  /** The active split's plan, read again when saving. */
+  routineId: string;
   onClose: () => void;
-  onSaved: (routine: Routine) => void;
+  onSaved: () => void;
 }) {
   const [selected, setSelected] = useState(() =>
     repRangeKey(suggestedRepRange(reps, REP_RANGE_PRESETS)),
@@ -34,15 +34,16 @@ export function RepRangeDialog({
     setSaving(true);
     setError(null);
     try {
-      // Saving replaces the whole split, and the copy this card loaded can be hours old.
+      // Saving replaces the whole split, and the plan the tip was made from can be hours old.
       // Read it again so the range lands on the split as it is now, edits included.
-      const current = (await api.routines.list()).find((item) => item.id === routine.id);
+      const current = (await api.routines.list()).find((item) => item.id === routineId);
       if (!current || !activeRoutineWithout(current, exerciseId)) {
         setError('Your split has changed since this workout. Set the range in your split.');
         setSaving(false);
         return;
       }
-      onSaved(await api.routines.save(withRepRange(current, exerciseId, range)));
+      await api.routines.save(withRepRange(current, exerciseId, range));
+      onSaved();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save the rep range.');
       setSaving(false);

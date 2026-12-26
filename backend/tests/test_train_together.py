@@ -482,6 +482,18 @@ def forbidden_changes(value: dict) -> dict[str, dict]:
             "draft": with_set(value),
             "autoSave": {"name": "x"},
         },
+        "own save": {
+            "revision": 1,
+            "base": value,
+            "draft": with_set(value),
+            "save": {"device": "mine", "number": 1},
+        },
+        "own unanswered saves": {
+            "revision": 1,
+            "base": value,
+            "draft": with_set(value),
+            "unanswered": {"base": with_set(value), "saves": []},
+        },
         "name": {"revision": 1, "base": value, "draft": {**with_set(value), "name": "Mine now"}},
         "notes": {"revision": 1, "base": value, "draft": {**value, "notes": "Hello"}},
         "paused": {"revision": 1, "base": value, "draft": {**value, "pausedAt": 1.0e12}},
@@ -490,7 +502,19 @@ def forbidden_changes(value: dict) -> dict[str, dict]:
 
 
 @pytest.mark.parametrize(
-    "case", ["no base", "no draft", "replace", "auto save", "name", "notes", "paused", "session"]
+    "case",
+    [
+        "no base",
+        "no draft",
+        "replace",
+        "auto save",
+        "own save",
+        "own unanswered saves",
+        "name",
+        "notes",
+        "paused",
+        "session",
+    ],
 )
 def test_a_partner_may_change_only_the_movements(client, other_client, case):
     friends(client, other_client)

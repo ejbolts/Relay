@@ -30,7 +30,7 @@ from .client_versions import (
     normalized_version,
 )
 from .config import DEFAULT_SESSION_COOKIE, Settings
-from .database import get_db
+from .database import begin_write_now, get_db
 from .errors import api_error
 from .models import User, UserSession
 from .server_settings import VideoUploads, load_runtime_settings
@@ -247,8 +247,9 @@ def get_auth_context(
     expires_at = as_utc(session.expires_at)
     # Disabling an account deletes its sessions; the check here also covers any that race it.
     if expires_at <= now or user.disabled_at is not None:
-        db.delete(session)
-        db.commit()
+        if begin_write_now(db):
+            db.delete(session)
+            db.commit()
         raise not_authenticated()
     version = normalized_version(request.headers.get(CLIENT_VERSION_HEADER))
     native_client = (
@@ -258,26 +259,28 @@ def get_auth_context(
     )
     version_changed = version is not None and version != session.client_version
     native_changed = native_client is not None and native_client != session.native_client
-    if version_changed:
-        session.client_version = version
-    if native_changed:
-        session.native_client = native_client
     lifetime = session_lifetime(settings)
-    if expires_at - now < lifetime - min(SESSION_REFRESH_INTERVAL, lifetime / 2):
-        # Sliding expiry: a sign-in only ends after a full lifetime without use. Refresh the
-        # browser cookie to match; a native app keeps its token and needs no cookie.
-        session.expires_at = now + lifetime
-        session.last_seen_at = user.last_active_at = now
-        db.commit()
-        if bearer_token(request) is None:
-            set_session_cookie(response, token, settings)
-    elif (
-        version_changed
+    refresh = expires_at - now < lifetime - min(SESSION_REFRESH_INTERVAL, lifetime / 2)
+    if (
+        refresh
+        or version_changed
         or native_changed
         or now - as_utc(session.last_seen_at) > LAST_SEEN_WRITE_INTERVAL
-    ):
+    ) and begin_write_now(db):
+        # Never waits for another save, such as somebody's import, to open the app: when it cannot
+        # write at once, the account's next request does.
+        if version_changed:
+            session.client_version = version
+        if native_changed:
+            session.native_client = native_client
+        if refresh:
+            # Sliding expiry: a sign-in only ends after a full lifetime without use. Refresh the
+            # browser cookie to match; a native app keeps its token and needs no cookie.
+            session.expires_at = now + lifetime
         session.last_seen_at = user.last_active_at = now
         db.commit()
+        if refresh and bearer_token(request) is None:
+            set_session_cookie(response, token, settings)
     return AuthContext(user=user, session=session)
 
 

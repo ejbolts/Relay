@@ -242,6 +242,7 @@ export function WorkoutComments({
       >
         <ProfileAvatar
           className="shared-profile-avatar small"
+          size={2.4}
           user={{ ...item.author, username: '' }}
         />
         <div className="comment-content">
@@ -349,6 +350,7 @@ export function WorkoutComments({
       <article key={item.id} className="workout-comment is-waiting">
         <ProfileAvatar
           className="shared-profile-avatar small"
+          size={2.4}
           user={{ ...item.author, username: '' }}
         />
         <div className="comment-content">

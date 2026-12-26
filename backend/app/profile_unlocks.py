@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from .member_day import member_today
 from .models import ProfileBadgeUnlock, ProfileBorderUnlock, User
 from .profile_badges import BADGES_BY_KEY, BadgeKind, requirement_for, sync_badges
 from .profile_borders import Rarity, borders_for
@@ -51,12 +52,15 @@ class UnlocksRead(BaseModel):
 class UnlocksSeen(BaseModel):
     borders: list[str] = Field(default_factory=list, max_length=200)
     badges: list[str] = Field(default_factory=list, max_length=200)
+    # The account that was shown them, when the app says; older apps do not. An app that is
+    # closing can send this after someone else has signed in on the device.
+    account: str | None = Field(default=None, max_length=64)
 
 
 def first_celebration_day(today: date | None = None) -> date:
     """The celebrations day for an account made today: the day before, so a workout dated by a
     clock a little behind the server's still counts."""
-    return (today or date.today()) - timedelta(days=1)
+    return (today or member_today()) - timedelta(days=1)
 
 
 def celebrations_since(user: User) -> date:
@@ -68,7 +72,7 @@ def celebrations_since(user: User) -> date:
 
 def new_unlocks(db: Session, user: User, today: date | None = None) -> UnlocksRead:
     """Every border and badge the account has earned and not yet seen celebrated."""
-    today = today or date.today()
+    today = today or member_today()
     since = max(celebrations_since(user), today - timedelta(days=CELEBRATE_DAYS))
     # Reading them records anything newly earned, with the day it was earned. Both read the
     # same history, loaded once.

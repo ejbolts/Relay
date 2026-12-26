@@ -68,17 +68,21 @@ function finished(local: ActiveWorkoutDraft, fields: Partial<WorkoutInput>): Fin
 }
 
 /**
- * A device whose first live-workout save reaches the server but loses its answer, then whose
- * later saves don't reach it at all, so the workout is finished offline.
+ * A device whose first live-workout save reaches the server but loses its answer, then which
+ * doesn't reach it at all, so the workout is finished offline. With `readable`, only its saves
+ * keep failing.
  */
-async function finishAfterLostAnswer(storage: DraftStorage) {
+async function finishAfterLostAnswer(storage: DraftStorage, readable = false) {
   const server: { current: SharedWorkoutSnapshot } = {
     current: { revision: 3, draft: draft('Bench') },
   };
   const box = { local: draft('Bench, set 2 done') as ActiveWorkoutDraft | null, lost: false };
   const sync = new ActiveWorkoutSynchronizer(
     {
-      read: async () => structuredClone(server.current),
+      read: async () => {
+        if (box.lost && !readable) throw new TypeError('Failed to fetch');
+        return structuredClone(server.current);
+      },
       put: async (change) => {
         if (!box.lost) {
           box.lost = true;
@@ -116,6 +120,13 @@ describe("a finish refused because of this device's own lost save", () => {
     const again = await finishAfterOwnLostSave(item, async () => server.current, storage);
     expect(again?.pendingSave.payload.active_workout_revision).toBe(4);
     expect(readFinishedWorkouts(storage)).toEqual([again]);
+  });
+
+  it('is not refused at all when the server could be read before finishing', async () => {
+    const { server, item } = await finishAfterLostAnswer(memoryStorage(), true);
+    // Its copy is this device's own save, so the finish names the revision that save made.
+    expect(server.current.revision).toBe(4);
+    expect(item.pendingSave.payload.active_workout_revision).toBe(4);
   });
 
   it('still waits for review when another device changed the workout', async () => {

@@ -317,7 +317,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         restartApp();
       },
       accountDeleted: async () => {
-        await clearAfterAccountDeletion();
+        if (state.status === 'authenticated') await clearAfterAccountDeletion(state.user.id);
         rememberAccountDeleted();
         restartApp();
       },

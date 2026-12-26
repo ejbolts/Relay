@@ -183,7 +183,7 @@ test('a workout left running asks to be saved at its last activity, resumed or d
 
   // Three hours later nothing is saved unasked. Entering reps counts as logging that set.
   now = nine + 4 * 60 * 60_000;
-  await fireEvent.changeText(screen.getByLabelText(/^Repetitions for set 2/), '7');
+  await fireEvent.changeText(screen.getByLabelText(/^Repetitions for set 2/), '9');
   const prompt = lastAlert('Unfinished workout');
   expect(prompt.message).toMatch(/^Push workout\nStarted .+ · ended .+ · 2 sets logged$/);
   expect(prompt.buttons.map((button) => button.text)).toEqual([
@@ -221,7 +221,7 @@ test('train together: the prompt waits while you log for a partner, and asks onc
   // check, as its timer would. Held back while you log for the partner.
   await fireEvent.changeText(
     screen.getByLabelText(/^Repetitions for set 2/, { includeHiddenElements: true }),
-    '7',
+    '9',
   );
   expect(alerts.filter((alert) => alert.title === 'Unfinished workout')).toHaveLength(0);
   await act(async () => setTrainState({ loggingFor: null }));
@@ -233,7 +233,7 @@ test('discarding from the prompt asks first; keeping the workout asks again', as
   const captured = await openLogger();
   await fireEvent.press(screen.getByRole('button', { name: 'Complete set 1' }));
   now = nine + 4 * 60 * 60_000;
-  await fireEvent.changeText(screen.getByLabelText(/^Repetitions for set 2/), '7');
+  await fireEvent.changeText(screen.getByLabelText(/^Repetitions for set 2/), '9');
   await press('Unfinished workout', 'Discard');
   await press('Discard this workout?', 'Keep workout');
   expect(alerts.filter((alert) => alert.title === 'Unfinished workout')).toHaveLength(2);

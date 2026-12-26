@@ -16,6 +16,7 @@ from .auth import CurrentUser, get_current_user
 from .client_versions import ClientVersion, preserve_day_types, preserve_rep_ranges
 from .database import get_db
 from .exercise_merge import exercise_aliases
+from .member_day import member_today
 from .models import Exercise, ExerciseMuscleContribution, UserSetting, WorkoutType
 from .sharing import viewable_member
 from .tracker import bump_workout_cache_revision, workouts_between
@@ -344,7 +345,7 @@ def use_routine(
     set_setting(db, user.id, TRAINING_SPLIT_KEY, split.model_dump_json())
     bump_workout_cache_revision(db, user.id)
     db.commit()
-    return split_read(db, user.id, split, on_date or date.today())
+    return split_read(db, user.id, split, on_date or member_today())
 
 
 @router.post("/profile/{user_id}/{routine_id}/copy", response_model=RoutineRead, status_code=201)

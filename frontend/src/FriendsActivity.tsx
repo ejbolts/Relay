@@ -298,7 +298,11 @@ export function FriendsActivityCard({
                   className="friend-activity-open"
                   onClick={() => onOpenFriend(item.friend)}
                 >
-                  <PresenceAvatar user={{ ...item.friend, username: '' }} status={status} />
+                  <PresenceAvatar
+                    user={{ ...item.friend, username: '' }}
+                    status={status}
+                    size={2.4}
+                  />
                   {live ? (
                     <span className="friend-activity-copy">
                       <b>{item.friend.display_name}</b>

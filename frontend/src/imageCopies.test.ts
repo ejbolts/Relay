@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  avatarImage,
   avatarSrcSet,
   avatarUrlFor,
   copyWidth,
@@ -70,5 +71,20 @@ describe('profile photo copies', () => {
     expect(avatarUrlFor('/a?v=1', 192)).toBe('/a?v=1&variant=small');
     expect(avatarUrlFor('/a?v=1', 312)).toBe('/a?v=1');
     expect(avatarSrcSet('/a?v=1')).toBe('/a?v=1&variant=small 192w, /a?v=1 512w');
+  });
+
+  it('describes the drawn width in rem, and is the full photo without one', () => {
+    expect(avatarImage('/a?v=1', 2)).toEqual({
+      src: '/a?v=1',
+      srcSet: '/a?v=1&variant=small 192w, /a?v=1 512w',
+      sizes: '2rem',
+    });
+    expect(avatarImage('/a?v=1')).toEqual({ src: '/a?v=1' });
+  });
+
+  it('shows a photo that is still only on this device as it is', () => {
+    // The preview of a photo just chosen: only the server has small copies.
+    const preview = 'blob:https://gym.example.com/5f0c';
+    expect(avatarImage(preview, 4.5)).toEqual({ src: preview });
   });
 });

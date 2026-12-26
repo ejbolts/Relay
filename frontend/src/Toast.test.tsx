@@ -268,6 +268,24 @@ describe('countdown', () => {
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
+  it('waits for the tap when a press on Undo ends in its last moments', async () => {
+    const onDismiss = vi.fn();
+    const run = vi.fn();
+    await render(<Toast {...base({ onDismiss, action: { label: 'Undo', run } })} />);
+    await advance(TOAST_MS.standard - 50);
+    await act(async () => pointer(button('Undo'), 'pointerdown', 'touch'));
+    await advance(120);
+    await act(async () => pointer(button('Undo'), 'pointerup', 'touch'));
+    // The finger is up; the tap itself follows, late on a busy phone.
+    await advance(400);
+    expect(onDismiss).not.toHaveBeenCalled();
+    await act(async () => button('Undo').click());
+    expect(run).toHaveBeenCalledOnce();
+    // Without a tap it still closes soon.
+    await advance(600);
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
   it('pauses while busy and disables its buttons', async () => {
     const onDismiss = vi.fn();
     const action = { label: 'Undo', run: vi.fn() };

@@ -47,6 +47,10 @@
   width: min(30rem, calc(100vw - 2rem));
 }
 
+.exercise-muscle-dialog h2 {
+  overflow-wrap: anywhere;
+}
+
 .exercise-muscle-dialog > p {
   margin: 1rem 1.25rem;
   line-height: 1.5;

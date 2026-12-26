@@ -293,7 +293,8 @@ function LiveElapsed({
   startedAt: number;
   summary: Pick<LiveWorkoutSummary, 'previousDurationMinutes' | 'durationOverrideMinutes'> | null;
 }) {
-  const { elapsed } = useLiveWorkoutClock(startedAt);
+  const { elapsed, timed } = useLiveWorkoutClock(startedAt);
+  if (!timed) return <span>Logging</span>;
   return (
     <span className="num app-tab-live-time">
       {formatElapsed(liveWorkoutDurationSeconds(summary, elapsed))}

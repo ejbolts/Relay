@@ -155,7 +155,7 @@ export function FriendInviteDialog({
               )}
             </div>
             <div className="friend-invite-person">
-              <ProfileAvatar className="profile-avatar" user={user} />
+              <ProfileAvatar className="profile-avatar" size={2.5} user={user} />
               <div>
                 <strong>{user.display_name}</strong>
                 <span>{user.username}</span>
