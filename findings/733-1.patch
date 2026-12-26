@@ -1,0 +1,23 @@
+diff --git a/frontend/src/homeStats.test.ts b/frontend/src/homeStats.test.ts
+index e8440c39..a259ddcc 100644
+--- a/frontend/src/homeStats.test.ts
++++ b/frontend/src/homeStats.test.ts
+@@ -42,6 +42,18 @@ describe('Home activity stats', () => {
+     volumeKg: 0,
+   }));
+ 
++  it('keeps this week’s standalone cardio even with no workouts loaded', () => {
++    const stats = homeActivityStats({
++      weeks: [{ ...weeks[0], workouts: 0, cardioSessions: 1 }],
++      haveWorkouts: false,
++      data: { workouts_this_week: 0 },
++      workoutWeeks: 1,
++      cardioWeeks: 1,
++    });
++    expect(stats.cardioHistory).toEqual([1]);
++    expect(stats.cardioSessionsThisWeek).toBe(1);
++  });
++
+   it('counts this week and averages the chosen number of weeks', () => {
+     const stats = homeActivityStats({
+       weeks,
