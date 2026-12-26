@@ -8,7 +8,7 @@ import { ApiError, apiGet, currentUser } from '../../data/api';
 import { deviceStorage } from '../../data/deviceStorage';
 import { forgetSessionTokenIf, sessionToken } from '../../data/session';
 import { useUpNext } from '../../data/queries';
-import { SessionProvider } from '../../session/SessionProvider';
+import { SessionProvider, useSession } from '../../session/SessionProvider';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { showMenu, type MenuOption } from '../../ui/prompts';
 import { showToast } from '../../ui/Toast';
@@ -88,6 +88,8 @@ jest.mock('../../ui/prompts', () => ({
 jest.mock('../../ui/Toast', () => ({
   showToast: jest.fn(),
   ToastHost: () => null,
+  // The logger's tips ask this every half second while it is open.
+  toastShowing: () => false,
   toastAccount: () => mockAccount,
   toastAccountFor: () => mockAccount,
   isToastAccountCurrent: (account: string) => account === mockAccount,
@@ -351,11 +353,13 @@ test('the logger swaps onto the machine chosen in Browse all, with its loads and
     '/api/exercises/press/machine-settings?machine_photo_id=hammer': { settings: hammerSettings },
   };
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  const captured: { start?: ReturnType<typeof useWorkout>['start'] } = {};
+  const captured: { start?: ReturnType<typeof useWorkout>['start']; signedIn?: boolean } = {};
   function Probe() {
     const workout = useWorkout();
+    const signedIn = useSession().status.kind === 'signed-in';
     useEffect(() => {
       captured.start = workout.start;
+      captured.signedIn = signedIn;
     });
     return null;
   }
@@ -369,7 +373,8 @@ test('the logger swaps onto the machine chosen in Browse all, with its loads and
       </SessionProvider>
     </QueryClientProvider>,
   );
-  await waitFor(() => expect(captured.start).toBeDefined());
+  // Until the account is known, start does nothing.
+  await waitFor(() => expect(captured.signedIn).toBe(true), { timeout: 5000 });
   await act(async () => captured.start!({ kind: 'up-next' }));
   expect(await screen.findByText('Bench Press')).toBeVisible();
 
