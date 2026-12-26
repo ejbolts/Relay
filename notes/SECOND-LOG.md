@@ -98,3 +98,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 26 Dec 01:36 UTC app check done (asks, badge kept); PR texts drafted; plan: merge #720 into earlier-set to avoid the doc conflict, after its review
 - 26 Dec 01:45 UTC reviews in, points built (16d9dcfe, 99f7cf4f), second look running; all 83 merge clean; tests on all-together running; then open PRs with pr.py
 - 26 Dec 02:00 UTC opened #757 (warning, 573af759) and #758 (pounds, a27faccf); both reviewed 'merge'. #757 Mobile checks failed by chance (split.test.tsx, also on develop under load): rerun when the run is done. Then tell the lead, clean up /home/user/wt/all-together
+- 26 Dec 02:05 UTC #757 (573af759) and #758 (a27faccf) green, lead told, check-in cancelled. Nothing open.
