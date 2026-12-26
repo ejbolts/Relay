@@ -136,7 +136,7 @@ function doneSince(exercise: string, saved: TrackedWorkout, held: HeldWorkouts):
  */
 function hadBest(before: Movement, saved: TrackedWorkout, held: HeldWorkouts): boolean {
   return (
-    before.sets.every((set) => set.bodyweight_kg !== null) &&
+    before.sets.every((set) => !set.completed || set.bodyweight_kg !== null) &&
     held.workouts.some(
       (workout) =>
         workout.workout_date < saved.workout_date &&

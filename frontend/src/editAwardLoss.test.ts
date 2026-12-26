@@ -342,6 +342,10 @@ describe('editCanCostAwards for more in the first session of an exercise', () =>
       movements[0].sets[0].weight_kg = 110;
     }, workout);
     expect(editCanCostAwards(workout, more, latest)).toBe(true);
+    // One that isn't ticked was never compared, so it doesn't matter.
+    workout.movements[0].sets[1].completed = false;
+    more.movements[0].sets[1].completed = false;
+    expect(editCanCostAwards(workout, more, latest)).toBe(false);
   });
 
   it.each<[string, Partial<Exercise>, number | null, boolean]>([
