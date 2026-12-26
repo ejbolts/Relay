@@ -797,10 +797,12 @@ describe('UnlockCelebrations', () => {
     await show(<Harness revision="r1" ready />);
     await wait(1000);
     await press(button('Done')!);
-    // Shown offline: the server hasn't heard of it when the training is deleted and done again.
     expect(markSeen).toHaveBeenLastCalledWith(told([first]));
     expect(readShownUnlocks('sample')).toHaveLength(1);
 
+    // Shown offline: the server hasn't heard of it when the training is deleted and done again,
+    // before the app is opened the next time.
+    await reload();
     vi.spyOn(api, 'profileUnlocks').mockResolvedValue({ unlocks: [again] });
     await show(<Harness revision="r2" ready />);
     await wait(1000);
