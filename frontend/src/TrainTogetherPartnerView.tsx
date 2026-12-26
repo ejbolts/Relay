@@ -10,6 +10,7 @@ import {
   loggingForLabel,
   memberName,
   memberShortName,
+  partnerSetsLabel,
   removePartnerMovement,
   removePartnerSet,
   updatePartnerSet,
@@ -29,6 +30,7 @@ import {
   type WeightUnit,
 } from './weightUnits';
 import type { ActiveWorkoutDraft, StoredDraftMovement, StoredDraftSet } from './workoutDraft';
+import { isCompletedWorkingSet } from './workoutSets';
 import { activeElapsedSeconds, draftPause } from './workoutPause';
 
 function weightRangeMessage(unit: WeightUnit): string {
@@ -485,10 +487,7 @@ export function TrainTogetherPartnerView({
     : draft.durationOverrideMinutes != null
       ? draft.durationOverrideMinutes * 60
       : (draft.previousDurationMinutes ?? 0) * 60 + sessionElapsed;
-  const totalDoneSets = (savedDraft?.movements ?? []).reduce(
-    (sum, movement) => sum + movement.sets.filter((s) => s.completed === true).length,
-    0,
-  );
+  const setsLabel = partnerSetsLabel(savedDraft, (id) => exerciseLookup.get(id));
   const workoutTitle = draft ? partnerWorkoutName({ draft }) : 'workout';
   const showOfflineBar = syncState?.status === 'failed' && !isPartnerWriteRefusal(syncState.error);
   const conflictResetKey: number | string =
@@ -558,9 +557,7 @@ export function TrainTogetherPartnerView({
                 : `Live ${formatElapsed(elapsedSeconds)}`}
             </span>
             <span aria-hidden="true">·</span>
-            <span>
-              {totalDoneSets} {totalDoneSets === 1 ? 'set' : 'sets'}
-            </span>
+            <span>{setsLabel}</span>
           </div>
         </header>
       </div>
@@ -588,7 +585,7 @@ export function TrainTogetherPartnerView({
                 const ackMovement = ackMovementByKey.get(movement.key);
                 const savedSets =
                   acknowledgedDraft === undefined ? movement.sets : (ackMovement?.sets ?? []);
-                const doneCount = savedSets.filter((s) => s.completed === true).length;
+                const doneCount = savedSets.filter(isCompletedWorkingSet).length;
 
                 return (
                   <article

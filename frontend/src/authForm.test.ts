@@ -60,7 +60,7 @@ describe('authErrorMessage', () => {
   it('falls back to the server message for unknown client errors', () => {
     expect(authErrorMessage(new ApiError('Nope', 'something_else', 400))).toBe('Nope');
     expect(authErrorMessage(new ApiError('Boom', 'internal', 500))).toContain(
-      'server had a problem',
+      'went wrong on our side (500)',
     );
   });
 });

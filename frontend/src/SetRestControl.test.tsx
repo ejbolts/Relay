@@ -25,7 +25,12 @@ describe('compact rest controls', () => {
     const render = (seconds: number, suggested: boolean) =>
       act(async () =>
         root.render(
-          <SetRestControl seconds={seconds} setIndex={0} suggested={suggested} onChange={change} />,
+          <SetRestControl
+            seconds={seconds}
+            setName="set 1"
+            suggested={suggested}
+            onChange={change}
+          />,
         ),
       );
     await render(150, true);

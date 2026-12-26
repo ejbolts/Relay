@@ -4,8 +4,9 @@ import {
   weeklyBodyweightAverages,
   type WeeklyTotals,
 } from './trainingSummary';
+import { bodyGoalOn, movedTowardsGoal, type BodyHistoryGoal } from './bodyMeasurementHistory';
 import type { BodyCheckInMode } from './homeLayout';
-import type { BodyMeasurement, CardioGoalWeek, DashboardData } from './types';
+import type { BodyMeasurement, CardioGoalWeek, DashboardData, Sex } from './types';
 import { formatWeight, weightFromKg, weightToKg, type WeightUnit } from './weightUnits';
 
 /** Home's Workouts and Cardio sessions cards: this week's count and the weekly trend. */
@@ -18,8 +19,13 @@ export function homeActivityStats({
 }: {
   /** Weekly totals, oldest first, ending with the current week. */
   weeks: WeeklyTotals[];
+  /**
+   * Whether the workouts have loaded; until then the dashboard's own count stands in. A list that
+   * loaded empty is a real zero, such as while the only workout's deletion waits for its Undo.
+   */
   haveWorkouts: boolean;
-  data: Pick<DashboardData, 'workouts_this_week'> | null | undefined;
+  data:
+    Pick<DashboardData, 'workouts_this_week' | 'strength_workouts_this_week'> | null | undefined;
   workoutWeeks: number;
   cardioWeeks: number;
 }) {
@@ -29,9 +35,10 @@ export function homeActivityStats({
   return {
     workoutsThisWeek: haveWorkouts
       ? (currentWeek?.workouts ?? 0)
-      : (data?.workouts_this_week ?? null),
-    // Cardio sessions are mirrored from workouts' cardio movements, so no workouts means none.
-    cardioSessionsThisWeek: haveWorkouts ? (currentWeek?.cardioSessions ?? 0) : data ? 0 : null,
+      : (data?.strength_workouts_this_week ?? data?.workouts_this_week ?? null),
+    // The week also holds cardio saved without a workout, so an empty workout list doesn't mean
+    // none. Those days come with the dashboard: until it is here, zero means "not known yet".
+    cardioSessionsThisWeek: currentWeek?.cardioSessions || (data ? 0 : null),
     workoutHistory,
     cardioHistory,
     averageWorkouts: averageOf(workoutHistory),
@@ -40,20 +47,30 @@ export function homeActivityStats({
 }
 
 /**
- * This week's figures: "2 workouts · 1 cardio · 5-day streak". The counts leave when their own
- * cards are on Home; cardio and the streak wait until there is something to say, and null leaves
- * the card with its title only.
+ * This week's counts: "2 workouts · 1 cardio". Each leaves when its own card is on Home, cardio
+ * waits until there is some, and null means there is nothing to say.
  */
-export function weekSummary(
+export function weekCounts(
   folds: { workouts: boolean; cardio: boolean },
-  figures: { workouts: number | null; cardio: number | null; streak: number },
+  figures: { workouts: number | null; cardio: number | null },
 ): string | null {
   const parts: string[] = [];
   if (folds.workouts && figures.workouts !== null)
     parts.push(`${figures.workouts} ${figures.workouts === 1 ? 'workout' : 'workouts'}`);
   if (folds.cardio && figures.cardio) parts.push(`${figures.cardio} cardio`);
-  if (figures.streak > 1) parts.push(`${figures.streak}-day streak`);
   return parts.join(' · ') || null;
+}
+
+/**
+ * The counts with a streak of days in one line, as the native app shows them until it counts
+ * weeks like the web (weekStreak.ts).
+ */
+export function weekSummary(
+  folds: { workouts: boolean; cardio: boolean },
+  figures: { workouts: number | null; cardio: number | null; streak: number },
+): string | null {
+  const streak = figures.streak > 1 ? `${figures.streak}-day streak` : null;
+  return [weekCounts(folds, figures), streak].filter(Boolean).join(' · ') || null;
 }
 
 /** "8-wk avg 3.4", or "This week" before there is a trend. */
@@ -88,6 +105,8 @@ export function homeBodyweightStats(
       .reverse(),
     /** Change since the latest check-in at least four weeks before the newest one, in kg. */
     monthChange: latest && monthAgo ? latest.weight_kg - monthAgo.weight_kg : null,
+    /** The weight `monthChange` is counted from, in kg. */
+    monthAgoKg: latest && monthAgo ? monthAgo.weight_kg : null,
     /** Average weight of each of the last 12 weeks that has a check-in, oldest first. */
     weeklyWeights: weeklyBodyweightAverages(measurements, today, weekStartDay, 12).filter(
       (value): value is number => value !== null,
@@ -95,10 +114,33 @@ export function homeBodyweightStats(
   };
 }
 
+/** Whether `monthChange` went towards the goal in force on the newest check-in's day. */
+export function monthChangeTowardsGoal(
+  { latest, monthAgoKg }: Pick<ReturnType<typeof homeBodyweightStats>, 'latest' | 'monthAgoKg'>,
+  goals: BodyHistoryGoal[],
+  measurements: BodyMeasurement[],
+  sex: Sex | null | undefined,
+): boolean {
+  return (
+    latest !== null &&
+    monthAgoKg !== null &&
+    // Shown as 0.0 kg, it went nowhere.
+    Math.abs(latest.weight_kg - monthAgoKg) >= 0.05 &&
+    movedTowardsGoal(
+      bodyGoalOn(goals, latest.measurement_date),
+      monthAgoKg,
+      latest,
+      measurements,
+      sex,
+    )
+  );
+}
+
 /** A weight change with its sign, such as "+1.2 kg", "−0.4 lb" or "±0.0 kg". */
 export function signedWeightChange(changeKg: number, unit: WeightUnit): string {
-  const sign = changeKg > 0 ? '+' : changeKg < 0 ? '−' : '±';
-  return `${sign}${weightFromKg(Math.abs(changeKg), unit).toFixed(1)} ${unit}`;
+  const shown = weightFromKg(Math.abs(changeKg), unit).toFixed(1);
+  const sign = Number(shown) === 0 ? '±' : changeKg > 0 ? '+' : '−';
+  return `${sign}${shown} ${unit}`;
 }
 
 /** The Body weight stat card's caption. */

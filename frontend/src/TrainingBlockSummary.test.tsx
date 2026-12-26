@@ -188,7 +188,7 @@ it('starts the first block from the empty home card', async () => {
 it('shows the summary of a finished block against the previous block', async () => {
   await mount();
   expect(host.textContent).toContain('Finished');
-  expect(host.textContent).toContain('21 weeks · ended 25 Oct');
+  expect(host.textContent).toContain('21 weeks · planned to 25 Oct');
   await act(async () => host.querySelector('button')!.click());
   expect(api.trainingBlocks.summary).toHaveBeenCalledWith('rebuild');
   const dialog = document.querySelector('dialog')!;

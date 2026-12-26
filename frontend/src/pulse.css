@@ -33,6 +33,8 @@
   --p-ink: #f3f5f6;
   --p-ink-2: #b4bcc2;
   --p-muted: #828b92;
+  /* About 5:1 on every dark field. The OLED and Stained muted greys are nearly as bright as ink. */
+  --p-placeholder: color-mix(in srgb, var(--p-ink) 52%, transparent);
   --p-accent: #2c74d0;
   --p-accent-hover: #357bd6;
   --p-accent-text: #7fb4f1;
@@ -123,6 +125,14 @@ html,
 body,
 .tracker-app {
   color: var(--p-ink);
+}
+
+/* The browser's own grey is too faint on dark and tinted fields. Some fields show last time's
+   number here, so it never takes the weight or strength of a typed value. */
+::placeholder {
+  color: var(--p-placeholder);
+  font-weight: 400;
+  opacity: 1;
 }
 
 /* Only the root paints the page colour, so the sun ray and grain below can sit between it and
@@ -385,6 +395,29 @@ body {
   stroke-width: 2.4;
 }
 
+/* Training, as on Home: the small line over the whole width, then the title with its buttons, which
+   take a row of their own when both no longer fit side by side. */
+.history-screen > header.page-header {
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+}
+
+.history-screen > header.page-header > div:first-child {
+  display: contents;
+}
+
+/* Two totals: with larger text they take a second line rather than losing their end. */
+.history-screen > header.page-header .page-eyebrow {
+  flex: 1 0 100%;
+  /* The rest of the row gap above belongs to buttons on their own row. */
+  margin-bottom: -0.125rem;
+  white-space: normal;
+}
+
+.history-screen > header.page-header .page-header-actions {
+  gap: 0.375rem;
+}
+
 /* Dialogs are portalled to <body>, outside .tracker-app, so they are listed too. */
 :where(.tracker-app, .popup-dialog) :focus-visible {
   outline: 2px solid var(--p-focus-ring);
@@ -571,6 +604,16 @@ button.pulse-card:hover {
   margin: 0.5rem 0 0;
   color: var(--p-muted);
   font-size: 0.75rem;
+}
+
+/* What could not be loaded, or is still loading, with Try again. */
+.load-problem {
+  margin-bottom: 0.75rem;
+}
+
+.load-problem > p {
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
 }
 
 /* ───────── Today ───────── */
@@ -939,20 +982,40 @@ button.pulse-card:hover {
 }
 .consistency-stats {
   display: flex;
-  gap: 1.25rem;
+  /* One row even on a 320px phone with "1040 weeks"; only much larger text takes two. */
+  flex-wrap: wrap;
+  gap: 0.5rem min(1.25rem, 4vw);
   margin-bottom: 0.875rem;
 }
 
-.consistency-stats span {
+.consistency-stats > div > :is(span, small) {
   display: block;
   color: var(--p-muted);
   font-size: 0.75rem;
+}
+
+/* In the label's own line, with a 44px target. */
+.consistency-stats .help-popup {
+  margin: -0.25rem 0 -0.25rem 0.375rem;
+  vertical-align: middle;
+}
+
+.consistency-stats .auth-help-button::after {
+  inset: calc(-0.75rem - 1px);
 }
 
 .consistency-stats b {
   font-size: 1.25rem;
   font-weight: 650;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.consistency-stats b small {
+  color: var(--p-ink-2);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .muscle-bars {
@@ -1072,7 +1135,7 @@ button.pulse-card:hover {
   font-size: 0.75rem;
 }
 
-.pulse-mini > p.trend-down {
+.pulse-mini > p > .trend-towards-goal {
   color: var(--p-good);
   font-weight: 600;
 }
@@ -1399,6 +1462,21 @@ button.pulse-card:hover {
   width: 40%;
   height: 1.375rem;
   margin-top: 0.5rem;
+}
+
+/* Training's sections, and Body's figures and two actions, at the size they will have. */
+.skeleton-sections,
+.skeleton-actions {
+  height: 2.75rem;
+}
+
+.skeleton-sections {
+  margin-bottom: 1rem;
+}
+
+.skeleton-figures {
+  height: 5.625rem;
+  margin-bottom: 0.75rem;
 }
 
 .skeleton-card {
@@ -1846,10 +1924,8 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
     linear-gradient(#000 0 0);
 }
 
-/* A day the split plans with nothing logged: a faint outline in that workout's colour. Future
-   days on the calendar are already faded as a whole; its today and missed past days, and every
-   day of the week strip, fade the outline to match. */
-.calendar-panel .calendar-day.scheduled:not(.future)::before,
+/* A day the split plans with nothing logged: a faint outline in that workout's colour. */
+.calendar-panel .calendar-day.scheduled::before,
 .week-strip-day.scheduled::before {
   opacity: 0.32;
 }
@@ -1861,7 +1937,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 }
 
 .calendar-panel .calendar-day.future {
-  color: #4a5157;
+  color: var(--p-muted);
 }
 
 .calendar-panel .calendar-day.in-progress {
@@ -1996,7 +2072,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   gap: 2px;
 }
 
-/* Planned dates reuse the calendar without completed-workout borders or faded future days. */
+/* Planned dates reuse the calendar without completed-workout borders or quieter future days. */
 .calendar-panel .calendar-preview .calendar-day.planned {
   color: var(--p-ink-2);
 }
@@ -2211,11 +2287,13 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   }
 }
 
+/* The totals go under the week, on one line, where both don't fit side by side. */
 .history-week-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.125rem 0.75rem;
   padding: 1.125rem 0.375rem 0.5rem;
 }
 
@@ -2228,7 +2306,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 .history-week-header span {
   color: var(--p-muted);
   font-size: 0.75rem;
-  text-align: right;
+  text-wrap: balance;
 }
 
 .history-week-list {
@@ -2611,6 +2689,10 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 .exercise-library-panel,
 .exercise-progress-preview {
   min-width: 0;
+}
+
+.exercise-progress-error {
+  margin: 0.75rem 0;
 }
 
 .exercise-library-panel[hidden] {
@@ -3455,6 +3537,10 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   background: var(--p-surface);
 }
 
+.body-screen .body-log-tabs[hidden] {
+  display: none;
+}
+
 .body-screen .body-log-tabs button {
   flex: 1;
   min-height: 2.25rem;
@@ -3527,6 +3613,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 }
 
 .logger-screen .movement-card header h2 .movement-history-link {
+  position: relative;
   color: var(--p-accent-text);
   font-weight: 650;
   transition: color 160ms ease;
@@ -3541,10 +3628,6 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 
 .logger-screen .finish-workout-bottom {
   border-radius: 16px;
-}
-
-.logger-screen .rest-between i {
-  background: var(--p-line);
 }
 
 /* ───────── Videos ───────── */
@@ -3989,7 +4072,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.75rem 0.875rem 0.625rem;
+  padding: 0.75rem 0 0.625rem 0.875rem;
 }
 
 .logger-screen .movement-card > header > .exercise-icon {
@@ -4005,12 +4088,27 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 .logger-screen .movement-card h2 {
-  font-size: 1.0625rem;
+  font-size: min(1.0625rem, 26px);
   font-weight: 650;
+  text-wrap: balance;
 }
 
 .logger-screen .movement-header-actions {
-  gap: 0.15rem;
+  gap: 0;
+}
+
+/* Each is 44px to a thumb: the chevron counts the space before it, the menu the card's edge. */
+.logger-screen .movement-header-actions > .movement-expand-toggle {
+  width: 36px;
+  flex-basis: 36px;
+}
+
+.logger-screen .movement-header-actions > .exercise-complete-button {
+  margin: 0 3px;
+}
+
+.logger-screen .movement-overflow > summary {
+  width: 44px;
 }
 
 .logger-screen .movement-title-row {
@@ -4169,12 +4267,21 @@ html.edge-swipe-ready .edge-swipe-indicator {
   grid-column: 1 / -1;
 }
 
+/*
+ * A set row has no gaps: each control fills its column and the row's whole height, so a tap that is
+ * slightly off still lands on the nearest one. Touch sizes are px, not rem: 44px is the least a
+ * thumb hits reliably, and larger text must not push the tick off the card. For the same reason the
+ * row's own text stops growing where two numbers would meet on a narrow phone.
+ */
 .logger-screen .set-grid {
-  --set-cols: 1.875rem minmax(0, 1.35fr) minmax(0, 0.8fr) minmax(0, 0.75fr) 2.375rem 3rem;
+  --set-row: 48px;
+  --rest-row: max(44px, 2.25rem);
+  --set-values: minmax(0, 1.5fr) minmax(44px, 0.8fr) minmax(44px, 0.75fr);
+  --set-cols: 44px var(--set-values) minmax(44px, 0.75fr) 44px;
 }
 
 .logger-screen .set-grid-cardio {
-  --set-cols: 1.875rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.75fr) 2.375rem 3rem;
+  --set-values: minmax(0, 1fr) minmax(0, 1fr) minmax(44px, 0.75fr);
 }
 
 .logger-screen .set-grid .set-grid-head,
@@ -4183,31 +4290,40 @@ html.edge-swipe-ready .edge-swipe-indicator {
   display: grid;
   grid-template-columns: var(--set-cols);
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.25rem 0.625rem;
+  gap: 0;
+  padding: 0;
 }
 
 .logger-screen .set-grid-head {
+  min-height: 2.25rem;
   border-bottom: 1px solid var(--p-line);
   background: transparent;
 }
 
-.logger-screen .set-grid-head span {
+.logger-screen .set-grid-head > span {
   color: var(--p-muted);
-  font-size: 0.6875rem;
+  font-size: min(0.6875rem, 14px);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   text-align: center;
   text-transform: uppercase;
 }
 
-.logger-screen .set-grid-strength .set-grid-head span:nth-child(2) {
-  padding-left: 0.25rem;
+/* May run into the free space before the centred Reps, to stay on one line on the narrowest phone. */
+.logger-screen .set-grid-strength .set-grid-head > span:nth-child(2) {
+  margin-right: -7px;
   text-align: left;
 }
 
+@media (max-width: 345px) {
+  .logger-screen .set-grid-head > span {
+    letter-spacing: 0;
+  }
+}
+
 .logger-screen .set-grid .completed-set-summary {
-  min-height: 3rem;
+  min-height: var(--set-row);
+  align-items: stretch;
   color: var(--p-ink);
   cursor: pointer;
 }
@@ -4238,24 +4354,26 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 .logger-screen .set-grid .completed-summary-actions {
-  width: 3rem;
+  width: 100%;
   grid-column: 6;
+  align-items: stretch;
+  align-self: stretch;
   gap: 0;
 }
 
 .logger-screen .set-grid .completed-set-summary > .completed-set-value {
   width: 100%;
   min-width: 0;
-  min-height: 2.25rem;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   border: 0;
   border-radius: 9px;
-  padding: 0 0.25rem;
+  padding: 0;
   background: transparent;
   color: var(--p-ink);
-  font-size: 0.9375rem;
+  font-size: min(0.9375rem, 22px);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -4264,14 +4382,14 @@ html.edge-swipe-ready .edge-swipe-indicator {
 .logger-screen .set-grid .completed-set-summary > .completed-set-weight,
 .logger-screen .set-grid .completed-set-summary > .completed-set-cardio {
   justify-content: flex-start;
-  gap: 0.375rem;
-  padding-left: 0.25rem;
+  gap: 2px 0.375rem;
   text-align: left;
+  white-space: nowrap;
 }
 
 .logger-screen .set-grid .completed-set-summary > .completed-set-rpe {
   color: var(--p-ink-2);
-  font-size: 0.875rem;
+  font-size: min(0.875rem, 22px);
 }
 
 /* Set type lives in the set-number square: numbers for working sets, W, D or F otherwise. */
@@ -4281,11 +4399,12 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 .logger-screen .set-number-cell {
-  width: 1.75rem;
-  height: 1.75rem;
+  width: min(1.75rem, 36px);
+  height: min(1.75rem, 36px);
   min-height: 0;
   display: grid;
   place-items: center;
+  place-self: center;
   border: 0;
   border-radius: 7px;
   padding: 0;
@@ -4329,7 +4448,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
   position: absolute;
   z-index: 95;
   top: calc(100% + 0.375rem);
-  left: -0.25rem;
+  left: 0.25rem;
   width: 11rem;
   display: grid;
   gap: 0.125rem;
@@ -4368,13 +4487,13 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 .row-complete-button {
-  width: 2.25rem;
-  height: 2.25rem;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
   display: grid;
   place-items: center;
-  justify-self: center;
-  border: 1.5px solid var(--p-axis);
-  border-radius: 10px;
+  border: 0;
   padding: 0;
   background: transparent;
   color: var(--p-muted);
@@ -4382,20 +4501,45 @@ html.edge-swipe-ready .edge-swipe-indicator {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* The box that is seen; the button around it fills its column. */
+.row-complete-button::before {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  margin: auto;
+  border: 1.5px solid var(--p-axis);
+  border-radius: 11px;
+  content: '';
+}
+
 .row-complete-button .pulse-icon {
-  width: 1.125rem;
-  height: 1.125rem;
+  position: relative;
+  width: 1.25rem;
+  height: 1.25rem;
   stroke-width: 2.6;
 }
 
 .row-complete-button.done {
+  color: #fff;
+}
+
+.row-complete-button.done::before {
   border-color: #23a63e;
   background: #23a63e;
-  color: #fff;
 }
 
 .row-complete-button:active {
   transform: scale(0.94);
+}
+
+/* The row would cut a ring around the whole button, so it goes around the box that is seen. */
+.row-complete-button:focus-visible {
+  outline: none;
+}
+.row-complete-button:focus-visible::before {
+  outline: 2px solid var(--p-focus-ring);
 }
 
 /* Suggested sets from last time read as faint until confirmed. */
@@ -4403,37 +4547,33 @@ html.edge-swipe-ready .edge-swipe-indicator {
   color: var(--p-muted);
 }
 
-.logger-screen .set-details.previous-set-details .row-complete-button {
+.logger-screen .set-details.previous-set-details .row-complete-button::before {
   border-style: dashed;
-}
-
-.logger-screen .set-details.completed {
-  background: rgb(35 166 62 / 9%);
-}
-
-/* An open set is edited in place on a blue row, and reads as being edited even if already logged. */
-.logger-screen .set-grid .set-details.is-open {
-  border-color: color-mix(in srgb, var(--p-accent) 28%, transparent);
-  background: var(--p-accent-soft);
 }
 
 .logger-screen .set-details.is-open .set-drag-handle {
   color: #8c9692;
 }
 
+/* The fields sit where the folded row had its values, so the tick stays put as a set opens. */
 .logger-screen .set-grid .set-editor {
+  --set-values: minmax(0, 1.5fr) minmax(48px, 0.8fr) minmax(48px, 0.75fr);
+  --set-cols: 44px var(--set-values) minmax(44px, 0.75fr) 44px;
   row-gap: 0.5rem;
-  padding-top: 0.5rem;
-  padding-bottom: 0.625rem;
+  padding: 2px 0 0.625rem;
+}
+
+.logger-screen .set-grid-cardio .set-editor {
+  --set-values: minmax(0, 1fr) minmax(0, 1fr) minmax(48px, 0.75fr);
 }
 
 .logger-screen .set-editor > input,
 .logger-screen .set-editor > select {
-  width: 100%;
+  width: calc(100% - 4px);
   min-width: 0;
-  height: 2.375rem;
+  height: 44px;
   box-sizing: border-box;
-  margin: 0;
+  margin: 0 2px;
   border: 1px solid var(--p-line-strong);
   border-radius: 10px;
   padding: 0 0.25rem;
@@ -4472,13 +4612,18 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 .logger-screen .set-editor .row-complete-button:not(.done) {
-  border-color: var(--p-accent);
   color: var(--p-accent-text);
+}
+
+.logger-screen .set-editor .row-complete-button:not(.done)::before {
+  border-color: var(--p-accent);
 }
 
 .logger-screen .set-editor-extras {
   min-width: 0;
+  padding: 0 0.625rem 0 2px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-column: 2 / -1;
   gap: 0.375rem;
 }
@@ -4500,7 +4645,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
 .logger-screen .set-editor-metrics input {
   width: 100%;
   min-width: 0;
-  height: 2.25rem;
+  height: 44px;
   box-sizing: border-box;
   margin: 0;
   border: 1px solid var(--p-line);
@@ -4510,10 +4655,6 @@ html.edge-swipe-ready .edge-swipe-indicator {
   color: var(--p-ink);
   font: inherit;
   font-size: 0.8125rem;
-}
-
-.logger-screen .set-editor-note::placeholder {
-  color: var(--p-muted);
 }
 
 .logger-screen .set-editor-note {
@@ -4605,117 +4746,19 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 .logger-screen .set-details > .completed-set-note {
-  width: calc(100% - 3.5rem);
+  width: calc(100% - 44px);
+  min-height: 44px;
   display: block;
-  margin: -0.375rem 0 0.375rem 2.75rem;
+  margin: 0 0 0 44px;
   border: 0;
   border-radius: 8px;
-  padding: 0.25rem 0.375rem;
+  padding: 0.25rem 0.5rem 0.25rem 0;
   background: transparent;
   color: var(--p-ink-2);
   font-size: 0.8125rem;
   line-height: 1.35;
   text-align: left;
   outline: 0;
-}
-
-.logger-screen .rest-between {
-  min-height: 1.75rem;
-  gap: 0.375rem;
-  padding: 0 0.875rem;
-}
-
-.logger-screen .rest-between select {
-  width: 4.375rem;
-  height: 1.75rem;
-  min-height: 1.75rem;
-  box-sizing: border-box;
-  border: 0;
-  border-radius: 999px;
-  padding: 0 1.375rem 0 0.375rem;
-  background: var(--p-surface-2);
-  color: var(--p-ink-2);
-  font-size: 1rem;
-  font-weight: 600;
-  text-align: center;
-  text-align-last: center;
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.logger-screen .rest-between label {
-  position: relative;
-}
-
-.logger-screen .rest-between label::after {
-  content: '';
-  position: absolute;
-  left: 3.25rem;
-  top: 50%;
-  width: 0.625rem;
-  height: 0.875rem;
-  transform: translateY(-50%);
-  background: var(--p-ink);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14'%3E%3Cpath d='m1.5 5 3.5-3.5L8.5 5m-7 4 3.5 3.5L8.5 9' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14'%3E%3Cpath d='m1.5 5 3.5-3.5L8.5 5m-7 4 3.5 3.5L8.5 9' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center / contain no-repeat;
-  pointer-events: none;
-}
-
-.logger-screen .rest-between span {
-  color: var(--p-muted);
-  font-size: 0.625rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.logger-screen .set-editor-rest {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--p-muted);
-  font-size: 0.6875rem;
-}
-
-/* Rest on the left, Delete on the right: the open set carries its own actions. */
-.logger-screen .set-editor-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.logger-screen .set-editor-delete {
-  min-height: 2.75rem;
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  border: 0;
-  border-radius: 8px;
-  padding: 0.25rem 0.5rem;
-  background: transparent;
-  color: var(--p-danger);
-  font-size: 0.75rem;
-  font-weight: 650;
-}
-
-.logger-screen .set-editor-delete .pulse-icon {
-  width: 1rem;
-  height: 1rem;
-}
-
-.logger-screen .set-editor-rest select {
-  min-height: 2rem;
-  width: auto;
-  border: 1px solid var(--p-line);
-  border-radius: 8px;
-  padding: 0.25rem 0.5rem;
-  background: var(--p-surface-2);
-  color: var(--p-ink);
-  font: inherit;
 }
 
 .logger-screen .machine-photo-picker {
@@ -6140,11 +6183,8 @@ html[data-reduce-motion] ::backdrop {
  * they are: each control's hit area grows into the spacing around it, up to the next control,
  * so a slightly-off tap still lands on the nearest one.
  */
-.logger-screen .completed-set-summary .set-number-cell,
-.logger-screen .completed-set-summary > .row-complete-button,
-.logger-screen .completed-summary-actions > .set-drag-handle,
+.logger-screen .set-type-picker > .set-number-cell,
 .logger-screen .movement-header-actions > .movement-expand-toggle,
-.logger-screen .movement-header-actions .plate-calculator-button,
 .logger-screen .movement-header-actions > .exercise-complete-button,
 .logger-screen .movement-header-actions > .movement-overflow > summary,
 .logger-screen > .overlay-screen-header .overlay-header-back,
@@ -6152,11 +6192,8 @@ html[data-reduce-motion] ::backdrop {
   position: relative;
 }
 
-.logger-screen .completed-set-summary .set-number-cell::before,
-.logger-screen .completed-set-summary > .row-complete-button::before,
-.logger-screen .completed-summary-actions > .set-drag-handle::before,
+.logger-screen .set-type-picker > .set-number-cell::before,
 .logger-screen .movement-header-actions > .movement-expand-toggle::before,
-.logger-screen .movement-header-actions .plate-calculator-button::before,
 .logger-screen .movement-header-actions > .exercise-complete-button::before,
 .logger-screen .movement-header-actions > .movement-overflow > summary::before {
   position: absolute;
@@ -6168,36 +6205,36 @@ html[data-reduce-motion] ::backdrop {
   content: '';
 }
 
-/* A set row is 48px tall: its controls take the whole height and share the gaps between them. */
-.logger-screen .completed-set-summary .set-number-cell,
-.logger-screen .completed-set-summary > .row-complete-button,
-.logger-screen .completed-summary-actions > .set-drag-handle {
+/* A name on one line is 21px high; the free space over and under it is part of the link. */
+.logger-screen .movement-history-link::before {
+  position: absolute;
+  inset: -12px 0;
+  content: '';
+}
+
+/* The set number is drawn 28px wide in a 44px column, and takes the whole row's height. */
+.logger-screen .set-type-picker > .set-number-cell {
+  --touch-left: -8px;
+  --touch-right: -8px;
+}
+
+.logger-screen .completed-set-summary > .set-type-picker > .set-number-cell {
   --touch-height: 48px;
 }
 
-.logger-screen .completed-set-summary .set-number-cell {
-  --touch-left: -10px;
-  --touch-right: -4px;
-}
-
-.logger-screen .completed-set-summary > .row-complete-button {
-  --touch-left: -3px;
-  --touch-right: -3px;
-}
-
-/* The handle is the only control after the tick, so it takes the whole column. */
 .logger-screen .completed-summary-actions > .set-drag-handle {
-  --touch-left: -4px;
-  --touch-right: -10px;
   width: 100%;
+  height: auto;
 }
 
-.logger-screen .movement-header-actions > .movement-expand-toggle,
-.logger-screen .movement-header-actions .plate-calculator-button,
-.logger-screen .movement-header-actions > .exercise-complete-button,
-.logger-screen .movement-header-actions > .movement-overflow > summary {
-  --touch-left: -1px;
-  --touch-right: -1px;
+/* The chevron also takes the space before it, and the menu runs to the card's edge. */
+.logger-screen .movement-header-actions > .movement-expand-toggle {
+  --touch-left: -8px;
+}
+
+.logger-screen .movement-header-actions > .exercise-complete-button {
+  --touch-left: -4px;
+  --touch-right: -4px;
 }
 
 .logger-screen > .overlay-screen-header .overlay-header-back::before,
@@ -6437,13 +6474,6 @@ html[data-reduce-motion] ::backdrop {
   .popup-dialog.popup-dialog--sheet.exercise-picker
   .exercise-list {
   background: transparent;
-}
-
-/* The plate calculator button is a frosted chip like the other header controls. */
-:where(:root:not([data-glass='off'])) .logger-screen .plate-calculator-button {
-  background: color-mix(in srgb, var(--p-surface-2-solid) var(--glass-control-alpha), transparent);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
 }
 
 /* With glass on, the Exercises list sits on a frosted card like the other sections. */

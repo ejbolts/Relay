@@ -76,6 +76,7 @@ export function WeeklyReviewPrompt({
         muscleGoal,
         muscleGoals,
         cardioWeeks: dashboard?.cardio_weeks ?? NO_CARDIO_WEEKS,
+        cardioDates: dashboard?.cardio_dates_without_workout,
         today,
       }),
     [

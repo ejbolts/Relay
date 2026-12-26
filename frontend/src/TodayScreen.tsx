@@ -2,13 +2,21 @@ import { SexMark } from './SexMark';
 import { AppEditionBadge } from './AppEditionBadge';
 import { HomeTips } from './HomeTips';
 import { api } from './api';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import './liveSession.css';
 import { Toast } from './Toast';
 import type { UndoBodyweightCheckIn } from './bodyweightCheckIn';
 import { ConsistencyStats } from './ConsistencyCard';
-import type { HomePendingReads } from './homePendingReads';
+import {
+  HOME_READS_SHOWN,
+  homeReadNotice,
+  missingFigures,
+  missingRead,
+  SCREEN_READS,
+  type MissingRead,
+} from './homePendingReads';
+import { HomeReadProblem, type HomeReadsView } from './HomeReadProblem';
 import { PendingValue } from './PendingValue';
 import { consistencyWeeks } from './consistencyWeeks';
 import { recordKindLabel } from './recordLabels';
@@ -47,6 +55,7 @@ import {
 } from './trainingSummary';
 import type {
   BodyMeasurement,
+  BodyWeightGoal,
   DashboardData,
   Exercise,
   ExerciseLibrarySummary,
@@ -58,6 +67,10 @@ import type {
   WorkoutTypeColors,
 } from './types';
 import { localDate } from './utils';
+import { shownBodyWeightGoals, useShownBodyWeightGoals } from './bodyScreenData';
+import { useUserSession } from './userContext';
+import { useWeighInQuestion } from './useWeighInQuestion';
+import { goalReachedMessage, type WeighIn } from './weighInCheck';
 import { useTrainingPreferences, useWeightUnit } from './trainingPreferencesContext';
 import { WeekCard } from './WeekCard';
 import { WeightInput } from './WeightInput';
@@ -96,14 +109,16 @@ import {
   checkInSavedMessage,
   homeActivityStats,
   homeBodyweightStats,
+  monthChangeTowardsGoal,
   homeCardioGoals,
   homeCheckInMode,
   nudgedBodyFat,
   nudgedBodyweightKg,
   quickCheckInEntry,
   validBodyFat,
-  weekSummary,
+  weekCounts,
 } from './homeStats';
+import { weekStreakLabel } from './weekStreak';
 
 export function PageHeader({
   eyebrow,
@@ -162,6 +177,11 @@ export function PageHeader({
   );
 }
 
+/** A card's figures, while they are on their way or once they could not be loaded. */
+function MissingLine({ state, name }: { state: MissingRead; name: string }) {
+  return <p className="pulse-empty-line">{missingFigures(state, name)}</p>;
+}
+
 /**
  * Recent records while the records are still on their way: three rows the size of real ones.
  * A record set while the account had a body weight shows it on a second line ("at 80.4 kg BW"),
@@ -212,8 +232,8 @@ export interface TodayScreenProps {
   workouts: TrackedWorkout[];
   measurements: BodyMeasurement[];
   personalRecords: PersonalRecord[];
-  /** Reads still on their way at opening; figures worked out from them show a placeholder. */
-  pending?: HomePendingReads;
+  /** Where Home's reads stand; figures worked out from a missing one are never shown as 0. */
+  homeReads?: HomeReadsView;
   categoryColors: WorkoutTypeColors;
   workoutStartedAt: number | null;
   /** The running workout's name, shown where Up next sits while it is minimised. */
@@ -280,7 +300,7 @@ export function TodayScreen({
   workouts,
   measurements,
   personalRecords,
-  pending,
+  homeReads,
   categoryColors,
   workoutStartedAt,
   liveWorkoutName = null,
@@ -366,9 +386,10 @@ export function TodayScreen({
   const layout = home.editing ? home.draft : home.layout;
   const workoutWeeks = activityCardSettings(layout, 'workouts').weeks;
   const cardioWeeks = activityCardSettings(layout, 'cardio_sessions').weeks;
+  const cardioDates = data?.cardio_dates_without_workout;
   const weeks = useMemo(
-    () => weeklyTrainingTotals(workouts, today, weekStartDay, 12),
-    [today, weekStartDay, workouts],
+    () => weeklyTrainingTotals(workouts, today, weekStartDay, 12, cardioDates),
+    [cardioDates, today, weekStartDay, workouts],
   );
   const grid = useMemo(
     () => trainingDayGrid(workouts, today, weekStartDay, 12),
@@ -383,6 +404,9 @@ export function TodayScreen({
     needsSplitUpdate,
   } = useUpNextSession(data?.recommendation, workouts, today);
   const latestSets = useMemo(() => latestTopSets(workouts, today), [workouts, today]);
+  const reads = homeReads?.reads ?? HOME_READS_SHOWN;
+  const dashboardMissing = missingRead(reads, 'dashboard');
+  const workoutsMissing = missingRead(reads, 'workouts');
   const {
     workoutsThisWeek,
     cardioSessionsThisWeek,
@@ -392,13 +416,18 @@ export function TodayScreen({
     averageCardioSessions,
   } = homeActivityStats({
     weeks,
-    haveWorkouts: workouts.length > 0,
+    // An empty list counts as loaded only where the reads say so.
+    haveWorkouts: workouts.length > 0 || (!!homeReads && !workoutsMissing),
     data,
     workoutWeeks,
     cardioWeeks,
   });
   const trainingDays = grid.flat().filter((day) => day.workouts > 0).length;
   const { goals: cardioGoals, daysLeft: cardioDaysLeft } = homeCardioGoals(data, today);
+  const bodyweightStats = useMemo(
+    () => homeBodyweightStats(measurements, today, weekStartDay),
+    [measurements, today, weekStartDay],
+  );
   const {
     latest,
     priorBodyweight,
@@ -407,10 +436,7 @@ export function TodayScreen({
     recentWeights,
     monthChange,
     weeklyWeights,
-  } = useMemo(
-    () => homeBodyweightStats(measurements, today, weekStartDay),
-    [measurements, today, weekStartDay],
-  );
+  } = bodyweightStats;
   const checkInMode = homeCheckInMode(
     homeSectionSettings(layout, 'check_in').mode,
     latestBodyFat !== null,
@@ -430,9 +456,18 @@ export function TodayScreen({
     [thisWeekSets, earlierWeekSets, today],
   );
   const strengthRecordCount = useMemo(() => prSetCount(personalRecords), [personalRecords]);
-  const workoutsPending = pending?.workouts ?? false;
-  const recordsPending = pending?.records ?? false;
-  const checkInsPending = pending?.checkIns ?? false;
+  // Cardio is counted from the workouts and, for sessions saved without one, the dashboard.
+  const cardioMissing = workoutsMissing ?? dashboardMissing;
+  const recordsMissing = missingRead(reads, 'records');
+  const checkInsMissing = missingRead(reads, 'checkIns');
+  /** Known from the dashboard alone, so a new account need not wait for its (empty) lists. */
+  const neverTrained = data?.history?.total_workouts === 0;
+  // Without the dashboard, whether there is a split is unknown, so neither is claimed.
+  const splitLabel = recommendation?.split_name
+    ? 'Edit split'
+    : dashboardMissing
+      ? 'Split'
+      : 'Set up split';
   const memberSince = profile ? formatMemberSince(profile.created_at, 'short') : null;
 
   const checkIns = useDailyCheckIns(onSaveBodyweight, onSaveBodyFat);
@@ -493,7 +528,11 @@ export function TodayScreen({
                 PRs
               </dt>
               <dd className="num">
-                {recordsPending ? <PendingValue /> : formatTotal(data ? strengthRecordCount : null)}
+                {recordsMissing ? (
+                  <PendingValue failed={recordsMissing === 'failed'} />
+                ) : (
+                  formatTotal(data ? strengthRecordCount : null)
+                )}
               </dd>
             </div>
           </dl>
@@ -532,7 +571,7 @@ export function TodayScreen({
                 )}
                 {onEditSplit && (
                   <button className="pulse-button link small" type="button" onClick={onEditSplit}>
-                    {recommendation?.split_name ? 'Edit split' : 'Set up split'}
+                    {splitLabel}
                   </button>
                 )}
               </div>
@@ -584,7 +623,10 @@ export function TodayScreen({
             </>
           ) : needsSplitUpdate ? (
             <p className="inline-error">{recommendation?.reason}</p>
-          ) : !isRestDay && !recommendation?.split_name ? (
+          ) : !isRestDay &&
+            !recommendation?.split_name &&
+            !dashboardMissing &&
+            !(recommendation && workoutsMissing && !neverTrained) ? (
             <p className="next-session-meta">
               {recommendation
                 ? 'No previous session of this type yet. Start empty and add exercises.'
@@ -649,7 +691,7 @@ export function TodayScreen({
             {onEditSplit && (
               <div className="next-session-links">
                 <button className="pulse-button link small" type="button" onClick={onEditSplit}>
-                  {recommendation?.split_name ? 'Edit split' : 'Set up split'}
+                  {splitLabel}
                 </button>
               </div>
             )}
@@ -682,16 +724,16 @@ export function TodayScreen({
         <span>Workouts</span>
         <strong>{workoutsThisWeek ?? '–'}</strong>
         <em>
-          {workoutsPending ? (
+          {workoutsMissing ? (
             <>
-              {workoutWeeks}-wk avg <PendingValue />
+              {workoutWeeks}-wk avg <PendingValue failed={workoutsMissing === 'failed'} />
             </>
           ) : (
             activityAverageLabel(averageWorkouts, workoutWeeks)
           )}
         </em>
         <SparkBars
-          values={workoutsPending ? [] : workoutHistory}
+          values={workoutsMissing ? [] : workoutHistory}
           label={`Workouts per week, last ${workoutWeeks} weeks`}
         />
       </button>
@@ -699,18 +741,24 @@ export function TodayScreen({
     'cardio-sessions': (
       <button type="button" className="pulse-kpi" onClick={onOpenCardio} data-guide-target="cardio">
         <span>Cardio sessions</span>
-        <strong>{workoutsPending ? <PendingValue /> : (cardioSessionsThisWeek ?? '–')}</strong>
+        <strong>
+          {cardioMissing ? (
+            <PendingValue failed={cardioMissing === 'failed'} />
+          ) : (
+            (cardioSessionsThisWeek ?? '–')
+          )}
+        </strong>
         <em>
-          {workoutsPending ? (
+          {cardioMissing ? (
             <>
-              {cardioWeeks}-wk avg <PendingValue />
+              {cardioWeeks}-wk avg <PendingValue failed={cardioMissing === 'failed'} />
             </>
           ) : (
             activityAverageLabel(averageCardioSessions, cardioWeeks)
           )}
         </em>
         <SparkBars
-          values={workoutsPending ? [] : cardioHistory}
+          values={cardioMissing ? [] : cardioHistory}
           label={`Cardio sessions per week, last ${cardioWeeks} weeks`}
         />
       </button>
@@ -719,8 +767,8 @@ export function TodayScreen({
       <button type="button" className="pulse-kpi" onClick={onOpenBody}>
         <span>Body weight</span>
         <strong>
-          {checkInsPending ? (
-            <PendingValue wide />
+          {checkInsMissing ? (
+            <PendingValue wide failed={checkInsMissing === 'failed'} />
           ) : latest ? (
             `${weightFromKg(latest.weight_kg, weightUnit).toFixed(1)} ${weightUnit}`
           ) : (
@@ -728,7 +776,9 @@ export function TodayScreen({
           )}
         </strong>
         <em>
-          {checkInsPending ? (
+          {checkInsMissing === 'failed' ? (
+            'Not loaded'
+          ) : checkInsMissing ? (
             <PendingValue wide />
           ) : (
             bodyweightStatCaption(monthChange, measurements.length, weightUnit)
@@ -743,21 +793,27 @@ export function TodayScreen({
     ),
     'this-week': thisWeek ? (
       <WeekCard
-        summary={weekSummary(folds, {
-          workouts: workoutsPending ? null : workoutsThisWeek,
-          cardio: workoutsPending ? null : cardioSessionsThisWeek,
-          streak: data?.current_streak ?? 0,
+        counts={weekCounts(folds, {
+          workouts: workoutsMissing ? null : workoutsThisWeek,
+          cardio: cardioMissing ? null : cardioSessionsThisWeek,
         })}
-        week={thisWeek}
+        streak={weekStreakLabel(data?.week_streak)}
+        week={dashboardMissing ? <MissingLine state={dashboardMissing} name="week" /> : thisWeek}
         calendar={
-          <>
-            <ConsistencyStats
-              streak={data?.current_streak ?? 0}
-              trainingDays={workoutsPending ? null : trainingDays}
-              weeks={consistencyWeeks(data?.history?.first_workout_date, today)}
-            />
-            {calendar}
-          </>
+          dashboardMissing ? (
+            <MissingLine state={dashboardMissing} name="calendar" />
+          ) : (
+            <>
+              <ConsistencyStats
+                streak={data?.week_streak}
+                own
+                trainingDays={workoutsMissing ? null : trainingDays}
+                failed={workoutsMissing === 'failed'}
+                weeks={consistencyWeeks(data?.history?.first_workout_date, today)}
+              />
+              {calendar}
+            </>
+          )
         }
       />
     ) : null,
@@ -765,6 +821,7 @@ export function TodayScreen({
       <MuscleSetsCard
         weeklySets={muscleSets?.weeklySets ?? data?.weekly_sets}
         history={muscleSets?.history ?? data?.weekly_sets_history}
+        missing={dashboardMissing}
         goal={muscleSetGoal}
         goals={muscleGoals}
         onOpenWorkout={onOpenWorkout}
@@ -776,6 +833,7 @@ export function TodayScreen({
         goals={cardioGoals}
         settings={homeSectionSettings(home.editing ? home.draft : home.layout, 'zone2')}
         daysLeft={cardioDaysLeft}
+        missing={dashboardMissing}
         onOpen={onOpenCardio}
       />
     ),
@@ -783,8 +841,8 @@ export function TodayScreen({
       <button type="button" className="pulse-card pulse-mini" onClick={onOpenBody}>
         <span>Bodyweight</span>
         <strong>
-          {checkInsPending ? (
-            <PendingValue />
+          {checkInsMissing ? (
+            <PendingValue failed={checkInsMissing === 'failed'} />
           ) : latest ? (
             weightFromKg(latest.weight_kg, weightUnit).toFixed(1)
           ) : (
@@ -798,11 +856,17 @@ export function TodayScreen({
           height={70}
           yAxis
         />
-        <p className={monthChange !== null && monthChange < 0 ? 'trend-down' : ''}>
-          {checkInsPending ? (
+        <p>
+          {checkInsMissing === 'failed' ? (
+            missingFigures(checkInsMissing, 'check-ins')
+          ) : checkInsMissing ? (
             <PendingValue wide />
           ) : (
-            bodyweightTrendCaption(monthChange, measurements.length, weightUnit)
+            <BodyweightTrendCaption
+              stats={bodyweightStats}
+              measurements={measurements}
+              revision={dataRevision}
+            />
           )}
         </p>
       </button>
@@ -814,18 +878,26 @@ export function TodayScreen({
           folds.bodyweightTrend && recentWeights.length > 1
             ? {
                 weights: recentWeights,
-                change: monthChange,
-                checkIns: measurements.length,
+                caption: (
+                  <BodyweightTrendCaption
+                    stats={bodyweightStats}
+                    measurements={measurements}
+                    revision={dataRevision}
+                  />
+                ),
                 onOpen: onOpenBody,
               }
             : undefined
         }
         latestBodyweight={latest?.weight_kg ?? null}
+        measurements={measurements}
+        weightGoals={() => shownBodyWeightGoals(dataRevision) ?? []}
         todayBodyweight={todayBodyweight}
         todayBodyFat={todayBodyFat}
         priorBodyweight={priorBodyweight}
         priorBodyFat={priorBodyFat}
         latestBodyFat={latestBodyFat}
+        missing={checkInsMissing}
         {...checkIns}
       />
     ),
@@ -841,8 +913,10 @@ export function TodayScreen({
             Progress
           </button>
         </header>
-        {recordsPending ? (
-          <RecordListPlaceholder withBodyweight={checkInsPending || measurements.length > 0} />
+        {recordsMissing === 'failed' ? (
+          <MissingLine state={recordsMissing} name="records" />
+        ) : recordsMissing ? (
+          <RecordListPlaceholder withBodyweight={!!checkInsMissing || measurements.length > 0} />
         ) : records.length ? (
           <ul className="record-list">
             {records.map((record) => (
@@ -876,6 +950,7 @@ export function TodayScreen({
     'body-goal': (
       <BodyGoalCard
         measurements={measurements}
+        missing={checkInsMissing}
         today={today}
         weightUnit={weightUnit}
         revision={dataRevision}
@@ -891,13 +966,14 @@ export function TodayScreen({
         onOpenProgress={onOpenProgress}
       />
     ),
-    'muscle-freshness': <MuscleFreshnessCard muscles={freshMuscles} />,
+    'muscle-freshness': <MuscleFreshnessCard muscles={freshMuscles} missing={dashboardMissing} />,
     'cardio-distance': (
       <CardioDistanceCard
         settings={homeSectionSettings(layout, 'cardio_distance')}
         today={today}
         weekStartDay={weekStartDay}
         revision={dataRevision}
+        workouts={workouts}
         onOpenCardio={onOpenCardio}
       />
     ),
@@ -906,6 +982,7 @@ export function TodayScreen({
         active={active}
         you={profile}
         workouts={workouts}
+        missing={workoutsMissing}
         today={today}
         weekStartDay={weekStartDay}
         revision={dataRevision}
@@ -983,14 +1060,17 @@ export function TodayScreen({
         }
       />
 
-      {home.loadError && (
-        <p className="inline-error" role="alert">
-          Could not load your saved layout.{' '}
-          <button type="button" className="pulse-button link small" onClick={home.retry}>
-            Retry
-          </button>
-        </p>
-      )}
+      {homeReads && <HomeReadProblem view={homeReads} names={SCREEN_READS.dashboard} />}
+      {/* Try again on that card asks for the layout too. */}
+      {home.loadError &&
+        !(homeReads && homeReadNotice(reads, SCREEN_READS.dashboard, homeReads.wait)) && (
+          <p className="inline-error" role="alert">
+            Could not load your saved layout.{' '}
+            <button type="button" className="pulse-button link small" onClick={home.retry}>
+              Retry
+            </button>
+          </p>
+        )}
       <p className="sr-only" role="status">
         {home.message}
       </p>
@@ -1077,24 +1157,36 @@ export function TodayScreen({
 function CheckInStatus({
   prior,
   today,
+  missing,
   unit,
 }: {
   prior: number | null;
   today: number | null;
+  /** Set while the check-ins are still on their way, or could not be loaded. */
+  missing: MissingRead | null;
   unit: string;
 }) {
   const format = (value: number) => `${value.toFixed(1)}${unit === '%' ? '%' : ` ${unit}`}`;
   const change = checkInChange(prior, today);
+  const unknown = missing !== null && prior === null && today === null;
   return (
     <span
       className="quick-check-in-status"
       role="status"
-      aria-label={[
-        ...(prior === null ? [] : [`Prior: ${format(prior)}`]),
-        today === null ? 'Not logged today' : `Saved today: ${format(today)}`,
-      ].join('; ')}
+      aria-label={
+        unknown
+          ? missingFigures(missing, 'last check-in')
+          : [
+              ...(prior === null ? [] : [`Prior: ${format(prior)}`]),
+              today === null ? 'Not logged today' : `Saved today: ${format(today)}`,
+            ].join('; ')
+      }
     >
-      {today === null ? (
+      {unknown ? (
+        <span>
+          Last <PendingValue failed={missing === 'failed'} />
+        </span>
+      ) : today === null ? (
         <span>{prior === null ? 'Not logged today' : `Last ${format(prior)}`}</span>
       ) : (
         <>
@@ -1124,9 +1216,34 @@ function CheckInStatus({
 interface CheckInTrend {
   /** The last 30 check-ins' weights in kg, oldest first. */
   weights: number[];
-  change: number | null;
-  checkIns: number;
+  caption: ReactNode;
   onOpen: () => void;
+}
+
+/** "+1.2 kg in 30 days": green when it went towards the weight goal, whichever way that is. */
+function BodyweightTrendCaption({
+  stats,
+  measurements,
+  revision,
+}: {
+  stats: ReturnType<typeof homeBodyweightStats>;
+  measurements: BodyMeasurement[];
+  revision: string | null;
+}) {
+  const weightUnit = useWeightUnit();
+  const goals = useShownBodyWeightGoals(revision);
+  const { user } = useUserSession();
+  return (
+    <span
+      className={
+        monthChangeTowardsGoal(stats, goals ?? [], measurements, user?.sex)
+          ? 'trend-towards-goal'
+          : undefined
+      }
+    >
+      {bodyweightTrendCaption(stats.monthChange, measurements.length, weightUnit)}
+    </span>
+  );
 }
 
 export function DashboardQuickBodyweight({
@@ -1135,12 +1252,15 @@ export function DashboardQuickBodyweight({
   busy = false,
   undoVersion = 0,
   undoVersionRef,
+  measurements = [],
+  weightGoals,
   latestBodyweight,
   priorBodyweight = null,
   priorBodyFat = null,
   todayBodyweight,
   latestBodyFat = null,
   todayBodyFat = null,
+  missing = null,
   onSave,
   onSaveBodyFat,
 }: {
@@ -1149,27 +1269,41 @@ export function DashboardQuickBodyweight({
   busy?: boolean;
   undoVersion?: number;
   undoVersionRef?: { current: number };
+  /** Every check-in, to notice a typing slip and the one that reaches the weight goal. */
+  measurements?: BodyMeasurement[];
+  /** Read when a weight is saved, so Home never waits for the goals. */
+  weightGoals?: () => BodyWeightGoal[];
   latestBodyweight: number | null;
   priorBodyweight?: number | null;
   priorBodyFat?: number | null;
   todayBodyweight: number | null;
   latestBodyFat?: number | null;
   todayBodyFat?: number | null;
+  /** Set while the check-ins are still on their way, or could not be loaded. */
+  missing?: MissingRead | null;
   onSave: (weight: number, bodyFat?: number) => Promise<UndoBodyweightCheckIn>;
   onSaveBodyFat?: (bodyFat: number) => Promise<UndoBodyweightCheckIn>;
 }) {
   const weightUnit = useWeightUnit();
   const initialWeight = todayBodyweight ?? latestBodyweight;
+  const { user } = useUserSession();
+  const weightField = useRef<HTMLInputElement>(null);
+  const weighInQuestion = useWeighInQuestion(measurements);
   const titleId = useId();
   const weightFormId = useId();
   const fatFormId = useId();
   const [weight, setWeight] = useState<number | null>(initialWeight);
   const [bodyFat, setBodyFat] = useState<string>(() => String(todayBodyFat ?? latestBodyFat ?? ''));
+  // Entered here since the last save: a late server answer fills only a field nobody has touched.
+  const weightEntered = useRef(false);
+  const bodyFatEntered = useRef(false);
   const [saving, setSaving] = useState(false);
   const [undo, setUndo] = useState<{
     run: UndoBodyweightCheckIn;
     attempt: number;
     kind: 'weight' | 'fat' | 'combined';
+    /** What to say instead when this check-in reaches the weight goal. */
+    goalReached: string | null;
     version: number;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1185,15 +1319,14 @@ export function DashboardQuickBodyweight({
   const saveLabel = saving ? `Saving ${saveKind}` : `${hasToday ? 'Update' : 'Log'} ${saveKind}`;
 
   useEffect(() => {
-    setBodyFat(String(todayBodyFat ?? latestBodyFat ?? ''));
+    if (!bodyFatEntered.current) setBodyFat(String(todayBodyFat ?? latestBodyFat ?? ''));
   }, [todayBodyFat, latestBodyFat]);
 
   useEffect(() => {
-    const nextWeight = todayBodyweight ?? latestBodyweight;
-    setWeight(nextWeight);
+    if (!weightEntered.current) setWeight(todayBodyweight ?? latestBodyweight);
   }, [latestBodyweight, todayBodyweight]);
 
-  async function save() {
+  function submitWeight() {
     if (saving || busy) return;
     const fatValue = bodyFatEntry(bodyFat);
     const entry = quickCheckInEntry({
@@ -1202,21 +1335,33 @@ export function DashboardQuickBodyweight({
       requireBodyFat: singleButton,
       unit: weightUnit,
     });
-    if (entry.error !== null) {
-      setError(entry.error);
-      return;
-    }
+    setError(entry.error);
+    if (entry.error !== null) return;
+    const weighIn = { measurement_date: localDate(), weight_kg: entry.weightKg };
+    weighInQuestion.askThenSave(weighIn, weightField, () => void save(weighIn, fatValue));
+  }
+
+  async function save(weighIn: WeighIn, fatValue: number) {
+    const goalReached = goalReachedMessage(
+      weightGoals?.() ?? [],
+      weighIn,
+      measurements,
+      user?.sex,
+      weightUnit,
+    );
     setSaving(true);
-    setError(null);
     setUndo(null);
     try {
       const run = singleButton
-        ? await onSave(entry.weightKg, fatValue)
-        : await onSave(entry.weightKg);
+        ? await onSave(weighIn.weight_kg, fatValue)
+        : await onSave(weighIn.weight_kg);
+      weightEntered.current = false;
+      if (singleButton) bodyFatEntered.current = false;
       setUndo({
         run,
         attempt: 0,
         kind: singleButton ? 'combined' : 'weight',
+        goalReached,
         version: undoVersionRef?.current ?? 0,
       });
     } catch (saveError) {
@@ -1242,7 +1387,14 @@ export function DashboardQuickBodyweight({
     setUndo(null);
     try {
       const run = await onSaveBodyFat(value);
-      setUndo({ run, attempt: 0, kind: 'fat', version: undoVersionRef?.current ?? 0 });
+      bodyFatEntered.current = false;
+      setUndo({
+        run,
+        attempt: 0,
+        kind: 'fat',
+        goalReached: null,
+        version: undoVersionRef?.current ?? 0,
+      });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save today’s body fat.');
     } finally {
@@ -1251,6 +1403,7 @@ export function DashboardQuickBodyweight({
   }
 
   function nudgeFat(delta: number) {
+    bodyFatEntered.current = true;
     setBodyFat(nudgedBodyFat(bodyFat, latestBodyFat, delta));
     setError(null);
   }
@@ -1271,6 +1424,7 @@ export function DashboardQuickBodyweight({
   }
 
   function nudge(delta: number) {
+    weightEntered.current = true;
     setWeight(nudgedBodyweightKg(selectedWeight, latestBodyweight, delta, weightUnit));
     setError(null);
   }
@@ -1308,9 +1462,7 @@ export function DashboardQuickBodyweight({
             label={`Bodyweight in ${weightUnitName(weightUnit)}, last 30 check-ins`}
             height={36}
           />
-          <span className={trend.change !== null && trend.change < 0 ? 'trend-down' : undefined}>
-            {bodyweightTrendCaption(trend.change, trend.checkIns, weightUnit)}
-          </span>
+          {trend.caption}
           <Icon name="chevron-right" />
         </button>
       )}
@@ -1319,7 +1471,7 @@ export function DashboardQuickBodyweight({
           id={weightFormId}
           onSubmit={(event) => {
             event.preventDefault();
-            void save();
+            submitWeight();
           }}
         />
       )}
@@ -1339,6 +1491,7 @@ export function DashboardQuickBodyweight({
             <CheckInStatus
               prior={priorBodyweight === null ? null : weightFromKg(priorBodyweight, weightUnit)}
               today={todayBodyweight === null ? null : weightFromKg(todayBodyweight, weightUnit)}
+              missing={missing}
               unit={weightUnit}
             />
           </header>
@@ -1355,6 +1508,7 @@ export function DashboardQuickBodyweight({
             <label>
               <span className="sr-only">Bodyweight in {weightUnitName(weightUnit)}</span>
               <WeightInput
+                ref={weightField}
                 form={weightFormId}
                 weightKg={weight}
                 disabled={saving || busy}
@@ -1364,6 +1518,9 @@ export function DashboardQuickBodyweight({
                     '--bw-chars': `${Math.max(weightInputValue(weight, weightUnit).length, 1)}ch`,
                   } as CSSProperties
                 }
+                onInput={() => {
+                  weightEntered.current = true;
+                }}
                 onWeightChange={(kg) => {
                   setWeight(kg);
                   setError(null);
@@ -1406,7 +1563,7 @@ export function DashboardQuickBodyweight({
         <section className="quick-check-in-row body-fat-check-in" aria-label="Body fat check-in">
           <header className="quick-check-in-heading">
             {(combined || headerSave) && <h3>Body fat</h3>}
-            <CheckInStatus prior={priorBodyFat} today={todayBodyFat} unit="%" />
+            <CheckInStatus prior={priorBodyFat} today={todayBodyFat} missing={missing} unit="%" />
           </header>
           <div className={`quick-bodyweight-form${singleButton ? ' is-shared' : ''}`}>
             <button
@@ -1432,6 +1589,9 @@ export function DashboardQuickBodyweight({
                 disabled={saving || busy}
                 value={bodyFat}
                 style={{ '--bw-chars': `${Math.max(bodyFat.length, 1)}ch` } as CSSProperties}
+                onInput={() => {
+                  bodyFatEntered.current = true;
+                }}
                 onChange={(event) => {
                   setBodyFat(event.target.value);
                   setError(null);
@@ -1476,7 +1636,10 @@ export function DashboardQuickBodyweight({
       {undo && undo.version === undoVersion && (
         <Toast
           id={undo.attempt}
-          message={saving ? 'Undoing check-in…' : checkInSavedMessage(undo.kind)}
+          message={
+            saving ? 'Undoing check-in…' : (undo.goalReached ?? checkInSavedMessage(undo.kind))
+          }
+          duration={undo.goalReached ? 'important' : undefined}
           action={{ label: 'Undo', run: undoSave }}
           busy={saving || busy}
           dismissLabel={
@@ -1487,6 +1650,7 @@ export function DashboardQuickBodyweight({
           onDismiss={() => setUndo(null)}
         />
       )}
+      {weighInQuestion.dialog}
       {error && (
         <p className="inline-error" role="alert">
           {error}

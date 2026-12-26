@@ -1,8 +1,10 @@
-.completed-set-bodyweight {
-  display: block;
-  padding: 0 12px 7px 48px;
+.logger-screen .heaviest-set-line {
+  margin: 0;
+  box-sizing: border-box;
+  min-height: calc(1.4em + 0.25rem);
+  padding: 0 0.875rem 0.25rem 44px;
   color: var(--p-ink-2);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   line-height: 1.4;
 }
 
