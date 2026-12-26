@@ -281,6 +281,22 @@ describe('ProfileBorderPicker', () => {
     expect(tile('First Steps').querySelector('.border-tile-badge.is-worn')).not.toBeNull();
   });
 
+  it('opens on the border it is asked to open at, not the one worn', async () => {
+    vi.spyOn(api, 'profileBorders').mockResolvedValue({ ...borders, selected: 'first-steps' });
+    await act(async () =>
+      root.render(
+        <ProfileBorderPicker
+          user={{ ...user, profile_border: 'first-steps' }}
+          onSaved={() => {}}
+          onClose={closed}
+          onSetSex={setSex}
+          initialBorder="centurion"
+        />,
+      ),
+    );
+    expect(preview().querySelector('strong')?.textContent).toBe('Centurion');
+  });
+
   it('offers a retry when the borders cannot be loaded', async () => {
     const load = vi.spyOn(api, 'profileBorders').mockRejectedValueOnce(new Error('offline'));
     await act(async () =>

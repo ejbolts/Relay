@@ -134,6 +134,126 @@ def test_a_border_earned_again_is_celebrated_again(client):
     assert [item["key"] for item in unlocks(client)] == ["bench-club-1"]
 
 
+def told(test_client: TestClient, *shown: dict) -> dict:
+    """The request an app makes about these unlocks, which may arrive much later."""
+    return {
+        "account": test_client.user["id"],
+        "borders": [item["key"] for item in shown if item["kind"] == "border"],
+        "badges": [item["key"] for item in shown if item["kind"] == "badge"],
+        "unlocks": [
+            {name: item[name] for name in ("kind", "key", "unlocked_on")} for item in shown
+        ],
+    }
+
+
+def tell(test_client: TestClient, request: dict) -> None:
+    response = test_client.post("/api/profile/unlocks/seen", json=request)
+    assert response.status_code == 204, response.text
+
+
+def earn_border(test_client: TestClient, offset: int) -> list[dict]:
+    """A session that earns Bench Club I."""
+    return [workout(test_client, day(offset), BENCH, [{"weight_kg": 45, "reps": 1}])]
+
+
+def earn_badge(test_client: TestClient, offset: int) -> list[dict]:
+    """Two sessions that earn First PR, and no border."""
+    return [
+        workout(test_client, day(offset - 1), BENCH, [{"weight_kg": 20, "reps": 5}]),
+        workout(test_client, day(offset), BENCH, [{"weight_kg": 25, "reps": 5}]),
+    ]
+
+
+def lose(test_client: TestClient, workouts: list[dict]) -> None:
+    for saved in workouts:
+        test_client.delete(f"/api/workouts/{saved['id']}").raise_for_status()
+    assert unlocks(test_client) == []
+
+
+EITHER_KIND = pytest.mark.parametrize(
+    ("earn", "key"), [(earn_border, "bench-club-1"), (earn_badge, "first-pr")]
+)
+
+
+@EITHER_KIND
+def test_late_word_of_an_earlier_unlock_does_not_hide_one_earned_again(client, earn, key):
+    celebrate_from(client, day(-1))
+    set_sex(client, "male")
+    workouts = earn(client, 1)
+    [shown] = unlocks(client)
+    assert shown["key"] == key
+    # The app has shown it, but its word of that is still on the way.
+    late = told(client, shown)
+    lose(client, workouts)
+    earn(client, 4)
+    [again] = unlocks(client)
+    assert (again["key"], again["unlocked_on"]) == (key, day(4).isoformat())
+
+    # It arrives, and is tried once more by an app that didn't hear back.
+    tell(client, late)
+    tell(client, late)
+    assert unlocks(client) == [again]
+
+    tell(client, told(client, again))
+    assert unlocks(client) == []
+
+
+@EITHER_KIND
+def test_late_word_from_another_device_changes_nothing_that_was_seen_since(client, earn, key):
+    celebrate_from(client, day(-1))
+    set_sex(client, "male")
+    workouts = earn(client, 1)
+    late = told(client, *unlocks(client))
+    lose(client, workouts)
+    earn(client, 4)
+    tell(client, told(client, *unlocks(client)))
+    assert unlocks(client) == []
+
+    tell(client, late)
+    assert unlocks(client) == []
+
+
+def test_word_of_several_marks_those_still_held_since_the_day_it_names(client):
+    celebrate_from(client, day(-1))
+    set_sex(client, "male")
+    lost = earn_border(client, 0)
+    [club] = unlocks(client)
+    lose(client, lost)
+    # Bench Club II comes with the first tier, which is earned again, and a first record.
+    workout(client, day(2), BENCH, [{"weight_kg": 20, "reps": 1}])
+    workout(client, day(3), BENCH, [{"weight_kg": 62.5, "reps": 1}])
+    listed = {item["key"]: item for item in unlocks(client)}
+    assert set(listed) == {"bench-club-1", "bench-club-2", "first-pr"}
+
+    tell(client, told(client, club, listed["bench-club-2"], listed["first-pr"]))
+    assert unlocks(client) == [listed["bench-club-1"]]
+
+
+def test_an_older_app_names_only_keys_which_stand_for_what_is_held_now(client):
+    celebrate_from(client, day(-1))
+    set_sex(client, "male")
+    lose(client, earn_border(client, 0))
+    earn_border(client, 1)
+    assert [item["key"] for item in unlocks(client)] == ["bench-club-1"]
+    seen(client, ["bench-club-1"])
+    assert unlocks(client) == []
+
+
+def test_days_count_instead_of_the_keys_beside_them(client):
+    celebrate_from(client, day(-1))
+    set_sex(client, "male")
+    earn_border(client, 0)
+    listed = unlocks(client)
+    tell(client, {"borders": ["bench-club-1"], "badges": [], "unlocks": []})
+    assert unlocks(client) == listed
+    refused = client.post(
+        "/api/profile/unlocks/seen",
+        json={"unlocks": [{"kind": "border", "key": "bench-club-1", "unlocked_on": "soon"}]},
+    )
+    assert refused.status_code == 422
+    assert unlocks(client) == listed
+
+
 def test_marking_unknown_or_other_accounts_unlocks_changes_nothing(client, other_client):
     celebrate_from(client, day(-1))
     for offset in range(5):
@@ -143,6 +263,25 @@ def test_marking_unknown_or_other_accounts_unlocks_changes_nothing(client, other
     seen(other_client, ["first-steps"], ["first-pr"])
     seen(client, ["no-such-border"], ["no-such-badge"])
     assert "first-steps" in [item["key"] for item in unlocks(client)]
+
+
+def test_marking_seen_for_an_account_that_is_not_signed_in_saves_nothing(client, other_client):
+    celebrate_from(client, day(-1))
+    for offset in range(5):
+        workout(client, day(offset))
+    assert "first-steps" in [item["key"] for item in unlocks(client)]
+
+    # The app names the account it showed them to, but someone else is signed in by now.
+    named = {"borders": ["first-steps"], "badges": [], "account": other_client.user["id"]}
+    refused = client.post("/api/profile/unlocks/seen", json=named)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == "unlocks_account_mismatch"
+    assert "first-steps" in [item["key"] for item in unlocks(client)]
+
+    # The account's own list is saved, as is one from an older app, which names no account.
+    named["account"] = client.user["id"]
+    assert client.post("/api/profile/unlocks/seen", json=named).status_code == 204
+    assert "first-steps" not in [item["key"] for item in unlocks(client)]
 
 
 def test_unlock_celebrations_migration_adds_and_removes_its_columns():

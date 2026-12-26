@@ -72,6 +72,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 ## Known gaps
 
 - **Plate calculator:** web only. On the web, a barbell set's plate button opens it: tapping a plate opens a bubble with − and +, a tap anywhere else closes the bubble, and choosing a bar uses its standard weight. Its rules are already shared (`frontend/src/plateLoading.ts`), so the app needs only the screen.
+- **Several new borders or badges at once:** the app marks all of them seen as the first sheet opens, so closing it, or closing the app, drops the rest without a word. The web notes each one as it shows, shows the rest at the next opening, and says "4 more rewards in your Collection" when it is closed early. It also asks for them while the finished workout is still on screen. The rules are shared (`withoutUnlocks`, `celebrationUnlocks`, `seenUnlocks` and `moreRewardsLabel` in `frontend/src/profileUnlocks.ts`), so the app needs only the list of shown ones on the phone and the message.
 
 ## Known platform gaps
 

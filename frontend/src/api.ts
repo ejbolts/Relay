@@ -136,6 +136,7 @@ import {
 } from './clientVersion';
 import { earlySessionAnswer } from './startupSession';
 import { workoutTypeExercisesPayload } from './workoutTypeExerciseSettings';
+import type { SeenUnlocks } from './profileUnlocks';
 import type { HomeLayout } from './homeLayout';
 import { tipSyncPath } from './tipSync';
 import { takeOpeningRead, waitForFirstHome } from './firstHome';
@@ -1206,12 +1207,14 @@ export const api = {
     ),
   /** Borders and badges earned since they were last celebrated. */
   profileUnlocks: () => request<ProfileUnlocks>('/api/profile/unlocks'),
-  /** Marks unlocks celebrated, so they are not shown again. */
-  markUnlocksSeen: (seen: { borders: string[]; badges: string[] }) =>
+  /** Marks unlocks celebrated, so they are not shown again; refused if `account` is not signed in. */
+  markUnlocksSeen: (seen: SeenUnlocks & { account: string }) =>
     request<void>('/api/profile/unlocks/seen', {
       method: 'POST',
       headers: jsonHeaders,
       body: JSON.stringify(seen),
+      // Sent as the app is hidden or closed too.
+      keepalive: true,
     }),
   /** Pins up to four earned badges under the name, in this order. */
   pinProfileBadges: (badges: string[]) =>
