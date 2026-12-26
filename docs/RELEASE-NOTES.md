@@ -31,7 +31,7 @@ _Relay was called Gym Logger before version 1.0._
 - **This week:** One card switches between this week's days and your training calendar.
 - **Cardio without signal:** A cardio session you log without signal is saved on your phone, counts in your week and on Home straight away, and is sent once when you're back online.
 - **Up next:** A workout you have finished shows as done on Home, also without signal, instead of being offered again.
-- **Weekly streak:** On the web, your streak on Home and profiles now counts weeks instead of days. One workout or cardio session keeps a week, and a streak allows two weeks off in any eight.
+- **Weekly streak:** On the web, your streak on Home and profiles now counts weeks instead of days. One workout or cardio session keeps a week, and each week can have up to two weeks off in the seven before it.
 - **Popups:** What's new, the weekly review and new rewards wait for Home, one per visit, and never open under your finger, while you scroll or during a workout. What you open yourself always opens.
 - **Machine:** Each exercise has one Machine option for its photos, seat and pin settings and normalised weights. Relay suggests how your machines compare.
 - **Photos:** Open a photo full screen and pinch to zoom. Photos load faster, at the size your screen needs.
