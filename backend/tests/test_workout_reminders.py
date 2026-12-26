@@ -153,6 +153,10 @@ def test_sunday_week_is_shared_and_future_cardio_is_excluded(client, monkeypatch
         def today(cls):
             return cls(2026, 9, 9)
 
+        @classmethod
+        def __get_pydantic_core_schema__(cls, source, handler):
+            return handler(date)  # FastAPI reads a route's types on its first request.
+
     client.put(
         "/api/training-preferences",
         json={"preferred_weight_unit": "kg", "week_start": "sunday", "zone2_goal_minutes": 150},
