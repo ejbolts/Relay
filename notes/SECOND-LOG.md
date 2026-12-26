@@ -93,3 +93,8 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 14:56 UTC mix: develop 22->84, new 22->35 MB. Server 8491 stopped. long.sh still running on 8492, waiter bedvdfsub; then fill {{REST}} in pr/exercise-page-memory.md, pr.py, subscribe, tell lead, finish
 - 15:22 UTC #756 open (cc693c47), lead follows it. Notes branch: nothing unique left except two mobile test flakes -> suggested task to the owner. Waiting: frontend check, mix walk on all merged (bw6chk5o7). Then: message to lead, clean up, final summary
 - 15:30 UTC FINISHED. #743 #746 #747 #748 #751 #753 #754 #755 #756 open, green, 0 comments, nothing unpushed. Mixed memory walk on everything merged: 25 -> 37 MB. The two old patches (M1, paused-past-midnight) removed: replaced by #756 and #755. My servers are stopped. This branch can be deleted once everything is merged.
+- 26 Dec 01:14 UTC Astra's report from the user: open are #713 (editAwardLoss.ts guard) and #720 (167 lb vs 75.75 kg). I take both as own PRs on top; lead told.
+- 26 Dec 01:31 UTC pushed earlier-set (on #713) and repeated-pounds (on #720); reviewers next
+- 26 Dec 01:36 UTC app check done (asks, badge kept); PR texts drafted; plan: merge #720 into earlier-set to avoid the doc conflict, after its review
+- 26 Dec 01:45 UTC reviews in, points built (16d9dcfe, 99f7cf4f), second look running; all 83 merge clean; tests on all-together running; then open PRs with pr.py
+- 26 Dec 02:00 UTC opened #757 (warning, 573af759) and #758 (pounds, a27faccf); both reviewed 'merge'. #757 Mobile checks failed by chance (split.test.tsx, also on develop under load): rerun when the run is done. Then tell the lead, clean up /home/user/wt/all-together
