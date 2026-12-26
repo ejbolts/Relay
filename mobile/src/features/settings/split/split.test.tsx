@@ -162,11 +162,11 @@ async function show(element: ReactElement) {
 }
 
 /**
- * Opens the exercise picker for the open day. Its button is off until the exercise list has
- * loaded, and pressing it before that does nothing.
+ * Presses a button that stays off until the lists it needs have loaded (the exercises for Add
+ * exercise, the workout types for a template). Pressing it before that does nothing.
  */
-async function pressAddExercise() {
-  const button = () => screen.getAllByRole('button', { name: 'Add exercise' })[0];
+async function pressOnceOn(name: string) {
+  const button = () => screen.getAllByRole('button', { name })[0];
   await waitFor(() => expect(button()).toBeEnabled(), { timeout: 5000 });
   await fireEvent.press(button());
 }
@@ -189,7 +189,7 @@ describe('the split library', () => {
       name: 'Push / Pull / Legs template, already in My splits',
     });
     expect(pplTemplate).toBeDisabled();
-    await fireEvent.press(screen.getByRole('button', { name: 'Upper / Lower template' }));
+    await pressOnceOn('Upper / Lower template');
     expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/split/edit',
       params: { template: 'upper-lower' },
@@ -407,7 +407,7 @@ describe('the split editor', () => {
   it('picks existing exercises only, as the web routine editor does', async () => {
     mockParams = { id: 'ppl' };
     await show(<SplitEditorScreen />);
-    await pressAddExercise();
+    await pressOnceOn('Add exercise');
     const search = await screen.findByLabelText('Search exercises');
     await fireEvent.changeText(search, 'Zercher');
     expect(screen.queryByRole('button', { name: 'Create new exercise' })).toBeNull();
@@ -565,7 +565,7 @@ describe('the splits setup guide', () => {
     startSetupGuide('split', 'u1', []);
     await show(<SplitLibraryScreen />);
     expect(await screen.findByText('Start from a template')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Upper / Lower template' }));
+    await pressOnceOn('Upper / Lower template');
     expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/split/edit',
       params: { template: 'upper-lower' },
@@ -579,7 +579,7 @@ describe('the splits setup guide', () => {
     expect(coachHighlight()).toBe('split.days');
     // Next waits until a day plans an exercise.
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-    await pressAddExercise();
+    await pressOnceOn('Add exercise');
     await fireEvent.press(await screen.findByRole('checkbox', { name: 'Bench press' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Add 1' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
