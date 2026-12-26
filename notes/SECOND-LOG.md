@@ -100,3 +100,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 26 Dec 02:00 UTC opened #757 (warning, 573af759) and #758 (pounds, a27faccf); both reviewed 'merge'. #757 Mobile checks failed by chance (split.test.tsx, also on develop under load): rerun when the run is done. Then tell the lead, clean up /home/user/wt/all-together
 - 26 Dec 02:05 UTC #757 (573af759) and #758 (a27faccf) green, lead told, check-in cancelled. Nothing open.
 - 26 Dec 03:26 UTC owner asked: fix three shaky native tests. Branch feature/steady-mobile-tests 0dcfae9c, worktree wt/steady-tests, review running, text pr/steady-tests.md, then open PR + tell lead
+- 26 Dec 03:58 UTC #759 (three tests, edff492e) green. #733 finding: branch feature/cardio-only-home 9a75b33a, text pr/cardio-only.md, review running (servers 8131/8132 mine), then PR + lead
