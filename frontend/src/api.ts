@@ -170,6 +170,8 @@ export class ApiError extends Error {
     public readonly code = 'request_failed',
     public readonly status = 0,
     public readonly member?: ApiErrorMember,
+    /** The borders and badges a refused edit would take away (see editAwardLoss). */
+    public readonly awards?: WorkoutBorderImpact,
   ) {
     super(message);
   }
@@ -346,7 +348,7 @@ async function request<T>(
   }
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
-      error?: { code?: string; message?: string; member?: unknown };
+      error?: { code?: string; message?: string; member?: unknown; awards?: WorkoutBorderImpact };
     } | null;
     checkAccount();
     if (isClientOutdated(response.status, body?.error?.code)) reportClientOutdated();
@@ -373,6 +375,7 @@ async function request<T>(
       body?.error?.code,
       response.status,
       member,
+      body?.error?.awards,
     );
   }
   const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
@@ -1748,6 +1751,16 @@ export const api = {
   updateWorkout: (id: string, payload: WorkoutInput, signal?: AbortSignal) =>
     saveWorkoutRequest(`/api/workouts/${id}`, {
       signal,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  /**
+   * Saves an edit unless it would take away a border or badge: then nothing is saved and the error
+   * lists them (see editAwardLoss). An older server saves it without looking.
+   */
+  updateWorkoutUnlessAwardsLost: (id: string, payload: WorkoutInput) =>
+    saveWorkoutRequest(`/api/workouts/${id}?check_awards=true`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

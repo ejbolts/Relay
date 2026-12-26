@@ -5,6 +5,7 @@ from test_performance_optimizations import SqlCounter
 
 from app.database import SessionLocal
 from app.models import UserSetting
+from app.one_moment import one_moment
 from app.training_metrics import get_setting, set_setting
 
 
@@ -31,8 +32,9 @@ def test_a_request_reads_an_accounts_preferences_once(client):
     with SqlCounter() as counter:
         assert client.get("/api/dashboard").status_code == 200
     reads = settings_statements(counter)
-    # One for all preferences; rows of a family (such as a routine) are still read one by one.
-    assert len([statement for statement in reads if '"key" = ?' not in statement]) == 1
+    # One for the account's revision, then one for all preferences as they were at the moment the
+    # answer is from; rows of a family (such as a routine) are still read one by one.
+    assert len([statement for statement in reads if '"key" = ?' not in statement]) == 2
     assert len(reads) <= 3
 
 
@@ -79,3 +81,38 @@ def test_reads_after_taking_the_write_lock_see_the_latest_saved_value():
         first.connection().exec_driver_sql("BEGIN IMMEDIATE")
         assert get_setting(first, user_id, "app_notices", "{}") == '{"a": 2}'
         first.rollback()
+
+
+def test_a_read_of_one_moment_reads_the_settings_of_that_moment_once():
+    user_id = make_user()
+
+    def save(value: str) -> None:
+        with SessionLocal() as other:
+            set_setting(other, user_id, "week_start", value)
+            other.commit()
+
+    with SessionLocal() as db:
+
+        def week_start() -> str:
+            return get_setting(db, user_id, "week_start", "monday")
+
+        def read() -> list[str]:
+            found = [week_start()]
+            save("saturday")
+            return [*found, week_start(), get_setting(db, user_id, "default_rest_seconds", "none")]
+
+        # Loaded before the moment, and out of date when it starts.
+        assert week_start() == "monday"
+        save("sunday")
+        with SqlCounter() as counter:
+            assert one_moment(db, read) == ["sunday", "sunday", "none"]
+        reads = settings_statements(counter)
+        assert len([statement for statement in reads if '"key" = ?' not in statement]) == 1
+        # The moment is over, and so is its copy.
+        assert week_start() == "saturday"
+
+        # A save after it reads the latest value once it holds the write lock, as before.
+        save("sunday")
+        db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        assert week_start() == "sunday"
+        db.rollback()

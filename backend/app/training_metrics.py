@@ -35,6 +35,7 @@ from .cardio_records import (
     record_distance,
     time_over,
 )
+from .member_day import member_today
 from .models import (
     BodyMeasurement,
     Exercise,
@@ -407,7 +408,7 @@ def muscle_credits(
             muscle_name = MUSCLE_GROUP_ALIASES.get(item.muscle_name, item.muscle_name)
             credits[muscle_name] = max(credits.get(muscle_name, 0), item.contribution_factor)
         if include_partial is None:
-            include_partial = partial_sets_enabled_on(exercise, on_date or date.today())
+            include_partial = partial_sets_enabled_on(exercise, on_date or member_today())
         return [(name, sets) for name, sets in credits.items() if sets >= 1 or include_partial]
     # Custom exercises retain the user's explicit muscle field until they edit detailed credits.
     muscle_name = exercise.muscle_group.strip()
@@ -614,6 +615,7 @@ class ReplayWorkout:
     id: str
     workout_date: date
     created_at: datetime
+    is_sample: bool
     movements: list[ReplayMovement] = field(default_factory=list)
 
 
@@ -662,10 +664,13 @@ def replay_workouts(
     )
     connection = db.connection()
     workouts = {
-        row.id: ReplayWorkout(row.id, row.workout_date, row.created_at)
+        row.id: ReplayWorkout(row.id, row.workout_date, row.created_at, row.is_sample)
         for row in connection.execute(
             select(
-                TrainingWorkout.id, TrainingWorkout.workout_date, TrainingWorkout.created_at
+                TrainingWorkout.id,
+                TrainingWorkout.workout_date,
+                TrainingWorkout.created_at,
+                TrainingWorkout.is_sample,
             ).where(*scope, *holding)
         )
     }
@@ -686,13 +691,16 @@ def replay_workouts(
         .where(*scope, *wanted)
         .order_by(WorkoutMovement.order_index)
     ):
+        # A save may land between these reads: what the first one missed is left out.
+        if (workout := workouts.get(row.workout_id)) is None:
+            continue
         exercise = exercises.get(row.exercise_id)
         if exercise is None:
             exercise = ReplayExercise(row.kind, row.name, row.equipment)
             exercises[row.exercise_id] = exercise
         movement = ReplayMovement(row.exercise_id, row.order_index, exercise)
         movements[row.id] = movement
-        workouts[row.workout_id].movements.append(movement)
+        workout.movements.append(movement)
     for row in connection.execute(
         select(*REPLAY_SET_COLUMNS)
         .join(WorkoutMovement, WorkoutMovement.id == WorkoutSet.movement_id)

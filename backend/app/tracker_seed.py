@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .member_day import member_today
 from .models import (
     BodyMeasurement,
     Exercise,
@@ -29,7 +30,7 @@ def seed_sample_workouts(db: Session, user_id: str) -> int:
     exercises = {
         item.name: item for item in db.scalars(select(Exercise).where(Exercise.user_id == user_id))
     }
-    today = date.today()
+    today = member_today()
     specs = (
         (
             4,
@@ -140,7 +141,7 @@ def seed_sample_body_measurements(db: Session, user_id: str) -> int:
         )
     ):
         return 0
-    today = date.today()
+    today = member_today()
     for days_ago, weight, body_fat in ((4, 83.8, 17.6), (2, 83.5, 17.3), (1, 83.3, 17.1)):
         db.add(
             BodyMeasurement(

@@ -192,6 +192,26 @@ describe('BorderLossDialog', () => {
     expect(dialog()).toBeNull();
   });
 
+  it('asks about saved changes in its own words, starting on Keep editing', async () => {
+    await act(async () =>
+      root.render(
+        <UserContext.Provider value={session}>
+          <BorderLossDialog
+            action="save"
+            borders={borders.slice(0, 1)}
+            onCancel={onCancel}
+            onConfirm={onConfirm}
+          />
+        </UserContext.Provider>,
+      ),
+    );
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Save these changes?');
+    expect(document.activeElement).toBe(button('Keep editing'));
+    await click(button('Save anyway'));
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
   it('starts on Keep workout and returns focus to Delete when kept', async () => {
     await open();
     expect(document.activeElement).toBe(button('Keep workout'));
