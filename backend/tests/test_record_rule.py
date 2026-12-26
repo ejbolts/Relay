@@ -303,6 +303,40 @@ def test_an_old_rival_that_empty_weights_now_break_up_is_kept(client):
     assert borders(client)["old-rival"]["unlocked_on"] == str(START + timedelta(days=120))
     # Each workout's records count once, under either rule.
     assert stats(client)["records"] == 3
+    # The archive holds the records of both rules. Taken together, the later rule's record would
+    # shorten the time the old best stood.
+    for _ in range(2):
+        assert send(client, download(client)).status_code == 200
+        assert borders(client)["old-rival"]["unlocked_on"] == str(START + timedelta(days=120))
+        assert stats(client)["records"] == 3
+
+
+def test_an_old_rival_is_kept_when_the_rule_changes_again(client):
+    weigh_in(client, START, 80)
+    log(client, START, {"Pull-up": (0, 5)})
+    second = log(client, START + timedelta(days=1), {"Pull-up": (0, 6)})
+    between = log(client, START + timedelta(days=50), {"Pull-up": (0, 7)})
+    beaten = log(client, START + timedelta(days=120), {"Pull-up": (0, 8)})
+    # One rule left the set in between out, the next one the last set, the present one neither.
+    as_before_the_rule(client, ("Pull-up", second), ("Pull-up", beaten))
+    start_server()
+    as_before_the_rule(client, ("Pull-up", second), ("Pull-up", between))
+    start_server()
+    assert set(record_values(client)) == {second, between, beaten}
+    assert borders(client)["old-rival"]["unlocked_on"] == str(START + timedelta(days=120))
+
+
+def test_records_kept_before_there_was_a_list_for_each_rule_still_count(client):
+    earning = more_help(client)
+    start_server()
+    kept = {named(client, name)["id"]: [earning] for name in THREE}
+    with SessionLocal() as db:
+        db.get(UserSetting, (client.user["id"], FORMER_RECORDS_KEY)).value = json.dumps(kept)
+        db.commit()
+        assert former_records(db, client.user["id"]) == [
+            sorted((exercise_id, earning) for exercise_id in kept)
+        ]
+    assert borders(client)["hat-trick"]["unlocked"] is True
 
 
 def test_kept_records_follow_a_merged_exercise(client):
@@ -314,7 +348,7 @@ def test_kept_records_follow_a_merged_exercise(client):
     merged = client.post(f"/api/exercises/{source}/merge", json={"target_exercise_id": target})
     assert merged.status_code == 200, merged.text
     with SessionLocal() as db:
-        kept = former_records(db, client.user["id"])
+        [kept] = former_records(db, client.user["id"])
     assert (target, earning) in kept and source not in [exercise for exercise, _ in kept]
 
 

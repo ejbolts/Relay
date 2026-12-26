@@ -641,21 +641,22 @@ def insert_rows(
 SERVER_MANAGED_SETTINGS |= {FORMER_RECORDS_KEY}
 
 
-def archived_records(archive: sqlite3.Connection) -> StrengthRecords:
-    """The strength records an archive holds, with those it kept from before the present record
-    rule. The restore works records out again, and awards keep any that rule leaves out."""
+def archived_records(archive: sqlite3.Connection) -> list[StrengthRecords]:
+    """The strength records an archive holds, after those it kept from each earlier record rule.
+    The restore works records out again, and awards keep any that rule leaves out."""
     kept = archive.execute(
         "SELECT value FROM user_settings WHERE key = ?", (FORMER_RECORDS_KEY,)
     ).fetchone()
-    records = read_records(kept[0]) if kept else {}
+    former = read_records(kept[0]) if kept else []
     if not columns_of(archive, "personal_records"):  # check_schema lets it be missing.
-        return records
+        return former
+    records: StrengthRecords = {}
     for exercise_id, workout_id in archive.execute(
         "SELECT exercise_id, workout_id FROM personal_records WHERE record_type IN (?, ?)",
         (PersonalRecordType.RELATIVE_STRENGTH.name, PersonalRecordType.ESTIMATED_1RM.name),
     ):
         records.setdefault(exercise_id, set()).add(workout_id)
-    return records
+    return [*former, records]
 
 
 def owned_counts(live: sqlite3.Connection, tables: list[str], user_id: str) -> dict[str, int]:
@@ -882,7 +883,7 @@ def restore_archive(
                 restoring.flush()
                 rebuild_personal_records(restoring, user_id)
                 # After the rebuild: only records today's rule leaves out are kept.
-                keep_former_records(restoring, user_id, former)
+                keep_former_records(restoring, user_id, *former)
                 # A new revision tells this account's other devices to reload their training data.
                 set_setting(restoring, user_id, CACHE_REVISION_KEY, str(uuid.uuid4()))
                 # The restore also cleared friends' comments, reactions and train together links
