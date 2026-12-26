@@ -817,3 +817,20 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Plan:** Compare such weights as equal and leave the stored ones alone. Whoever earned a reward through such a set keeps it.
 - **Done when:** Server and app agree on every half pound to 2,000 lb, a repeat is a tie, and holders keep reward and date.
 - **Status:** Pull request open: [#758](https://github.com/ejbolts/Relay/pull/758), after #720. Release #720 only together with it.
+
+### E12. Cardio on its own counts on Home
+
+- **Change:** Home counts cardio saved without a workout, also when there are no workouts at all.
+- **Why:** Found by the outside review of #733, and in `develop` too: Home showed "0 workouts" and nothing about cardio
+  that Training listed.
+- **Plan:** One count for both screens, shown once both answers are in. The weekly review after a week with only cardio, and
+  Training's "Your log is empty", came from the same mistake.
+- **Done when:** The reviewer's test passes, and Home and Training agree after deleting, undoing, reloading and offline.
+- **Status:** Pull request open: [#761](https://github.com/ejbolts/Relay/pull/761), after #760 and #733.
+
+### E13. Tests that failed without a fault in the app
+
+- **Change:** Three native tests wait for what they press ([#759](https://github.com/ejbolts/Relay/pull/759)), and one server test
+  works with the FastAPI of 25 December ([#760](https://github.com/ejbolts/Relay/pull/760)). Only tests change.
+- **Why:** Each could block any pull request. The server test fails every time, on `develop` too.
+- **Status:** Both open. **Merge #760 before everything else.**

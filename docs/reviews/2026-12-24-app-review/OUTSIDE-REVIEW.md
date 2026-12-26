@@ -396,7 +396,7 @@ What was left of the four findings. **To check again, use these commits:**
 | #680     | #749     | `feature/loose-ends-together`   | `031c6a2b`             | `031c6a2b` |
 | #686     | #686     | `feature/rewards-allow-rest`    | `a9fee6b7`             | `140ff71d` |
 | #686     | #705     | `feature/rewards-for-years`     | `6bb1970d`             | `2ca28d63` |
-| #733     | open     | `feature/cardio-only-home`      | being built            | -          |
+| #733     | #761     | `feature/cardio-only-home`      | `c7a34217`, `baaad57f` | `58029dc4` |
 
 #749 has the new words in the release note, #705 has them in a test. The heads differ from the commits because #760 was
 merged into these branches, see the end of this round.
@@ -427,6 +427,18 @@ merged into these branches, see the end of this round.
 - **Also fixed:** with text at 200 %, a friend's border popup cut the sentence off.
 - `680-1.patch` passes now. `686-1.patch` no longer applies, because a test of the same case stands in its place; its own
   test passes too when it is added at the end of the file.
+
+### #761 Home left out cardio when there was no workout (found in #733)
+
+- **Cause:** Home took an empty list of workouts to mean no cardio either. `develop` does the same.
+- **Change:** Home counts cardio saved on its own, each session once, and only when both answers are in. Until then it says it is
+  loading, or "–" when one could not be loaded.
+- **Also from the same mistake:** no weekly review after a week with only cardio, "Your log is empty" in Training under "1
+  cardio logged", and "1 workout" on Home while the deletion of the only one could still be undone.
+- **Checked:** `733-1.patch` passes. In the app with a cardio-only account and a mixed one: reload, offline and sent later, delete,
+  undo, and answers that come late or fail.
+- **Remaining risk:** on the first opening after the update without signal, the saved figures don't list these sessions yet.
+- **Native app:** its numbers stay as they are for now; the gap is in `mobile/PARITY.md`.
 
 ### #760 One server test failed with today's FastAPI
 
