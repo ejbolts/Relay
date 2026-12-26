@@ -1169,12 +1169,12 @@ def load_border_history(
             (wid, day, count) for (wid, day), count in Counter(row[1:] for row in every).items()
         ]
         pr_sources = sorted({*pr_sources, *((day, wid) for _, wid, day in former_strength)})
-        for kept in by_rule:
-            rival_days += [
-                day
-                for day in old_rival_days(movement_rows, kept, skipped_workouts)
-                if day not in rival_days
-            ]
+        rival_days += [
+            day
+            for kept in by_rule
+            for day in old_rival_days(movement_rows, kept, skipped_workouts)
+            if day not in rival_days
+        ]
     return BorderHistory(
         week_of,
         workouts,
