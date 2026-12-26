@@ -250,6 +250,42 @@ describe('editCanCostAwards for more in an earlier session', () => {
   });
 });
 
+describe('editCanCostAwards for more in the first session of an exercise', () => {
+  // Nothing before it: its first set is the best that its second one beat.
+  const first: HeldWorkouts = { ...latest, workouts: [saved] };
+  const heavier = ({ sets }: InputMovement) => Object.assign(sets[1], { weight_kg: 150 });
+
+  it.each<[string, (item: InputMovement) => void]>([
+    ['a heavier set ahead of another', heavier],
+    ['more reps ahead of another', ({ sets }) => Object.assign(sets[1], { reps: 12 })],
+    ['a set added ahead of another', ({ sets }) => sets.splice(1, 0, { ...sets[2] })],
+  ])('asks for %s', (_, change) => {
+    expect(inMovement(0, change, first)).toBe(true);
+    expect(inMovement(0, change)).toBe(false);
+  });
+
+  it.each<[string, (item: InputMovement) => void]>([
+    ['a heavier last set', ({ sets }) => Object.assign(sets[2], { weight_kg: 150 })],
+    ['a set added after the others', ({ sets }) => sets.push({ ...sets[1], weight_kg: 160 })],
+    ['a note', ({ sets }) => Object.assign(sets[1], { notes: 'Easy', rpe: 7 })],
+  ])('does not ask for %s', (_, change) => {
+    expect(inMovement(0, change, first)).toBe(false);
+  });
+
+  it.each<[string, SetFields]>([
+    ['no body weight', { bodyweight_kg: null }],
+    ['only a warm-up', { set_type: 'warmup', warmup: true }],
+    ['only a drop set', { set_type: 'drop' }],
+    ['a missed set', { failed: true }],
+    ['an unticked set', { completed: false }],
+    ['no weight', { weight_kg: null }],
+    ['too many reps to compare', { reps: 40 }],
+  ])('asks when an earlier session with %s may have left no best', (_, fields) => {
+    const before = day('2026-11-20', movement('bench', [{ reps: 5, weight_kg: 95, ...fields }]));
+    expect(inMovement(0, heavier, { ...latest, workouts: [saved, before] })).toBe(true);
+  });
+});
+
 describe('awardsAtStake', () => {
   it('reads the list from that refusal only', () => {
     const awards = { borders: [], badges: [] };

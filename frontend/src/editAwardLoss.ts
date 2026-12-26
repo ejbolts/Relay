@@ -64,18 +64,24 @@ function holdsEverySet(after: Movement, before: Movement): boolean {
   return found === saved.length;
 }
 
+const grew = (set: WorkoutSetInput, saved: WorkoutSetInput) =>
+  [...MORE_IS_SAFE, 'duration_seconds' as const].some(
+    (field) => (set[field] ?? 0) !== (saved[field] ?? 0),
+  );
+
 /** Whether more was done: a ticked set grew or was added, given that every saved one still holds. */
 function didMore(after: Movement, before: Movement): boolean {
   const sets = after.sets.filter((set) => set.completed);
   const saved = before.sets.filter((set) => set.completed);
-  return (
-    sets.length !== saved.length ||
-    sets.some((set, index) =>
-      [...MORE_IS_SAFE, 'duration_seconds' as const].some(
-        (field) => (set[field] ?? 0) !== (saved[index][field] ?? 0),
-      ),
-    )
-  );
+  return sets.length !== saved.length || sets.some((set, index) => grew(set, saved[index]));
+}
+
+/** Whether more was done ahead of a saved set of the same session, given that every one holds. */
+function didMoreEarlier(after: Movement, before: Movement): boolean {
+  const sets = after.sets.filter((set) => set.completed);
+  const saved = before.sets.filter((set) => set.completed);
+  const added = sets.length > saved.length;
+  return saved.some((set, index) => (added || index < saved.length - 1) && grew(sets[index], set));
 }
 
 /**
@@ -98,10 +104,38 @@ function doneSince(exercise: string, saved: TrackedWorkout, held: HeldWorkouts):
 }
 
 /**
+ * Whether an earlier session on this device set a best for the exercise. A session with a best to
+ * beat keeps its record when one of its sets grows. Without one, its first set is the best to beat,
+ * and a heavier first set can take the record of the next. Records compare a set with the body
+ * weight, so a set without one may have left no best.
+ */
+function hadBest(exercise: string, saved: TrackedWorkout, held: HeldWorkouts): boolean {
+  return held.workouts.some(
+    (workout) =>
+      workout.workout_date < saved.workout_date &&
+      workout.movements.some(
+        (movement) =>
+          movement.exercise.id === exercise &&
+          movement.sets.some(
+            (set) =>
+              set.completed &&
+              !set.failed &&
+              set.set_type !== 'warmup' &&
+              set.set_type !== 'drop' &&
+              (set.weight_kg ?? 0) > 0 &&
+              (set.reps ?? 0) > 0 &&
+              (set.reps ?? 0) <= 30 &&
+              set.bodyweight_kg !== null,
+          ),
+      ),
+  );
+}
+
+/**
  * Whether saving an edit could cost a border or badge: something in the workout got smaller, went
- * away or moved to another time, or got bigger in an exercise done again since. A note, a name, a
- * type or a photo can't, nor can a bigger or added set in the exercise's latest session, so those
- * saves never ask the server to look.
+ * away or moved to another time, or got bigger in an exercise done again since, or ahead of another
+ * set in its first session. A note, a name, a type or a photo can't, nor can any other bigger or
+ * added set in the exercise's latest session, so those saves never ask the server to look.
  */
 export function editCanCostAwards(
   saved: TrackedWorkout,
@@ -135,7 +169,8 @@ export function editCanCostAwards(
       return (
         !now ||
         !holdsEverySet(now, movement) ||
-        (didMore(now, movement) && doneSince(movement.exercise, saved, held))
+        (didMore(now, movement) && doneSince(movement.exercise, saved, held)) ||
+        (didMoreEarlier(now, movement) && !hadBest(movement.exercise, saved, held))
       );
     })
   );
