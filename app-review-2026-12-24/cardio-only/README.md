@@ -2,7 +2,7 @@
 
 Pictures for [#761](https://github.com/ejbolts/Relay/pull/761), with its full text.
 
-**Merge #733 first**, and what #733 needs before it (#694, #712, #724, #727 and theirs). Its commits are in this branch, so until then its changes show up here too. Found by an outside review of #733.
+**Merge #733 first**, and what #733 needs before it (#694, #712, #724, #727 and theirs). Its commits are in this branch, so until then its changes show up here too. #760 is in this branch as well: without it, one server test fails with the newest FastAPI, whatever a pull request changes. Found by an outside review of #733.
 
 ## What changed and why
 
@@ -14,7 +14,7 @@ Someone who only has cardio saved by an older version, without a workout, saw "0
 - **The weekly review** was only offered after a week with a workout. A week with only cardio saved on its own now gets one too.
 - **Training** said "Your log is empty" under "1 cardio logged". It says "No workouts yet" there now, and still "Your log is empty" when there is nothing at all.
 
-## Before and after
+## Pictures
 
 | Before | After | Weekly review, new for this account |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ Someone who only has cardio saved by an older version, without a workout, saw "0
 - **In the running app,** with a cardio-only sample account: Home, Training, reload, offline reload, a session logged offline and then sent, a workout with a lift and a run beside it, deleting it, Undo, and deleting it for good. The numbers were right at each step.
 - **Late and failing answers:** I held back or broke the server's figures and the workouts, one at a time.
 - An account with both kinds shows the same numbers as before at 360, 390 and 440 px.
-- **With all open pull requests merged together:** no conflict, and 1,140 related web tests and the typecheck pass. The one conflict there is in a server test between other pull requests. On this branch 888 related web tests pass, and all 1,321 native tests passed before the last web-only changes.
+- **With all open pull requests merged together:** no conflict, and 1,140 related web tests and the typecheck pass. On this branch 888 related web tests pass, and all 1,321 native tests passed before the last web-only changes.
 - **An independent review** found no wrong number. It found Training's message, three parts without a test and a missing native note. All are fixed.
 
 No release note of its own: "Same numbers everywhere", which #733 adds, already says that cardio matches between Home and Training.
