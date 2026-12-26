@@ -226,14 +226,14 @@ METRICS = {
     },
     "monday_streak": Metric(
         "Consistency",
-        "Train on {target} Mondays, with up to two missed in any eight",
+        "Train on {target} Mondays, each with up to two missed in the seven before it",
         "Mondays",
     ),
     **{
         metric: Metric(
             "Consistency",
             f"Work out {days} or more days a week for {{target}} weeks, "
-            "with up to two lighter weeks in any eight",
+            "each with up to two lighter weeks in the seven before it",
             "weeks",
         )
         for metric, days in WEEK_STREAK_DAYS.items()
@@ -243,7 +243,7 @@ METRICS = {
     "months_trained": Metric(
         "Consistency",
         f"Train on {DAYS_IN_A_TRAINED_MONTH} or more days a month for {{target}} months, "
-        "with up to two missed in any twelve",
+        "each with up to two missed in the eleven before it",
         "months",
     ),
     "months_in_all": Metric(
