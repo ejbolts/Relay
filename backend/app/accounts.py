@@ -835,6 +835,11 @@ def profile_unlocks(
 
 @profile_router.post("/unlocks/seen", status_code=204)
 def profile_unlocks_seen(payload: UnlocksSeen, user: CurrentUser, db: DbDependency) -> None:
+    if payload.account is not None and payload.account != user.id:
+        # Refused rather than quietly dropped, so the app keeps its list for that account.
+        raise api_error(
+            409, "unlocks_account_mismatch", "These belong to an account that is not signed in."
+        )
     mark_seen(db, user, payload)
 
 

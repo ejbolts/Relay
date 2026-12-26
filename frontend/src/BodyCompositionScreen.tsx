@@ -34,7 +34,7 @@ import {
 import type { BodyGoalKind, BodyHistoryPeriod } from './bodyMeasurementHistory';
 import { BodyHistoryGoalDivider, BodyHistoryWeightChange } from './BodyHistoryWeightChange';
 import { useGoalRemoval } from './useGoalRemoval';
-import { Toast } from './Toast';
+import { Toast, useToast } from './Toast';
 import { bodyHistoryPeriodLabel } from './bodyTrend';
 import { DEFAULT_BODY_TREND_PREFERENCE, type BodyTrendPreference } from './bodyTrendPreference';
 import { PopupDialog } from './PopupDialog';
@@ -48,14 +48,21 @@ import { dayMonth } from './trainingSummary';
 import { localDate } from './utils';
 import { dateRangeForDates, TIME_RANGE_OPTIONS } from './dateRanges';
 import { HISTORY_PAGE_SIZE, RANGE_LABELS, prettyDate } from './appShared';
+import { HOME_READS_SHOWN, missingRead, SCREEN_READS } from './homePendingReads';
+import { HomeReadProblem, type HomeReadsView } from './HomeReadProblem';
 import { LandscapeChartFrame } from './LandscapeChartFrame';
 import { crossesNewYear } from './chartYears';
 import { WeighInDialog } from './WeighInDialog';
+import type { BodyCheckInPayload } from './bodyCheckInUndo';
+import { useWeighInQuestion } from './useWeighInQuestion';
+import { useUserSession } from './userContext';
+import { goalReachedMessage } from './weighInCheck';
 import './bodyScreen.css';
 
 export function BodyCompositionScreen({
   dataRevision = null,
   measurements,
+  homeReads,
   onSave,
   onDelete,
   onDataChange,
@@ -67,6 +74,8 @@ export function BodyCompositionScreen({
 }: {
   dataRevision?: string | null;
   measurements: BodyMeasurement[];
+  /** Where the check-ins stand, so ones that are missing are never "0 check-ins". */
+  homeReads?: HomeReadsView;
   onSave: (payload: {
     measurement_date: string;
     weight_kg: number;
@@ -83,6 +92,7 @@ export function BodyCompositionScreen({
   accountActions?: ReactNode;
 }) {
   const weightUnit = useWeightUnit();
+  const checkInsMissing = missingRead(homeReads?.reads ?? HOME_READS_SHOWN, 'checkIns');
   // Read ahead at opening (or saved on this device), so the goal shows on Body's first frame.
   const initialGoals = shownBodyWeightGoals(dataRevision);
   const [goalsReady, setGoalsReady] = useState(initialGoals !== undefined);
@@ -104,6 +114,10 @@ export function BodyCompositionScreen({
   const [editBodyFat, setEditBodyFat] = useState('');
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const editWeightField = useRef<HTMLInputElement>(null);
+  const weighInQuestion = useWeighInQuestion(measurements);
+  const { show: showToast } = useToast();
+  const { user } = useUserSession();
   const [checkInPage, setCheckInPage] = useState(1);
   const historyPanelRef = useRef<HTMLElement>(null);
   const [historyView, setHistoryView] = useState<'daily' | BodyHistoryPeriod>('daily');
@@ -133,8 +147,9 @@ export function BodyCompositionScreen({
           .sort((first, second) => second.measurement_date.localeCompare(first.measurement_date)),
         goals,
         (measurement) => measurement.measurement_date,
+        user?.sex,
       ),
-    [measurements, goals],
+    [measurements, goals, user?.sex],
   );
   // A week or month is judged by the goal in force on its last day.
   const historySummaries = useMemo(
@@ -145,9 +160,12 @@ export function BodyCompositionScreen({
           : summarizeBodyHistory(measurements, historyView, trendStatistic),
         goals,
         (summary) => summary.end_date,
+        user?.sex,
       ),
-    [measurements, historyView, trendStatistic, goals],
+    [measurements, historyView, trendStatistic, goals, user?.sex],
   );
+  // The card above says they are missing, so there is no history to call empty.
+  const historyUnknown = checkInsMissing !== null && !measurements.length;
   const historyCount = historyView === 'daily' ? measurements.length : historySummaries.length;
   const checkInPageCount = Math.max(1, Math.ceil(historyCount / HISTORY_PAGE_SIZE));
   // Clamped here as well as stored, so a shorter history never renders an empty page first.
@@ -340,17 +358,26 @@ export function BodyCompositionScreen({
     setEditError(null);
   }
 
-  async function submitMeasurementEdit() {
+  /** Saves a check-in, new or edited, and says so when it is the one that reaches the goal. */
+  async function saveCheckIn(payload: BodyCheckInPayload) {
+    const goalReached = goalReachedMessage(goals, payload, measurements, user?.sex, weightUnit);
+    await onSave(payload);
+    if (goalReached) showToast({ message: goalReached, duration: 'important' });
+  }
+
+  function submitMeasurementEdit() {
     if (!editingMeasurement) return;
     const checked = checkInEditPayload(editingMeasurement, editWeight, editBodyFat, weightUnit);
-    if (checked.error !== null) {
-      setEditError(checked.error);
-      return;
-    }
+    setEditError(checked.error);
+    if (checked.error !== null) return;
+    const { payload } = checked;
+    weighInQuestion.askThenSave(payload, editWeightField, () => void saveMeasurementEdit(payload));
+  }
+
+  async function saveMeasurementEdit(payload: BodyCheckInPayload) {
     setEditSaving(true);
-    setEditError(null);
     try {
-      await onSave(checked.payload);
+      await saveCheckIn(payload);
       setEditingMeasurement(null);
     } catch (saveError) {
       setEditError(
@@ -364,7 +391,11 @@ export function BodyCompositionScreen({
   return (
     <section className="body-screen content-page">
       <PageHeader
-        eyebrow={`${measurements.length} ${measurements.length === 1 ? 'check-in' : 'check-ins'}${latest ? ` · latest ${dayMonth(latest.measurement_date)}` : ''}`}
+        eyebrow={
+          checkInsMissing
+            ? 'Your check-ins'
+            : `${measurements.length} ${measurements.length === 1 ? 'check-in' : 'check-ins'}${latest ? ` · latest ${dayMonth(latest.measurement_date)}` : ''}`
+        }
         title="Body"
         onOpenSettings={onOpenSettings}
         accountActions={accountActions}
@@ -428,10 +459,11 @@ export function BodyCompositionScreen({
           type="button"
           onClick={openNewGoal}
         >
-          {activeGoal ? 'New goal' : 'Set a goal'}
+          {activeGoal || !goalsReady ? 'New goal' : 'Set a goal'}
         </button>
       </div>
 
+      {homeReads && <HomeReadProblem view={homeReads} names={SCREEN_READS.body} loadingLine />}
       {measurements.length > 1 && (
         <section className="pulse-card body-trend-panel">
           <header className="pulse-card-header">
@@ -574,16 +606,18 @@ export function BodyCompositionScreen({
       {entryOpen && (
         <WeighInDialog
           measurements={measurements}
-          onSave={onSave}
+          onSave={saveCheckIn}
           onClose={() => setEntryOpen(false)}
         />
       )}
+      {weighInQuestion.dialog}
 
       <div
         ref={historyViewIndicatorRef}
         className="body-log-tabs slide-indicator"
         role="tablist"
         aria-label="Bodyweight records"
+        hidden={historyUnknown}
       >
         {(
           [
@@ -609,14 +643,21 @@ export function BodyCompositionScreen({
         ))}
       </div>
 
-      <section className="panel body-history-panel" role="tabpanel" ref={historyPanelRef}>
+      <section
+        className="panel body-history-panel"
+        role="tabpanel"
+        ref={historyPanelRef}
+        hidden={historyUnknown}
+      >
         <div className="panel-heading">
           <div>
             <p className="section-kicker">HISTORY</p>
             <h2>Check-ins</h2>
           </div>
         </div>
-        {!historyCount && <p className="body-empty">Your first check-in will appear here.</p>}
+        {!historyCount && !historyUnknown && (
+          <p className="body-empty">Your first check-in will appear here.</p>
+        )}
         {historyCount > 0 && (
           <div
             className={`body-history-table-head${historyView === 'daily' ? '' : ' body-history-summary-grid'}`}
@@ -645,7 +686,7 @@ export function BodyCompositionScreen({
                       new Date(`${measurement.measurement_date}T12:00:00`),
                     )}
                   </strong>
-                  <small>{measurement.measurement_date.slice(0, 4)}</small>
+                  <HistoryYear from={measurement.measurement_date} />
                 </div>
                 <div className="body-history-weight">
                   <strong>
@@ -657,14 +698,19 @@ export function BodyCompositionScreen({
                       decimals={weightDecimals(weightUnit)}
                     />
                   </strong>
-                  <small>{measurement.is_sample && 'Sample'}</small>
+                  {measurement.is_sample && <small>Sample</small>}
                   {measurement.notes && <p>{measurement.notes}</p>}
                 </div>
-                <div className="body-history-fat">
+                <div
+                  className={`body-history-fat${measurement.body_fat_pct === null ? ' none' : ''}`}
+                >
                   <strong>
-                    {measurement.body_fat_pct !== null ? `${measurement.body_fat_pct}%` : '–'}
+                    <BodyFatValue
+                      value={
+                        measurement.body_fat_pct === null ? null : `${measurement.body_fat_pct}%`
+                      }
+                    />
                   </strong>
-                  <small>{measurement.body_fat_pct !== null ? 'estimate' : ''}</small>
                 </div>
                 <BodyHistoryRowMenu
                   label={`Actions for ${prettyDate(measurement.measurement_date)}`}
@@ -678,7 +724,7 @@ export function BodyCompositionScreen({
                   aria-label={`Edit check-in for ${prettyDate(editingMeasurement.measurement_date)}`}
                   onSubmit={(event) => {
                     event.preventDefault();
-                    void submitMeasurementEdit();
+                    submitMeasurementEdit();
                   }}
                 >
                   <header>
@@ -691,7 +737,11 @@ export function BodyCompositionScreen({
                     <div className="body-edit-fields">
                       <label>
                         Weight ({weightUnit})
-                        <WeightInput weightKg={editWeight} onWeightChange={setEditWeight} />
+                        <WeightInput
+                          ref={editWeightField}
+                          weightKg={editWeight}
+                          onWeightChange={setEditWeight}
+                        />
                       </label>
                       <label>
                         Body fat %
@@ -738,12 +788,7 @@ export function BodyCompositionScreen({
                           new Date(`${summary.start_date}T12:00:00`),
                         )}
                   </strong>
-                  <small>
-                    {summary.start_date.slice(0, 4)}
-                    {summary.start_date.slice(0, 4) !== summary.end_date.slice(0, 4)
-                      ? `–${summary.end_date.slice(0, 4)}`
-                      : ''}
-                  </small>
+                  <HistoryYear from={summary.start_date} to={summary.end_date} />
                 </div>
                 <div className="body-history-weight">
                   <strong>
@@ -760,15 +805,22 @@ export function BodyCompositionScreen({
                     {summary.count} {summary.count === 1 ? 'check-in' : 'check-ins'}
                   </small>
                 </div>
-                <div className="body-history-fat">
+                <div className={`body-history-fat${summary.body_fat_pct === null ? ' none' : ''}`}>
                   <strong>
-                    {summary.body_fat_pct === null ? '–' : `${summary.body_fat_pct.toFixed(1)}%`}
+                    <BodyFatValue
+                      value={
+                        summary.body_fat_pct === null ? null : `${summary.body_fat_pct.toFixed(1)}%`
+                      }
+                    />
                   </strong>
                 </div>
               </article>
               {summary.goal_change && renderGoalDivider(summary.goal_change)}
             </Fragment>
           ))}
+        {(historyView === 'daily' ? pagedMeasurements : pagedSummaries).some(
+          (row) => row.body_fat_pct !== null,
+        ) && <p className="body-history-note">Body fat is an estimate.</p>}
         <PaginationControls
           currentPage={currentCheckInPage}
           totalPages={checkInPageCount}
@@ -789,6 +841,29 @@ export function BodyCompositionScreen({
       )}
     </section>
   );
+}
+
+/** A row's body fat with its name, which the column heading shows but a screen reader doesn't get. */
+function BodyFatValue({ value }: { value: string | null }) {
+  return value === null ? (
+    <>
+      <span aria-hidden="true">–</span>
+      <span className="sr-only">No body fat</span>
+    </>
+  ) : (
+    <>
+      {value}
+      <span className="body-history-fat-name"> body fat</span>
+    </>
+  );
+}
+
+/** A history row's year, left out for this year's rows. */
+function HistoryYear({ from, to = from }: { from: string; to?: string }) {
+  const [first, last] = [from.slice(0, 4), to.slice(0, 4)];
+  const thisYear = String(new Date().getFullYear());
+  if (first === thisYear && last === thisYear) return null;
+  return <small>{first === last ? first : `${first}–${last}`}</small>;
 }
 
 function BodyTrendChart({

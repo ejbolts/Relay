@@ -1,13 +1,37 @@
 /* Dialogs moved out of App.tsx onto PopupDialog: their content only; the frame is the base's. */
 
 /* Short confirmations: one paragraph under the header. */
+.weigh-in-question-dialog > p,
 .calendar-create-dialog > p,
-.set-entry-confirmation-dialog > p {
+.set-entry-confirmation-dialog > p,
+.remove-exercise-dialog > p {
   margin: 0;
   padding: var(--popup-pad, 1rem);
   color: var(--p-ink-2);
   font-size: 0.875rem;
   line-height: 1.5;
+}
+
+/* An exercise can have a very long name; its card behind the dialog shows all of it. */
+.remove-exercise-dialog .popup-dialog-heading h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* With large text, the close button moves above the title instead of squeezing it, where the
+   screen is tall enough to keep the message in view too. */
+@media (min-height: 44rem) {
+  .remove-exercise-dialog > .popup-dialog-header {
+    flex-wrap: wrap-reverse;
+    justify-content: flex-end;
+  }
+
+  .remove-exercise-dialog .popup-dialog-heading {
+    flex-basis: 8rem;
+  }
 }
 
 .set-entry-confirmation-dialog > .set-entry-warning-preference {

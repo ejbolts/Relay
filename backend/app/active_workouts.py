@@ -6,6 +6,10 @@ device from bringing back a workout another device has already ended.
 With auto-save on, the logging app also sends the finished workout it would save at the
 draft's inactivity cutoff (``autoSave``). It is kept only for the exact revision it describes,
 so the server saves what the app would have saved without re-deriving it.
+
+A save can arrive although its answer is lost. The app numbers its saves (``save``) and lists the
+ones it never heard back about (``unanswered``); the last one that arrived is then the version its
+later edits started from. Older apps send neither and are merged from ``base`` as before.
 """
 
 from __future__ import annotations
@@ -26,7 +30,12 @@ from .auth import as_utc
 from .errors import api_error, format_validation_errors
 from .models import ActiveWorkoutSync, TrainingWorkout, UserSetting, utc_now
 from .presence import hub
-from .tracker_schemas import RepRange, TrainingWorkoutCreate, WorkoutSetCreate
+from .tracker_schemas import (
+    RepRange,
+    TrainingWorkoutCreate,
+    WorkoutCardioMetrics,
+    WorkoutSetCreate,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +84,8 @@ class DraftMovement(BaseModel):
     isComplete: bool | None = None
     swappedFrom: str | None = Field(default=None, max_length=200)
     repRange: RepRange | None = None
+    # A cardio session the server refused, reopened in the logger for review.
+    cardioMetrics: WorkoutCardioMetrics | None = None
     sets: list[DraftSet] = Field(max_length=100)
 
     @model_validator(mode="after")
@@ -118,6 +129,26 @@ class Draft(BaseModel):
         return self
 
 
+class DraftSave(BaseModel):
+    """One save: ``device`` is new each time the app starts, and numbers its saves from 1."""
+
+    device: str = Field(min_length=1, max_length=100)
+    number: int = Field(ge=1, le=2**31)
+
+
+class UnansweredSave(DraftSave):
+    # Left out for the oldest of a long run, and while the app sees no need for them.
+    draft: dict[str, Any] | None = None
+
+
+class UnansweredSaves(BaseModel):
+    """What a device sent, oldest first, since it last agreed ``base`` with the server. Left out,
+    that is the change's own ``base``."""
+
+    base: dict[str, Any] | None = None
+    saves: list[UnansweredSave] = Field(max_length=100)
+
+
 class DraftChange(BaseModel):
     revision: int = Field(ge=0)
     base: dict[str, Any] | None
@@ -125,6 +156,10 @@ class DraftChange(BaseModel):
     replace: bool = False
     # Optional: older apps omit it, and a workout the app could not prepare is never saved.
     autoSave: dict[str, Any] | None = None
+    save: DraftSave | None = None
+    # Decides the merge base in place of ``base``, which is None when the app cannot tell itself
+    # (servers from before this field then report a conflict).
+    unanswered: UnansweredSaves | None = None
 
     @model_validator(mode="after")
     def validate_drafts(self) -> DraftChange:
@@ -220,6 +255,66 @@ def merge(base: Any, local: Any, remote: Any, path: str = "") -> Any:
     raise MergeConflict(path)
 
 
+# Devices remembered per account: every app start that saved a live workout counts as one.
+KEPT_SAVES = 40
+
+
+def unanswered_base(change: DraftChange, recent: list) -> dict | None:
+    """The version ``change.draft`` started from: the device's last save that arrived since the
+    revision it knows, or the one last agreed. MergeConflict when that can't be told."""
+    seen = {device: (number, revision) for device, number, revision in recent}
+    base = change.unanswered.base or change.base
+    for sent in reversed(change.unanswered.saves):
+        number, revision = seen.get(sent.device, (0, 0))
+        if number < sent.number or revision <= change.revision:
+            continue
+        if number > sent.number or sent.draft is None:
+            raise MergeConflict("unanswered")
+        base = sent.draft
+        break
+    else:
+        # The one that arrived may have been dropped to make room.
+        if len(recent) >= KEPT_SAVES and recent[0][2] > change.revision:
+            raise MergeConflict("unanswered")
+    if base is not None:
+        try:
+            Draft.model_validate(base)
+        except ValidationError as error:
+            raise MergeConflict("unanswered") from error
+    return base
+
+
+def forgot_a_save(change: DraftChange, recent: list) -> bool:
+    """Whether a save of this device that arrived after the revision it knows is not on its list:
+    the device lost its note, so what it changed since can't be told."""
+    sent = [*(change.unanswered.saves if change.unanswered else []), change.save]
+    listed = {(item.device, item.number) for item in sent if item}
+    devices = {device for device, _ in listed}
+    return any(
+        device in devices and revision > change.revision and (device, number) not in listed
+        for device, number, revision in recent
+    )
+
+
+def with_save(recent: list, change: DraftChange, revision: int) -> list:
+    """``recent`` once ``change`` is in ``revision``. The saves it lists are settled by it, so
+    one of them still on its way is not applied afterwards."""
+    if change.save is None:
+        return recent
+    numbers: dict[str, int] = {}
+    for sent in [*(change.unanswered.saves if change.unanswered else []), change.save]:
+        numbers[sent.device] = max(sent.number, numbers.get(sent.device, 0))
+    kept = [item for item in recent if item[0] not in numbers]
+    return [*kept, *([device, number, revision] for device, number in numbers.items())][
+        -KEPT_SAVES:
+    ]
+
+
+def same_work(left: dict | None, right: dict | None) -> bool:
+    """Equal apart from the time of writing, which the app does not count as an edit either."""
+    return (left and {**left, "updatedAt": 0}) == (right and {**right, "updatedAt": 0})
+
+
 def snapshot(row: ActiveWorkoutSync | None) -> dict:
     return {"revision": row.revision if row else 0, "draft": row.draft if row else None}
 
@@ -289,18 +384,41 @@ def change_draft(
     row = db.get(ActiveWorkoutSync, user_id)
     current = snapshot(row)
     remote = current["draft"]
-    if change.draft == remote:
+    recent = (row.recent_saves if row else None) or []
+    if change.save and any(
+        device == change.save.device and number >= change.save.number
+        for device, number, _ in recent
+    ):
+        # Sent again by the connection, or late: the same device has saved since.
+        return {**current, "conflict": False}
+    base = change.base
+    if change.unanswered is not None:
+        try:
+            base = unanswered_base(change, recent)
+        except MergeConflict:
+            return {**current, "conflict": True}
+    if change.draft == remote or (change.unanswered and same_work(change.draft, base)):
+        # Nothing to store: the server already has this, or nothing changed here since.
+        updates = {}
         auto_save = change.auto_save_for(remote)
-        if row and auto_save is not None and row.auto_save != auto_save:
+        if auto_save is not None and row and row.auto_save != auto_save:
             # The same draft, newly prepared for auto-save (for example, just switched on).
-            db.execute(
+            updates = {"auto_save": auto_save, "auto_save_client_version": client_version}
+        if change.save and row:
+            updates["recent_saves"] = with_save(recent, change, current["revision"])
+        if updates:
+            changed = db.execute(
                 update(ActiveWorkoutSync)
                 .where(
                     ActiveWorkoutSync.user_id == user_id,
                     ActiveWorkoutSync.revision == current["revision"],
                 )
-                .values(auto_save=auto_save, auto_save_client_version=client_version)
+                .values(**updates)
             )
+            if changed.rowcount != 1 and change.save and attempts > 1:
+                db.rollback()
+                db.expire_all()
+                return change_draft(db, user_id, change, attempts - 1, client_version, accept)
             db.commit()
         return {**current, "conflict": False}
     if change.replace and change.revision == current["revision"] and change.base == remote:
@@ -312,7 +430,7 @@ def change_draft(
         ):
             return {**current, "conflict": True}
         merged = change.draft
-    elif change.base is None:
+    elif base is None:
         # A fresh device must read first; a stale empty slot may not replace another session.
         if remote is not None or change.revision != current["revision"]:
             return {**current, "conflict": True}
@@ -320,17 +438,19 @@ def change_draft(
             return {**current, "conflict": True}
         merged = change.draft
     else:
-        if remote is None or remote["clientSessionId"] != change.base["clientSessionId"]:
+        if remote is None or remote["clientSessionId"] != base["clientSessionId"]:
             return {**current, "conflict": True}
         if change.draft is None:
             if change.revision != current["revision"]:
                 return {**current, "conflict": True}
             merged = None
+        elif forgot_a_save(change, recent):
+            return {**current, "conflict": True}
         else:
             if change.draft["clientSessionId"] != remote["clientSessionId"]:
                 return {**current, "conflict": True}
             try:
-                merged = merge(change.base, change.draft, remote)
+                merged = merge(base, change.draft, remote)
             except MergeConflict:
                 return {**current, "conflict": True}
     if merged is not None:
@@ -362,6 +482,7 @@ def change_draft(
         "draft": merged,
         "auto_save": auto_save,
         "auto_save_client_version": client_version if auto_save is not None else None,
+        "recent_saves": with_save(recent, change, current["revision"] + 1) or None,
         "session_id": session_id,
         "started_at": str(int(merged["startedAt"]))
         if merged
@@ -485,6 +606,8 @@ def already_saved(workout: TrainingWorkout, payload: TrainingWorkoutCreate) -> b
             movement["superset_key"] = groups.get(group)
             movement["machine_photo_ids"] = sorted(movement.get("machine_photo_ids", []))
             movement.setdefault("machine_settings", [])
+            # Kept on the cardio session, not on the workout this is compared with.
+            movement.pop("cardio_metrics", None)
         return value
 
     # Reconstruct the accepted request from stored performance, leaving out response-only ids.

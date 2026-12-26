@@ -67,6 +67,7 @@ export function WeeklyReviewCollection({ start, end }: { start: string; end: str
               {row.earned.type === 'border' ? (
                 <ProfileAvatar
                   className="profile-avatar weekly-review-earned-avatar"
+                  size={1.75}
                   user={{ ...user, profile_border: row.key }}
                 />
               ) : (

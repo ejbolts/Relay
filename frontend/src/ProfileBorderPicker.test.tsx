@@ -16,6 +16,7 @@ import {
   borderTimeBadge,
   borderTimeLabel,
   shownTier,
+  tileName,
 } from './profileBorderProgress';
 import type {
   ProfileBadges,
@@ -120,7 +121,7 @@ async function open(loaded: ProfileBorders | Promise<ProfileBorders> = borders) 
 const dialog = () => document.querySelector<HTMLDialogElement>('dialog.border-picker')!;
 const tile = (name: string) =>
   [...dialog().querySelectorAll<HTMLButtonElement>('.border-tile')].find(
-    (item) => item.querySelector('.border-tile-name')?.textContent === name,
+    (item) => item.querySelector('.border-tile-name')?.textContent === tileName(name),
   )!;
 const preview = () => dialog().querySelector('.border-preview-copy')!;
 /** The requirement as it reads: its numbers are held to their units by no-break spaces. */
@@ -186,6 +187,18 @@ describe('borderProgressLabel', () => {
     expect(borderProgressPercent({ current: 29, target: 100, unit: 'workouts' })).toBe(29);
     expect(borderProgressPercent({ current: 1, target: 3, unit: 'PRs' })).toBe(33.3);
     expect(borderProgressPercent({ current: 500, target: 100, unit: 'km' })).toBe(100);
+  });
+});
+
+describe('tileName', () => {
+  it('holds a tier to the word before it and leaves other names alone', () => {
+    expect(tileName('Bench Club III')).toBe('Bench Club\u00a0III');
+    expect(tileName('Living Legend')).toBe('Living Legend');
+    expect(tileName('Christmas 2026')).toBe('Christmas 2026');
+  });
+
+  it('lets Cardiomaniac break in two, so its numeral never stands alone', () => {
+    expect(tileName('Cardiomaniac III')).toBe('Cardio\u00admaniac\u00a0III');
   });
 });
 
@@ -262,10 +275,66 @@ describe('ProfileBorderPicker', () => {
     expect(preview().querySelector('[role=progressbar]')).toBeNull();
     await press(
       [...preview().querySelectorAll('button')].find(
-        (item) => item.textContent === 'Set your sex to unlock',
+        (item) => item.textContent === 'Choose a standard',
       )!,
     );
     expect(setSex).toHaveBeenCalledOnce();
+  });
+
+  it('says once, above the strength tiles, that they wait on a standard', async () => {
+    await open();
+    const choices = [...dialog().querySelectorAll('.border-group-choice')];
+    expect(choices.map((item) => item.closest('section')?.getAttribute('aria-label'))).toEqual([
+      'Strength',
+    ]);
+    await press(choices[0]);
+    expect(setSex).toHaveBeenCalledOnce();
+  });
+
+  it('starts a new account on First Steps, not on an event it can miss', async () => {
+    await open({
+      selected: null,
+      sex: null,
+      borders: [
+        border({
+          key: 'christmas-2026',
+          name: 'Christmas 2026',
+          group: 'Events',
+          progress: { current: 0, target: 12, unit: 'days' },
+          kind: 'event',
+          status: 'active',
+          starts_on: '2026-12-01',
+          ends_on: '2026-12-31',
+          days_left: 8,
+        }),
+        border({
+          key: 'first-steps',
+          name: 'First Steps',
+          family: 'workouts',
+          tier: 1,
+          progress: { current: 0, target: 5, unit: 'workouts' },
+        }),
+      ],
+    });
+    expect(preview().querySelector('.border-preview-name strong')?.textContent).toBe('First Steps');
+    expect(preview().textContent).toContain('0 / 5 workouts');
+    expect(dialog().textContent).not.toContain('Out of reach');
+  });
+
+  it('opens at the border it is asked for instead of the worn one', async () => {
+    vi.spyOn(api, 'profileBorders').mockResolvedValue({ ...borders, selected: 'first-steps' });
+    await act(async () =>
+      root.render(
+        <ProfileBorderPicker
+          user={{ ...user, profile_border: 'first-steps' }}
+          onSaved={() => {}}
+          onClose={closed}
+          onSetSex={setSex}
+          initialBorder="centurion"
+        />,
+      ),
+    );
+    expect(preview().querySelector('.border-preview-name strong')?.textContent).toBe('Centurion');
   });
 
   it('opens on the border already worn', async () => {
@@ -282,6 +351,22 @@ describe('ProfileBorderPicker', () => {
     );
     expect(preview().querySelector('.border-wearing')).not.toBeNull();
     expect(tile('First Steps').querySelector('.border-tile-badge.is-worn')).not.toBeNull();
+  });
+
+  it('opens on the border it is asked to open at, not the one worn', async () => {
+    vi.spyOn(api, 'profileBorders').mockResolvedValue({ ...borders, selected: 'first-steps' });
+    await act(async () =>
+      root.render(
+        <ProfileBorderPicker
+          user={{ ...user, profile_border: 'first-steps' }}
+          onSaved={() => {}}
+          onClose={closed}
+          onSetSex={setSex}
+          initialBorder="centurion"
+        />,
+      ),
+    );
+    expect(preview().querySelector('strong')?.textContent).toBe('Centurion');
   });
 
   it('offers a retry when the borders cannot be loaded', async () => {
@@ -342,6 +427,31 @@ describe('tiered borders', () => {
     expect(family.querySelector('[data-border="deadlift-club-2"]')).not.toBeNull();
   });
 
+  it('numbers a family of six and draws its newest tiers', async () => {
+    const names = [
+      ['first-steps', 'First Steps'],
+      ['regular', 'Regular'],
+      ['centurion', 'Centurion'],
+      ['veteran', 'Veteran'],
+      ['old-guard', 'Old Guard'],
+      ['living-legend', 'Living Legend'],
+    ];
+    await open({
+      ...tiered,
+      borders: names.map(([key, name], index) =>
+        border({ key, name, family: 'workouts', tier: index + 1, unlocked: index < 5 }),
+      ),
+    });
+    const tiers = [...preview().querySelectorAll<HTMLButtonElement>('.border-tiers button')];
+    expect(tiers.map((item) => item.textContent)).toEqual(['I', 'II', 'III', 'IV', 'V', 'VI']);
+
+    for (const [index, key] of ['old-guard', 'living-legend'].entries()) {
+      await press(tiers[index + 4]);
+      const art = dialog().querySelector(`.border-preview-avatar [data-border="${key}"]`);
+      expect(art?.querySelector('text')?.textContent).toBe(['V', 'VI'][index]);
+    }
+  });
+
   it('steps through a family from the preview, with progress towards a locked tier', async () => {
     await open(tiered);
     const tierButtons = () => [
@@ -354,6 +464,10 @@ describe('tiered borders', () => {
     ]);
     expect(tierButtons()[1].getAttribute('aria-pressed')).toBe('true');
     expect(preview().querySelector('.border-wear')).not.toBeNull();
+    // An earned level names the one after it.
+    expect(
+      [...preview().querySelectorAll('.border-next-level small')].map((line) => line.textContent),
+    ).toEqual(['Next: Deadlift Club III', '185 / 220 kg']);
 
     await press(tierButtons()[2]);
     expect(preview().textContent).toContain('Deadlift Club III');
@@ -362,6 +476,7 @@ describe('tiered borders', () => {
       '185 / 220 kg',
     );
     expect(preview().querySelector('.border-wear')).toBeNull();
+    expect(preview().querySelector('.border-next-level')).toBeNull();
     expect(tile('Deadlift Club II').getAttribute('aria-pressed')).toBe('true');
   });
 });

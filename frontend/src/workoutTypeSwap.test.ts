@@ -102,6 +102,18 @@ describe('swapping them in', () => {
     ]);
   });
 
+  it('does not bring in an exercise added after the question was asked', () => {
+    const movements = [row('bench')];
+    const swap = workoutTypeSwap(movements, plan)!;
+    const added = row('curl', 1);
+    const next = applyWorkoutTypeSwap([...movements, added], swap, [
+      { ...row('curl'), key: 'draft-curl' },
+      row('pushdown'),
+    ]);
+    expect(ids(next)).toEqual(['curl', 'pushdown']);
+    expect(next[0]).toBe(added);
+  });
+
   it('ends a superset that loses its partner', () => {
     const movements = [row('row', 1, 'pair'), row('bench', 0, 'pair')];
     const swap = workoutTypeSwap(movements, plan)!;

@@ -8,12 +8,13 @@ import {
 } from './friendFeedData';
 import { ExerciseIcon } from './ExerciseIcon';
 import { Icon } from './Icon';
+import { LoadProblem } from './LoadProblem';
 import { motionReduced } from './motion';
 import { PopupDialog } from './PopupDialog';
 import { FriendsRail } from './FriendsRail';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ShowMoreButton } from './ShowMoreButton';
-import { LoadProblem, SharingLocked, type LinkedWorkout } from './SharedProfiles';
+import { SharingLocked, type LinkedWorkout } from './SharedProfiles';
 import { prefetchSharedProfile, updateCachedReactions } from './sharedProfileCache';
 import { useTimeline } from './timeline';
 import { usePullRefresh } from './pullToRefresh';
@@ -161,6 +162,7 @@ function FeedCard({
           >
             <ProfileAvatar
               className="shared-profile-avatar small"
+              size={2.4}
               user={{ ...member, username: '' }}
             />
           </button>

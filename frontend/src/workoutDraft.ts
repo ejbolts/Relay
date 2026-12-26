@@ -1,10 +1,12 @@
 import { MAX_INACTIVE_WORKOUT_MS } from './activeWorkoutTimeout';
 import { isStoredSetLogged } from './workoutAutoSave';
 import { validStoredPause } from './workoutPause';
+import type { SuggestedValues } from './workoutSets';
 import type {
   MachineSetting,
   RepRange,
   TrackedWorkout,
+  WorkoutCardioMetrics,
   WorkoutCategory,
   WorkoutInput,
   WorkoutSetInput,
@@ -23,6 +25,8 @@ export interface DraftStorage {
 export interface StoredDraftSet extends WorkoutSetInput {
   key: string;
   fromPrevious?: boolean;
+  /** What the row was suggested when it was made; see `WorkoutDraftSet`. */
+  suggested?: SuggestedValues;
   restRevealed?: boolean;
   restConfirmed?: boolean;
 }
@@ -37,6 +41,8 @@ export interface StoredDraftMovement {
   isComplete?: boolean;
   /** Target reps from the plan this exercise came from. */
   repRange?: RepRange;
+  /** Watts, METs and climb of a session from the cardio form, kept while it is reviewed. */
+  cardioMetrics?: WorkoutCardioMetrics;
   sets: StoredDraftSet[];
 }
 
@@ -76,6 +82,16 @@ export interface PendingWorkoutSave {
   finishedAt: number;
   workoutId: string | null;
   payload: WorkoutInput;
+  /**
+   * Only in storage: the payload's minutes are a stand-in and the duration is not known. See
+   * finishedWorkoutQueue.ts, which takes them off again when it reads the entry.
+   */
+  durationUnknown?: true;
+  /**
+   * The exercises whose record the finished pop-up named, so it is not announced again when the
+   * app is reopened before the workout has synced. Never sent; older releases ignore it.
+   */
+  namedRecords?: string[];
 }
 
 function isPendingSave(value: unknown, draft: Record<string, unknown>): boolean {

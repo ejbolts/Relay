@@ -11,7 +11,7 @@ import {
   type ActiveWorkoutDraft,
 } from './workoutDraft';
 import { createWorkoutSet } from './workoutSets';
-import type { DashboardData, Exercise, RepRange, TrackedWorkout } from './types';
+import type { DashboardData, Exercise, RepRange, RoutineSet, TrackedWorkout } from './types';
 
 vi.mock('./api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api')>();
@@ -225,20 +225,12 @@ describe('rep range target on a planned exercise', () => {
     expect(readActiveWorkoutDraft()?.movements[0].repRange).toEqual({ min: 8, max: 12 });
   });
 
-  it('starts a planned day with its range and the suggested weight in the blank sets', async () => {
+  /** Opens Home on a planned push day of bench at 8–12 reps, and starts it. */
+  async function startPlannedDay(sets: RoutineSet[]) {
     const push = { id: 'push', name: 'Push', color: '#ef476f', is_custom: false, archived: false };
-    const planned = {
-      reps: null,
-      weight_kg: null,
-      duration_seconds: null,
-      distance_km: null,
-      rest_seconds: 120,
-      set_type: 'normal' as const,
-    };
     window.history.replaceState(null, '', '#dashboard');
     vi.spyOn(api.routines, 'list').mockResolvedValue([]);
     vi.spyOn(api, 'getWorkoutTypes').mockResolvedValue([push]);
-    vi.mocked(api.listWorkouts).mockResolvedValue([lastSession([12, 12, 12])]);
     vi.mocked(api.dashboard).mockResolvedValue({
       recommendation: {
         category: 'push',
@@ -256,7 +248,7 @@ describe('rep range target on a planned exercise', () => {
             {
               exercise_id: bench.id,
               exercise: bench,
-              sets: [{ ...planned, set_type: 'warmup' }, planned, { ...planned, weight_kg: 70 }],
+              sets,
               rep_range: { min: 8, max: 12 },
             },
           ],
@@ -267,6 +259,24 @@ describe('rep range target on a planned exercise', () => {
     await act(async () =>
       container.querySelector<HTMLButtonElement>('.next-session-actions button')!.click(),
     );
+  }
+
+  const planned: RoutineSet = {
+    reps: null,
+    weight_kg: null,
+    duration_seconds: null,
+    distance_km: null,
+    rest_seconds: 120,
+    set_type: 'normal',
+  };
+
+  it('starts a planned day with its range and the suggested weight in the blank sets', async () => {
+    vi.mocked(api.listWorkouts).mockResolvedValue([lastSession([12, 12, 12])]);
+    await startPlannedDay([
+      { ...planned, set_type: 'warmup' },
+      planned,
+      { ...planned, weight_kg: 70 },
+    ]);
     expect(window.location.hash).toBe('#log');
     expect(target()).toBe('Target 8–12 reps · try 82.5 kg');
     const movement = readActiveWorkoutDraft()!.movements[0];
@@ -276,6 +286,41 @@ describe('rep range target on a planned exercise', () => {
       [null, false],
       [82.5, false],
       [70, false],
+    ]);
+  });
+
+  it('keeps back-off sets at their own weight as sets are ticked, also after a reload', async () => {
+    const last = lastSession([8, 10, 10]);
+    last.movements[0].sets[1].weight_kg = 70;
+    last.movements[0].sets[2].weight_kg = 70;
+    vi.mocked(api.listWorkouts).mockResolvedValue([last]);
+    await startPlannedDay([planned, planned, planned]);
+    const shown = () =>
+      readActiveWorkoutDraft()!.movements[0].sets.map((item) => [
+        item.weight_kg,
+        item.reps,
+        item.completed,
+      ]);
+    const tick = (set: number) =>
+      act(async () =>
+        container.querySelector<HTMLButtonElement>(`[aria-label="Complete set ${set}"]`)!.click(),
+      );
+    expect(target()).toBe('Target 8–12 reps · stay at 80 kg');
+    await tick(1);
+    expect(shown()).toEqual([
+      [80, 8, true],
+      [70, 10, false],
+      [70, 10, false],
+    ]);
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await mount();
+    await tick(2);
+    expect(shown()).toEqual([
+      [80, 8, true],
+      [70, 10, true],
+      [70, 10, false],
     ]);
   });
 

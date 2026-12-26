@@ -94,6 +94,7 @@ export function ProgressScreen({
   exerciseLibrary,
   dataRevision = null,
   exercises,
+  exercisesProblem,
   personalRecords,
   onOpenWorkout,
   embedded = false,
@@ -116,6 +117,8 @@ export function ProgressScreen({
   exerciseLibrary: ExerciseLibraryState;
   dataRevision?: string | null;
   exercises: Exercise[];
+  /** Says that the exercises are missing, while they are. */
+  exercisesProblem?: ReactNode;
   measurements: BodyMeasurement[];
   personalRecords: PersonalRecord[];
   onOpenWorkout: (workoutId: string, exerciseId: string) => void;
@@ -608,6 +611,7 @@ export function ProgressScreen({
         <div ref={libraryRoot} hidden={!libraryMode || cardioId !== null}>
           <ExerciseLibraryList
             exercises={libraryExercises}
+            exercisesProblem={exercisesProblem}
             library={{ ...exerciseLibrary, summaries: librarySummaries }}
             onIntent={
               // Cardio's page is drawn from sessions already loaded.
@@ -748,7 +752,8 @@ export function ProgressScreen({
             />
           </section>
         )}
-        {!strengthExercises.length && (
+        {exercisesProblem}
+        {!strengthExercises.length && !exercisesProblem && (
           <EmptyState
             title="No exercises yet"
             body="Add a strength exercise to a workout to start tracking its progress."
@@ -941,7 +946,11 @@ export function ProgressScreen({
                   </LandscapeChartFrame>
                 </section>
                 <div>
-                  <section className="stat-grid" aria-label="Personal bests">
+                  {block && <p className="stat-grid-scope">In this block</p>}
+                  <section
+                    className="stat-grid"
+                    aria-label={block ? 'Personal bests in this block' : 'Personal bests'}
+                  >
                     <div>
                       <span>{leastHelp ? 'Least help' : 'Heaviest set'}</span>
                       <b className="num">

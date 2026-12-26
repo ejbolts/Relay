@@ -214,6 +214,15 @@ export function segmentInYear(segment: Pick<YearSegment, 'start' | 'end'>, year:
 export const workoutCountLabel = (count: number | undefined) =>
   count === undefined ? '' : `${count.toLocaleString()} workout${count === 1 ? '' : 's'}`;
 
+/**
+ * A block's workouts as every "workouts" counts them: without cardio-only ones, whose sessions are
+ * counted as cardio. Older servers send only the sum.
+ */
+export const blockWorkouts = (item: {
+  workout_count?: number;
+  strength_workout_count?: number | null;
+}) => item.strength_workout_count ?? item.workout_count;
+
 /** Details joined with dots, leaving out empty ones. */
 export const joinedDetails = (...parts: string[]) => parts.filter(Boolean).join(' · ');
 

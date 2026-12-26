@@ -343,6 +343,13 @@ def is_warmup(item: WorkoutSet) -> bool:
     return item.set_type == SetType.WARMUP or item.warmup
 
 
+def logged_only_cardio(workout) -> bool:
+    """``training_time.is_cardio_only_workout`` for a loaded workout."""
+    return bool(workout.movements) and all(
+        movement.exercise.kind == ExerciseKind.CARDIO for movement in workout.movements
+    )
+
+
 def is_working_set(item: WorkoutSet) -> bool:
     return bool(
         item.completed and not is_warmup(item) and (not item.failed or (item.reps or 0) > 0)
@@ -813,7 +820,7 @@ def record_reading(event: RecordEvent, unit: str, bodyweight: float | None) -> R
 
 
 def machine_factor(
-    factors: dict[str, dict[str, float]] | None, exercise_id: str, item: WorkoutSet
+    factors: dict[str, dict[str, float]] | None, exercise_id: str, item: WorkoutSet | Row
 ) -> float:
     """Multiplier from a set's machine to its exercise's reference machine; 1 when not mapped."""
     by_machine = (factors or {}).get(exercise_id)

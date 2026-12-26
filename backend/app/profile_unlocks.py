@@ -52,6 +52,9 @@ class UnlocksRead(BaseModel):
 class UnlocksSeen(BaseModel):
     borders: list[str] = Field(default_factory=list, max_length=200)
     badges: list[str] = Field(default_factory=list, max_length=200)
+    # The account that was shown them, when the app says; older apps do not. An app that is
+    # closing can send this after someone else has signed in on the device.
+    account: str | None = Field(default=None, max_length=64)
 
 
 def first_celebration_day(today: date | None = None) -> date:

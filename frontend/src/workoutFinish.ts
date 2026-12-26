@@ -10,8 +10,10 @@ import {
   completedCardioDurationSeconds,
   completedWorkoutDurationMinutes,
   liveWorkoutTimes,
+  usesLiveClock,
 } from './workoutResume';
 import { hasRecordedPerformance } from './workoutSets';
+import { dissolveLoneSupersets } from './workoutSupersets';
 
 // Whether a workout can be saved, and exactly what saving it sends. Plain functions with no
 // React or browser APIs: the web logger and the native app (mobile/) both use them, so both send
@@ -56,7 +58,8 @@ export type WorkoutFinishCheck =
   | {
       kind: 'ready';
       movementsToSave: MovementToSave[];
-      durationMinutes: number;
+      /** Null when nobody timed the workout: it was logged after its day, with no time set. */
+      durationMinutes: number | null;
       cardioDurationSeconds: number;
       /** When the workout finished: now, or the last activity of one left running. */
       finishedAt: number;
@@ -220,16 +223,20 @@ export function checkWorkoutFinish(
     hasUnassignedMachineSets(movement.machinePhotoIds, movement.sets),
   );
   if (unassigned) return { kind: 'machines', exercise: unassigned.exercise.name };
+  const cardioMinutes = Math.ceil(cardioDurationSeconds / 60);
+  // No time at all is saved as unknown, never as 0 minutes.
   const durationMinutes = editing
-    ? Math.max(state.editedDurationMinutes, Math.ceil(cardioDurationSeconds / 60))
-    : completedWorkoutDurationMinutes(
-        state.previousDurationMinutes,
-        state.startedAt,
-        finishedAt,
-        state.durationOverrideMinutes,
-        clockOffsetMsAt(state.pause, finishedAt),
-        cardioDurationSeconds,
-      );
+    ? Math.max(state.editedDurationMinutes, cardioMinutes) || null
+    : usesLiveClock(state)
+      ? completedWorkoutDurationMinutes(
+          state.previousDurationMinutes,
+          state.startedAt,
+          finishedAt,
+          state.durationOverrideMinutes,
+          clockOffsetMsAt(state.pause, finishedAt),
+          cardioDurationSeconds,
+        )
+      : Math.max(state.previousDurationMinutes, cardioMinutes) || null;
   const completed = movementsToSave
     .flatMap((movement) => movement.sets)
     .filter((item) => item.completed);
@@ -248,7 +255,7 @@ export function checkWorkoutFinish(
   if (editing && state.startTime && state.endTime && durationMinutes === 1440) {
     return blocked('Clear the start and end times to save a 24-hour workout.');
   }
-  if (durationMinutes > 1440) {
+  if (durationMinutes !== null && durationMinutes > 1440) {
     return blocked(
       cardioDurationSeconds > 1440 * 60
         ? 'Logged cardio exceeds 24 hours. Correct the cardio durations before saving.'
@@ -271,7 +278,7 @@ export function finishedWorkoutInput(
   const { editing, resumedWorkoutId, startTime, endTime, baseRevision } = state;
   const identity = liveWorkoutIdentity(state);
   const liveTimes =
-    !editing && !resumedWorkoutId
+    !editing && !resumedWorkoutId && durationMinutes !== null
       ? liveWorkoutTimes(finishedAt, durationMinutes, state.workoutDate)
       : null;
   return {
@@ -284,13 +291,15 @@ export function finishedWorkoutInput(
     workout_type_id: state.customTypeId,
     notes: state.notes.trim() || null,
     duration_minutes: durationMinutes,
-    // A new live workout records when it started and ended; edits keep their own times.
+    // A new live workout records when it started and ended, if that was on its own day; edits
+    // keep their own times.
     start_time: editing && startTime && endTime ? startTime : (liveTimes?.start ?? null),
     end_time:
       editing && startTime && endTime
         ? cardioAdjustedEndTime(startTime, endTime, cardioDurationSeconds)
         : (liveTimes?.end ?? null),
-    movements: movementsToSave.map((movement) => ({
+    // Workouts already in progress can hold a superset of one, which the server used to refuse.
+    movements: dissolveLoneSupersets(movementsToSave).map((movement) => ({
       exercise_id: movement.exercise.id,
       notes: movement.notes.trim() || null,
       machine_photo_ids: movement.machinePhotoIds,
@@ -324,6 +333,8 @@ export function finishedWorkoutInput(
         completed: item.completed,
       })),
       superset_key: movement.supersetKey,
+      ...(movement.cardioMetrics &&
+        movement.exercise.kind === 'cardio' && { cardio_metrics: movement.cardioMetrics }),
     })),
   };
 }
