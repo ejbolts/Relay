@@ -1161,11 +1161,13 @@ export interface SharedWorkoutListProps {
 
 function SharedConsistencyCalendar({
   data,
+  own,
   selectedDate,
   onDayClick,
   onOpenSplits,
 }: {
   data: SharedConsistency;
+  own: boolean;
   selectedDate?: string | null;
   onDayClick: (date: string) => void;
   onOpenSplits?: () => void;
@@ -1183,7 +1185,8 @@ function SharedConsistencyCalendar({
   const firstWorkout = firstTrainingDay(data.heatmap);
   return (
     <ConsistencyCard
-      streak={data.current_streak}
+      streak={data.week_streak}
+      own={own}
       trainingDays={data.training_days}
       weeks={consistencyWeeks(firstWorkout, today)}
       onOpenSplits={onOpenSplits}
@@ -1829,6 +1832,7 @@ export function SharedProfileScreen({
             <SharedConsistencyCalendar
               key={profile.id}
               data={profile.consistency}
+              own={profile.is_you}
               selectedDate={sharedFiltersDay(filters)}
               onOpenSplits={profile.is_you ? onOpenSplits : undefined}
               onDayClick={(date) => {

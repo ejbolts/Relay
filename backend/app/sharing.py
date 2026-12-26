@@ -28,7 +28,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import AfterValidator, BaseModel, ConfigDict
-from sqlalchemy import and_, case, delete, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -101,6 +101,7 @@ from .tracker_schemas import (
     TrainingSplitRead,
     TrainingTimeRead,
     TrainingWorkoutRead,
+    WeekStreakRead,
     WorkoutTypeRead,
     Zone2WeekRead,
 )
@@ -111,6 +112,7 @@ from .training_time import (
     past_year_start,
     training_time_totals_pair,
 )
+from .week_streak import week_streak
 from .workout_types import workout_type_catalog
 
 Db = Annotated[Session, Depends(get_db)]
@@ -293,7 +295,9 @@ class SharedCardioPage(BaseModel):
 
 class SharedConsistencyRead(BaseModel):
     heatmap: list[HeatmapDay]
+    # Days in a row, for apps from before ``week_streak``.
     current_streak: int
+    week_streak: WeekStreakRead | None = None
     training_days: int
     workout_types: list[WorkoutTypeRead]
     # The member's split while it is on, so their calendar can show planned and missed days.
@@ -833,6 +837,17 @@ def shared_goals(db: Session, user_id: str) -> SharedGoals:
     )
 
 
+def is_cardio_of(user_id: str) -> ColumnElement[bool]:
+    """Picks a member's cardio sessions, without those from sample workouts."""
+    return and_(
+        CardioSession.user_id == user_id,
+        or_(
+            CardioSession.source_workout_id.is_(None),
+            CardioSession.source_workout_id.not_in(sample_workout_ids()),
+        ),
+    )
+
+
 def shared_cardio(
     db: Session,
     user_id: str,
@@ -840,17 +855,11 @@ def shared_cardio(
     offset: int = 0,
     limit: int = PROFILE_CARDIO_PAGE_SIZE,
 ) -> SharedCardioPage:
-    owned = (
-        CardioSession.user_id == user_id,
-        or_(
-            CardioSession.source_workout_id.is_(None),
-            CardioSession.source_workout_id.not_in(sample_workout_ids()),
-        ),
-    )
-    total = db.scalar(select(func.count(CardioSession.id)).where(*owned)) or 0
+    owned = is_cardio_of(user_id)
+    total = db.scalar(select(func.count(CardioSession.id)).where(owned)) or 0
     sessions = db.scalars(
         select(CardioSession)
-        .where(*owned)
+        .where(owned)
         .order_by(
             CardioSession.session_date.desc(),
             CardioSession.created_at.desc(),
@@ -1158,8 +1167,11 @@ def shared_consistency(db: Session, user_id: str) -> SharedConsistencyRead:
     while cursor in dates:
         streak += 1
         cursor -= timedelta(days=1)
-    first_day = start_of_week(today, training_preferences(db, user_id).week_start) - timedelta(
-        weeks=11
+    week_start = training_preferences(db, user_id).week_start
+    first_day = start_of_week(today, week_start) - timedelta(weeks=11)
+    # Weeks count cardio too, as on the member's own Home; it is shared together with workouts.
+    cardio_dates = db.scalars(
+        select(CardioSession.session_date).where(is_cardio_of(user_id)).distinct()
     )
     split = saved_training_split(db, user_id)
     shared_split = split_read(db, user_id, split, today) if split and split.enabled else None
@@ -1169,6 +1181,9 @@ def shared_consistency(db: Session, user_id: str) -> SharedConsistencyRead:
     return SharedConsistencyRead(
         heatmap=heatmap,
         current_streak=streak,
+        week_streak=week_streak(
+            {*(row.workout_date for row in workout_rows), *cardio_dates}, today, week_start
+        ),
         training_days=sum(first_day <= day <= today for day in dates),
         workout_types=catalog,
         training_split=shared_split,

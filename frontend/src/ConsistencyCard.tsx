@@ -1,28 +1,45 @@
 import { useId, type ReactNode } from 'react';
 import { averagePerWeek, CONSISTENCY_WEEKS } from './consistencyWeeks';
+import { HelpPopup } from './HelpPopup';
 import { Icon } from './Icon';
 import { PendingValue } from './PendingValue';
+import type { WeekStreak } from './types';
+import { WEEK_STREAK_RULE, weekStreakStat } from './weekStreak';
 
-/** Streak, training days and the weekly average, above a training calendar. */
+/** The weekly streak (once there is one), training days and average, above a training calendar. */
 export function ConsistencyStats({
   streak,
+  own,
   trainingDays,
   weeks = CONSISTENCY_WEEKS,
 }: {
-  streak: number;
+  streak: WeekStreak | null | undefined;
+  /** Your own streak says what counts, behind a "?". */
+  own: boolean;
   /** Null while the workouts it counts are still on their way. */
   trainingDays: number | null;
   /** Weeks the average covers: fewer than twelve while training started recently. */
   weeks?: number;
 }) {
+  const shown = weekStreakStat(streak);
   return (
     <div className="consistency-stats">
-      <div>
-        <span>Streak</span>
-        <b>
-          {streak} {streak === 1 ? 'day' : 'days'}
-        </b>
-      </div>
+      {shown && (
+        <div>
+          <span>
+            {shown.label}
+            {own && (
+              <HelpPopup title="Weekly streak">
+                <p>{WEEK_STREAK_RULE}</p>
+              </HelpPopup>
+            )}
+          </span>
+          <b>
+            {shown.weeks} <small>weeks</small>
+          </b>
+          {shown.best !== null && <small>Best {shown.best}</small>}
+        </div>
+      )}
       <div>
         <span>Training days</span>
         <b>{trainingDays ?? <PendingValue />}</b>
@@ -38,12 +55,14 @@ export function ConsistencyStats({
 /** A profile's training calendar, under its totals. Home's is the calendar side of WeekCard. */
 export function ConsistencyCard({
   streak,
+  own,
   trainingDays,
   weeks,
   children,
   onOpenSplits,
 }: {
-  streak: number;
+  streak: WeekStreak | null | undefined;
+  own: boolean;
   trainingDays: number | null;
   weeks?: number;
   children: ReactNode;
@@ -63,7 +82,7 @@ export function ConsistencyCard({
           )}
         </div>
       </header>
-      <ConsistencyStats streak={streak} trainingDays={trainingDays} weeks={weeks} />
+      <ConsistencyStats streak={streak} own={own} trainingDays={trainingDays} weeks={weeks} />
       {children}
     </section>
   );

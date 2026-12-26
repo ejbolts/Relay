@@ -102,8 +102,9 @@ import {
   nudgedBodyweightKg,
   quickCheckInEntry,
   validBodyFat,
-  weekSummary,
+  weekCounts,
 } from './homeStats';
+import { weekStreakLabel } from './weekStreak';
 
 export function PageHeader({
   eyebrow,
@@ -743,16 +744,17 @@ export function TodayScreen({
     ),
     'this-week': thisWeek ? (
       <WeekCard
-        summary={weekSummary(folds, {
+        counts={weekCounts(folds, {
           workouts: workoutsPending ? null : workoutsThisWeek,
           cardio: workoutsPending ? null : cardioSessionsThisWeek,
-          streak: data?.current_streak ?? 0,
         })}
+        streak={weekStreakLabel(data?.week_streak)}
         week={thisWeek}
         calendar={
           <>
             <ConsistencyStats
-              streak={data?.current_streak ?? 0}
+              streak={data?.week_streak}
+              own
               trainingDays={workoutsPending ? null : trainingDays}
               weeks={consistencyWeeks(data?.history?.first_workout_date, today)}
             />
