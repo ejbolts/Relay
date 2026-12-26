@@ -1,0 +1,28 @@
+diff --git a/backend/tests/test_profile_unlocks.py b/backend/tests/test_profile_unlocks.py
+index 9b502c4a..4a290aca 100644
+--- a/backend/tests/test_profile_unlocks.py
++++ b/backend/tests/test_profile_unlocks.py
+@@ -192,3 +192,23 @@ def test_unlock_celebrations_migration_adds_and_removes_its_columns():
+         for table in ("profile_border_unlocks", "profile_badge_unlocks"):
+             columns = {column["name"] for column in inspect(connection).get_columns(table)}
+             assert "celebrated_at" not in columns
++
++
++def test_delayed_seen_does_not_hide_a_border_earned_again(client):
++    celebrate_from(client, day(-1))
++    set_sex(client, "male")
++    key = "bench-club-1"
++    sets = [{"weight_kg": 45, "reps": 1}]
++    first = workout(client, day(0), BENCH, sets)
++    shown = unlocks(client)[0]
++    assert shown["key"] == key
++    # Hold the first device's request while another device replaces the workout.
++    pending = {"account": client.user["id"], "borders": [key], "badges": []}
++    client.delete(f"/api/workouts/{first['id']}").raise_for_status()
++    assert unlocks(client) == []
++    workout(client, day(1), BENCH, sets)
++    again = unlocks(client)
++    assert [item["key"] for item in again] == [key]
++    assert again[0]["unlocked_on"] != shown["unlocked_on"]
++    client.post("/api/profile/unlocks/seen", json=pending).raise_for_status()
++    assert unlocks(client) == again
