@@ -101,3 +101,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 26 Dec 02:05 UTC #757 (573af759) and #758 (a27faccf) green, lead told, check-in cancelled. Nothing open.
 - 26 Dec 03:26 UTC owner asked: fix three shaky native tests. Branch feature/steady-mobile-tests 0dcfae9c, worktree wt/steady-tests, review running, text pr/steady-tests.md, then open PR + tell lead
 - 26 Dec 03:58 UTC #759 (three tests, edff492e) green. #733 finding: branch feature/cardio-only-home 9a75b33a, text pr/cardio-only.md, review running (servers 8131/8132 mine), then PR + lead
+- 26 Dec 04:21 UTC DONE: #761 (cardio-only Home, head 58029dc4, after #733 and #760) green; #759 (three tests, edff492e) green, needs nothing first. #760 vs all others: only conflict is backend/tests/test_workout_reminders.py. Sync fault from the #759 review = already fixed by #719. Servers stopped, base-733 and all-together removed. Nothing left to do unless Astra/lead/owner send something.
