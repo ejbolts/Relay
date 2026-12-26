@@ -27,7 +27,7 @@ export interface CelebrationQueue {
   /** Celebrations left out past the limit; they wait in the Collection. */
   more: number;
   /** Every unlock in the queue, shown or left out, to mark seen. */
-  seen: { borders: string[]; badges: string[] };
+  seen: SeenUnlocks;
 }
 
 /**
@@ -50,10 +50,19 @@ export const celebrationUnlocks = (item: Celebration): ProfileUnlock[] => [
   ...item.also,
 ];
 
-/** The keys of these unlocks, as the server is told about them. */
-export const unlockKeys = (unlocks: ShownUnlock[]): CelebrationQueue['seen'] => ({
+/** What the server is told about unlocks that were shown. */
+export interface SeenUnlocks {
+  /** Their keys alone, for a server from before `unlocks`. */
+  borders: string[];
+  badges: string[];
+  /** Each with the day it was earned, so that one earned again since is still celebrated. */
+  unlocks: ShownUnlock[];
+}
+
+export const seenUnlocks = (unlocks: ShownUnlock[]): SeenUnlocks => ({
   borders: unlocks.filter((unlock) => unlock.kind === 'border').map((unlock) => unlock.key),
   badges: unlocks.filter((unlock) => unlock.kind === 'badge').map((unlock) => unlock.key),
+  unlocks: unlocks.map(({ kind, key, unlocked_on }) => ({ kind, key, unlocked_on })),
 });
 
 /**
@@ -109,7 +118,7 @@ export function celebrationQueue(
   return {
     items: shown,
     more: items.length - shown.length,
-    seen: unlockKeys(unlocks),
+    seen: seenUnlocks(unlocks),
   };
 }
 

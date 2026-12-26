@@ -20,7 +20,7 @@ import {
   alsoUnlockedLabel,
   celebrationQueue,
   celebrationUnlocks,
-  unlockKeys,
+  seenUnlocks,
   withoutUnlocks,
   type Celebration,
   type CelebrationGrade,
@@ -323,7 +323,7 @@ export function UnlockCelebrations({
     if (!shown.length || telling.current === keys) return;
     telling.current = keys;
     try {
-      await api.markUnlocksSeen({ ...unlockKeys(shown), account: owner });
+      await api.markUnlocksSeen({ ...seenUnlocks(shown), account: owner });
       writeShownUnlocks(owner, withoutUnlocks(readShownUnlocks(owner), shown));
     } catch {
       // Still noted on this device: the next check leaves them out and tells the server then.

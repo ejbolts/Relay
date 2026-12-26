@@ -7,8 +7,10 @@ import {
   alsoUnlockedLabel,
   celebrationQueue,
   moreRewardsLabel,
+  seenUnlocks,
   withoutUnlocks,
   type CelebrationGrade,
+  type ShownUnlock,
 } from './profileUnlocks';
 import { readShownUnlocks, writeShownUnlocks } from './shownUnlocks';
 import { ToastProvider, useToast, type ToastApi } from './Toast';
@@ -355,18 +357,21 @@ describe('UnlockCelebrations', () => {
 
   /** A server holding `earned`: it lists what it has not been told about yet. */
   function serverWith(earned: ProfileUnlock[]) {
-    const seen = new Set<string>();
+    const seen: ShownUnlock[] = [];
     const unlocks = vi.spyOn(api, 'profileUnlocks').mockImplementation(async () => ({
-      unlocks: earned.filter((unlock) => !seen.has(`${unlock.kind}:${unlock.key}`)),
+      unlocks: withoutUnlocks(earned, seen),
     }));
     const markSeen = vi
       .spyOn(api, 'markUnlocksSeen')
-      .mockImplementation(async ({ borders, badges }) => {
-        for (const key of borders) seen.add(`border:${key}`);
-        for (const key of badges) seen.add(`badge:${key}`);
-      });
+      .mockImplementation(async ({ unlocks: shown }) => void seen.push(...shown));
     return { unlocks, markSeen };
   }
+
+  /** What the server hears about these unlocks. */
+  const told = (unlocks: ProfileUnlock[], account = 'sample') => ({
+    ...seenUnlocks(unlocks),
+    account,
+  });
 
   const single = (index: number) => border({ key: `single-${index}`, name: `Single ${index}` });
   const singles = (count: number) => Array.from({ length: count }, (_, index) => single(index));
@@ -425,6 +430,11 @@ describe('UnlockCelebrations', () => {
     expect(markSeen).toHaveBeenCalledWith({
       borders: ['bench-club-2', 'bench-club-1'],
       badges: [],
+      unlocks: [bench(2, 'rare'), bench(1, 'common')].map(({ kind, key, unlocked_on }) => ({
+        kind,
+        key,
+        unlocked_on,
+      })),
       account: 'sample',
     });
     expect(readShownUnlocks('sample')).toEqual([]);
@@ -642,11 +652,7 @@ describe('UnlockCelebrations', () => {
       await wait(1000);
       await press(button('Next')!);
       await setVisibility('hidden');
-      expect(markSeen).toHaveBeenCalledExactlyOnceWith({
-        borders: ['single-0', 'single-1'],
-        badges: [],
-        account: 'sample',
-      });
+      expect(markSeen).toHaveBeenCalledExactlyOnceWith(told([single(0), single(1)]));
 
       await reload();
       await setVisibility('visible');
@@ -657,11 +663,7 @@ describe('UnlockCelebrations', () => {
       await press(button('Next')!);
       await press(button('Done')!);
       expect(markSeen).toHaveBeenCalledTimes(2);
-      expect(markSeen).toHaveBeenLastCalledWith({
-        borders: ['single-2', 'single-3'],
-        badges: [],
-        account: 'sample',
-      });
+      expect(markSeen).toHaveBeenLastCalledWith(told([single(2), single(3)]));
     });
 
     it('leaves out what the server never heard about, and tells it with the rest', async () => {
@@ -696,11 +698,7 @@ describe('UnlockCelebrations', () => {
       await wait(1000);
       expect(dialog()).toBeNull();
       expect(markSeen).toHaveBeenCalledTimes(2);
-      expect(markSeen).toHaveBeenLastCalledWith({
-        borders: ['single-0'],
-        badges: [],
-        account: 'sample',
-      });
+      expect(markSeen).toHaveBeenLastCalledWith(told([single(0)]));
       expect(readShownUnlocks('sample')).toEqual([]);
     });
   });
@@ -720,11 +718,7 @@ describe('UnlockCelebrations', () => {
     markSeen.mockRejectedValueOnce(new ApiError('Not signed in', 'unlocks_account_mismatch', 409));
     await press(button('Next')!);
     await press(button('Done')!);
-    expect(markSeen).toHaveBeenCalledExactlyOnceWith({
-      borders: ['single-0', 'single-1'],
-      badges: [],
-      account: 'other',
-    });
+    expect(markSeen).toHaveBeenCalledExactlyOnceWith(told([single(0), single(1)], 'other'));
     expect(readShownUnlocks('other')).toHaveLength(2);
     expect(readShownUnlocks('sample')).toHaveLength(2);
   });
@@ -755,7 +749,7 @@ describe('UnlockCelebrations', () => {
     await wait(5000);
     expect(unlocks).not.toHaveBeenCalled();
     // The phone celebrated it.
-    await markSeen({ borders: ['single-0'], badges: [], account: 'sample' });
+    await markSeen(told([single(0)]));
     await act(async () => document.dispatchEvent(new Event(event)));
     await wait(1000);
     expect(unlocks).toHaveBeenCalledTimes(1);
@@ -793,6 +787,29 @@ describe('UnlockCelebrations', () => {
     expect(dialog()).toBeNull();
   });
 
+  it.each([
+    ['border', (unlocked_on: string) => border({ key: 'club', name: 'Club', unlocked_on })],
+    ['badge', (unlocked_on: string) => badge({ key: 'first-pr', name: 'PR', unlocked_on })],
+  ])('celebrates a %s earned again, and names only the new day', async (_, earnedOn) => {
+    const [first, again] = [earnedOn('2026-12-01'), earnedOn('2026-12-03')];
+    const { markSeen } = serverWith([first]);
+    markSeen.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await show(<Harness revision="r1" ready />);
+    await wait(1000);
+    await press(button('Done')!);
+    // Shown offline: the server hasn't heard of it when the training is deleted and done again.
+    expect(markSeen).toHaveBeenLastCalledWith(told([first]));
+    expect(readShownUnlocks('sample')).toHaveLength(1);
+
+    vi.spyOn(api, 'profileUnlocks').mockResolvedValue({ unlocks: [again] });
+    await show(<Harness revision="r2" ready />);
+    await wait(1000);
+    expect(name()).toBe(again.name);
+    await press(button('Done')!);
+    expect(markSeen).toHaveBeenCalledTimes(2);
+    expect(markSeen).toHaveBeenLastCalledWith(told([again]));
+  });
+
   it('names the account, in a request that outlives the page', async () => {
     vi.spyOn(api, 'profileUnlocks').mockResolvedValue({ unlocks: [single(0)] });
     const fetched = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
@@ -808,6 +825,7 @@ describe('UnlockCelebrations', () => {
     expect(JSON.parse(String(init?.body))).toEqual({
       borders: ['single-0'],
       badges: [],
+      unlocks: [{ kind: 'border', key: 'single-0', unlocked_on: single(0).unlocked_on }],
       account: 'sample',
     });
   });
