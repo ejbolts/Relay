@@ -8,7 +8,7 @@ Can be merged on its own, in any order. Planned as [C1 in the review's change li
 
 The streak counted days in a row, so every rest day ended it. Somebody who trains Monday, Wednesday and Friday, week after week, always saw "1 day". Of 15 sample people who train, 3 had a streak at all.
 
-**It now counts weeks.** One workout or cardio session keeps a week, and two weeks off in any eight are allowed, for a holiday or an illness.
+**It now counts weeks.** One workout or cardio session keeps a week. Once a streak starts, you can miss up to two of the seven weeks before each one that counts, for a holiday or an illness.
 
 - Home's week card says "12-week streak", from two weeks on.
 - Home's calendar and profiles show the streak, and "Best 32" beside it when an earlier one was longer. Nobody sees a zero.
