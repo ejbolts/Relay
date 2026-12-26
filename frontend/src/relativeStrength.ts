@@ -112,15 +112,16 @@ export function loadRatio(
 
 /**
  * One value for a weight, however it was entered. An import rounds pounds to grams and typing them
- * doesn't, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other: both count as
- * typed. Weights on a quarter kilogram are kilograms and stay as they are. 167 lb comes within a
- * gram of one, so both its forms count as 75.75 kg. The server's `typed_weight` is the same.
+ * doesn't, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other: half pounds
+ * count as typed and anything else to the gram. A weight that rounds to a quarter kilogram counts
+ * as that, since it can be kilograms: 167 lb rounds to 75.75 kg. The server's `typed_weight` is the
+ * same.
  */
 export function typedWeight(kg: number): number {
   const grams = Math.round(kg * 1000) / 1000;
   if ((grams * 4) % 1 === 0) return grams;
   const typed = Math.round(kg * KG_TO_LB * 2) / 2 / KG_TO_LB;
-  return Math.round(typed * 1000) / 1000 === kg ? typed : kg;
+  return Math.round(typed * 1000) / 1000 === grams ? typed : grams;
 }
 
 /**
@@ -151,7 +152,8 @@ export function estimatedMax(
  * Estimated 1RM / bodyweight: what relative strength records compare, as the server works it out.
  * Epley for 1-30 reps; other sets have none. A bodyweight exercise lifts the body plus its logged
  * (added) weight, so 9 pull-ups beat 8 at the same bodyweight. Help on an assisted one is a
- * negative weight (see countedWeight); as much as the body, no ratio.
+ * negative weight (see countedWeight); as much as the body, no ratio. The body weight too counts
+ * the same however it was entered.
  */
 export function strengthForSize(
   weight: number | null | undefined,
@@ -160,8 +162,9 @@ export function strengthForSize(
   bodyweightExercise = false,
 ): number | null {
   if (weight == null || reps == null || reps < 1 || reps > 30) return null;
-  const load = bodyweightExercise && bodyweight != null ? weight + bodyweight : weight;
-  return relativeStrength(load * (1 + reps / 30), bodyweight);
+  const body = bodyweight == null ? null : typedWeight(bodyweight);
+  const load = bodyweightExercise && body !== null ? weight + body : weight;
+  return relativeStrength(load * (1 + reps / 30), body);
 }
 
 export function bodyweightContext(

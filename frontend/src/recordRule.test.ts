@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import cases from './recordRuleCases.json';
-import { countedWeight, loadKind, typedWeight } from './relativeStrength';
+import { countedWeight, loadKind, strengthForSize, typedWeight } from './relativeStrength';
 import type { Exercise, ExerciseHistoryBaseline, TrackedWorkout } from './types';
 import type { WorkoutDraftMovement } from './workoutMovements';
 import {
@@ -144,10 +144,13 @@ describe('which sets can be a record', () => {
     for (let kg = 0; kg <= 400; kg += 0.25) expect(typedWeight(kg)).toBe(kg);
   });
 
-  it('gives every half pound one value, typed or imported, and never two weights the same', () => {
+  it.each([
+    ['half', 2, 2000],
+    ['tenth', 10, 500],
+  ])('gives every %s pound one value, typed or imported, and each its own', (_, parts, most) => {
     const values = [];
-    for (let pounds = 0.5; pounds <= 2000; pounds += 0.5) {
-      const typed = weightToKg(pounds, 'lb');
+    for (let step = 1; step <= most * parts; step += 1) {
+      const typed = weightToKg(step / parts, 'lb');
       const value = typedWeight(typed);
       expect(typedWeight(Math.round(typed * 1000) / 1000)).toBe(value);
       expect(Math.abs(value - typed)).toBeLessThan(0.00051);
@@ -156,6 +159,17 @@ describe('which sets can be a record', () => {
     expect(new Set(values).size).toBe(values.length);
     // On a quarter kilogram to the gram, so it can't be told from kilograms.
     expect(typedWeight(weightToKg(167, 'lb'))).toBe(75.75);
+  });
+
+  it('reads the body weight in the same way', () => {
+    for (let pounds = 100; pounds <= 300; pounds += 0.5) {
+      const typed = weightToKg(pounds, 'lb');
+      const imported = Math.round(typed * 1000) / 1000;
+      for (const body of [false, true])
+        expect(strengthForSize(27.5, 8, imported, body)).toBe(
+          strengthForSize(27.5, 8, typed, body),
+        );
+    }
   });
 });
 

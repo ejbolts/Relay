@@ -67,14 +67,14 @@ def is_assisted(name: str, equipment: str | None) -> bool:
 
 def typed_weight(kg: float) -> float:
     """One value for a weight, however it was entered. An import rounds pounds to grams and typing
-    them does not, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other: both
-    count as typed. Weights on a quarter kilogram are kilograms and stay as they are. 167 lb comes
-    within a gram of one, so both its forms count as 75.75 kg."""
+    them does not, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other: half
+    pounds count as typed and anything else to the gram. A weight that rounds to a quarter kilogram
+    counts as that, since it can be kilograms: 167 lb rounds to 75.75 kg."""
     grams = floor(kg * 1000 + 0.5) / 1000
     if not grams * 4 % 1:
         return grams
     typed = floor(kg * KG_TO_LB * 2 + 0.5) / 2 / KG_TO_LB
-    return typed if floor(typed * 1000 + 0.5) / 1000 == kg else kg
+    return typed if floor(typed * 1000 + 0.5) / 1000 == grams else grams
 
 
 class BodyLoad(NamedTuple):
@@ -113,9 +113,11 @@ def strength_for_size(
     Epley, as everywhere else, for 1-30 reps; other sets have no ratio. A bodyweight exercise
     lifts the body plus its logged (added) weight, so 9 pull-ups beat 8 at the same bodyweight.
     Help on an assisted one is a negative weight (see BodyLoad); as much as the body, no ratio.
+    The body weight too counts the same however it was entered.
     """
     if weight is None or reps is None or reps < 1 or reps > 30:
         return None
+    bodyweight = None if bodyweight is None else typed_weight(bodyweight)
     load = weight + bodyweight if bodyweight_exercise and bodyweight is not None else weight
     return relative_strength(load * (1 + reps / 30), bodyweight)
 

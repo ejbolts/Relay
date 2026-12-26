@@ -232,6 +232,12 @@ def test_pounds_on_a_quarter_kilogram_are_no_record_over_themselves(client):
     log(client, START, {"Sample Press": (167 / 2.2046226218, 8)})
     import_csv(client, f"{START + timedelta(days=1)},Sample Press,,167,8,,,,FALSE\n")
     assert record_values(client) == {}
+    # 44.1 lb, finer than half pounds, is no record over itself either.
+    make(client, "Sample Row")
+    import_csv(client, f"{START},Sample Row,,44.1,8,,,,FALSE\n")
+    log(client, START + timedelta(days=1), {"Sample Row": (44.1 / 2.2046226218, 8)})
+    import_csv(client, f"{START + timedelta(days=2)},Sample Row,,44.1,8,,,,FALSE\n")
+    assert record_values(client) == {}
     # Half a pound more is one.
     more = log(client, START + timedelta(days=2), {"Sample Press": (167.5 / 2.2046226218, 8)})
     assert set(record_values(client)) == {more}
@@ -244,6 +250,30 @@ def test_a_badge_from_pounds_on_a_quarter_kilogram_is_kept(client):
     assert record_values(client) == {}
     assert "first-pr" not in badges(client)
     as_before_the_rule(client, ("Sample Press", again))
+    start_server()
+    assert record_values(client) == {}
+    assert badges(client)["first-pr"] == str(START + timedelta(days=1))
+
+
+def test_the_same_body_weight_in_pounds_is_no_record_over_itself(client):
+    # 60 lb x 8 at 131 lb, imported with its body weight and then typed on a day with a weigh-in.
+    import_csv(client, f"{START},Sample Press,,60,8,,131,,FALSE\n")
+    weigh_in(client, START + timedelta(days=1), 131 / 2.2046226218)
+    log(client, START + timedelta(days=1), {"Sample Press": (60 / 2.2046226218, 8)})
+    assert record_values(client) == {}
+    # Half a pound lighter is stronger for its size.
+    weigh_in(client, START + timedelta(days=2), 130.5 / 2.2046226218)
+    lighter = log(client, START + timedelta(days=2), {"Sample Press": (60 / 2.2046226218, 8)})
+    assert set(record_values(client)) == {lighter}
+
+
+def test_a_server_that_ran_the_rule_before_this_one_keeps_its_awards_too(client):
+    import_csv(client, f"{START},Sample Press,,619.5,9,,,,FALSE\n")
+    again = log(client, START + timedelta(days=1), {"Sample Press": (619.5 / 2.2046226218, 9)})
+    as_before_the_rule(client, ("Sample Press", again))
+    with SessionLocal() as db:
+        db.add(ServerSetting(key="record_rule_since", value="2026-01-01T00:00:00+00:00"))
+        db.commit()
     start_server()
     assert record_values(client) == {}
     assert badges(client)["first-pr"] == str(START + timedelta(days=1))

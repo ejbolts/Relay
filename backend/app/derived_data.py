@@ -38,8 +38,9 @@ from .training_metrics import rebuild_personal_records
 logger = logging.getLogger(__name__)
 
 FINGERPRINT_KEY = "derived_data_fingerprint"
-# When this server first ran the present record rule.
-RECORD_RULE_KEY = "record_rule_since"
+# When this server first ran the present record rule. A changed rule takes a new key, so the first
+# start with it keeps the awards of the one before, whichever that was.
+RECORD_RULE_KEY = "record_rule_2_since"
 APP_DIR = Path(__file__).resolve().parent
 
 
