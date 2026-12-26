@@ -10,6 +10,7 @@ import {
   readBorders,
   readUnlocks,
   reconcile,
+  unlockId,
   wear,
 } from './awards';
 import { cardioOverview } from './cardio';
@@ -63,10 +64,7 @@ function profileWrite(account: Account, method: string, parts: string[], body: R
       account.touch();
       return readBadges(account);
     case 'POST unlocks':
-      account.db.awards.seen.push(
-        ...(body.borders ?? []).map((item: string) => `border:${item}`),
-        ...(body.badges ?? []).map((item: string) => `badge:${item}`),
-      );
+      account.db.awards.seen.push(...body.unlocks.map(unlockId));
       return null;
     case 'DELETE photo':
       Object.assign(account.me, { profile_photo_url: null });

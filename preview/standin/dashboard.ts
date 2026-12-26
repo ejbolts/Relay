@@ -308,7 +308,7 @@ export function streakOf(days: string[], today: string): number {
   return streak;
 }
 
-/** Weeks trained in a row, with two of any eight off: week_streak.py. */
+/** Weeks trained in a row; up to two of the seven before each one can be off: week_streak.py. */
 export function weekStreak(account: Account, today: string): Row {
   const start = startOfWeek(today, account.db.preferences.week_start);
   const days = [

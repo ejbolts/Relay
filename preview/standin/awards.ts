@@ -979,6 +979,9 @@ const pinnedRead = (badges: Row[], pinned: string[]) =>
     return { key, name, kind, requirement: text, family, tier, earned_on };
   });
 
+/** One earned on another day is another unlock. */
+export const unlockId = (item: Row) => `${item.kind}:${item.key}:${item.unlocked_on}`;
+
 export function readUnlocks(account: Account): Row {
   const { awards } = account.db;
   const seen = new Set<string>(awards.seen);
@@ -986,13 +989,12 @@ export function readUnlocks(account: Account): Row {
   const badges = new Map<string, Row>(readBadges(account).badges.map((item: Row) => [item.key, item]));
   const captured = account.db.unlocks.unlocks.filter(
     (item: Row) =>
-      !seen.has(`${item.kind}:${item.key}`) &&
       !awards.met[`${item.kind}:${item.key}`] &&
       (item.kind === 'border' ? borders.get(item.key)?.unlocked : badges.get(item.key)?.earned_on),
   );
   const since = maxDay(account.db.celebrations_since, addDays(account.today(), -30));
   const fresh = Object.entries(awards.met as Record<string, string>)
-    .filter(([id, day]) => !seen.has(id) && day >= since)
+    .filter(([, day]) => day >= since)
     .map(([id, day]) => {
       const [kind, key] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
       const item = (kind === 'border' ? borders.get(key) : badges.get(key)) as Row;
@@ -1009,9 +1011,10 @@ export function readUnlocks(account: Account): Row {
       };
     });
   return {
-    unlocks: [...captured, ...fresh].sort(
-      (a, b) => byText(a.unlocked_on, b.unlocked_on) || byText(a.kind, b.kind) || byText(a.key, b.key),
-    ),
+    unlocks: [...captured, ...fresh]
+      // Without a day: seen in a preview saved before 26 December.
+      .filter((item) => !seen.has(unlockId(item)) && !seen.has(`${item.kind}:${item.key}`))
+      .sort((a, b) => byText(a.unlocked_on, b.unlocked_on) || byText(a.kind, b.kind) || byText(a.key, b.key)),
   };
 }
 

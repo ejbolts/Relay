@@ -373,7 +373,9 @@ def main():
         if q['base'] != 'develop':
             print(f"#{q['n']} goes into {q['base']}, not develop: left out")
             continue
-        here = git('rev-parse', '--verify', '-q', f"origin/{q['ref']}", ok=(0, 1))[1].strip()
+        # LOCAL=1: commits of a local branch that are not pushed yet count too (only when they build on origin's).
+        side = 'refs/heads/' if os.environ.get('LOCAL') and subprocess.run(['git', '-C', REPO, 'merge-base', '--is-ancestor', f"origin/{q['ref']}", f"refs/heads/{q['ref']}"], capture_output=True).returncode == 0 else 'refs/remotes/origin/'
+        here = git('rev-parse', '--verify', '-q', f"{side}{q['ref']}", ok=(0, 1))[1].strip()
         if here != q['sha']:
             print(f"#{q['n']}: GitHub has {q['sha'][:8]}, here is {here[:8] or 'nothing'}; using what is here")
         pulls[q['n']] = {'sha': here or q['sha'], 'ref': q['ref'], 'needs': needs_from_text(q['body'])}
