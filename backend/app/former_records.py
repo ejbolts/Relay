@@ -52,7 +52,7 @@ def read_records(value: object) -> list[StrengthRecords]:
     """Kept records as stored, without anything of another shape (an archive's)."""
     try:
         found = json.loads(value) if isinstance(value, str) else None
-    except ValueError:
+    except (ValueError, RecursionError):
         return []
     return [
         {
