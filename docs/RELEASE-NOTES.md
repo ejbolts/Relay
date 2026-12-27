@@ -53,6 +53,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Slow starts:** When a workout starts before your latest one has loaded, the exercises you haven't touched fill in soon after it arrives, instead of staying empty or out of date.
 - **Splits:** Edit split opens the split you use, and a new split can be saved and started together.
 - **Split editor and Settings:** A long workout type no longer pushes the set and move buttons off the screen, exercise names and their muscles show in full, and button labels in Settings stay on one line.
+- **Reordering exercises:** During a workout, an exercise's menu has Reorder exercises instead of Move earlier and Move later: drag each exercise by its handle. Long names take two lines.
 - **Unsaved changes:** Leaving the split editor, an exercise's note or a workout's name asks before your changes are lost, and a new choice of who can see your profile says that it waits for you to confirm.
 - **Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.
 - **Two devices:** Sets you log on one device while it's offline are kept when you finish the workout on another. Relay lists what only one of them has and asks which version to keep.
