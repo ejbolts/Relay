@@ -8,6 +8,7 @@ import {
   type AuthFormValues,
   type AuthMode,
 } from './authRules';
+import { UNREACHABLE_TEXT } from './requestErrors';
 import type { AuthConfig, User } from './types';
 
 export {
@@ -34,7 +35,7 @@ export function isNetworkFailure(reason: unknown): boolean {
 /** Friendly, specific copy for each error code the auth and profile endpoints can return. */
 export function authErrorMessage(reason: unknown): string {
   if (isNetworkFailure(reason)) {
-    return 'Cannot reach the server. Check your connection and try again.';
+    return UNREACHABLE_TEXT;
   }
   if (reason instanceof ApiError) return authErrorText(reason);
   return reason instanceof Error ? reason.message : 'Something went wrong. Try again.';
@@ -54,10 +55,10 @@ export type AuthSubmitResult =
     }
   | {
       ok: false;
+      /** The server's error code; none when the form itself was not ready to send. */
+      code?: string;
       message: string;
       fieldErrors: AuthFieldErrors;
-      /** The server wants an invite code even though the config said it did not. */
-      needsInviteCode: boolean;
     };
 
 /** Validates the form, calls the matching endpoint, and turns any failure into display copy. */
@@ -73,7 +74,6 @@ export async function submitAuthForm(
       ok: false,
       message: 'Fix the highlighted fields and try again.',
       fieldErrors,
-      needsInviteCode: false,
     };
   }
   try {
@@ -92,9 +92,9 @@ export async function submitAuthForm(
     const code = reason instanceof ApiError ? reason.code : '';
     return {
       ok: false,
+      code,
       message: authErrorMessage(reason),
       fieldErrors: registrationFieldErrors(code),
-      needsInviteCode: code === 'invalid_invite_code',
     };
   }
 }

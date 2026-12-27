@@ -60,7 +60,7 @@ describe('authErrorMessage', () => {
   it('falls back to the server message for unknown client errors', () => {
     expect(authErrorMessage(new ApiError('Nope', 'something_else', 400))).toBe('Nope');
     expect(authErrorMessage(new ApiError('Boom', 'internal', 500))).toContain(
-      'server had a problem',
+      'went wrong on our side (500)',
     );
   });
 });
@@ -183,7 +183,7 @@ describe('submitAuthForm', () => {
     });
   });
 
-  it('flags the username when taken and asks for an invite code when it is rejected', async () => {
+  it('flags the field that registering refused', async () => {
     const taken = endpoints({
       register: vi.fn().mockRejectedValue(new ApiError('x', 'username_taken', 409)),
     });
@@ -204,7 +204,7 @@ describe('submitAuthForm', () => {
     });
     expect(await submitAuthForm('create-account', values, open, rejected)).toMatchObject({
       ok: false,
-      needsInviteCode: true,
+      code: 'invalid_invite_code',
       fieldErrors: { inviteCode: expect.any(String) },
     });
   });

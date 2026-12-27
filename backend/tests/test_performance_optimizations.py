@@ -213,10 +213,13 @@ def test_notifications_and_comments_batch_queries_and_preserve_visibility(
     assert len(comments_res.json()["items"]) == 20
     assert comment_counter.count <= 20, f"Expected <=20 SQL queries, got {comment_counter.count}"
 
-    # Revoking access (friend goes private) immediately hides all their comment notices.
+    # A friend going private doesn't take back what they wrote on the owner's workout: the owner
+    # must be able to see and delete it (test_comment_visibility.py). A block hides it at once.
     with SessionLocal() as db:
         db.get(ProfileSharing, friend_id).visibility = "private"
         db.commit()
+    assert len(client.get("/api/sharing/notifications").json()["comments"]) == 20
+    assert client.post(f"/api/sharing/blocks/{friend_id}").status_code == 204
     hidden_notices = client.get("/api/sharing/notifications").json()
     assert hidden_notices["comments"] == []
 

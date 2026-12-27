@@ -10,6 +10,29 @@ export interface SetEntryValues {
   referenceWeightKg: number | null;
   originalReps?: number | null;
   skipHighRepWarning?: boolean;
+  /** The most reps the lifter usually does of this exercise (`usualExerciseReps`), when known. */
+  usualReps?: number | null;
+}
+
+/** More reps than this in a set are asked about, unless they are usual for the exercise. */
+const HIGH_REPS = 20;
+/** How far above the usual reps a set may go before it looks like a typing slip. */
+const UNUSUAL_REPS_FACTOR = 1.5;
+/** Enough sessions to know both days of a heavy and a light one, or a rotation of three. */
+const USUAL_REPS_SESSIONS = 3;
+
+/**
+ * The most reps logged in one set of an exercise, in this workout or its last few sessions
+ * (newest first). Null when none are known.
+ */
+export function usualExerciseReps(
+  sets: Array<{ completed: boolean; reps: number | null }>,
+  sessions: Array<{ sets: Array<{ completed: boolean; reps: number | null }> }>,
+): number | null {
+  const reps = [sets, ...sessions.slice(0, USUAL_REPS_SESSIONS).map((session) => session.sets)]
+    .flat()
+    .flatMap((item) => (item.completed && item.reps !== null ? [item.reps] : []));
+  return reps.length ? Math.max(...reps) : null;
 }
 
 export function isUnusuallyHighWeight(
@@ -25,13 +48,21 @@ export function isUnusuallyHighWeight(
 }
 
 export function unusualSetEntryWarning(
-  { reps, weightKg, referenceWeightKg, originalReps, skipHighRepWarning }: SetEntryValues,
+  {
+    reps,
+    weightKg,
+    referenceWeightKg,
+    originalReps,
+    skipHighRepWarning,
+    usualReps = null,
+  }: SetEntryValues,
   weightUnit: WeightUnit = 'kg',
 ): SetEntryWarning | null {
   const highReps =
     !skipHighRepWarning &&
     reps !== null &&
-    reps > 20 &&
+    reps > HIGH_REPS &&
+    reps > (usualReps ?? 0) * UNUSUAL_REPS_FACTOR &&
     (originalReps === undefined || reps !== originalReps);
   const highWeight = isUnusuallyHighWeight(weightKg, referenceWeightKg);
 

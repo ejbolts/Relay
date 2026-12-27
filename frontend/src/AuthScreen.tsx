@@ -1,21 +1,14 @@
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
   DEFAULT_AUTH_CONFIG,
-  MIN_PASSWORD_LENGTH,
   submitAuthForm,
   type AuthFieldErrors,
   type AuthMode,
 } from './authForm';
-import { SIGNUP_NAME_HELP, SIGNUP_USERNAME_HELP } from './authRules';
 import { AuthBrand } from './AuthBrand';
+import { AuthField, Spinner } from './AuthField';
+import { advanceOnEnter, describedBy } from './authFields';
+import { CreateAccountForm } from './CreateAccountForm';
 import { ForgotPasswordDialog } from './ForgotPasswordDialog';
 import { ForgotUsernameDialog } from './ForgotUsernameDialog';
 import { queueHomeScreenGuide } from './homeScreenGuideState';
@@ -25,6 +18,7 @@ import { motionReduced } from './motion';
 import { PasswordInput } from './PasswordInput';
 import { requestPhonePushPermissionFromTap } from './push';
 import { SampleProfileDialog } from './SampleProfileDialog';
+import { newSignup, usernameToSignInWith } from './signupRules';
 import type { AuthConfig, User } from './types';
 
 interface AuthScreenProps {
@@ -68,77 +62,6 @@ function brandMarkExit(shift: number): Keyframe[] {
   ];
 }
 
-function Spinner() {
-  return <span className="auth-spinner" aria-hidden="true" />;
-}
-
-function AuthField({
-  id,
-  label,
-  error,
-  hint,
-  help,
-  labelAction,
-  children,
-}: {
-  id: string;
-  label: string;
-  error?: string;
-  hint?: string;
-  /** A short explanation shown under the label when its ? button is tapped. */
-  help?: ReactNode;
-  /** A link-style control at the end of the label row, such as Forgot password. */
-  labelAction?: ReactNode;
-  children: ReactNode;
-}) {
-  const [helpOpen, setHelpOpen] = useState(false);
-  return (
-    <div className="auth-field">
-      {help || labelAction ? (
-        <div className="auth-label-row">
-          <label htmlFor={id}>{label}</label>
-          {help && (
-            <button
-              type="button"
-              className="auth-help-button"
-              aria-label={`About ${label.toLowerCase()}`}
-              aria-expanded={helpOpen}
-              aria-controls={`${id}-help`}
-              onClick={() => setHelpOpen((current) => !current)}
-            >
-              ?
-            </button>
-          )}
-          {labelAction}
-        </div>
-      ) : (
-        <label htmlFor={id}>{label}</label>
-      )}
-      {help && (
-        <p id={`${id}-help`} className="auth-help" hidden={!helpOpen}>
-          {help}
-        </p>
-      )}
-      {children}
-      {hint && !error && (
-        <small id={`${id}-hint`} className="auth-hint">
-          {hint}
-        </small>
-      )}
-      {error && (
-        <small id={`${id}-error`} className="auth-field-error">
-          {error}
-        </small>
-      )}
-    </div>
-  );
-}
-
-function describedBy(id: string, error?: string, hint?: string): string | undefined {
-  if (error) return `${id}-error`;
-  return hint ? `${id}-hint` : undefined;
-}
-
 export function AuthScreen({
   config,
   onAuthenticated,
@@ -153,11 +76,10 @@ export function AuthScreen({
   const idPrefix = useId();
   const [requestedMode, setMode] = useState<AuthMode>(initialMode);
   const mode: AuthMode = registrationOpen ? requestedMode : 'sign-in';
-  const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState(initialUsername);
   const [password, setPassword] = useState('');
-  const [inviteCode, setInviteCode] = useState(() => pendingRegistrationInvite() ?? '');
-  const [inviteRevealed, setInviteRevealed] = useState(false);
+  // Kept here, so what was typed survives a look at the other tab.
+  const [signup, setSignup] = useState(() => newSignup(pendingRegistrationInvite() ?? ''));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The arrival notice stays until the person submits the form or switches tab.
@@ -204,37 +126,53 @@ export function AuthScreen({
   }, [exiting]);
 
   const creating = mode === 'create-account';
-  const showInviteCode = creating && (effectiveConfig.invite_code_required || inviteRevealed);
-  const ids = {
-    name: `${idPrefix}-name`,
-    username: `${idPrefix}-username`,
-    password: `${idPrefix}-password`,
-    invite: `${idPrefix}-invite`,
-  };
+  const ids = { username: `${idPrefix}-username`, password: `${idPrefix}-password` };
 
   function switchMode(next: AuthMode) {
     if (submitting || next === mode) return;
     setMode(next);
+    // Someone whose own username turned out to be taken may already have an account.
+    if (next === 'sign-in' && !username) setUsername(usernameToSignInWith(signup));
     setError(null);
     setNotice(null);
     setFieldErrors({});
   }
 
-  /** Return in a field moves on to the next empty required field instead of submitting. */
-  function advanceOnEnter(event: KeyboardEvent<HTMLFormElement>) {
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-    const fields = [...event.currentTarget.elements].filter(
-      (element): element is HTMLInputElement => element instanceof HTMLInputElement,
-    );
-    const index = fields.indexOf(event.target as HTMLInputElement);
-    if (index < 0) return;
-    const next = fields.slice(index + 1).find((field) => field.required && !field.value);
-    if (!next) return;
-    event.preventDefault();
-    next.focus();
+  /** From sign-up, when the taken username is the person's own account after all. */
+  function signInInstead(theirUsername: string, theirPassword: string) {
+    switchMode('sign-in');
+    setUsername(theirUsername.trim());
+    // Typed or generated moments ago, and perhaps saved nowhere else.
+    setPassword(theirPassword);
+    window.requestAnimationFrame(() => document.getElementById(ids.password)?.focus());
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  /** Signed in: hands over to the app, remembering where the form was for its exit. */
+  async function enter(user: User) {
+    shellTopRef.current =
+      screenRef.current?.querySelector('.auth-shell')?.getBoundingClientRect().top ?? null;
+    try {
+      await onAuthenticated(user);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function accountCreated({ user, needsSignIn }: { user: User; needsSignIn?: true }) {
+    queueHomeScreenGuide(user.id);
+    queueAppGuide(user.id);
+    if (!needsSignIn) return enter(user);
+    // Created, but the sign-in that follows did not go through: finish it from the form.
+    setMode('sign-in');
+    setSignup(newSignup());
+    setUsername(user.username);
+    setPassword('');
+    setNotice('Account created. Sign in with your password.');
+    setSubmitting(false);
+    window.requestAnimationFrame(() => document.getElementById(ids.password)?.focus());
+  }
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
     // Phone alerts start on for each account; this tap is the only chance to ask permission.
@@ -244,50 +182,19 @@ export function AuthScreen({
     setNotice(null);
     setFieldErrors({});
     const result = await submitAuthForm(
-      mode,
-      { displayName, username, password, inviteCode },
+      'sign-in',
+      { displayName: '', username, password, inviteCode: '' },
       effectiveConfig,
     );
-    if (result.ok) {
-      if (mode === 'create-account') {
-        queueHomeScreenGuide(result.user.id);
-        queueAppGuide(result.user.id);
-      }
-      if (result.needsSignIn) {
-        // Created, but the sign-in that follows did not go through: finish it from the form.
-        setMode('sign-in');
-        setDisplayName('');
-        setPassword('');
-        setInviteCode('');
-        setInviteRevealed(false);
-        setNotice('Account created. Sign in with your password.');
-        setSubmitting(false);
-        window.requestAnimationFrame(() => document.getElementById(ids.password)?.focus());
-        return;
-      }
-      shellTopRef.current =
-        screenRef.current?.querySelector('.auth-shell')?.getBoundingClientRect().top ?? null;
-      try {
-        await onAuthenticated(result.user);
-      } finally {
-        setSubmitting(false);
-      }
-      return;
-    }
+    if (result.ok) return enter(result.user);
     setSubmitting(false);
     setError(result.message);
     setFieldErrors(result.fieldErrors);
-    if (result.needsInviteCode) setInviteRevealed(true);
-    const firstInvalid = (['displayName', 'username', 'password', 'inviteCode'] as const).find(
+    const firstInvalid = (['username', 'password'] as const).find(
       (field) => result.fieldErrors[field],
     );
-    const target = {
-      displayName: ids.name,
-      username: ids.username,
-      password: ids.password,
-      inviteCode: ids.invite,
-    }[firstInvalid ?? 'username'];
-    if (firstInvalid) window.requestAnimationFrame(() => document.getElementById(target)?.focus());
+    if (firstInvalid)
+      window.requestAnimationFrame(() => document.getElementById(ids[firstInvalid])?.focus());
   }
 
   const busy = submitting || exiting;
@@ -345,45 +252,38 @@ export function AuthScreen({
             </p>
           )}
 
-          <form
-            id={`${idPrefix}-form`}
-            role="tabpanel"
-            aria-labelledby={`${idPrefix}-tab-${creating ? 'create' : 'sign-in'}`}
-            noValidate
-            onKeyDown={advanceOnEnter}
-            onSubmit={(event) => void submit(event)}
-          >
-            {creating && (
+          {creating ? (
+            <div
+              id={`${idPrefix}-form`}
+              className="signup"
+              role="tabpanel"
+              aria-labelledby={`${idPrefix}-tab-create`}
+            >
+              <CreateAccountForm
+                draft={signup}
+                onDraft={setSignup}
+                config={effectiveConfig}
+                busy={busy}
+                onBusy={setSubmitting}
+                onCreated={accountCreated}
+                onSignIn={signInInstead}
+                onSampleProfile={() => setSampleOpen(true)}
+              />
+            </div>
+          ) : (
+            <form
+              id={`${idPrefix}-form`}
+              role="tabpanel"
+              aria-labelledby={`${idPrefix}-tab-sign-in`}
+              noValidate
+              onKeyDown={advanceOnEnter}
+              onSubmit={(event) => void signIn(event)}
+            >
               <AuthField
-                id={ids.name}
-                label="Name"
-                error={fieldErrors.displayName}
-                help={SIGNUP_NAME_HELP}
-              >
-                <input
-                  id={ids.name}
-                  name="name"
-                  type="text"
-                  autoComplete="name"
-                  autoCapitalize="words"
-                  enterKeyHint="next"
-                  required
-                  placeholder="Sam Sample"
-                  value={displayName}
-                  aria-invalid={Boolean(fieldErrors.displayName)}
-                  aria-describedby={describedBy(ids.name, fieldErrors.displayName)}
-                  onChange={(event) => setDisplayName(event.target.value)}
-                />
-              </AuthField>
-            )}
-
-            <AuthField
-              id={ids.username}
-              label="Username"
-              error={fieldErrors.username}
-              help={creating ? SIGNUP_USERNAME_HELP : undefined}
-              labelAction={
-                creating ? undefined : (
+                id={ids.username}
+                label="Username"
+                error={fieldErrors.username}
+                labelAction={
                   <button
                     type="button"
                     className="auth-forgot"
@@ -391,15 +291,8 @@ export function AuthScreen({
                   >
                     Forgot username?
                   </button>
-                )
-              }
-            >
-              <div className={creating ? 'auth-handle' : undefined}>
-                {creating && (
-                  <span className="auth-handle-at" aria-hidden="true">
-                    @
-                  </span>
-                )}
+                }
+              >
                 <input
                   id={ids.username}
                   name="username"
@@ -412,22 +305,18 @@ export function AuthScreen({
                   enterKeyHint="next"
                   required
                   maxLength={32}
-                  placeholder={creating ? 'sam.sample' : undefined}
                   value={username}
                   aria-invalid={Boolean(fieldErrors.username)}
                   aria-describedby={describedBy(ids.username, fieldErrors.username)}
                   onChange={(event) => setUsername(event.target.value)}
                 />
-              </div>
-            </AuthField>
+              </AuthField>
 
-            <AuthField
-              id={ids.password}
-              label="Password"
-              error={fieldErrors.password}
-              hint={creating ? `At least ${MIN_PASSWORD_LENGTH} characters.` : undefined}
-              labelAction={
-                creating ? undefined : (
+              <AuthField
+                id={ids.password}
+                label="Password"
+                error={fieldErrors.password}
+                labelAction={
                   <button
                     type="button"
                     className="auth-forgot"
@@ -435,86 +324,39 @@ export function AuthScreen({
                   >
                     Forgot password?
                   </button>
-                )
-              }
-            >
-              <PasswordInput
-                id={ids.password}
-                name="password"
-                autoComplete={creating ? 'new-password' : 'current-password'}
-                enterKeyHint={showInviteCode ? 'next' : 'go'}
-                required
-                minLength={creating ? MIN_PASSWORD_LENGTH : undefined}
-                value={password}
-                aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={describedBy(
-                  ids.password,
-                  fieldErrors.password,
-                  creating ? 'hint' : undefined,
-                )}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-            </AuthField>
-
-            {showInviteCode && (
-              <AuthField id={ids.invite} label="Invite code" error={fieldErrors.inviteCode}>
-                <input
-                  id={ids.invite}
-                  name="invite-code"
-                  type="text"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
+                }
+              >
+                <PasswordInput
+                  id={ids.password}
+                  name="password"
+                  autoComplete="current-password"
                   enterKeyHint="go"
-                  required={effectiveConfig.invite_code_required}
-                  value={inviteCode}
-                  aria-invalid={Boolean(fieldErrors.inviteCode)}
-                  aria-describedby={describedBy(ids.invite, fieldErrors.inviteCode)}
-                  onChange={(event) => setInviteCode(event.target.value)}
+                  required
+                  value={password}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={describedBy(ids.password, fieldErrors.password)}
+                  onChange={(event) => setPassword(event.target.value)}
                 />
               </AuthField>
-            )}
 
-            <div className="auth-error-region" aria-live="polite" aria-atomic="true">
-              {error && (
-                <p className="inline-error" role="alert">
-                  {error}
-                </p>
-              )}
-            </div>
+              <div className="auth-error-region" aria-live="polite" aria-atomic="true">
+                {error && (
+                  <p className="inline-error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </div>
 
-            <button type="submit" className="auth-submit" disabled={busy} aria-busy={busy}>
-              {busy && <Spinner />}
-              <span>
-                {busy
-                  ? creating
-                    ? 'Creating account…'
-                    : 'Signing in…'
-                  : creating
-                    ? 'Create account'
-                    : 'Sign in'}
-              </span>
-            </button>
-
-            {creating && (
-              <button
-                type="button"
-                className="auth-sample-profile"
-                onClick={() => setSampleOpen(true)}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-                See a sample profile
+              <button type="submit" className="auth-submit" disabled={busy} aria-busy={busy}>
+                {busy && <Spinner />}
+                <span>{busy ? 'Signing in…' : 'Sign in'}</span>
               </button>
-            )}
-          </form>
+            </form>
+          )}
           {creating && sampleOpen && (
             <SampleProfileDialog
-              displayName={displayName}
-              username={username}
+              displayName={signup.displayName}
+              username={signup.username}
               onClose={() => setSampleOpen(false)}
             />
           )}

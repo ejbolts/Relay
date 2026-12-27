@@ -13,11 +13,12 @@ from anyio import from_thread
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
-from sqlalchemy import Row, case, delete, func, select, update
+from sqlalchemy import Row, case, delete, func, or_, select, update
 from sqlalchemy import event as sa_event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from . import friend_activity
 from .account_limits import (
     CARDIO_NOT_SAVED,
     EXERCISE_NOT_CREATED,
@@ -70,6 +71,7 @@ from .database import get_db
 from .errors import api_error
 from .exercise_aliases import canonical_exercise_name
 from .exercise_merge import exercise_aliases, merge_exercise, resolve_exercise_id
+from .import_memory import forget_import
 from .machine_photos import canonical_photo, merge_machine_photos
 from .machine_settings import MachineSettingsUpdate, settings_key
 from .member_day import latest_day, member_today
@@ -119,6 +121,7 @@ from .relative_strength import (
     relative_strength,
     strength_for_size,
 )
+from .repeated_exercises import entries_before, join_rules, with_exercises_once
 from .tracker_csv import (
     CsvImportError,
     ImportPlan,
@@ -127,6 +130,7 @@ from .tracker_csv import (
     import_workouts,
     measurement_snapshot,
     plan_import,
+    review_order,
 )
 from .tracker_schemas import (
     BlockHistoryBaselineRead,
@@ -214,6 +218,7 @@ from .training_metrics import (
     estimated_one_rep_max,
     get_setting,
     is_pr_eligible,
+    is_warmup,
     is_working_set,
     muscle_credits,
     muscle_volume,
@@ -240,6 +245,7 @@ from .training_split import (
     validate_split_types,
 )
 from .training_time import is_cardio_only_workout, training_time_totals
+from .week_streak import week_streak
 from .weight_factors import normalising_factors
 from .workout_photos import (
     MAX_PHOTOS_PER_WORKOUT,
@@ -316,6 +322,13 @@ def get_owned(db: Session, model, item_id: str, user_id: str):
     """Load a user-owned row by id; another user's row is indistinguishable from a missing one."""
     item = db.get(model, item_id)
     return item if item is not None and item.user_id == user_id else None
+
+
+def lock_before_reading(db: Session) -> None:
+    """Take the write lock before the first read, for a change that rebuilds the records of only
+    the exercises it read. Another device could otherwise merge one of them away before this
+    change is saved, and the records of the exercise its sets moved to would stay wrong."""
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
 
 
 DEFAULT_EXERCISES = (
@@ -424,16 +437,85 @@ DEFAULT_EXERCISES = (
     ("Machine Neck Extension", WorkoutCategory.UPPER, "Neck extensors", "Machine"),
     ("Plate Neck Extension", WorkoutCategory.UPPER, "Neck extensors", "Weight plate"),
     ("Band Neck Extension", WorkoutCategory.UPPER, "Neck extensors", "Resistance band"),
+    # Movements the first catalogue had no version of, by the session they belong to.
+    ("Decline Barbell Bench Press", WorkoutCategory.PUSH, "Chest", "Barbell"),
+    ("Close-Grip Bench Press", WorkoutCategory.PUSH, "Triceps", "Barbell"),
+    ("Arnold Press", WorkoutCategory.PUSH, "Shoulders", "Dumbbell"),
+    ("Push Press", WorkoutCategory.PUSH, "Shoulders", "Barbell"),
+    ("Landmine Press", WorkoutCategory.PUSH, "Shoulders", "Barbell"),
+    ("Handstand Push-up", WorkoutCategory.PUSH, "Shoulders", "Bodyweight"),
+    ("Dumbbell Front Raise", WorkoutCategory.PUSH, "Shoulders", "Dumbbell"),
+    ("Barbell Upright Row", WorkoutCategory.PUSH, "Shoulders", "Barbell"),
+    ("Bench Dip", WorkoutCategory.PUSH, "Triceps", "Bodyweight"),
+    ("Dumbbell Triceps Kickback", WorkoutCategory.PUSH, "Triceps", "Dumbbell"),
+    ("Sumo Deadlift", WorkoutCategory.PULL, "Posterior chain", "Barbell"),
+    ("Rack Pull", WorkoutCategory.PULL, "Posterior chain", "Barbell"),
+    ("T-Bar Row", WorkoutCategory.PULL, "Mid / Upper Back", "Machine"),
+    ("Inverted Row", WorkoutCategory.PULL, "Mid / Upper Back", "Bodyweight"),
+    ("Muscle-up", WorkoutCategory.PULL, "Lats", "Bodyweight"),
+    ("Barbell Shrug", WorkoutCategory.PULL, "Upper traps", "Barbell"),
+    ("Dumbbell Shrug", WorkoutCategory.PULL, "Upper traps", "Dumbbell"),
+    ("Band Pull-Apart", WorkoutCategory.PULL, "Rear Delts", "Resistance band"),
+    ("Concentration Curl", WorkoutCategory.PULL, "Biceps", "Dumbbell"),
+    ("Barbell Reverse Curl", WorkoutCategory.PULL, "Forearms", "Barbell"),
+    ("Dumbbell Wrist Curl", WorkoutCategory.PULL, "Forearms", "Dumbbell"),
+    ("Dumbbell Reverse Wrist Curl", WorkoutCategory.PULL, "Forearms", "Dumbbell"),
+    ("Farmer's Carry", WorkoutCategory.PULL, "Forearms", "Dumbbell"),
+    ("Dead Hang", WorkoutCategory.PULL, "Forearms", "Bodyweight"),
+    ("Step-up", WorkoutCategory.LOWER, "Quads", "Bodyweight"),
+    ("Dumbbell Step-up", WorkoutCategory.LOWER, "Quads", "Dumbbell"),
+    ("Dumbbell Walking Lunge", WorkoutCategory.LOWER, "Quads", "Dumbbell"),
+    ("Dumbbell Lateral Lunge", WorkoutCategory.LOWER, "Quads", "Dumbbell"),
+    ("Pistol Squat", WorkoutCategory.LOWER, "Quads", "Bodyweight"),
+    ("Wall Sit", WorkoutCategory.LOWER, "Quads", "Bodyweight"),
+    ("Box Jump", WorkoutCategory.LOWER, "Quads", "Bodyweight"),
+    ("Sled Push", WorkoutCategory.LOWER, "Quads", "Sled"),
+    ("Good Morning", WorkoutCategory.LOWER, "Hamstrings", "Barbell"),
+    ("Single-Leg Dumbbell Romanian Deadlift", WorkoutCategory.LOWER, "Hamstrings", "Dumbbell"),
+    ("Nordic Hamstring Curl", WorkoutCategory.LOWER, "Hamstrings", "Bodyweight"),
+    ("Cable Pull-Through", WorkoutCategory.LOWER, "Glutes", "Cable"),
+    ("Glute Bridge", WorkoutCategory.LOWER, "Glutes", "Bodyweight"),
+    ("Hip Adduction Machine", WorkoutCategory.LOWER, "Adductors", "Machine"),
+    ("Superman", WorkoutCategory.LOWER, "Lower Back", "Bodyweight"),
+    ("Pallof Press", WorkoutCategory.FULL_BODY, "Core", "Cable"),
+    ("Cable Woodchop", WorkoutCategory.FULL_BODY, "Core", "Cable"),
+    ("Side Plank", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Russian Twist", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Ab Wheel Rollout", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Sit-up", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Bicycle Crunch", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Lying Leg Raise", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Hanging Knee Raise", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Dumbbell Side Bend", WorkoutCategory.FULL_BODY, "Core", "Dumbbell"),
+    ("Dead Bug", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Bird Dog", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Mountain Climber", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Kettlebell Swing", WorkoutCategory.FULL_BODY, "Posterior chain", "Kettlebell"),
+    ("Power Clean", WorkoutCategory.FULL_BODY, "Posterior chain", "Barbell"),
+    ("Snatch", WorkoutCategory.FULL_BODY, "Posterior chain", "Barbell"),
+    ("Clean and Jerk", WorkoutCategory.FULL_BODY, "Full body", "Barbell"),
+    ("Barbell Thruster", WorkoutCategory.FULL_BODY, "Full body", "Barbell"),
+    ("Turkish Get-up", WorkoutCategory.FULL_BODY, "Full body", "Kettlebell"),
+    ("Burpee", WorkoutCategory.FULL_BODY, "Full body", "Bodyweight"),
+    ("Medicine Ball Slam", WorkoutCategory.FULL_BODY, "Core", "Medicine ball"),
 )
 
 DEFAULT_CARDIO = (
     ("Running", "Cardio", "Outdoor / Treadmill"),
+    ("Running (Indoor)", "Cardio", "Treadmill"),
     ("Incline Treadmill Walking", "Cardio", "Treadmill"),
     ("Cycling", "Cardio", "Bike"),
     ("Cycling (Indoor)", "Cardio", "Stationary Bike"),
     ("Rowing", "Cardio", "Rowing machine"),
     ("Stair Climber", "Cardio", "Machine"),
     ("Walking", "Cardio", "Outdoor / Treadmill"),
+    ("Hiking", "Cardio", "Outdoor"),
+    ("Elliptical", "Cardio", "Machine"),
+    ("Swimming", "Cardio", "Pool / Open water"),
+    ("Ski Erg", "Cardio", "Machine"),
+    ("Air Bike", "Cardio", "Stationary Bike"),
+    ("Jump Rope", "Cardio", "Jump rope"),
+    ("Battle Ropes", "Cardio", "Battle ropes"),
 )
 
 TRAINING_ROTATION = (
@@ -743,8 +825,12 @@ def seed_default_exercises(db: Session, user_id: str) -> None:
             exercise.equipment = equipment
         elif exercise:
             # Imported/custom entries keep their identity and user choices. Only fill
-            # absent equipment when an exact name or an explicit alias identifies it.
-            if not exercise.equipment or not exercise.equipment.strip():
+            # absent equipment when an exact name or an explicit alias identifies it. Once an
+            # exercise has history, Bodyweight stays unfilled: it adds the body to every logged
+            # weight, which would rewrite the records (and awards) that history has earned.
+            if not (exercise.equipment and exercise.equipment.strip()) and not (
+                carries_bodyweight(equipment) and exercise.id in logged_exercise_ids
+            ):
                 exercise.equipment = equipment
                 equipment_backfilled = True
         elif not exercise:
@@ -823,6 +909,55 @@ def advance_workout_revision(
     db.expire(workout, ["revision"])
 
 
+# A cardio session adds these up from its finished sets, or keeps its own when they have none.
+CARDIO_SET_METRICS = ("calories_kcal", "average_heart_rate_bpm")
+
+
+def remember_cardio_sets(db: Session, workout: TrainingWorkout) -> None:
+    """Before a save replaces the sets, note the ones each cardio session came from."""
+    before = {
+        movement.order_index: list(movement.sets)
+        for movement in workout.movements
+        if movement.exercise.kind == ExerciseKind.CARDIO
+    }
+    query = select(CardioSession).where(CardioSession.source_workout_id == workout.id)
+    workout.cardio_sets_before = [
+        (session, before[session.source_movement_index])
+        for session in (db.scalars(query) if before else ())
+        if session.source_movement_index in before
+    ]
+
+
+def clear_emptied_cardio_metrics(
+    db: Session, workout: TrainingWorkout, payload: TrainingWorkoutCreate
+) -> None:
+    """Clear the calories and heart rate that a save emptied from the session of that exercise.
+
+    The sync that follows adds them up again from what is left, so emptied ones stay empty. A
+    number that only the session has (an imported total) stays, because the workout never showed
+    it, and so does one that the app didn't send for this exercise. If it sent one for some of
+    the sets only, the others keep theirs.
+    """
+    places = {movement.order_index: movement for movement in workout.movements}
+    exercises = {movement.exercise.id: movement for movement in workout.movements}
+    for session, sets_before in workout.cardio_sets_before:
+        movement = places.get(session.source_movement_index)
+        if movement is None or movement.exercise.id != session.source_exercise_id:
+            movement = exercises.get(session.source_exercise_id)
+        if movement is None or session not in db:
+            continue
+        sent = [item.model_fields_set for item in payload.movements[movement.order_index].sets]
+        for metric in CARDIO_SET_METRICS:
+            if not any(metric in fields for fields in sent) or not any(
+                item.completed and getattr(item, metric) is not None for item in sets_before
+            ):
+                continue
+            setattr(session, metric, None)
+            for item, before, fields in zip(movement.sets, sets_before, sent, strict=False):
+                if metric not in fields:
+                    setattr(item, metric, getattr(before, metric))
+
+
 def exercise_ids_in(workout: TrainingWorkout) -> set[str]:
     return {movement.exercise_id for movement in workout.movements}
 
@@ -845,20 +980,15 @@ def replace_workout_contents(
     workout.duration_minutes = payload.duration_minutes
     workout.start_time = payload.start_time
     workout.end_time = payload.end_time
+    remember_cardio_sets(db, workout)
     workout.movements.clear()
     workout.superset_groups.clear()
     db.flush()
-    group_counts: dict[str, int] = defaultdict(int)
-    for movement_payload in payload.movements:
-        if movement_payload.superset_key:
-            group_counts[movement_payload.superset_key] += 1
-    if any(count < 2 for count in group_counts.values()):
-        raise HTTPException(
-            status_code=422, detail="A superset must contain at least two exercises."
-        )
+    # The payload's own checks have ended any superset of one exercise.
+    group_keys = dict.fromkeys(item.superset_key for item in payload.movements if item.superset_key)
     groups = {
         key: SupersetGroup(order_index=index, name=f"Superset {index + 1}")
-        for index, key in enumerate(group_counts)
+        for index, key in enumerate(group_keys)
     }
     workout.superset_groups.extend(groups.values())
     db.flush()
@@ -927,6 +1057,32 @@ def replace_workout_contents(
         workout.movements.append(movement)
 
 
+def move_cardio_sessions(
+    db: Session, workout: TrainingWorkout, places: dict[int, int | None]
+) -> None:
+    """Take a workout's sessions along to the new places of their exercises.
+
+    ``places`` has the new place of each exercise by the old one, or None if it is gone.
+    """
+    if all(old == new for old, new in places.items()):
+        return
+    sessions = db.scalars(
+        select(CardioSession).where(CardioSession.source_workout_id == workout.id)
+    )
+    moved = []
+    for session in sessions:
+        place = places.get(session.source_movement_index)
+        if place is None:
+            db.delete(session)
+        elif place != session.source_movement_index:
+            # Off every place first, as two sessions can change places.
+            session.source_movement_index = -1 - place
+            moved.append(session)
+    db.flush()
+    for session in moved:
+        session.source_movement_index = -1 - session.source_movement_index
+
+
 def sync_workout_cardio_sessions(
     db: Session,
     workout: TrainingWorkout,
@@ -952,15 +1108,18 @@ def sync_workout_cardio_sessions(
         if not has_cardio_movement and not existing:
             return
     imported_indexes: set[int] = set()
-    manual_metrics_by_exercise = {
-        session.source_exercise_id: {
-            "calories_kcal": session.calories_kcal,
-            "average_heart_rate_bpm": session.average_heart_rate_bpm,
-            "average_power_watts": session.average_power_watts,
-            "average_mets": session.average_mets,
-            "elevation_gain_m": session.elevation_gain_m,
+    # What was typed on each session; the workout's sets may not have it.
+    saved_metrics = {
+        place: {
+            session.source_exercise_id: {
+                "calories_kcal": session.calories_kcal,
+                "average_heart_rate_bpm": session.average_heart_rate_bpm,
+                "average_power_watts": session.average_power_watts,
+                "average_mets": session.average_mets,
+                "elevation_gain_m": session.elevation_gain_m,
+            }
         }
-        for session in existing.values()
+        for place, session in existing.items()
     }
     for movement in workout.movements:
         if movement.exercise.kind != ExerciseKind.CARDIO:
@@ -974,6 +1133,7 @@ def sync_workout_cardio_sessions(
         if duration_minutes < 1:
             continue
         imported_indexes.add(movement.order_index)
+        manual_metrics_by_exercise = saved_metrics.get(movement.order_index, {})
         session = existing.get(movement.order_index)
         if session is None:
             session = CardioSession(
@@ -1343,9 +1503,13 @@ def create_exercise(
     dependencies=[Depends(limit_save_rate)],
 )
 def merge_custom_exercise(
-    exercise_id: str, payload: ExerciseMerge, db: DbSession, user: CurrentUser
+    exercise_id: str,
+    payload: ExerciseMerge,
+    db: DbSession,
+    user: CurrentUser,
+    settings: SettingsDependency,
 ) -> ExerciseRead:
-    target = merge_exercise(db, user.id, exercise_id, payload.target_exercise_id)
+    target = merge_exercise(db, settings, user.id, exercise_id, payload.target_exercise_id)
     bump_workout_cache_revision(db, user.id)
     db.commit()
     db.refresh(target)
@@ -1691,6 +1855,7 @@ def upload_machine_photo(
 def merge_saved_machine_photos(
     exercise_id: str, payload: MachinePhotoMerge, db: DbSession, user: CurrentUser
 ) -> MachinePhotoUsageRead:
+    lock_before_reading(db)
     if not get_owned(db, Exercise, exercise_id, user.id):
         raise HTTPException(404, "Exercise was not found.")
     normalised = exercise_id in normalising_factors(db, user.id)
@@ -1699,7 +1864,7 @@ def merge_saved_machine_photos(
     )
     # Records compare normalised machines in the reference machine's weights.
     if normalised:
-        rebuild_personal_records(db, user.id)
+        rebuild_personal_records(db, user.id, {exercise_id})
     bump_workout_cache_revision(db, user.id)
     db.commit()
     return machine_photo_usage(db, user.id, [photo])[0]
@@ -1755,6 +1920,7 @@ def delete_machine_photo(
     settings: SettingsDependency,
     detach_from_workouts: bool = False,
 ) -> None:
+    lock_before_reading(db)
     photo = get_owned(db, MachinePhoto, photo_id, user.id)
     if not photo:
         raise HTTPException(status_code=404, detail="Machine photo was not found.")
@@ -1781,11 +1947,12 @@ def delete_machine_photo(
             )
         )
     files = [(image.full_filename, image.thumbnail_filename) for image in images]
-    # Records compare normalised machines in the reference machine's weights.
-    normalised = bool(reference) and photo.exercise_id in normalising_factors(db, user.id)
+    # Records compare normalised machines in the reference machine's weights. Deleting the
+    # reference machine ends that for the others, even when no workout uses it itself.
+    normalised = photo.exercise_id in normalising_factors(db, user.id)
     db.delete(photo)
     if normalised:
-        rebuild_personal_records(db, user.id)
+        rebuild_personal_records(db, user.id, {photo.exercise_id})
     bump_workout_cache_revision(db, user.id)
     db.commit()
     for full_filename, thumbnail_filename in files:
@@ -2301,6 +2468,7 @@ def create_cardio_session(
             "workouts_per_account",
             CARDIO_NOT_SAVED,
         )
+        lock_before_reading(db)
         exercise = get_owned(
             db, Exercise, resolve_exercise_id(db, user.id, payload.exercise_id), user.id
         )
@@ -2358,7 +2526,7 @@ def create_cardio_session(
         )
         db.add(session)
         classify_session(session, cardio_preferences(db, user.id))
-        rebuild_personal_records(db, user.id)
+        rebuild_personal_records(db, user.id, {exercise.id})
         bump_workout_cache_revision(db, user.id)
         db.commit()
         db.refresh(session)
@@ -2419,8 +2587,8 @@ def update_cardio_calories(
     if not session:
         raise HTTPException(status_code=404, detail="Cardio session was not found.")
     session.calories_kcal = payload.calories_kcal
-    if sync_cardio_session_metrics_to_workout_sets(db, session, {"calories_kcal"}):
-        rebuild_personal_records(db, user.id)
+    # No record reads calories, so there are none to rebuild.
+    sync_cardio_session_metrics_to_workout_sets(db, session, {"calories_kcal"})
     bump_workout_cache_revision(db, user.id)
     db.commit()
     db.refresh(session)
@@ -2430,7 +2598,8 @@ def update_cardio_calories(
 
 def sync_cardio_session_metrics_to_workout_sets(
     db: Session, session: CardioSession, fields: set[str]
-) -> bool:
+) -> str | None:
+    """Returns the exercise whose saved sets changed, or None when none did."""
     workout_set_fields = {
         "calories_kcal",
         "average_heart_rate_bpm",
@@ -2440,19 +2609,19 @@ def sync_cardio_session_metrics_to_workout_sets(
         "incline_percent",
     }
     if not workout_set_fields.intersection(fields):
-        return False
+        return None
     if not session.source_workout_id:
-        return False
+        return None
     workout = load_workout(db, session.user_id, session.source_workout_id)
     movement = next(
         (item for item in workout.movements if item.order_index == session.source_movement_index),
         None,
     )
     if not movement:
-        return False
+        return None
     completed_sets = [item for item in movement.sets if item.completed]
     if not completed_sets:
-        return False
+        return None
     if "calories_kcal" in fields:
         total_duration = sum(item.duration_seconds or 0 for item in completed_sets)
         distributed_calories = 0
@@ -2499,21 +2668,25 @@ def sync_cardio_session_metrics_to_workout_sets(
             workout_set.incline_percent = session.incline_percent
     # The workout's sets changed, so an editor still holding the old ones must not overwrite them.
     advance_workout_revision(db, workout)
-    return True
+    return movement.exercise_id
 
 
 @router.patch("/cardio/{session_id}/metrics", response_model=CardioSessionRead)
 def update_cardio_metrics(
     session_id: str, payload: CardioMetricsUpdate, db: DbSession, user: CurrentUser
 ) -> CardioSession:
+    lock_before_reading(db)
     session = get_owned(db, CardioSession, session_id, user.id)
     if not session:
         raise HTTPException(status_code=404, detail="Cardio session was not found.")
     for key in payload.model_fields_set:
         setattr(session, key, getattr(payload, key))
     classify_session(session, cardio_preferences(db, user.id))
-    if sync_cardio_session_metrics_to_workout_sets(db, session, payload.model_fields_set):
-        rebuild_personal_records(db, user.id)
+    changed_exercise_id = sync_cardio_session_metrics_to_workout_sets(
+        db, session, payload.model_fields_set
+    )
+    if changed_exercise_id:
+        rebuild_personal_records(db, user.id, {changed_exercise_id})
     bump_workout_cache_revision(db, user.id)
     reconcile_profile_awards(db, user)
     db.commit()
@@ -2755,7 +2928,17 @@ def personal_records(
             target_fresh_set = set(target_fresh)
             by_block = defaultdict(list)
             by_fresh_start = defaultdict(list)
-            for workout in replay_workouts(db, user.id, first, upper_date):
+            # An exercise's records follow from its own sets, so replay only those asked for.
+            replayed: set[str] | None = {exercise_id} if exercise_id else None
+            if workout_id and not exercise_id:
+                replayed = set(
+                    db.scalars(
+                        select(WorkoutMovement.exercise_id).where(
+                            WorkoutMovement.workout_id == workout_id
+                        )
+                    )
+                )
+            for workout in replay_workouts(db, user.id, first, upper_date, exercise_ids=replayed):
                 block = block_on(config, workout.workout_date) if target_block_ids else None
                 if block and block.id in target_block_ids:
                     by_block[block.id].append(workout)
@@ -3057,7 +3240,11 @@ def list_exercise_history_baselines(
 ) -> Response:
     # Read on every opening by both apps; it only changes when the account's data does.
     return conditional_read(
-        request, response, db, user, lambda: exercise_history_baselines(db, user, before)
+        request,
+        response,
+        db,
+        user,
+        lambda: one_moment(db, lambda: exercise_history_baselines(db, user, before)),
     )
 
 
@@ -3077,6 +3264,31 @@ def strength_best_read(best: BestSet | None) -> StrengthBestRead | None:
         bodyweight_kg=bodyweight_kg,
         workout_date=workout_date,
     )
+
+
+class OlderSession:
+    """One exercise in one workout, as its rows are scanned. Usually it has one movement there;
+    exercises merged since then leave it several."""
+
+    def __init__(self, row: Row) -> None:
+        self.row = row
+        self.movement_notes: dict[str, str | None] = {}
+        self.working_sets = 0
+
+    def add(self, row: Row) -> None:
+        self.movement_notes[row.movement_id] = row.movement_notes
+        self.working_sets += not is_warmup(row)
+
+    def read(self, sets: dict[str, list[WorkoutSetRead]]) -> ExerciseLatestSessionRead:
+        return ExerciseLatestSessionRead(
+            workout_id=self.row.workout_id,
+            workout_date=self.row.workout_date,
+            workout_name=self.row.workout_name,
+            # Each note once, in the order of the workout.
+            movement_notes="\n".join(dict.fromkeys(filter(None, self.movement_notes.values())))
+            or None,
+            sets=[item for movement_id in self.movement_notes for item in sets[movement_id]],
+        )
 
 
 def exercise_history_baselines(
@@ -3155,19 +3367,26 @@ def exercise_history_baselines(
     cardio_bests: dict[str, CardioBests] = defaultdict(CardioBests)
     block_cardio: dict[str, dict[str, CardioBests]] = defaultdict(lambda: defaultdict(CardioBests))
     fresh_cardio: dict[str, dict[date, CardioBests]] = defaultdict(lambda: defaultdict(CardioBests))
-    latest: dict[str, ExerciseLatestSessionRead] = {}
-    latest_movement_ids: dict[str, str] = {}
+    # Each exercise's newest sessions by workout, down to the second one with a working set.
+    newest: dict[str, dict[str, OlderSession]] = defaultdict(dict)
+    working_sessions: dict[str, int] = defaultdict(int)
+    found: set[str] = set()
     for row in rows:
         weights = reps_by_weight.setdefault(row.exercise_id, {})
-        if row.completed and row.exercise_id not in latest:
-            latest[row.exercise_id] = ExerciseLatestSessionRead(
-                workout_id=row.workout_id,
-                workout_date=row.workout_date,
-                workout_name=row.workout_name,
-                movement_notes=row.movement_notes,
-                sets=[],
-            )
-            latest_movement_ids[row.movement_id] = row.exercise_id
+        if row.completed and row.exercise_id not in found:
+            sessions = newest[row.exercise_id]
+            session = sessions.get(row.workout_id)
+            if session is None and working_sessions[row.exercise_id] < 2:
+                session = sessions[row.workout_id] = OlderSession(row)
+            if session is not None:
+                had_working_sets = session.working_sets > 0
+                session.add(row)
+                working_sessions[row.exercise_id] += (
+                    session.working_sets > 0 and not had_working_sets
+                )
+            # Workouts saved at the same moment, as an import's are, can have their rows mixed.
+            elif row.workout_date < next(reversed(sessions.values())).row.workout_date:
+                found.add(row.exercise_id)
         # Mirrors the client's cardio record checks: time, distance and pace bests.
         if row.kind == ExerciseKind.CARDIO:
             if is_cardio_record_eligible(row):
@@ -3228,18 +3447,37 @@ def exercise_history_baselines(
             scoped = block_weights[exercise_id][block.id]
             scoped[weight] = max(scoped.get(weight, 0), reps)
 
-    if latest_movement_ids:
+    # What the client suggests sets from: the last session, or the last with a working set.
+    shown: dict[str, tuple[OlderSession, OlderSession | None]] = {}
+    working_sets_before: dict[str, int] = {}
+    for exercise_id, by_workout in newest.items():
+        sessions = list(by_workout.values())
+        working = [session for session in sessions if session.working_sets]
+        shown[exercise_id] = (
+            sessions[0],
+            working[0] if working and working[0] is not sessions[0] else None,
+        )
+        if len(working) > 1 and working[1].working_sets > working[0].working_sets:
+            working_sets_before[exercise_id] = working[1].working_sets
+    sets_by_movement: dict[str, list[WorkoutSetRead]] = defaultdict(list)
+    movement_ids = [
+        movement_id
+        for pair in shown.values()
+        for session in pair
+        if session is not None
+        for movement_id in session.movement_notes
+    ]
+    if movement_ids:
         for item in db.scalars(
             select(WorkoutSet)
-            .where(
-                WorkoutSet.movement_id.in_(latest_movement_ids),
-                WorkoutSet.completed.is_(True),
-            )
+            .where(WorkoutSet.movement_id.in_(movement_ids), WorkoutSet.completed.is_(True))
             .order_by(WorkoutSet.order_index)
         ):
-            latest[latest_movement_ids[item.movement_id]].sets.append(
-                WorkoutSetRead.model_validate(item)
-            )
+            sets_by_movement[item.movement_id].append(WorkoutSetRead.model_validate(item))
+
+    def session_read(exercise_id: str, which: int) -> ExerciseLatestSessionRead | None:
+        session = shown.get(exercise_id, (None, None))[which]
+        return None if session is None else session.read(sets_by_movement)
 
     def cardio_fields(bests: CardioBests | None) -> dict:
         if bests is None:
@@ -3265,7 +3503,9 @@ def exercise_history_baselines(
                 WeightRepsRead(weight_kg=weight, reps=reps)
                 for weight, reps in sorted(weights.items())
             ],
-            latest=latest.get(exercise_id),
+            latest=session_read(exercise_id, 0),
+            latest_working=session_read(exercise_id, 1),
+            working_sets_before=working_sets_before.get(exercise_id),
             block_bests=[
                 BlockHistoryBaselineRead(
                     **cardio_fields(block_cardio[exercise_id].get(block_id)),
@@ -3332,7 +3572,7 @@ def create_workout(
 
     existing = saved_session()
     if existing is not None:
-        check_repeated_finish(existing, payload)
+        check_repeated_finish(existing, exercises_once(db, settings, user_id, payload))
         report_workout_revision(response, db, user_id)
         return repeated_finish(db, user, client_session_id, existing)
     try:
@@ -3341,13 +3581,25 @@ def create_workout(
         db.rollback()
         existing = saved_session()
         if existing is not None:
-            check_repeated_finish(existing, payload)
+            check_repeated_finish(existing, exercises_once(db, settings, user_id, payload))
             report_workout_revision(response, db, user_id)
             return repeated_finish(db, user, client_session_id, existing)
         raise
     saved = load_workout(db, user.id, workout.id)
     report_workout_revision(response, db, user_id)
     return with_trained_with(db, user, saved)
+
+
+def exercises_once(
+    db: Session, settings: Settings, user_id: str, payload: TrainingWorkoutCreate
+) -> TrainingWorkoutCreate:
+    """The workout as it is saved after a merge: no merged exercise, and none twice for nothing.
+
+    A save calls it after its first write, which takes the lock: another device can merge an
+    exercise away until then.
+    """
+    rules = join_rules(db, settings, exercise_aliases(db, user_id), payload)
+    return with_exercises_once(payload, rules)
 
 
 def insert_workout(
@@ -3380,8 +3632,9 @@ def insert_workout(
     # Reserve the session before writing its contents (IntegrityError for a duplicate). A
     # second device/tab or a retry after a lost response must not insert another workout.
     db.flush()
+    payload = exercises_once(db, settings, user.id, payload)
     replace_workout_contents(db, user.id, workout, payload, is_new=True)
-    finish_shared_draft(db, user.id, client_session_id, payload.active_workout_revision)
+    finish_shared_draft(db, user.id, client_session_id, payload)
     db.flush()
     sync_workout_cardio_sessions(db, workout)
     rebuild_personal_records(db, user.id, exercise_ids_in(workout))
@@ -3543,6 +3796,25 @@ def list_import_batches(db: DbSession, user: CurrentUser) -> list[ImportBatchRea
     ]
 
 
+# What a member sets up with an exercise is saved by its id: splits, a workout type's exercises,
+# machine settings and matched weights.
+EXERCISE_SETUP_PREFIXES = ("routine:", "type_exercises:", "machine_settings:", "weight_mapping:")
+
+
+def saved_exercise_setup(db: Session, user_id: str) -> str:
+    """Everything an account set up with exercises and its live workout, as text to find an
+    exercise's id in, so that an undo never removes one that something still points at."""
+    saved = db.execute(
+        select(UserSetting.key, UserSetting.value).where(
+            UserSetting.user_id == user_id,
+            or_(*(UserSetting.key.startswith(prefix) for prefix in EXERCISE_SETUP_PREFIXES)),
+        )
+    )
+    active = db.get(ActiveWorkoutSync, user_id)
+    live = json.dumps([active.draft, active.auto_save]) if active else ""
+    return "\n".join([live, *(f"{key} {value}" for key, value in saved)])
+
+
 @router.delete("/workouts/import/batches/{batch_id}", response_model=ImportUndoRead)
 def undo_import_batch(
     batch_id: str, db: DbSession, user: CurrentUser, settings: SettingsDependency
@@ -3552,23 +3824,29 @@ def undo_import_batch(
     batch = get_owned(db, ImportBatch, batch_id, user.id)
     if batch is None:
         raise HTTPException(status_code=404, detail="Import batch was not found.")
-    workouts = list(
+    workout_ids = list(
         db.scalars(
-            select(TrainingWorkout).where(
+            select(TrainingWorkout.id).where(
                 TrainingWorkout.user_id == user.id, TrainingWorkout.id.in_(batch.workout_ids)
             )
         )
     )
-    photo_files = workout_photo_files(
-        db, WorkoutPhoto.workout_id.in_([workout.id for workout in workouts])
-    )
-    for workout in workouts:
+    photo_files = workout_photo_files(db, WorkoutPhoto.workout_id.in_(workout_ids))
+    if workout_ids:
+        # Everybody's saves wait for this, so a whole history goes in two statements rather than
+        # row by row. The database deletes what belongs to a workout with it (ON DELETE CASCADE).
         db.execute(
             delete(CardioSession).where(
-                CardioSession.user_id == user.id, CardioSession.source_workout_id == workout.id
+                CardioSession.user_id == user.id, CardioSession.source_workout_id.in_(workout_ids)
             )
         )
-        db.delete(workout)
+        db.execute(
+            delete(TrainingWorkout).where(
+                TrainingWorkout.user_id == user.id, TrainingWorkout.id.in_(workout_ids)
+            )
+        )
+        # Friends' windows learn by themselves only of workouts deleted one by one.
+        friend_activity.mark(db, user.id)
     removed = preserved = exercises_removed = 0
     for snapshot in batch.measurements:
         item = get_owned(db, BodyMeasurement, snapshot["id"], user.id)
@@ -3580,11 +3858,13 @@ def undo_import_batch(
                 preserved += 1
     db.flush()
     merged_targets = set(exercise_aliases(db, user.id).values())
+    setup = saved_exercise_setup(db, user.id) if batch.exercises else ""
     for snapshot in batch.exercises:
         exercise = get_owned(db, Exercise, snapshot["id"], user.id)
         if (
             exercise is not None
             and exercise.id not in merged_targets
+            and exercise.id not in setup
             and exercise_snapshot(exercise) == snapshot
             and not exercise.is_favorite
             and not exercise.movements
@@ -3593,14 +3873,16 @@ def undo_import_batch(
         ):
             db.delete(exercise)
             exercises_removed += 1
+    forget_import(db, batch)
     db.delete(batch)
     db.flush()
     rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
+    reconcile_profile_awards(db, user)
     db.commit()
     delete_workout_photo_files(settings, photo_files)
     return ImportUndoRead(
-        workouts_removed=len(workouts),
+        workouts_removed=len(workout_ids),
         body_measurements_removed=removed,
         body_measurements_preserved=preserved,
         exercises_removed=exercises_removed,
@@ -3617,6 +3899,8 @@ def preview_workout_csv(
     weight_unit: Annotated[Literal["kg", "lb"], Form()] = "kg",
     distance_unit: Annotated[Literal["km", "mi"], Form()] = "km",
     exercise_mappings: Annotated[str, Form()] = "{}",
+    restore_deleted: Annotated[bool, Form()] = False,
+    leave_out_similar: Annotated[bool, Form()] = False,
 ) -> CsvImportPreviewRead:
     raw = read_workout_csv(file)
     try:
@@ -3628,6 +3912,8 @@ def preview_workout_csv(
             weight_unit=weight_unit,
             distance_unit=distance_unit,
             exercise_mappings=parse_exercise_mappings(exercise_mappings),
+            restore_deleted=restore_deleted,
+            leave_out_similar=leave_out_similar,
         )
     except CsvImportError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
@@ -3651,11 +3937,15 @@ def preview_workout_csv(
                 ),
                 sets=len(session.rows),
                 duplicate=session.duplicate,
+                deleted=session.deleted,
+                similar=session.similar,
             )
-            for session in plan.sessions
+            for session in review_order(plan.sessions)
         ],
         workouts_to_create=sum(not session.duplicate for session in plan.sessions),
         workouts_to_skip=sum(session.duplicate for session in plan.sessions),
+        workouts_deleted=sum(session.deleted for session in plan.sessions),
+        workouts_similar=sum(session.similar for session in plan.sessions),
         sets_to_import=sum(len(session.rows) for session in plan.sessions if not session.duplicate),
         new_exercises=plan.new_exercises,
         warnings=plan.warnings,
@@ -3674,6 +3964,8 @@ def import_workout_csv(
     weight_unit: Annotated[Literal["kg", "lb"], Form()] = "kg",
     distance_unit: Annotated[Literal["km", "mi"], Form()] = "km",
     exercise_mappings: Annotated[str, Form()] = "{}",
+    restore_deleted: Annotated[bool, Form()] = False,
+    leave_out_similar: Annotated[bool, Form()] = False,
 ) -> CsvImportRead:
     raw = read_workout_csv(file)
     try:
@@ -3687,6 +3979,8 @@ def import_workout_csv(
             weight_unit=weight_unit,
             distance_unit=distance_unit,
             exercise_mappings=parse_exercise_mappings(exercise_mappings),
+            restore_deleted=restore_deleted,
+            leave_out_similar=leave_out_similar,
         )
         check_import_plan(db, user, load_account_limits(db, settings), plan)
         summary = import_workouts(
@@ -3744,7 +4038,7 @@ def update_workout(
             and payload.active_workout_session_id
             and active.session_id == str(payload.active_workout_session_id)
         ):
-            check_repeated_finish(workout, payload)
+            check_repeated_finish(workout, exercises_once(db, settings, user.id, payload))
             report_workout_revision(response, db, user.id)
             return repeated_finish(db, user, str(payload.active_workout_session_id), workout)
     try:
@@ -3758,7 +4052,7 @@ def update_workout(
         active = db.get(ActiveWorkoutSync, user.id)
         session = str(payload.active_workout_session_id)
         still_live = active and active.draft is not None and active.session_id == session
-        if still_live or not already_saved(workout, payload):
+        if still_live or not already_saved(workout, exercises_once(db, settings, user.id, payload)):
             raise
         # Refused only because this same save got here first and its answer was lost.
         report_workout_revision(response, db, user.id)
@@ -3795,16 +4089,34 @@ def replace_workout(
     # Refuse a stale editor before changing anything. Without a base revision (an older app
     # version) the workout is replaced unconditionally, as it was before revisions existed.
     advance_workout_revision(db, workout, payload.base_revision)
+    # Nothing can change from here on. Another device may have merged an exercise, or saved the
+    # workout, since it was loaded.
+    workout_id = workout.id
+    stored = select(WorkoutMovement.id, WorkoutMovement.exercise_id).where(
+        WorkoutMovement.workout_id == workout_id
+    )
+    loaded = {(movement.id, movement.exercise_id) for movement in workout.movements}
+    if {tuple(row) for row in db.execute(stored)} != loaded:
+        db.expire(workout)
+        workout = load_workout(db, user.id, workout_id)
     payload = preserve_unknown_workout_fields(payload, workout, client_version)
+    payload = exercises_once(db, settings, user.id, payload)
+    places: dict[int, int | None] = {movement.order_index: None for movement in workout.movements}
+    for place, movement in entries_before(workout.movements, payload.movements).items():
+        places[movement.order_index] = place
     check_workout_size(payload, load_account_limits(db, settings), user, existing=workout)
-    replaced = exercise_ids_in(workout)
+    # Another device may have merged an exercise since the workout was loaded.
+    stored = select(WorkoutMovement.exercise_id).where(WorkoutMovement.workout_id == workout.id)
+    replaced = set(db.scalars(stored))
     replace_workout_contents(db, user.id, workout, payload)
+    move_cardio_sessions(db, workout, places)
     finish_shared_draft(
         db,
         user.id,
         str(payload.active_workout_session_id) if payload.active_workout_session_id else None,
-        payload.active_workout_revision,
+        payload,
     )
+    clear_emptied_cardio_metrics(db, workout, payload)
     db.flush()
     sync_workout_cardio_sessions(db, workout)
     rebuild_personal_records(db, user.id, replaced | exercise_ids_in(workout))
@@ -3846,6 +4158,7 @@ def workout_border_impact(workout_id: str, db: DbSession, user: CurrentUser) -> 
 def delete_workout(
     workout_id: str, db: DbSession, user: CurrentUser, settings: SettingsDependency
 ) -> None:
+    lock_before_reading(db)
     workout = load_workout(db, user.id, workout_id)
     photo_files = workout_photo_files(db, WorkoutPhoto.workout_id == workout.id)
     exercise_ids = exercise_ids_in(workout)
@@ -4160,7 +4473,7 @@ def dashboard(
             )
         )
 
-    # A streak can run back past the loaded window, so it reads every training date.
+    # Streaks can run back past the loaded window, so they read every training date.
     workout_dates = list(
         db.scalars(
             select(TrainingWorkout.workout_date)
@@ -4228,6 +4541,11 @@ def dashboard(
         sets_this_week=sum(len(completed_working_sets(workout)) for workout in this_week),
         volume_this_week_kg=round(volume_this_week, 1),
         current_streak=streak,
+        week_streak=week_streak(
+            {*workout_dates, *(session.session_date for session in cardio_sessions)},
+            today,
+            preferences.week_start,
+        ),
         total_cardio_sessions=len(cardio_sessions),
         cardio_minutes_this_week=cardio_minutes_this_week,
         cardio_energy_periods=cardio_energy_periods(cardio_sessions, today, preferences.week_start),

@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type FormEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { api } from './api';
 import { ExerciseCreditsContext } from './exerciseCreditsContext';
@@ -26,6 +27,7 @@ import {
   routineFromTemplate,
   routineSaveError,
   scheduledSplit,
+  splitChanged,
   splitEditorStart,
   splitOpensInUse,
   splitSavedMessage,
@@ -40,6 +42,7 @@ import {
   splitDayTotal,
   splitDayTypes,
   splitFailure as failure,
+  splitLostExercisesError,
   splitsActiveFirst,
   splitTemplateName,
   splitTypeNameError,
@@ -54,6 +57,7 @@ import { exerciseMuscles, splitRowContributors, splitVolumeRows } from './splitT
 import { SplitMuscleSheet } from './SplitMuscleSheet';
 import { motionReduced } from './motion';
 import { useTrainingPreferences } from './trainingPreferencesContext';
+import { useDiscardChangesGuard, type LeaveGuard } from './WorkoutEditGuard';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { exitGuide, finishGuide, updateGuide, useActiveGuide } from './setupGuides';
 import {
@@ -193,6 +197,16 @@ function RoutineCycle({ routine }: { routine: Routine }) {
   );
 }
 
+/** Keeps `open`, a screen nobody tapped for just now, until the editor has closed. */
+export type SaveHold = (open: () => void) => void;
+
+/** What was typed in a split whose save failed, and the split it changes. */
+export interface SplitDraft {
+  from: Routine;
+  value: Routine;
+  schedule?: SplitSchedule;
+}
+
 export function RoutinePanel({
   ownerId,
   own,
@@ -204,6 +218,10 @@ export function RoutinePanel({
   initialOpenId,
   editActive = false,
   onEditedActive,
+  leaveGuard,
+  saveHold,
+  draft,
+  onSaveLost,
   onOpenSplits,
   onUsed,
   onChanged,
@@ -223,15 +241,26 @@ export function RoutinePanel({
   initialOpenId?: string;
   /** Opens on the active split's editor, which goes back through `onEditedActive` when it closes. */
   editActive?: boolean;
-  /** Called with a message to show after a save, or null when nothing was saved. */
-  onEditedActive?: (message: string | null) => void;
+  /**
+   * Called with a message to show after a save, or null when nothing was saved. `next` opens the
+   * screen that waited for the editor, in place of the one it was opened from.
+   */
+  onEditedActive?: (message: string | null, next?: () => void) => void;
+  /** Set while the editor is open, for a page that closes it by opening another screen. */
+  leaveGuard?: RefObject<LeaveGuard | null>;
+  /** Set while a split is being saved: keeps a screen that opens by itself until that is done. */
+  saveHold?: RefObject<SaveHold | null>;
+  /** Opens on the editor with what a failed save left behind. */
+  draft?: SplitDraft;
+  /** The save failed after the person had left the page, so the editor could not say so. */
+  onSaveLost?: (draft: SplitDraft, reason: unknown) => void;
   onOpenSplits?: (routineId?: string) => void;
   onUsed?: (split: TrainingSplit) => void;
   onChanged?: (routineId: string) => void;
 }) {
   const headingId = useId();
   const [routines, setRoutines] = useState<Routine[] | null>(null);
-  const [editing, setEditing] = useState<Routine | null>(null);
+  const [editing, setEditing] = useState<Routine | null>(draft?.from ?? null);
   const [using, setUsing] = useState<Routine | null>(null);
   const [deleting, setDeleting] = useState<Routine | null>(null);
   const [startDate, setStartDate] = useState(localDate());
@@ -298,9 +327,47 @@ export function RoutinePanel({
       window.dispatchEvent(new Event('focus'));
     } catch (reason) {
       setError(failure(reason));
+      if (left.current && sent.current) onSaveLost?.(sent.current, reason);
     } finally {
       locked.current = false;
+      sent.current = null;
+      if (saveHold && !left.current) saveHold.current = null;
       setBusy(false);
+    }
+  }
+  /** The split being saved, as it was typed. */
+  const sent = useRef<SplitDraft | null>(null);
+  /** A screen that opened by itself during a save, which may fail. It waits for the editor. */
+  const afterEditor = useRef<(() => void) | null>(null);
+  function beginSave(typed: SplitDraft) {
+    sent.current = typed;
+    if (!saveHold) return;
+    saveHold.current = (open) => {
+      afterEditor.current = open;
+    };
+  }
+  /** The person went to another screen, perhaps while a save was under way. */
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      afterEditor.current = null;
+      if (saveHold) saveHold.current = null;
+    };
+  }, [saveHold]);
+  /** The editor has closed, after a save (with its message) or without one. */
+  function editorClosed(message: string | null) {
+    const next = afterEditor.current;
+    afterEditor.current = null;
+    if (next) {
+      // The editor is still in the page until the next render, but has nothing left to ask.
+      if (leaveGuard) leaveGuard.current = null;
+      onEditedActive?.(message, next);
+    } else if (direct === 'open') {
+      // After they left, only the message shows: the screen now open stays.
+      if (left.current) onEditedActive?.(message, () => undefined);
+      else onEditedActive?.(message);
     }
   }
   async function copy(routine: Routine) {
@@ -316,7 +383,7 @@ export function RoutinePanel({
   const items = [...(legacy ? [legacy] : []), ...(routines ?? [])];
   // An Edit split button goes straight to the editor; the library waits behind All splits.
   const [direct, setDirect] = useState<'waiting' | 'open' | null>(
-    editActive && activeId ? 'waiting' : null,
+    editActive && draft ? 'open' : editActive && activeId ? 'waiting' : null,
   );
   if (direct === 'waiting' && routines && !types.loading) {
     const active = items.find((routine) => routine.id === activeId);
@@ -575,10 +642,13 @@ export function RoutinePanel({
           activeName={items.find((item) => item.id === activeId)?.name}
           // A profile's splits don't know which one is in use, so only the splits page offers it.
           canUse={own && embedded}
+          leaveGuard={leaveGuard}
+          draft={editing === draft?.from ? draft : undefined}
           onShowAll={
             direct === 'open'
               ? () => {
                   if (busy) return;
+                  afterEditor.current = null;
                   setDirect(null);
                   setEditing(null);
                   setError(null);
@@ -589,10 +659,11 @@ export function RoutinePanel({
             if (busy) return;
             setEditing(null);
             setError(null);
-            if (direct === 'open') onEditedActive?.(null);
+            editorClosed(null);
           }}
           onSave={(next, schedule) =>
             void run(async () => {
+              beginSave({ from: editing, value: next, schedule });
               const legacyEdit = next.id === 'current-split';
               const content = { name: next.name, shared: next.shared, days: next.days };
               const saved =
@@ -625,7 +696,7 @@ export function RoutinePanel({
                 else updateGuide('split', { useRoutineId: outcome.useRoutineId });
               }
               onChanged?.(saved.id);
-              if (direct === 'open') onEditedActive?.(message);
+              editorClosed(message);
             })
           }
         />
@@ -813,6 +884,8 @@ function RoutineEditor({
   activeId,
   activeName,
   canUse,
+  leaveGuard,
+  draft,
   onShowAll,
   onSave,
   onClose,
@@ -828,23 +901,45 @@ function RoutineEditor({
   activeName?: string;
   /** Whether the editor offers Use this split. */
   canUse: boolean;
+  leaveGuard?: RefObject<LeaveGuard | null>;
+  draft?: SplitDraft;
   /** Opens the library from an editor that was opened without it. */
   onShowAll?: () => void;
   onSave: (value: Routine, schedule?: SplitSchedule) => void;
   onClose: () => void;
 }) {
   const formId = useId();
-  const [startDate, setStartDate] = useState(() => splitEditorStart(schedule, localDate()));
-  const [inUse, setInUse] = useState(
-    () => canUse && splitOpensInUse(routine, schedule, activeId, !!guide),
-  );
+  const [opened] = useState(() => ({
+    startDate: splitEditorStart(schedule, localDate()),
+    inUse: canUse && splitOpensInUse(routine, schedule, activeId, !!guide),
+  }));
+  const [startDate, setStartDate] = useState(draft?.schedule?.start_date ?? opened.startDate);
+  const [inUse, setInUse] = useState(draft ? !!draft.schedule?.enabled : opened.inUse);
   const replaces = inUse && activeId && activeId !== routine.id ? activeName : undefined;
   const [typeName, setTypeName] = useState('');
   const [addingType, setAddingType] = useState(false);
-  const [value, setValue] = useState(() => structuredClone(routine));
+  const [value, setValue] = useState(() => structuredClone(draft?.value ?? routine));
+  const changed =
+    splitChanged(routine, value) ||
+    inUse !== opened.inUse ||
+    (inUse && startDate !== opened.startDate);
+  const ownGuard = useRef<LeaveGuard | null>(null);
+  const guard = leaveGuard ?? ownGuard;
+  const discardQuestion = useDiscardChangesGuard({
+    guard,
+    // A save under way keeps the changes, so nothing is asked while it runs.
+    unsaved: (changed || typeName.trim() !== '') && !busy,
+    message: 'Your changes to this split will be lost.',
+    onDiscard: onClose,
+  });
+  /** Every way out goes through here: it asks first while there are unsaved changes. */
+  function leave(go: () => void) {
+    if (!guard.current?.(go)) go();
+  }
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [validation, setValidation] = useState<string | null>(null);
+  const [sentDays, setSentDays] = useState(value.days);
   const [attempt, setAttempt] = useState(0);
   const [openDay, setOpenDay] = useState<number | null>(() => {
     const first = routine.days.findIndex((item) => item.workout_type_id);
@@ -877,7 +972,10 @@ function RoutineEditor({
     ) ?? null;
   // A row that is no longer planned has nothing left to show.
   const focus = focusRow?.key ?? null;
-  const message = validation || error;
+  // A refusal is about the days as they were sent. After a change, only what still holds is shown.
+  const refusal =
+    error && value.days !== sentDays ? splitLostExercisesError(value.days, exercises) : error;
+  const message = validation || refusal;
   useEffect(() => {
     if (!reveal) return;
     // After the day has slid open, bring its first highlighted exercise into view.
@@ -923,8 +1021,14 @@ function RoutineEditor({
     };
   }, [attempt]);
   useEffect(() => {
-    if (message) alertRef.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [message]);
+    // Not 'nearest': that stops at the edge, underneath the screen's header.
+    // And not when the refusal is worked out again, away from the exercise being corrected.
+    if (validation || error) alertRef.current?.scrollIntoView?.({ block: 'center' });
+  }, [validation, error]);
+  useEffect(() => {
+    // A save can be refused for an exercise that another device removed: stop offering it.
+    if (error) api.listExercises().then(setExercises, () => undefined);
+  }, [error]);
   function day(index: number, next: RoutineDay) {
     setValue((current) => ({
       ...current,
@@ -971,6 +1075,7 @@ function RoutineEditor({
     const invalid = routineSaveError(value, types.types);
     setValidation(invalid);
     if (invalid) return;
+    setSentDays(value.days);
     onSave(value, splitSaveSchedule(inUse, startDate, schedule));
   }
   const canSave = !busy && !addingType && !types.loading && !types.error && !loadError;
@@ -989,7 +1094,7 @@ function RoutineEditor({
           {busy ? 'Saving…' : 'Save'}
         </button>
       }
-      onClose={onClose}
+      onClose={() => leave(onClose)}
     >
       <form id={formId} onSubmit={submit} className="routine-editor">
         <fieldset disabled={busy}>
@@ -1006,7 +1111,7 @@ function RoutineEditor({
               <button
                 type="button"
                 className="pulse-button link small routine-link split-editor-all"
-                onClick={onShowAll}
+                onClick={() => leave(onShowAll)}
               >
                 All splits
                 <Icon name="chevron-right" />
@@ -1358,13 +1463,14 @@ function RoutineEditor({
           onExit={() => exitGuide('split')}
         />
       )}
+      {discardQuestion}
     </PopupDialog>
   );
 
   function editorBack(): (() => void) | undefined {
     const previous = splitEditorPreviousStage(guide, guideStep);
     if (previous) return () => setGuideStep(previous);
-    return JSON.stringify(value) === JSON.stringify(routine) ? onClose : undefined;
+    return changed ? undefined : onClose;
   }
 
   function editorCoachStep(): CoachStep {

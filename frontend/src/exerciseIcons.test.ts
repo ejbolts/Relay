@@ -109,7 +109,7 @@ describe('exerciseIconKey', () => {
     ['Triceps Cable Kickback', 'Cable', 'triceps-pushdown'],
     ['Single-Arm Cable Pullover', 'Cable', 'lat-pulldown'],
     ['Band Row', 'Resistance band', 'seated-row'],
-    ['Barbell Upright Row', 'Barbell', 'seated-row'],
+    ['High Row', 'Resistance band', 'seated-row'],
   ])('does not apply a second-batch icon to the different movement %s', (name, equipment, key) => {
     expect(exerciseIconKey(exercise(name, { equipment }))).toBe(key);
   });
@@ -260,5 +260,99 @@ describe('exerciseIconKey', () => {
     expect(exerciseIconKey(exercise('Custom pulldown', { muscle_group: 'Lats' }))).toBe(
       'lat-pulldown',
     );
+  });
+
+  it.each([
+    ['Handstand Push-up', 'Bodyweight', 'handstand-push-up'],
+    ['Dumbbell Front Raise', 'Dumbbell', 'front-raise'],
+    ['Barbell Upright Row', 'Barbell', 'upright-row'],
+    ['Dumbbell Triceps Kickback', 'Dumbbell', 'dumbbell-kickback'],
+    ['Inverted Row', 'Bodyweight', 'inverted-row'],
+    ['Barbell Shrug', 'Barbell', 'barbell-shrug'],
+    ['Dumbbell Shrug', 'Dumbbell', 'dumbbell-shrug'],
+    ['Band Pull-Apart', 'Resistance band', 'band-pull-apart'],
+    ["Farmer's Carry", 'Dumbbell', 'farmers-carry'],
+    ['Step-up', 'Bodyweight', 'step-up'],
+    ['Dumbbell Step-up', 'Dumbbell', 'step-up'],
+    ['Dumbbell Walking Lunge', 'Dumbbell', 'dumbbell-lunge'],
+    ['Dumbbell Lateral Lunge', 'Dumbbell', 'lateral-lunge'],
+    ['Pistol Squat', 'Bodyweight', 'pistol-squat'],
+    ['Wall Sit', 'Bodyweight', 'wall-sit'],
+    ['Box Jump', 'Bodyweight', 'box-jump'],
+    ['Sled Push', 'Sled', 'sled-push'],
+    ['Nordic Hamstring Curl', 'Bodyweight', 'nordic-curl'],
+    ['Cable Pull-Through', 'Cable', 'cable-pull-through'],
+    ['Glute Bridge', 'Bodyweight', 'glute-bridge'],
+    ['Superman', 'Bodyweight', 'superman'],
+    ['Pallof Press', 'Cable', 'pallof-press'],
+    ['Cable Woodchop', 'Cable', 'cable-woodchop'],
+    ['Side Plank', 'Bodyweight', 'side-plank'],
+    ['Russian Twist', 'Bodyweight', 'russian-twist'],
+    ['Ab Wheel Rollout', 'Bodyweight', 'ab-wheel'],
+    ['Sit-up', 'Bodyweight', 'sit-up'],
+    ['Lying Leg Raise', 'Bodyweight', 'lying-leg-raise'],
+    ['Dumbbell Side Bend', 'Dumbbell', 'dumbbell-side-bend'],
+    ['Dead Bug', 'Bodyweight', 'dead-bug'],
+    ['Bird Dog', 'Bodyweight', 'bird-dog'],
+    ['Mountain Climber', 'Bodyweight', 'mountain-climber'],
+    ['Kettlebell Swing', 'Kettlebell', 'kettlebell-swing'],
+    ['Snatch', 'Barbell', 'olympic-lift'],
+    ['Turkish Get-up', 'Kettlebell', 'turkish-get-up'],
+    ['Medicine Ball Slam', 'Medicine ball', 'medicine-ball-slam'],
+  ])('gives the catalogue movement %s its own illustration', (name, equipment, key) => {
+    const movement = exercise(name, { equipment });
+    expect(exerciseIconKey(movement)).toBe(key);
+    expect(exerciseIconFor(movement)).toContain(`${key}.webp`);
+  });
+
+  it.each([
+    ['Running (Indoor)', 'Treadmill', 'treadmill-running'],
+    ['Hiking', 'Outdoor', 'hiking'],
+    ['Elliptical', 'Machine', 'elliptical'],
+    ['Swimming', 'Pool / Open water', 'swimming'],
+    ['Ski Erg', 'Machine', 'ski-erg'],
+    ['Jump Rope', 'Jump rope', 'jump-rope'],
+    ['Battle Ropes', 'Battle ropes', 'battle-ropes'],
+  ])('gives the cardio activity %s its own illustration', (name, equipment, key) => {
+    const activity = exercise(name, { kind: 'cardio', category: 'cardio', equipment });
+    expect(exerciseIconKey(activity)).toBe(key);
+    expect(exerciseIconFor(activity)).toContain(`${key}.webp`);
+  });
+
+  it.each([
+    ['Running', 'Outdoor / Treadmill', 'running'],
+    ['Outdoor run', null, 'running'],
+    ['Air Bike', 'Stationary Bike', 'cycling'],
+    ['Treadmill walk', 'Treadmill', 'incline-walk'],
+    ['Incline treadmill run', 'Treadmill', 'treadmill-running'],
+  ])('keeps the cardio picture that fits %s', (name, equipment, key) => {
+    expect(exerciseIconKey(exercise(name, { kind: 'cardio', equipment }))).toBe(key);
+  });
+
+  it.each([
+    // The closest existing picture, not whatever part of the name happens to match.
+    ['T-Bar Row', 'Machine', 'barbell-row'],
+    ['Rack Pull', 'Barbell', 'deadlift'],
+    ['Muscle-up', 'Bodyweight', 'pull-up'],
+    ['Dead Hang', 'Bodyweight', 'pull-up'],
+    ['Good Morning', 'Barbell', 'romanian-deadlift'],
+    ['Hip Adduction Machine', 'Machine', 'hip-abduction-machine'],
+    ['Arnold Press', 'Dumbbell', 'dumbbell-shoulder-press'],
+    ['Burpee', 'Bodyweight', 'push-up'],
+    ['Bench Dip', 'Bodyweight', 'dips'],
+    ['Hanging Knee Raise', 'Bodyweight', 'hanging-leg-raise'],
+    // People's own names for these movements.
+    ['Barbell step ups', 'Barbell', 'step-up'],
+    ['Reverse lunges', 'Barbell', 'dumbbell-lunge'],
+    ['Trap bar shrugs', 'Trap bar', 'dumbbell-shrug'],
+    ['Farmers walk', 'Kettlebell', 'farmers-carry'],
+    ['Band pallof press', 'Resistance band', 'pallof-press'],
+    // Similar names that are other movements.
+    ['Snatch-grip deadlift', 'Barbell', 'deadlift'],
+    ['Barbell Glute Bridge', 'Barbell', 'hip-thrust'],
+    ['Plank', 'Bodyweight', 'core'],
+    ['Triceps Cable Kickback', 'Cable', 'triceps-pushdown'],
+  ])('picks a sensible illustration for %s', (name, equipment, key) => {
+    expect(exerciseIconKey(exercise(name, { equipment }))).toBe(key);
   });
 });

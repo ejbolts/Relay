@@ -5,6 +5,8 @@ from io import StringIO
 
 import pytest
 
+from app import exercise_aliases
+
 STRONG = [
     "Date",
     "Workout Name",
@@ -284,11 +286,11 @@ def test_strength_level_negative_assisted_weights_translate_and_round_trip(clien
         "Assisted Pull-up",
         "Assisted Dips",
         "Assisted Chin-up",
-        "Assisted Muscle Ups",
+        "Assisted Muscle-up",
     ]
     assert (
         "Converted 5 negative assisted weights to positive assistance weights under "
-        "Assisted Pull-up, Assisted Dips, Assisted Chin-up, Assisted Muscle Ups."
+        "Assisted Pull-up, Assisted Dips, Assisted Chin-up, Assisted Muscle-up."
     ) in plan["warnings"]
     assert not any(warning.startswith("Row ") for warning in plan["warnings"])
 
@@ -304,7 +306,7 @@ def test_strength_level_negative_assisted_weights_translate_and_round_trip(clien
         "Assisted Pull-up",
         "Assisted Dips",
         "Assisted Chin-up",
-        "Assisted Muscle Ups",
+        "Assisted Muscle-up",
     }
     assert [s["weight_kg"] for s in assisted_day["Assisted Pull-up"]["sets"]] == [44, 44]
     assert assisted_day["Assisted Pull-up"]["exercise"]["category"] == "pull"
@@ -314,7 +316,7 @@ def test_strength_level_negative_assisted_weights_translate_and_round_trip(clien
     assert assisted_day["Assisted Dips"]["exercise"]["category"] == "push"
     assert assisted_day["Assisted Dips"]["exercise"]["muscle_group"] == "Chest"
     assert assisted_day["Assisted Chin-up"]["sets"][0]["weight_kg"] == 15
-    assert assisted_day["Assisted Muscle Ups"]["sets"][0]["weight_kg"] == 12.5
+    assert assisted_day["Assisted Muscle-up"]["sets"][0]["weight_kg"] == 12.5
 
     unassisted_day = workouts["2024-10-20"]["movements"]
     assert [movement["exercise"]["name"] for movement in unassisted_day] == ["Pull-up"]
@@ -337,6 +339,22 @@ def test_strength_level_negative_assisted_weights_translate_and_round_trip(clien
     assert undone.status_code == 200, undone.text
     assert undone.json()["workouts_removed"] == 2
     assert undone.json()["exercises_removed"] == 4
+
+
+def test_an_assisted_exercise_an_earlier_import_made_keeps_its_rows(client, monkeypatch):
+    raw = (
+        b"Date Lifted,Exercise,Weight (kg),Weight (lb),Reps,Bodyweight (kg),Warmup\n"
+        b"2024-10-14,Muscle Ups,-12.5,-27.6,3,90,0\n"
+    )
+    # Before "Muscle Ups" was another name for a standard exercise.
+    monkeypatch.delitem(exercise_aliases.EXERCISE_NAME_ALIASES, "muscle ups")
+    first = upload(client, raw, "strengthlevel", preview=True).json()
+    assert first["new_exercises"] == ["Assisted Muscle Ups"]
+    assert upload(client, raw, "strengthlevel").status_code == 201
+    monkeypatch.undo()
+
+    again = upload(client, raw, "strengthlevel").json()
+    assert (again["workouts_skipped"], again["exercises_created"]) == (1, 0)
 
 
 def test_strength_level_lb_only_negative_same_day_mixed_and_manual_mapping(client):

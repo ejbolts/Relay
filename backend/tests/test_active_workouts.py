@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from test_workout_save_sessions import payload_for
+from test_workout_save_sessions import lone_superset, payload_for
 
 from app.active_workouts import MergeConflict, merge
 from app.auth import as_utc
@@ -182,6 +182,50 @@ def test_finishing_consumes_revision_atomically_and_keeps_idempotent_retries(cli
     assert len(client.get("/api/workouts").json()) == 1
 
 
+def test_a_superset_of_one_can_be_sent_again_after_a_lost_answer(client):
+    live = draft()
+    put(client, live)
+    finish = lone_superset(
+        client, client_session_id=live["clientSessionId"], active_workout_revision=1
+    )
+    first = client.post("/api/workouts", json=finish)
+    assert first.status_code == 201, first.text
+    again = client.post("/api/workouts", json=finish)
+    assert again.status_code == 201, again.text
+    assert again.json()["id"] == first.json()["id"]
+
+    edit = lone_superset(client, notes="Edited", base_revision=first.json()["revision"])
+    path = f"/api/workouts/{first.json()['id']}"
+    edited = client.put(path, json=edit)
+    assert edited.status_code == 200, edited.text
+    repeated = client.put(path, json=edit)
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json()["revision"] == edited.json()["revision"]
+    assert len(client.get("/api/workouts").json()) == 1
+
+
+def test_two_devices_can_leave_one_exercise_of_a_group_and_it_still_saves(client):
+    value = draft()
+    [bench] = value["movements"]
+    bench["supersetKey"] = "tri"
+    value["movements"] += [{**deepcopy(bench), "key": key, "exerciseId": key} for key in "ab"]
+    put(client, value)
+    phone, tablet = (
+        {**value, "movements": [item for item in value["movements"] if item["key"] != gone]}
+        for gone in "ab"
+    )
+    put(client, phone, value, 1)
+    merged = put(client, tablet, value, 1)["draft"]
+    assert [(item["key"], item["supersetKey"]) for item in merged["movements"]] == [
+        ("bench", "tri")
+    ]
+    finish = lone_superset(
+        client, client_session_id=value["clientSessionId"], active_workout_revision=3
+    )
+    assert client.post("/api/workouts", json=finish).status_code == 201
+    assert client.get(PATH).json()["draft"] is None
+
+
 def test_a_remote_edit_after_finish_confirmation_refuses_the_stale_save(client):
     value = draft()
     put(client, value)
@@ -222,6 +266,36 @@ def test_live_time_corrections_rep_ranges_and_resumed_revisions_survive_sync(cli
     assert merged["draft"]["adjustedMs"] == -120000
     assert merged["draft"]["resumingWorkoutRevision"] == 3
     assert merged["draft"]["movements"][0]["repRange"] == {"min": 8, "max": 12}
+
+
+def test_what_a_set_was_suggested_survives_sync_and_merges_with_another_device(client):
+    base = draft()
+    sets = base["movements"][0]["sets"]
+    sets[0].update(completed=False, fromPrevious=True, suggested={"weight_kg": 60, "reps": 8})
+    # A back-off set, and one made by an older app, which sends no suggestion.
+    sets.append(
+        {
+            "key": "set-2",
+            "reps": 10,
+            "weight_kg": 52.5,
+            "completed": False,
+            "fromPrevious": True,
+            "suggested": {"weight_kg": 52.5, "reps": 10},
+        }
+    )
+    sets.append({"key": "set-3", "reps": 10, "weight_kg": 52.5, "completed": False})
+    assert put(client, base)["draft"] == base
+
+    phone, desktop = deepcopy(base), deepcopy(base)
+    phone["movements"][0]["sets"][0].update(weight_kg=62.5, completed=True, fromPrevious=False)
+    desktop["movements"][0]["sets"][1]["weight_kg"] = 55
+    put(client, phone, base, 1)
+    merged = put(client, desktop, base, 1)
+    assert not merged["conflict"]
+    first, second, third = client.get(PATH).json()["draft"]["movements"][0]["sets"]
+    assert (first["weight_kg"], first["suggested"]) == (62.5, {"weight_kg": 60, "reps": 8})
+    assert (second["weight_kg"], second["suggested"]) == (55, {"weight_kg": 52.5, "reps": 10})
+    assert "suggested" not in third
 
 
 def test_reminder_uses_real_activity_once_per_idle_period_and_survives_restart(client, monkeypatch):

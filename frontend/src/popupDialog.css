@@ -38,14 +38,23 @@
 .popup-dialog-heading {
   flex: 1 1 auto;
   min-width: 0;
+  /* A title of two lines shares its words between them, rather than leaving one on its own. */
+  text-wrap: balance;
+}
+@media (max-width: 343px) {
+  /* Too narrow to keep a name to one line: it shares the title's two lines instead of taking three. */
+  .popup-dialog-heading .whole-part {
+    display: inline;
+  }
 }
 
 .popup-dialog-close,
 .popup-dialog-back {
   display: grid;
   flex: none;
-  width: 2.75rem;
-  height: 2.75rem;
+  /* Full size for a finger; with large text it leaves the room to the title. */
+  width: min(2.75rem, 48px);
+  height: min(2.75rem, 48px);
   place-items: center;
   border: 1px solid var(--p-line);
   border-radius: 12px;

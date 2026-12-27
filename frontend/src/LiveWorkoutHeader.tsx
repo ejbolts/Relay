@@ -11,6 +11,7 @@ import { Icon, type IconName } from './Icon';
 import { WorkoutHeaderMeta, type LiveWorkoutClock } from './WorkoutRestTimer';
 import { useLiveWorkoutSheet } from './liveWorkoutSheetContext';
 import { leavesMenu } from './menuDismiss';
+import { useBackLayer } from './overlayBack';
 import { inviteCountdownLabel, trainEntryLabel } from './trainTogether';
 import './liveWorkout.css';
 
@@ -150,6 +151,7 @@ export function LiveWorkoutHeader({
       document.removeEventListener('focusin', outside);
     };
   }, [open]);
+  useBackLayer(open, () => setView(null), menuButtonRef);
 
   const selectedType = workoutTypes.find((type) => type.id === selectedTypeId);
   const actions: Array<{

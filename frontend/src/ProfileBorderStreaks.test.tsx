@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { ProfileBorderPicker } from './ProfileBorderPicker';
+import { tileName } from './profileBorderProgress';
 import { streakLength, streakLines, streakSpan } from './profileBorderStreak';
 import type { BorderStreak, ProfileBorder, ProfileBorders, User } from './types';
 
@@ -161,7 +162,7 @@ async function open(loaded: ProfileBorders) {
 const dialog = () => document.querySelector<HTMLDialogElement>('dialog.border-picker')!;
 const tile = (name: string) =>
   [...dialog().querySelectorAll<HTMLButtonElement>('.border-tile')].find(
-    (item) => item.querySelector('.border-tile-name')?.textContent === name,
+    (item) => item.querySelector('.border-tile-name')?.textContent === tileName(name),
   )!;
 const preview = () => dialog().querySelector('.border-preview-copy')!;
 const streakText = () =>

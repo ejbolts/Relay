@@ -321,6 +321,14 @@ describe('editing a partner’s draft', () => {
     expect(added.updatedAt).toBe(later);
   });
 
+  it('ends a superset it removes all but one exercise from', () => {
+    const paired = draft();
+    paired.movements = paired.movements.map((movement) => ({ ...movement, supersetKey: 'pair' }));
+    const [left, ...others] = removePartnerMovement(paired, 'm2', later).movements;
+    expect(others).toEqual([]);
+    expect(left).toEqual({ ...paired.movements[0], supersetKey: null });
+  });
+
   it('does not add an exercise the workout already has', () => {
     const value = draft();
     expect(addPartnerMovement(value, 'their-bench', { movementKey: 'm9', setKey: 's9' }, NOW)).toBe(

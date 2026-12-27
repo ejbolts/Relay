@@ -85,14 +85,15 @@ function wheelSideways(event: WheelEvent) {
  * your current reaction again, or Remove, takes it away.
  */
 export default function EmojiReactionSheet({
-  title,
+  subject,
   yours,
   busy = false,
   error,
   onChoose,
   onClose,
 }: {
-  title: string;
+  /** Whose workout or comment it is, such as "Alex’s Leg day". */
+  subject: string;
   yours: WorkoutReactionKind | null;
   busy?: boolean;
   error?: string | null;
@@ -164,7 +165,8 @@ export default function EmojiReactionSheet({
   return (
     <PopupDialog
       variant="sheet"
-      title={title}
+      titleLead="React to"
+      title={subject}
       className="emoji-reaction-sheet"
       style={{ '--emoji-keyboard': `${keyboard}px` } as CSSProperties}
       onClose={onClose}
