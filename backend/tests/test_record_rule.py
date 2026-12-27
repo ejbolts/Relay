@@ -17,7 +17,7 @@ from test_profile_borders import borders, import_csv, named, stats, wear, weigh_
 from app import derived_data, profile_borders
 from app.database import SessionLocal
 from app.derived_data import FINGERPRINT_KEY, RECORD_RULE_KEY, refresh_derived_data
-from app.former_records import FORMER_RECORDS_KEY, former_records
+from app.former_records import FORMER_RECORDS_KEY, former_records, read_records
 from app.models import (
     Exercise,
     PersonalRecord,
@@ -226,6 +226,59 @@ def test_a_record_over_the_same_pounds_is_corrected_and_its_badge_kept(client):
     assert badges(client)["first-pr"] == str(START + timedelta(days=1))
 
 
+def test_pounds_on_a_quarter_kilogram_are_no_record_over_themselves(client):
+    # 167 lb typed is stored as 75.749926 kg. An import rounds it up to 75.75 kg.
+    make(client, "Sample Press")
+    log(client, START, {"Sample Press": (167 / 2.2046226218, 8)})
+    import_csv(client, f"{START + timedelta(days=1)},Sample Press,,167,8,,,,FALSE\n")
+    assert record_values(client) == {}
+    # 44.1 lb, finer than half pounds, is no record over itself either.
+    make(client, "Sample Row")
+    import_csv(client, f"{START},Sample Row,,44.1,8,,,,FALSE\n")
+    log(client, START + timedelta(days=1), {"Sample Row": (44.1 / 2.2046226218, 8)})
+    import_csv(client, f"{START + timedelta(days=2)},Sample Row,,44.1,8,,,,FALSE\n")
+    assert record_values(client) == {}
+    # Half a pound more is one.
+    more = log(client, START + timedelta(days=2), {"Sample Press": (167.5 / 2.2046226218, 8)})
+    assert set(record_values(client)) == {more}
+
+
+def test_a_badge_from_pounds_on_a_quarter_kilogram_is_kept(client):
+    # 619.5 lb is the other way round: an import rounds it down to 281 kg.
+    import_csv(client, f"{START},Sample Press,,619.5,9,,,,FALSE\n")
+    again = log(client, START + timedelta(days=1), {"Sample Press": (619.5 / 2.2046226218, 9)})
+    assert record_values(client) == {}
+    assert "first-pr" not in badges(client)
+    as_before_the_rule(client, ("Sample Press", again))
+    start_server()
+    assert record_values(client) == {}
+    assert badges(client)["first-pr"] == str(START + timedelta(days=1))
+
+
+def test_the_same_body_weight_in_pounds_is_no_record_over_itself(client):
+    # 60 lb x 8 at 131 lb, imported with its body weight and then typed on a day with a weigh-in.
+    import_csv(client, f"{START},Sample Press,,60,8,,131,,FALSE\n")
+    weigh_in(client, START + timedelta(days=1), 131 / 2.2046226218)
+    log(client, START + timedelta(days=1), {"Sample Press": (60 / 2.2046226218, 8)})
+    assert record_values(client) == {}
+    # Half a pound lighter is stronger for its size.
+    weigh_in(client, START + timedelta(days=2), 130.5 / 2.2046226218)
+    lighter = log(client, START + timedelta(days=2), {"Sample Press": (60 / 2.2046226218, 8)})
+    assert set(record_values(client)) == {lighter}
+
+
+def test_a_server_that_ran_the_rule_before_this_one_keeps_its_awards_too(client):
+    import_csv(client, f"{START},Sample Press,,619.5,9,,,,FALSE\n")
+    again = log(client, START + timedelta(days=1), {"Sample Press": (619.5 / 2.2046226218, 9)})
+    as_before_the_rule(client, ("Sample Press", again))
+    with SessionLocal() as db:
+        db.add(ServerSetting(key="record_rule_since", value="2026-01-01T00:00:00+00:00"))
+        db.commit()
+    start_server()
+    assert record_values(client) == {}
+    assert badges(client)["first-pr"] == str(START + timedelta(days=1))
+
+
 def test_everyone_else_earns_them_under_the_present_rule(client):
     more_help(client)
     as_before_the_rule(client)
@@ -250,6 +303,54 @@ def test_an_old_rival_that_empty_weights_now_break_up_is_kept(client):
     assert borders(client)["old-rival"]["unlocked_on"] == str(START + timedelta(days=120))
     # Each workout's records count once, under either rule.
     assert stats(client)["records"] == 3
+    # The archive holds the records of both rules. Taken together, the later rule's record would
+    # shorten the time the old best stood.
+    for _ in range(2):
+        assert send(client, download(client)).status_code == 200
+        assert borders(client)["old-rival"]["unlocked_on"] == str(START + timedelta(days=120))
+        assert stats(client)["records"] == 3
+
+
+def test_an_old_rival_is_kept_when_the_rule_changes_again(client):
+    weigh_in(client, START, 80)
+    log(client, START, {"Pull-up": (0, 5)})
+    second = log(client, START + timedelta(days=1), {"Pull-up": (0, 6)})
+    between = log(client, START + timedelta(days=50), {"Pull-up": (0, 7)})
+    beaten = log(client, START + timedelta(days=120), {"Pull-up": (0, 8)})
+    # One rule left the set in between out, the next one the last set, the present one neither.
+    as_before_the_rule(client, ("Pull-up", second), ("Pull-up", beaten))
+    start_server()
+    as_before_the_rule(client, ("Pull-up", second), ("Pull-up", between))
+    start_server()
+    # A third rule that kept both: its day counts once.
+    third = log(client, START + timedelta(days=130), {"Pull-up": (0, 9)})
+    as_before_the_rule(client, ("Pull-up", second), ("Pull-up", beaten), ("Pull-up", third))
+    start_server()
+    assert set(record_values(client)) == {second, between, beaten, third}
+    assert borders(client)["old-rival"]["unlocked_on"] == str(START + timedelta(days=120))
+    assert stats(client)["old_rivals"] == 1
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "7", "[" * 200_000, '[7, {"a": 7}, {"b": ["c", 7]}]'],
+    ids=["empty", "a number", "too deep", "partly right"],
+)
+def test_kept_records_of_another_shape_are_left_out(value):
+    assert [records for records in read_records(value) if records] in ([], [{"b": {"c"}}])
+
+
+def test_records_kept_before_there_was_a_list_for_each_rule_still_count(client):
+    earning = more_help(client)
+    start_server()
+    kept = {named(client, name)["id"]: [earning] for name in THREE}
+    with SessionLocal() as db:
+        db.get(UserSetting, (client.user["id"], FORMER_RECORDS_KEY)).value = json.dumps(kept)
+        db.commit()
+        assert former_records(db, client.user["id"]) == [
+            sorted((exercise_id, earning) for exercise_id in kept)
+        ]
+    assert borders(client)["hat-trick"]["unlocked"] is True
 
 
 def test_kept_records_follow_a_merged_exercise(client):
@@ -261,7 +362,7 @@ def test_kept_records_follow_a_merged_exercise(client):
     merged = client.post(f"/api/exercises/{source}/merge", json={"target_exercise_id": target})
     assert merged.status_code == 200, merged.text
     with SessionLocal() as db:
-        kept = former_records(db, client.user["id"])
+        [kept] = former_records(db, client.user["id"])
     assert (target, earning) in kept and source not in [exercise for exercise, _ in kept]
 
 

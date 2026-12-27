@@ -1200,9 +1200,11 @@ def load_border_history(
     # Training from before the present record rule keeps what its records earned then, while the
     # lift is still in the workout.
     day_of = {(row[2], row[0]): row[1] for row in movement_rows}
-    if former_strength := [
-        (*record, day_of[record]) for record in former_records(db, user.id) if record in day_of
-    ]:
+    by_rule = [
+        [(*record, day_of[record]) for record in kept if record in day_of]
+        for kept in former_records(db, user.id)
+    ]
+    if former_strength := {record for kept in by_rule for record in kept}:
         every = {*strength_records, *former_strength}
         record_counts = [
             (wid, day, count) for (wid, day), count in Counter(row[1:] for row in every).items()
@@ -1210,7 +1212,11 @@ def load_border_history(
         pr_sources = sorted({*pr_sources, *((day, wid) for _, wid, day in former_strength)})
         rival_days += [
             day
-            for day in old_rival_days(movement_rows, former_strength, skipped_workouts)
+            for day in {
+                day
+                for kept in by_rule
+                for day in old_rival_days(movement_rows, kept, skipped_workouts)
+            }
             if day not in rival_days
         ]
     cardio_only = set(
