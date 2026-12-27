@@ -4,6 +4,7 @@ import {
   maintenanceRange,
   maintenanceStatus,
 } from './bodyMeasurementHistory';
+import { zoneMinutesUnknown } from './cardioZones';
 import { presenceStatus, presenceText } from './presenceStatus';
 import { setKindOf } from './setFieldValues';
 import { addDays, dayMonth, parseLocalDate } from './trainingSummary';
@@ -105,12 +106,15 @@ export function connectionDate(kind: 'request' | 'sent' | 'blocked', since: stri
 
 /** A friend's line in the Friends list: what they are doing now, or their recent training. */
 export function friendListDetail(
-  friend: Pick<FriendActivity, 'presence' | 'recent_workout_count'>,
+  friend: Pick<
+    FriendActivity,
+    'presence' | 'recent_workout_count' | 'recent_strength_workout_count'
+  >,
   now = Date.now(),
 ): string {
   return (
     presenceText(presenceStatus(friend.presence), now) ??
-    `${plural(friend.recent_workout_count, 'workout')} in the last 30 days`
+    `${plural(friend.recent_strength_workout_count ?? friend.recent_workout_count, 'workout')} in the last 30 days`
   );
 }
 
@@ -213,7 +217,7 @@ export function friendsOnlyNotice(
   };
 }
 
-/** A viewable profile's three headline numbers. */
+/** A viewable profile's three headline numbers, both counts without cardio-only sessions. */
 export function profileStats(
   profile: Pick<
     SharedProfileSummary,
@@ -223,6 +227,8 @@ export function profileStats(
     | 'last_workout_date'
     | 'imported_workout_count'
     | 'imported_recent_workout_count'
+    | 'recent_strength_workout_count'
+    | 'imported_recent_strength_workout_count'
   >,
 ): Array<{ label: string; value: string; imported?: number | null }> {
   return [
@@ -233,8 +239,9 @@ export function profileStats(
     },
     {
       label: 'Last 30 days',
-      value: String(profile.recent_workout_count ?? 0),
-      imported: profile.imported_recent_workout_count,
+      value: String(profile.recent_strength_workout_count ?? profile.recent_workout_count ?? 0),
+      imported:
+        profile.imported_recent_strength_workout_count ?? profile.imported_recent_workout_count,
     },
     {
       label: 'Last workout',
@@ -325,7 +332,9 @@ export function sharedGoalsSummary(
       : null,
     cardio: (goals.cardio_goals ?? [{ zone: 2, ...goals.zone2 }]).map((item) => ({
       zone: item.zone,
-      text: `Zone ${item.zone} · ${item.completed_minutes} of ${item.goal_minutes} min this week`,
+      text: zoneMinutesUnknown(item)
+        ? `Zone ${item.zone} · ${item.goal_minutes} min a week`
+        : `Zone ${item.zone} · ${item.completed_minutes} of ${item.goal_minutes} min this week`,
     })),
   };
 }

@@ -21,7 +21,8 @@ export function CachedTabPanel({
   if (active || !quietWhileHidden || !sameScreen(kept.current, children)) kept.current = children;
   const hiddenChildren = useDeferredValue(active ? null : kept.current);
   return (
-    <PanelShown.Provider value={parentShown && active}>
+    // Behind the open workout nothing can be seen, so nothing there needs to measure or animate.
+    <PanelShown.Provider value={parentShown && active && !inert}>
       <div
         className="cached-tab-panel"
         hidden={!active}

@@ -7,10 +7,11 @@ import {
   readFinishSummary,
   writeFinishSummary,
 } from './finishSummary';
+import { finishReward } from './nextReward';
 import { activeRoutineWithout, suggestedRepRange, withRepRange } from './routineRepRange';
 import { REP_RANGE_PRESETS } from './repProgression';
 import { createWorkoutSet } from './workoutSets';
-import type { Exercise, Routine, TrackedWorkout, WorkoutInput } from './types';
+import type { Exercise, ProfileBorder, Routine, TrackedWorkout, WorkoutInput } from './types';
 
 const exercise = (id: string, name: string, kind: Exercise['kind'] = 'strength'): Exercise =>
   ({
@@ -124,6 +125,9 @@ describe('buildFinishSummary', () => {
       durationMinutes: 55,
       // The two working sets, as history and the share card count them.
       sets: 2,
+      // Counted beside them, as in the live header.
+      warmups: 1,
+      cardio: 1,
       volumeKg: 1600,
       previous: null,
       machineChanges: [],
@@ -244,6 +248,44 @@ describe('buildFinishSummary', () => {
         1,
       ).plateaus,
     ).toEqual([]);
+  });
+
+  it('takes the least help as the top set of an assisted lift', () => {
+    const pullUp = exercise('assisted', 'Assisted Pull-up');
+    const past = (id: string, date: string, ...sets: [number, number][]) =>
+      saved(id, date, [{ exercise: pullUp, sets }]);
+    const plateaus = (sets: [number, number][], ...before: TrackedWorkout[]) =>
+      buildFinishSummary(
+        finished([{ exercise: pullUp, sets: sets.map(([kg, reps]) => set(kg, reps)) }]),
+        [...exercises, pullUp],
+        before,
+        1,
+      ).plateaus;
+    // The first set is the same every time, with the most help; the best one gets better.
+    const better = [past('a', '2026-11-13', [40, 10], [20, 7])] as const;
+    expect(
+      plateaus(
+        [
+          [40, 10],
+          [20, 8],
+        ],
+        ...better,
+        past('b', '2026-11-10', [40, 10], [20, 6]),
+      ),
+    ).toEqual([]);
+    const stuck = [
+      past('a', '2026-11-13', [30, 9], [0, 5]),
+      past('b', '2026-11-10', [40, 10], [0, 5]),
+    ] as const;
+    expect(
+      plateaus(
+        [
+          [20, 8],
+          [0, 5],
+        ],
+        ...stuck,
+      ),
+    ).toEqual([{ exerciseId: 'assisted', exerciseName: 'Assisted Pull-up', weightKg: 0, reps: 5 }]);
   });
 
   it('does not treat a resumed workout, or this workout once saved, as its own past', () => {
@@ -372,5 +414,42 @@ describe('rep range on a planned exercise', () => {
     expect(suggestedRepRange(8, REP_RANGE_PRESETS)).toEqual({ min: 6, max: 10 });
     expect(suggestedRepRange(2, REP_RANGE_PRESETS)).toEqual({ min: 3, max: 5 });
     expect(suggestedRepRange(30, REP_RANGE_PRESETS)).toEqual({ min: 15, max: 20 });
+  });
+});
+
+describe('finishReward', () => {
+  const today = '2026-11-17';
+  const regular: ProfileBorder = {
+    key: 'regular',
+    name: 'Regular',
+    group: 'Consistency',
+    rarity: 'rare',
+    requirement: 'Log 50 workouts',
+    unlocked: false,
+    progress: { current: 43, target: 50, unit: 'workouts' },
+    needs_sex: false,
+    family: 'workouts',
+    tier: 2,
+  };
+  const earlier = ['2026-11-15', '2026-11-12', '2026-11-10'].map((date) =>
+    saved(date, date, [{ exercise: legPress, sets: [[100, 8]] }]),
+  );
+  const press = (weight: number) =>
+    finished([{ exercise: legPress, sets: [set(weight, 8)], machine: 'm1' }]);
+  const summarise = (payload: WorkoutInput, resumed: string | null = null) =>
+    buildFinishSummary(payload, exercises, earlier, 1000, resumed);
+
+  it('names the nearest reward for a workout done today', () => {
+    expect(finishReward(summarise(press(90)), [regular], earlier, today)).toEqual({
+      key: 'regular',
+      name: 'Regular',
+      progress: { current: 44, target: 50, unit: 'workouts' },
+    });
+  });
+
+  it('leaves it out for an older day and for a resumed workout', () => {
+    expect(finishReward(summarise(press(90)), [regular], earlier, '2026-11-18')).toBeNull();
+    // Its workout is already in the count.
+    expect(finishReward(summarise(press(90), 'w1'), [regular], earlier, today)).toBeNull();
   });
 });

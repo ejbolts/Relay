@@ -55,12 +55,40 @@ export function finishedWorkoutKey(item: Pick<FinishedWorkout, 'pendingSave'>): 
   return payload.client_session_id ?? `${workoutId}@${finishedAt}`;
 }
 
+/**
+ * A finished workout as this device stores it. One logged after its day has no known duration
+ * (null), but releases before 1.5.0 take a stored workout without whole minutes for damaged and
+ * drop it the next time they write the queue. So it is stored with one minute and a mark. Such a
+ * release then saves "1 min", as it always did, and no workout is lost.
+ */
+export function storedFinishedWorkout(item: FinishedWorkout): FinishedWorkout {
+  const { payload } = item.pendingSave;
+  if (payload.duration_minutes !== null) return item;
+  return {
+    ...item,
+    pendingSave: {
+      ...item.pendingSave,
+      payload: { ...payload, duration_minutes: 1 },
+      durationUnknown: true,
+    },
+  };
+}
+
+function restoredFinishedWorkout(item: FinishedWorkout): FinishedWorkout {
+  const { durationUnknown, ...pendingSave } = item.pendingSave;
+  if (durationUnknown !== true) return item;
+  return {
+    ...item,
+    pendingSave: { ...pendingSave, payload: { ...pendingSave.payload, duration_minutes: null } },
+  };
+}
+
 function readStored(storage: DraftStorage, key = FINISHED_WORKOUTS_KEY): FinishedWorkout[] {
   try {
     const parsed = JSON.parse(storage.getItem(key) ?? 'null') as StoredQueue;
     if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.items)) return [];
     // One damaged entry must not hide the others.
-    return parsed.items.filter(isFinishedWorkout);
+    return parsed.items.filter(isFinishedWorkout).map(restoredFinishedWorkout);
   } catch {
     return [];
   }
@@ -68,7 +96,8 @@ function readStored(storage: DraftStorage, key = FINISHED_WORKOUTS_KEY): Finishe
 
 function writeItems(storage: DraftStorage, key: string, items: FinishedWorkout[]): boolean {
   try {
-    if (items.length) storage.setItem(key, JSON.stringify({ version: 1, items }));
+    if (items.length)
+      storage.setItem(key, JSON.stringify({ version: 1, items: items.map(storedFinishedWorkout) }));
     else storage.removeItem(key);
   } catch {
     return false;
@@ -113,6 +142,24 @@ export function addFinishedWorkout(item: FinishedWorkout, storage?: DraftStorage
   const key = finishedWorkoutKey(item);
   const items = readStored(store).filter((existing) => finishedWorkoutKey(existing) !== key);
   return writeStored(store, [...items, item].sort(byFinish), storage === undefined);
+}
+
+/**
+ * Keeps with a waiting workout which records its pop-up named. Only an entry still waiting is
+ * changed; when storage refuses, the entry stays as it was.
+ */
+export function noteNamedRecords(
+  key: string,
+  exerciseIds: string[],
+  storage?: DraftStorage | null,
+): void {
+  const store = target(storage);
+  if (!store || !exerciseIds.length) return;
+  const items = readStored(store);
+  const item = items.find((waiting) => finishedWorkoutKey(waiting) === key);
+  if (!item) return;
+  item.pendingSave = { ...item.pendingSave, namedRecords: exerciseIds };
+  writeStored(store, items, storage === undefined);
 }
 
 /** Removes a finished workout, including one still held in an older release's draft. */
@@ -190,6 +237,15 @@ export function keepFinishedWorkoutsFor(
       : writeStored(store, [...mine, ...back].sort(byFinish), storage === undefined);
   if (legacy) clearActiveWorkoutDraft(storage);
   if (returning.length && moved) writeItems(store, HELD_FINISHED_WORKOUTS_KEY, staying);
+}
+
+/** Removes a deleted account's finished workouts, queued or set aside; other accounts' stay. */
+export function forgetFinishedWorkouts(userId: string, storage: DraftStorage): void {
+  for (const key of [FINISHED_WORKOUTS_KEY, HELD_FINISHED_WORKOUTS_KEY]) {
+    const items = readStored(storage, key);
+    const others = items.filter((item) => item.pendingSave.userId !== userId);
+    if (others.length !== items.length) writeItems(storage, key, others);
+  }
 }
 
 /**

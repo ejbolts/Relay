@@ -116,8 +116,12 @@ it('shows inline replies, opens mention profiles, posts replies, and toggles rea
   await click('Reply');
   expect(document.activeElement).toBe(host.querySelector('textarea'));
   await type('What was your warm-up?');
+  // From the keyboard, Send has focus, and turns off with the field empty again.
+  host.querySelector<HTMLButtonElement>('button[type="submit"]')!.focus();
   await click('Send');
   expect(add).toHaveBeenCalledWith('w1', 'What was your warm-up?', 'c1', null);
+  await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  expect(document.activeElement).toBe(host.querySelector('textarea'));
   await reactWith('person running');
   expect(react).toHaveBeenCalledWith('c1', 'run');
   expect(document.querySelector('.emoji-reaction-sheet')).toBeNull();

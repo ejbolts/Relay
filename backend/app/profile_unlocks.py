@@ -6,7 +6,8 @@ and marks it seen as it shows it. Only unlocks dated on or after the account's c
 count, so nothing earned before celebrations existed, or before the account was made, is replayed.
 
 A border or badge whose training is deleted loses its row, so earning it again is celebrated
-again.
+again. The app says which day each one it showed was earned, so word of the first that arrives late
+doesn't hide one earned on another day.
 """
 
 from __future__ import annotations
@@ -15,9 +16,10 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
+from sqlalchemy import select, tuple_, update
 from sqlalchemy.orm import Session
 
+from .member_day import member_today
 from .models import ProfileBadgeUnlock, ProfileBorderUnlock, User
 from .profile_badges import BADGES_BY_KEY, BadgeKind, requirement_for, sync_badges
 from .profile_borders import Rarity, borders_for
@@ -48,15 +50,27 @@ class UnlocksRead(BaseModel):
     unlocks: list[UnlockRead]
 
 
+class SeenUnlock(BaseModel):
+    kind: Literal["border", "badge"]
+    key: str
+    unlocked_on: date
+
+
 class UnlocksSeen(BaseModel):
     borders: list[str] = Field(default_factory=list, max_length=200)
     badges: list[str] = Field(default_factory=list, max_length=200)
+    # The same ones with the day each was earned, which counts instead of the keys alone. Older
+    # apps send only the keys, which stand for whatever the account holds now.
+    unlocks: list[SeenUnlock] | None = Field(default=None, max_length=400)
+    # The account that was shown them, when the app says; older apps do not. An app that is
+    # closing can send this after someone else has signed in on the device.
+    account: str | None = Field(default=None, max_length=64)
 
 
 def first_celebration_day(today: date | None = None) -> date:
     """The celebrations day for an account made today: the day before, so a workout dated by a
     clock a little behind the server's still counts."""
-    return (today or date.today()) - timedelta(days=1)
+    return (today or member_today()) - timedelta(days=1)
 
 
 def celebrations_since(user: User) -> date:
@@ -68,7 +82,7 @@ def celebrations_since(user: User) -> date:
 
 def new_unlocks(db: Session, user: User, today: date | None = None) -> UnlocksRead:
     """Every border and badge the account has earned and not yet seen celebrated."""
-    today = today or date.today()
+    today = today or member_today()
     since = max(celebrations_since(user), today - timedelta(days=CELEBRATE_DAYS))
     # Reading them records anything newly earned, with the day it was earned. Both read the
     # same history, loaded once.
@@ -124,25 +138,31 @@ def new_unlocks(db: Session, user: User, today: date | None = None) -> UnlocksRe
 
 def mark_seen(db: Session, user: User, seen: UnlocksSeen) -> None:
     """Marks these unlocks celebrated, so they are not shown again."""
+    border, badge = ProfileBorderUnlock, ProfileBadgeUnlock
+    if seen.unlocks is None:
+        shown = [
+            (border, seen.borders, border.border_key.in_(seen.borders)),
+            (badge, seen.badges, badge.badge_key.in_(seen.badges)),
+        ]
+    else:
+        days = {
+            kind: [(one.key, one.unlocked_on) for one in seen.unlocks if one.kind == kind]
+            for kind in ("border", "badge")
+        }
+        shown = [
+            (
+                border,
+                days["border"],
+                tuple_(border.border_key, border.unlocked_on).in_(days["border"]),
+            ),
+            (badge, days["badge"], tuple_(badge.badge_key, badge.earned_on).in_(days["badge"])),
+        ]
     now = datetime.now(UTC)
-    if seen.borders:
-        db.execute(
-            update(ProfileBorderUnlock)
-            .where(
-                ProfileBorderUnlock.user_id == user.id,
-                ProfileBorderUnlock.border_key.in_(seen.borders),
-                ProfileBorderUnlock.celebrated_at.is_(None),
+    for table, told, are_these in shown:
+        if told:
+            db.execute(
+                update(table)
+                .where(table.user_id == user.id, are_these, table.celebrated_at.is_(None))
+                .values(celebrated_at=now)
             )
-            .values(celebrated_at=now)
-        )
-    if seen.badges:
-        db.execute(
-            update(ProfileBadgeUnlock)
-            .where(
-                ProfileBadgeUnlock.user_id == user.id,
-                ProfileBadgeUnlock.badge_key.in_(seen.badges),
-                ProfileBadgeUnlock.celebrated_at.is_(None),
-            )
-            .values(celebrated_at=now)
-        )
     db.commit()

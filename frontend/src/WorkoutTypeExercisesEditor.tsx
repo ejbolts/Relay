@@ -1,8 +1,17 @@
-import { useContext, useEffect, useId, useState, type CSSProperties, type FormEvent } from 'react';
+import {
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from 'react';
 import { api } from './api';
 import { ExerciseCreditsContext } from './exerciseCreditsContext';
 import { PopupDialog } from './PopupDialog';
 import { RoutineMovementList } from './RoutineMovementList';
+import { typeLostExercisesError } from './splitEditing';
 import type { Exercise, RoutineMovement, WorkoutType } from './types';
 import { workoutTypeExercisesError } from './workoutTypeExerciseSettings';
 import './routines.css';
@@ -24,11 +33,16 @@ export function WorkoutTypeExercisesEditor({
 }) {
   const formId = useId();
   const [movements, setMovements] = useState(() => structuredClone(initial));
+  const [sentMovements, setSentMovements] = useState(movements);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // As in the split editor: after a change, only what still holds of the refusal is shown.
+  const message =
+    error && movements !== sentMovements ? typeLostExercisesError(movements, exercises) : error;
   const strengthSets = movements
     .filter((m) => m.exercise.kind !== 'cardio')
     .reduce((sum, m) => sum + m.sets.length, 0);
@@ -60,9 +74,13 @@ export function WorkoutTypeExercisesEditor({
       live = false;
     };
   }, [attempt]);
+  useEffect(() => {
+    if (error) alertRef.current?.scrollIntoView?.({ block: 'center' });
+  }, [error]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
+    setSentMovements(movements);
     const invalid = workoutTypeExercisesError(movements);
     if (invalid) {
       setError(invalid);
@@ -75,6 +93,8 @@ export function WorkoutTypeExercisesEditor({
       onSaved(saved.movements);
     } catch (reason) {
       setError(failure(reason, 'Could not save the exercises. Try again.'));
+      // It can be refused for an exercise that another device removed: stop offering it.
+      api.listExercises().then(setExercises, () => undefined);
       setBusy(false);
     }
   }
@@ -110,9 +130,9 @@ export function WorkoutTypeExercisesEditor({
               </button>
             </p>
           )}
-          {error && (
-            <p role="alert" className="inline-error">
-              {error}
+          {message && (
+            <p role="alert" className="inline-error" ref={alertRef}>
+              {message}
             </p>
           )}
           <section className="routine-day-body type-exercises-body" aria-label={type.name}>

@@ -28,11 +28,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import AfterValidator, BaseModel, ConfigDict
-from sqlalchemy import and_, case, delete, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from . import friend_activity
+from . import friend_activity, workout_order
 from .account_limits import limit_save_rate
 from .accounts import no_store
 from .auth import AppSettings, CurrentUser, as_utc, get_current_user
@@ -43,6 +43,7 @@ from .cardio_zones import CardioGoalWeek, cardio_goal_weeks, cardio_preferences,
 from .database import get_db
 from .errors import api_error
 from .imported_entries import imported_workout_ids
+from .member_day import earlier_day, latest_day, member_today
 from .models import (
     BodyMeasurement,
     BodyWeightGoal,
@@ -94,7 +95,7 @@ from .profile_sex import Sex, known_sex
 from .reactions import ordered_counts, reaction_key
 from .read_cache import conditional_read, generations
 from .relative_strength import BodyweightHistory
-from .tracker import training_preferences, workout_options, zone2_week
+from .tracker import training_preferences, workout_options, workouts_by_id, zone2_week
 from .tracker_schemas import (
     HeatmapDay,
     MachinePhotoRead,
@@ -102,6 +103,7 @@ from .tracker_schemas import (
     TrainingSplitRead,
     TrainingTimeRead,
     TrainingWorkoutRead,
+    WeekStreakRead,
     WorkoutTypeRead,
     Zone2WeekRead,
 )
@@ -112,6 +114,7 @@ from .training_time import (
     past_year_start,
     training_time_totals_pair,
 )
+from .week_streak import week_streak
 from .workout_types import workout_type_catalog
 
 Db = Annotated[Session, Depends(get_db)]
@@ -191,6 +194,9 @@ class SharedProfileSummary(BaseModel):
     # How many of ``strength_workout_count`` and ``recent_workout_count`` came from a CSV import.
     imported_workout_count: int | None = None
     imported_recent_workout_count: int | None = None
+    # The last 30 days without cardio-only workouts, as ``strength_workout_count`` counts them.
+    recent_strength_workout_count: int | None = None
+    imported_recent_strength_workout_count: int | None = None
     shares: SharedContent | None = None
     # Badges pinned under the name, on a single profile only; dated for those who can view it.
     profile_badges: list[PinnedBadge] | None = None
@@ -294,7 +300,9 @@ class SharedCardioPage(BaseModel):
 
 class SharedConsistencyRead(BaseModel):
     heatmap: list[HeatmapDay]
+    # Days in a row, for apps from before ``week_streak``.
     current_streak: int
+    week_streak: WeekStreakRead | None = None
     training_days: int
     workout_types: list[WorkoutTypeRead]
     # The member's split while it is on, so their calendar can show planned and missed days.
@@ -420,6 +428,7 @@ class FriendActivity(ConnectionRead):
 
     latest: FriendLatest | None = None
     recent_workout_count: int = 0
+    recent_strength_workout_count: int = 0
     # Days with a shared workout in the last week or so, for a compact activity strip.
     training_dates: list[date] = []
     presence: FriendPresence | None = None
@@ -599,6 +608,8 @@ class ActivityStats(NamedTuple):
     strength_workouts: int = 0
     imported_workouts: int = 0
     imported_recent_workouts: int = 0
+    recent_strength_workouts: int = 0
+    imported_recent_strength_workouts: int = 0
 
 
 def workout_stats(db: Session, user_ids: list[str]) -> dict[str, ActivityStats]:
@@ -607,7 +618,7 @@ def workout_stats(db: Session, user_ids: list[str]) -> dict[str, ActivityStats]:
     how many of the strength and recent workouts came from a CSV import."""
     if not user_ids:
         return {}
-    cutoff = date.today() - timedelta(days=RECENT_DAYS)
+    cutoff = member_today() - timedelta(days=RECENT_DAYS)
     rows = db.execute(
         select(
             TrainingWorkout.user_id,
@@ -615,14 +626,22 @@ def workout_stats(db: Session, user_ids: list[str]) -> dict[str, ActivityStats]:
             func.sum(case((TrainingWorkout.workout_date >= cutoff, 1), else_=0)),
             func.max(TrainingWorkout.workout_date),
             func.sum(case((is_cardio_only_workout(), 0), else_=1)),
+            func.sum(
+                case(
+                    (is_cardio_only_workout(), 0),
+                    (TrainingWorkout.workout_date >= cutoff, 1),
+                    else_=0,
+                )
+            ),
         )
         .where(TrainingWorkout.user_id.in_(user_ids), TrainingWorkout.is_sample.is_(False))
         .group_by(TrainingWorkout.user_id)
     )
-    workouts, strength = {}, {}
-    for user_id, count, recent, latest, strength_count in rows:
+    workouts, strength, recent_strength = {}, {}, {}
+    for user_id, count, recent, latest, strength_count, recent_strength_count in rows:
         workouts[user_id] = (count, recent or 0, latest)
         strength[user_id] = strength_count or 0
+        recent_strength[user_id] = recent_strength_count or 0
     cardio = dict(
         db.execute(
             select(CardioSession.user_id, func.count(CardioSession.id))
@@ -673,6 +692,10 @@ def workout_stats(db: Session, user_ids: list[str]) -> dict[str, ActivityStats]:
             strength_workouts=strength.get(user_id, 0),
             imported_workouts=sum(strength for _, strength in imported[user_id]),
             imported_recent_workouts=sum(day >= cutoff for day, _ in imported[user_id]),
+            recent_strength_workouts=recent_strength.get(user_id, 0),
+            imported_recent_strength_workouts=sum(
+                strength and day >= cutoff for day, strength in imported[user_id]
+            ),
         )
         for user_id in user_ids
     }
@@ -727,6 +750,10 @@ def profile_summary(
         strength_workout_count=stats.strength_workouts if viewable else None,
         imported_workout_count=stats.imported_workouts if viewable else None,
         imported_recent_workout_count=stats.imported_recent_workouts if viewable else None,
+        recent_strength_workout_count=stats.recent_strength_workouts if viewable else None,
+        imported_recent_strength_workout_count=(
+            stats.imported_recent_strength_workouts if viewable else None
+        ),
         shares=(
             SharedContent(
                 notes=sharing.share_notes,
@@ -813,7 +840,7 @@ def shared_goals(db: Session, user_id: str) -> SharedGoals:
         .limit(1)
     )
     preferences = training_preferences(db, user_id)
-    week = start_of_week(date.today(), preferences.week_start)
+    week = start_of_week(member_today(), preferences.week_start)
     sessions = list(
         db.scalars(
             select(CardioSession).where(
@@ -825,11 +852,22 @@ def shared_goals(db: Session, user_id: str) -> SharedGoals:
     )
     return SharedGoals(
         cardio_goals=cardio_goal_weeks(
-            sessions, week, cardio_preferences(db, user_id), date.today()
+            sessions, week, cardio_preferences(db, user_id), member_today()
         ),
         body_weight=SharedBodyWeightGoal.model_validate(goal) if goal else None,
         zone2=zone2_week(
             sessions, week, preferences.zone2_goal_minutes, cardio_preferences(db, user_id)
+        ),
+    )
+
+
+def is_cardio_of(user_id: str) -> ColumnElement[bool]:
+    """Picks a member's cardio sessions, without those from sample workouts."""
+    return and_(
+        CardioSession.user_id == user_id,
+        or_(
+            CardioSession.source_workout_id.is_(None),
+            CardioSession.source_workout_id.not_in(sample_workout_ids()),
         ),
     )
 
@@ -841,17 +879,11 @@ def shared_cardio(
     offset: int = 0,
     limit: int = PROFILE_CARDIO_PAGE_SIZE,
 ) -> SharedCardioPage:
-    owned = (
-        CardioSession.user_id == user_id,
-        or_(
-            CardioSession.source_workout_id.is_(None),
-            CardioSession.source_workout_id.not_in(sample_workout_ids()),
-        ),
-    )
-    total = db.scalar(select(func.count(CardioSession.id)).where(*owned)) or 0
+    owned = is_cardio_of(user_id)
+    total = db.scalar(select(func.count(CardioSession.id)).where(owned)) or 0
     sessions = db.scalars(
         select(CardioSession)
-        .where(*owned)
+        .where(owned)
         .order_by(
             CardioSession.session_date.desc(),
             CardioSession.created_at.desc(),
@@ -1079,17 +1111,16 @@ def _day_categories(
 def shared_consistency(db: Session, user_id: str) -> SharedConsistencyRead:
     # Calendar history must not depend on the paginated/filtered shared workout list.
     # Project lightweight rows instead of hydrating full workout/set/photo graphs that are cleared.
-    workout_rows = db.execute(
-        select(
-            TrainingWorkout.id,
-            TrainingWorkout.workout_date,
-            TrainingWorkout.category,
-            TrainingWorkout.workout_type_id,
+    # Within a day, match Home's order so a mixed day's colours sit in the same places.
+    workout_rows = workout_order.newest_first(
+        db.execute(
+            select(
+                *workout_order.ORDER_COLUMNS,
+                TrainingWorkout.category,
+                TrainingWorkout.workout_type_id,
+            ).where(TrainingWorkout.user_id == user_id, TrainingWorkout.is_sample.is_(False))
         )
-        .where(TrainingWorkout.user_id == user_id, TrainingWorkout.is_sample.is_(False))
-        # Within a day, match Home's order so a mixed day's colours sit in the same places.
-        .order_by(TrainingWorkout.workout_date, TrainingWorkout.created_at.desc())
-    ).all()
+    )
     catalog = workout_type_catalog(db, user_id)
     builtin_types = {item.id: item for item in catalog if not item.is_custom}
     custom_types = {item.id: item for item in catalog if item.is_custom}
@@ -1152,15 +1183,20 @@ def shared_consistency(db: Session, user_id: str) -> SharedConsistencyRead:
                 workouts=[],
             )
         )
-    today = date.today()
-    dates = {row.workout_date for row in workout_rows if row.workout_date <= today}
-    cursor = today if today in dates else today - timedelta(days=1)
+    today = member_today()
+    # The owner can be in a later day than the reader, or in an earlier one with time left to train.
+    dates = {row.workout_date for row in workout_rows if row.workout_date <= latest_day()}
+    since = earlier_day() - timedelta(days=1)
+    cursor = max((day for day in dates if day >= since), default=today)
     streak = 0
     while cursor in dates:
         streak += 1
         cursor -= timedelta(days=1)
-    first_day = start_of_week(today, training_preferences(db, user_id).week_start) - timedelta(
-        weeks=11
+    week_start = training_preferences(db, user_id).week_start
+    first_day = start_of_week(today, week_start) - timedelta(weeks=11)
+    # Weeks count cardio too, as on the member's own Home; it is shared together with workouts.
+    cardio_dates = db.scalars(
+        select(CardioSession.session_date).where(is_cardio_of(user_id)).distinct()
     )
     split = saved_training_split(db, user_id)
     shared_split = split_read(db, user_id, split, today) if split and split.enabled else None
@@ -1170,6 +1206,9 @@ def shared_consistency(db: Session, user_id: str) -> SharedConsistencyRead:
     return SharedConsistencyRead(
         heatmap=heatmap,
         current_streak=streak,
+        week_streak=week_streak(
+            {*(row.workout_date for row in workout_rows), *cardio_dates}, today, week_start
+        ),
         training_days=sum(first_day <= day <= today for day in dates),
         workout_types=catalog,
         training_split=shared_split,
@@ -1222,7 +1261,7 @@ def shared_profile_data(user_id: str, user: User, db: Session) -> SharedProfileR
         else None
     )
     cardio = shared_cardio(db, member.id, sharing)
-    all_time, past_year = training_time_totals_pair(db, member.id, past_year_start(date.today()))
+    all_time, past_year = training_time_totals_pair(db, member.id, past_year_start(member_today()))
     return SharedProfileRead(
         **summary.model_dump(),
         profile_border_requirement=border_requirement,
@@ -1249,7 +1288,7 @@ def get_shared_collection(
 
 def shared_collection_data(user_id: str, user: User, db: Session) -> SharedCollectionRead:
     member, _ = viewable_member(db, user, user_id)
-    today = date.today()
+    today = member_today()
     history = read_border_history(db, member, today)
     earned = sync_badges(db, member, today, history).earned
     sex = known_sex(member.sex)
@@ -1398,16 +1437,14 @@ def shared_workouts_data(
     elif kind == "strength":
         owned.append(~is_cardio_only_workout())
     total = db.scalar(select(func.count(TrainingWorkout.id)).where(*owned)) or 0
-    workouts = list(
-        db.scalars(
-            select(TrainingWorkout)
-            .where(*owned)
-            .options(*workout_options())
-            .order_by(TrainingWorkout.workout_date.desc(), TrainingWorkout.created_at.desc())
-            .offset(offset)
-            .limit(limit)
-        )
-    )
+    workout_ids = db.scalars(
+        select(TrainingWorkout.id)
+        .where(*owned)
+        .order_by(*workout_order.LAST_SAVED_FIRST)
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    workouts = workouts_by_id(db, workout_order.in_order(db, workout_ids, *owned))
     records = (
         db.scalars(
             select(PersonalRecord)
@@ -1776,22 +1813,19 @@ def _latest_workout_subquery(user_ids):
 def latest_workouts(db: Session, user_ids) -> list[tuple[TrainingWorkout, User, ProfileSharing]]:
     """Each member's newest real workout, newest first."""
     newest = _latest_workout_subquery(user_ids)
-    return [
-        tuple(row)
-        for row in db.execute(
-            select(TrainingWorkout, User, ProfileSharing)
-            .join(newest, newest.c.id == TrainingWorkout.id)
-            .join(User, User.id == TrainingWorkout.user_id)
-            .join(ProfileSharing, ProfileSharing.user_id == TrainingWorkout.user_id)
-            .where(newest.c.position == 1)
-            .options(*workout_options())
-            .order_by(
-                TrainingWorkout.workout_date.desc(),
-                TrainingWorkout.created_at.desc(),
-                TrainingWorkout.id.desc(),
-            )
-        ).all()
-    ]
+    rows = db.execute(
+        select(TrainingWorkout.id, User, ProfileSharing)
+        .join(newest, newest.c.id == TrainingWorkout.id)
+        .join(User, User.id == TrainingWorkout.user_id)
+        .join(ProfileSharing, ProfileSharing.user_id == TrainingWorkout.user_id)
+        .where(newest.c.position == 1)
+        .order_by(*workout_order.LAST_SAVED_FIRST)
+    ).all()
+    members = {member.id: (member, sharing) for _, member, sharing in rows}
+    latest = workout_order.in_order(
+        db, [row.id for row in rows], TrainingWorkout.is_sample.is_(False)
+    )
+    return [(workout, *members[workout.user_id]) for workout in workouts_by_id(db, latest)]
 
 
 PresenceSnapshot = dict[str, FriendPresence | None]
@@ -1871,7 +1905,9 @@ def friend_feed_data(
     # Friends working out now come first, most recently started first; the rest stay newest first.
     candidates.sort(key=live_since)
     selected = candidates[:limit]
-    selected_ids = [workout_id for workout_id, _, _ in selected]
+    selected_ids = workout_order.in_order(
+        db, [workout_id for workout_id, _, _ in selected], TrainingWorkout.is_sample.is_(False)
+    )
     hydrated = (
         {
             workout.id: workout
@@ -1885,7 +1921,9 @@ def friend_feed_data(
         else {}
     )
     rows = [
-        (hydrated[wid], member, sharing) for wid, member, sharing in selected if wid in hydrated
+        (hydrated[workout_id], member, sharing)
+        for workout_id, (_, member, sharing) in zip(selected_ids, selected, strict=True)
+        if workout_id in hydrated
     ]
     reactions = reaction_summaries(db, user.id, [workout.id for workout, _, _ in rows])
     with_trained_with(db, user, [workout for workout, _, _ in rows])
@@ -1935,13 +1973,8 @@ def workout_timeline_data(
     limit: int,
 ) -> TimelineRead:
     require_sharing(db, user)
-    newest_first = (
-        TrainingWorkout.workout_date.desc(),
-        TrainingWorkout.created_at.desc(),
-        TrainingWorkout.id.desc(),
-    )
     rows = db.execute(
-        select(TrainingWorkout, User)
+        select(TrainingWorkout.id, User)
         .join(User, User.id == TrainingWorkout.user_id)
         .where(
             or_(
@@ -1950,15 +1983,17 @@ def workout_timeline_data(
             ),
             TrainingWorkout.is_sample.is_(False),
         )
-        .options(*workout_options())
-        .order_by(*newest_first)
+        .order_by(*workout_order.LAST_SAVED_FIRST)
         .offset(offset)
         # One more than the page, to know whether another page follows.
         .limit(limit + 1)
     ).all()
     has_more = len(rows) > limit
-    rows = rows[:limit]
-    workout_ids = [workout.id for workout, _ in rows]
+    members = {member.id: member for _, member in rows[:limit]}
+    workout_ids = workout_order.in_order(
+        db, [workout_id for workout_id, _ in rows[:limit]], TrainingWorkout.is_sample.is_(False)
+    )
+    rows = [(workout, members[workout.user_id]) for workout in workouts_by_id(db, workout_ids)]
     sharings = {
         sharing.user_id: sharing
         for sharing in db.scalars(
@@ -2144,7 +2179,7 @@ def friend_requests(db: Session, user: User) -> list[tuple[User, Friendship]]:
 def training_dates(db: Session, user_ids: list[str]) -> dict[str, list[date]]:
     if not user_ids:
         return {}
-    cutoff = date.today() - timedelta(days=ACTIVITY_DAYS - 1)
+    cutoff = member_today() - timedelta(days=ACTIVITY_DAYS - 1)
     dates: dict[str, list[date]] = {user_id: [] for user_id in user_ids}
     for user_id, day in db.execute(
         select(TrainingWorkout.user_id, TrainingWorkout.workout_date)
@@ -2217,6 +2252,7 @@ def friends_data(user: User, db: Session, *, presence: PresenceSnapshot) -> Frie
                     else None
                 ),
                 recent_workout_count=stats[member.id].recent_workouts,
+                recent_strength_workout_count=stats[member.id].recent_strength_workouts,
                 training_dates=dates[member.id],
                 presence=presence.get(member.id),
             )

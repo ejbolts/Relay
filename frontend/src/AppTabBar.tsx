@@ -7,7 +7,7 @@ import { useBackLayer } from './overlayBack';
 import { useRestCountdown } from './restTimer';
 import { formatSeconds } from './utils';
 import type { useHomeLayout } from './useHomeLayout';
-import { RestOvertime, RingingBell } from './WorkoutRestTimer';
+import { RestOvertime, RingingBell } from './RestOvertime';
 
 const TABS: Array<{ tab: MainTab; label: string; icon: IconName }> = [
   { tab: 'dashboard', label: 'Home', icon: 'home' },
@@ -295,7 +295,8 @@ function LiveElapsed({
   startedAt: number;
   summary: Pick<LiveWorkoutSummary, 'previousDurationMinutes' | 'durationOverrideMinutes'> | null;
 }) {
-  const { elapsed } = useLiveWorkoutClock(startedAt);
+  const { elapsed, timed } = useLiveWorkoutClock(startedAt);
+  if (!timed) return <span>Logging</span>;
   return (
     <span className="num app-tab-live-time">
       {formatElapsed(liveWorkoutDurationSeconds(summary, elapsed))}

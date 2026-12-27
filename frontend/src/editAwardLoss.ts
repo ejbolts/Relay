@@ -1,3 +1,4 @@
+import { loadKind } from './relativeStrength';
 import type { TrackedWorkout, WorkoutBorderImpact, WorkoutInput, WorkoutSetInput } from './types';
 
 // Correcting a saved workout can take away a border or badge it was holding up. The app then asks
@@ -35,20 +36,31 @@ interface Movement {
   sets: WorkoutSetInput[];
 }
 
+interface SavedMovement extends Movement {
+  /** An assisted lift: more help can cost a record, and less of it lowers the volume. */
+  help: boolean;
+}
+
 /** The exercises something was done in: those with a ticked set. */
-function done(movements: Movement[]): Movement[] {
+function done<T extends Movement>(movements: T[]): T[] {
   return movements.filter((movement) => movement.sets.some((set) => set.completed));
 }
 
 const onlyOne = (machines: string[]) => (machines.length === 1 ? machines[0] : null);
 
-function holds(after: Movement, set: WorkoutSetInput, before: Movement, saved: WorkoutSetInput) {
+function holds(
+  after: Movement,
+  set: WorkoutSetInput,
+  before: SavedMovement,
+  saved: WorkoutSetInput,
+) {
   const seconds = set.duration_seconds ?? 0;
   const savedSeconds = saved.duration_seconds ?? 0;
   return (
     set.completed &&
     MORE_IS_SAFE.every((field) => (set[field] ?? 0) >= (saved[field] ?? 0)) &&
     COUNTED_AS.every((field) => (set[field] ?? null) === (saved[field] ?? null)) &&
+    (!before.help || (set.weight_kg ?? null) === (saved.weight_kg ?? null)) &&
     (set.machine_photo_id ?? after.machine) === (saved.machine_photo_id ?? before.machine) &&
     // Longer over the same distance is a slower time.
     (saved.distance_km ? seconds === savedSeconds : seconds >= savedSeconds)
@@ -56,7 +68,7 @@ function holds(after: Movement, set: WorkoutSetInput, before: Movement, saved: W
 }
 
 /** Whether every ticked set is still there, in order, with nothing in it smaller. */
-function holdsEverySet(after: Movement, before: Movement): boolean {
+function holdsEverySet(after: Movement, before: SavedMovement): boolean {
   const saved = before.sets.filter((set) => set.completed);
   let found = 0;
   for (const set of after.sets)
@@ -113,6 +125,7 @@ export function editCanCostAwards(
       exercise: movement.exercise.id,
       machine: onlyOne(movement.machine_photos.map((photo) => photo.id)),
       sets: movement.sets,
+      help: loadKind(movement.exercise) === 'help',
     })),
   );
   const after = done(

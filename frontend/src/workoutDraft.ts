@@ -1,10 +1,18 @@
 import { MAX_INACTIVE_WORKOUT_MS } from './activeWorkoutTimeout';
+import { setMachineId } from './setMachines';
+import { finishedSet, infersWorkoutType } from './finishedSet';
 import { isStoredSetLogged } from './workoutAutoSave';
+import { finalizeWorkoutIdentity, isAutomaticWorkoutName } from './workoutCategory';
 import { validStoredPause } from './workoutPause';
+import type { SuggestedValues } from './workoutSets';
 import type {
+  ExerciseKind,
+  MachinePhoto,
   MachineSetting,
   RepRange,
+  TrackedMovement,
   TrackedWorkout,
+  WorkoutCardioMetrics,
   WorkoutCategory,
   WorkoutInput,
   WorkoutSetInput,
@@ -23,6 +31,8 @@ export interface DraftStorage {
 export interface StoredDraftSet extends WorkoutSetInput {
   key: string;
   fromPrevious?: boolean;
+  /** What the row was suggested when it was made; see `WorkoutDraftSet`. */
+  suggested?: SuggestedValues;
   restRevealed?: boolean;
   restConfirmed?: boolean;
 }
@@ -37,6 +47,8 @@ export interface StoredDraftMovement {
   isComplete?: boolean;
   /** Target reps from the plan this exercise came from. */
   repRange?: RepRange;
+  /** Watts, METs and climb of a session from the cardio form, kept while it is reviewed. */
+  cardioMetrics?: WorkoutCardioMetrics;
   sets: StoredDraftSet[];
 }
 
@@ -76,6 +88,16 @@ export interface PendingWorkoutSave {
   finishedAt: number;
   workoutId: string | null;
   payload: WorkoutInput;
+  /**
+   * Only in storage: the payload's minutes are a stand-in and the duration is not known. See
+   * finishedWorkoutQueue.ts, which takes them off again when it reads the entry.
+   */
+  durationUnknown?: true;
+  /**
+   * The exercises whose record the finished pop-up named, so it is not announced again when the
+   * app is reopened before the workout has synced. Never sent; older releases ignore it.
+   */
+  namedRecords?: string[];
 }
 
 function isPendingSave(value: unknown, draft: Record<string, unknown>): boolean {
@@ -300,44 +322,196 @@ export function isExpiredEmptyWorkoutDraft(draft: ActiveWorkoutDraft, now = Date
   );
 }
 
-function completedSetSignature(
-  exerciseId: string,
-  item: Pick<WorkoutSetInput, 'completed' | 'reps' | 'weight_kg' | 'warmup' | 'set_type'>,
-): string | null {
-  if (!item.completed) return null;
+const SET_VALUES = [
+  'reps',
+  'partial_reps',
+  'assisted_reps',
+  'weight_kg',
+  'rpe',
+  'duration_seconds',
+  'distance_km',
+  'calories_kcal',
+  'average_heart_rate_bpm',
+  'incline_percent',
+  'steps_per_minute',
+  'speed_kph',
+] as const satisfies readonly (keyof WorkoutSetInput)[];
+
+function setSignature(item: WorkoutSetInput): string {
   return JSON.stringify([
-    exerciseId,
-    item.reps,
-    item.weight_kg,
-    item.set_type === 'warmup' || item.warmup === true,
+    ...SET_VALUES.map((field) => item[field] ?? null),
+    item.set_type === 'warmup' || item.warmup === true ? 'warmup' : (item.set_type ?? 'normal'),
+    item.failed ?? false,
+    item.notes?.trim() ?? '',
   ]);
 }
 
+/** Whether a person entered something in a set; suggested values nobody took over don't count. */
+export const isEnteredSet = (item: StoredDraftSet) =>
+  isStoredSetLogged(item) || Boolean(item.notes?.trim());
+
+/** Whether something written here, if anything, was saved as it is. */
+export const keepsText = (written: string, saved: string | null) =>
+  !written.trim() || written.trim() === saved;
+
+/** Whether the name typed here, if any, was saved, as finishing writes it: with its cardio. */
+export function keepsName(
+  { name, category }: ActiveWorkoutDraft,
+  workout: TrackedWorkout,
+): boolean {
+  if (isAutomaticWorkoutName(name, category) || name.trim() === workout.name) return true;
+  const exercises = workout.movements.map((movement) => movement.exercise);
+  return finalizeWorkoutIdentity(exercises, category, name, false).name === workout.name;
+}
+
+/** Whether the type chosen here, if any, was saved; one worked out from the exercises can change. */
+export function keepsType(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
+  const { category, workoutTypeId = null } = draft;
+  const inferred = infersWorkoutType({
+    editing: false,
+    resumedWorkoutId: draft.resumingWorkoutId ?? null,
+    customTypeId: workoutTypeId,
+    workoutTypeExplicit: Boolean(draft.workoutTypeExplicit),
+    category,
+    movements: workout.movements,
+  });
+  return inferred || (workoutTypeId ?? category) === (workout.workout_type_id ?? workout.category);
+}
+
+/**
+ * The machine a set here was done on, as finishing saves it: its own or its exercise's only one.
+ * One merged into another of `photos` since goes by that one's id.
+ */
+export function setMachineHere(
+  item: StoredDraftSet,
+  { machinePhotoIds }: StoredDraftMovement,
+  photos: MachinePhoto[],
+): string | null {
+  const id = setMachineId(item, machinePhotoIds);
+  const merged = photos.find((photo) => photo.images?.some((image) => image.id === id));
+  return merged?.id ?? id;
+}
+
+/** The machine a saved set was done on, by the same rule. */
+export const setMachineThere = (item: WorkoutSetInput, photos: MachinePhoto[]) =>
+  setMachineId(
+    item,
+    photos.map((photo) => photo.id),
+  );
+
+/** Whether every machine setting noted here, such as "Seat 4", was saved. */
+export const keepsSettings = (written: MachineSetting[] = [], saved: MachineSetting[] = []) =>
+  written.every(({ name, value }) =>
+    saved.some((item) => item.name === name.trim() && item.value === value.trim()),
+  );
+
+/** Whether finishing, here or by itself, saves `entered` as `saved`, or it was ticked since. */
+export const isSavedSet = (kind: ExerciseKind, entered: StoredDraftSet, saved: WorkoutSetInput) =>
+  [false, true].some((inactive) => {
+    const set = finishedSet(kind, entered, inactive);
+    return (saved.completed || !set.completed) && setSignature(set) === setSignature(saved);
+  });
+
+/** Whether `saved` is `movement`, whose entered sets are `sets`, with no other ticked set. */
+function isSavedMovement(
+  movement: StoredDraftMovement,
+  sets: StoredDraftSet[],
+  saved: TrackedMovement,
+): boolean {
+  if (
+    saved.exercise.id !== movement.exerciseId ||
+    !keepsText(movement.notes, saved.notes) ||
+    (sets.length > 0 && !keepsSettings(movement.machineSettings, saved.machine_settings))
+  )
+    return false;
+  const { machine_photos: photos } = saved;
+  const isSaved = (entered: StoredDraftSet, item: WorkoutSetInput) => {
+    const machine = setMachineHere(entered, movement, photos);
+    const keepsMachine = machine === null || machine === setMachineThere(item, photos);
+    return keepsMachine && isSavedSet(saved.exercise.kind, entered, item);
+  };
+  let next = 0;
+  for (const item of saved.sets) {
+    const entered = sets[next];
+    if (entered && isSaved(entered, item)) next += 1;
+    else if (item.completed) return false;
+  }
+  return next === sets.length;
+}
+
+/** Whether the exercises, each with its superset here and there, are paired up the same in both. */
+export function keepsSupersets(supersets: [string | null, string | null][]): boolean {
+  const together = (a: string | null, b: string | null) => a !== null && a === b;
+  return supersets.every(([here, there], index) =>
+    supersets
+      .slice(index + 1)
+      .every(([other, saved]) => together(here, other) === together(there, saved)),
+  );
+}
+
+/**
+ * Whether `workout` is `draft` as finishing saves it: the sets, machines, notes, name, type and
+ * date entered in the draft, in its order and supersets, and no ticked set the draft doesn't have.
+ * What Relay fills in by itself doesn't count: suggested values nobody entered, rests, targets,
+ * the day's bodyweight and the duration, which each device measures until it finishes.
+ */
+function isSavedDraft(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
+  if (
+    draft.workoutDate !== workout.workout_date ||
+    !keepsName(draft, workout) ||
+    !keepsType(draft, workout) ||
+    !keepsText(draft.notes, workout.notes)
+  )
+    return false;
+  const isTicked = (saved: TrackedMovement) => saved.sets.some((item) => item.completed);
+  const supersets: [string | null, string | null][] = [];
+  let next = 0;
+  for (const movement of draft.movements) {
+    const sets = movement.sets.filter(isEnteredSet);
+    if (!sets.length && !movement.notes.trim()) continue;
+    let saved = workout.movements[next];
+    while (saved && !isSavedMovement(movement, sets, saved)) {
+      if (isTicked(saved)) return false;
+      saved = workout.movements[(next += 1)];
+    }
+    if (!saved) return false;
+    supersets.push([movement.supersetKey, saved.superset_group_id]);
+    next += 1;
+  }
+  return !workout.movements.slice(next).some(isTicked) && keepsSupersets(supersets);
+}
+
+/** The saved workout an open one belongs to: the one it was opened again from, or its own. */
+export function savedWorkoutOf(
+  open: ActiveWorkoutDraft,
+  workouts: TrackedWorkout[],
+): TrackedWorkout | null {
+  const { resumingWorkoutId: id, clientSessionId: session } = open;
+  const own = (item: TrackedWorkout) =>
+    id ? item.id === id : Boolean(session) && item.client_session_id === session;
+  return workouts.find(own) ?? null;
+}
+
+/**
+ * Whether a stored draft is only the leftover of a workout that is saved already, so it can go.
+ * A draft of the same session that holds anything else stays: another device finished the workout
+ * without it, and the person decides (the sync asks which version to keep).
+ */
 export function savedWorkoutMatchesOldDraft(
   draft: ActiveWorkoutDraft,
   workout: TrackedWorkout,
   now = Date.now(),
 ): boolean {
   if (draft.resumingWorkoutId) return false;
-  if (draft.clientSessionId && workout.client_session_id === draft.clientSessionId) return true;
+  if (draft.clientSessionId && workout.client_session_id === draft.clientSessionId)
+    return isSavedDraft(draft, workout);
   if (now - draft.startedAt < 24 * 60 * 60 * 1000) return false;
-  if (
-    workout.workout_date !== draft.workoutDate ||
-    workout.name !== draft.name.trim() ||
-    workout.category !== draft.category ||
-    (workout.workout_type_id ?? null) !== (draft.workoutTypeId ?? null)
-  ) {
-    return false;
-  }
-  const draftSets = draft.movements.flatMap((movement) =>
-    movement.sets
-      .map((item) => completedSetSignature(movement.exerciseId, item))
-      .filter((item): item is string => item !== null),
+  return (
+    workout.workout_date === draft.workoutDate &&
+    workout.name === draft.name.trim() &&
+    workout.category === draft.category &&
+    (workout.workout_type_id ?? null) === (draft.workoutTypeId ?? null) &&
+    draft.movements.some((movement) => movement.sets.some((item) => item.completed)) &&
+    isSavedDraft(draft, workout)
   );
-  const savedSets = workout.movements.flatMap((movement) =>
-    movement.sets
-      .map((item) => completedSetSignature(movement.exercise.id, item))
-      .filter((item): item is string => item !== null),
-  );
-  return draftSets.length > 0 && JSON.stringify(draftSets) === JSON.stringify(savedSets);
 }

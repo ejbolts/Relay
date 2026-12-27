@@ -6,16 +6,17 @@ export function SetInsertButton({
   beforeSet,
   onInsert,
 }: {
-  /** Number of the set the new set goes before (1 for the start of the list). */
-  beforeSet: number;
+  /** What the set after the new one is called, such as "set 2"; absent at the start of the list. */
+  beforeSet?: string;
   onInsert: () => void;
 }) {
+  const label = beforeSet ? `Add set before ${beforeSet}` : 'Add set at start';
   return (
     <button
       type="button"
       className="set-insert-button"
-      aria-label={beforeSet === 1 ? 'Add set at start' : `Add set before set ${beforeSet}`}
-      title={beforeSet === 1 ? 'Add set at start' : `Add set before set ${beforeSet}`}
+      aria-label={label}
+      title={label}
       onClick={onInsert}
     >
       {/* Drawn in CSS: a text "+" sits off-centre in the circle. */}
@@ -29,12 +30,15 @@ export function SetInsertButton({
  * sets it can also offer to add the rest after the set above, picked from a menu of rest times.
  */
 export function SetInsertRow({
+  afterSet,
   beforeSet,
   onInsert,
   onAddRest,
   suggestedRest,
 }: {
-  beforeSet: number;
+  /** What the sets around the line are called; both absent at the start of the list. */
+  afterSet?: string;
+  beforeSet?: string;
   onInsert: () => void;
   onAddRest?: (seconds: number) => void;
   /** Where the menu's Custom time starts, usually the nearest rest in the exercise. */
@@ -51,7 +55,7 @@ export function SetInsertRow({
             <span aria-hidden="true">Rest</span>
             <RestTimeSelect
               seconds={null}
-              label={`Add rest after set ${beforeSet - 1}`}
+              label={`Add rest after ${afterSet}`}
               placeholder="Rest"
               customStart={suggestedRest}
               onChange={onAddRest}

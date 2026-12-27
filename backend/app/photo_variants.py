@@ -20,6 +20,8 @@ from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from .errors import api_error
+
 
 @dataclass(frozen=True)
 class CopySize:
@@ -79,12 +81,17 @@ def _made_on_request(source: Path, target: Path, size: CopySize) -> Path:
             if not write_scaled_copy(source, partial, size):
                 return source
             partial.replace(target)
-            return target
+            if source.is_file():
+                return target
+            # The photo was deleted meanwhile, when it had no copy yet to delete with it.
+            target.unlink(missing_ok=True)
         except (Image.DecompressionBombError, UnidentifiedImageError, OSError, ValueError):
-            # Serve the photo it would have been made from rather than nothing.
-            return source
+            if source.is_file():
+                # Serve the photo it would have been made from rather than nothing.
+                return source
         finally:
             partial.unlink(missing_ok=True)
+        raise api_error(404, "photo_not_found", "That photo was deleted.")
 
 
 def scaled_copy(source: Path, target_name: str, size: CopySize) -> Path:

@@ -4,6 +4,7 @@ import {
   estimatedMax,
   strengthForSize,
   heaviestLoggedSetKey,
+  heaviestSetLine,
   savedWorkoutBodyweight,
   bodyweightContext,
   bodyweightLookup,
@@ -11,7 +12,7 @@ import {
   relativeStrength,
   sharedBodyweight,
 } from './relativeStrength';
-import { recordDisplayValue } from './weightUnits';
+import { KG_TO_LB, recordDisplayValue } from './weightUnits';
 
 describe('dated relative strength', () => {
   const weights = [
@@ -33,6 +34,24 @@ describe('dated relative strength', () => {
     expect(bodyweightContext(100, 80, 'kg')).toBe('1.25× BW · at 80 kg BW');
     expect(bodyweightContext(100, 80, 'lb')).toBe('1.25× BW · at 176.4 lb BW');
     expect(recordDisplayValue({ value: 1.2857, unit: '× BW' }, 'lb')).toBe('1.29× BW');
+  });
+  it('says how much of the body an assisted set lifted, as the saved workout does', () => {
+    const at = 'at 78.3 kg BW';
+    expect(bodyweightContext(60, 78.3, 'kg', 'help')).toBe(`0.23× BW · ${at}`);
+    expect(bodyweightContext(20, 78.3, 'kg', 'help')).toBe(`0.74× BW · ${at}`);
+    expect(bodyweightContext(0, 78.3, 'kg', 'help')).toBe(`1.00× BW · ${at}`);
+    // As much help as the body, or none typed: no ratio.
+    expect(bodyweightContext(80, 78.3, 'kg', 'help')).toBe(at);
+    expect(bodyweightContext(null, 78.3, 'kg', 'help')).toBe(at);
+    // 60 lb of help, as typed.
+    expect(bodyweightContext(60 / KG_TO_LB, 78.3, 'lb', 'help')).toBe('0.65× BW · at 172.6 lb BW');
+  });
+  it('reads added weight and plain weight as before', () => {
+    for (const kind of ['plain', 'body'] as const) {
+      expect(bodyweightContext(20, 80, 'kg', kind)).toBe('0.25× BW · at 80 kg BW');
+      expect(bodyweightContext(45 / KG_TO_LB, 80, 'lb', kind)).toBe('0.26× BW · at 176.4 lb BW');
+      expect(bodyweightContext(0, 80, 'kg', kind)).toBe('at 80 kg BW');
+    }
   });
   it.each([null, 0, -1, NaN, Infinity])(
     'does not calculate from invalid bodyweight %s',
@@ -68,6 +87,56 @@ describe('sharedBodyweight', () => {
   });
 });
 
+describe('heaviestSetLine', () => {
+  const set = (
+    key: string,
+    weight_kg: number | null,
+    completed = true,
+    bodyweight_kg?: number,
+  ) => ({
+    key,
+    weight_kg,
+    completed,
+    bodyweight_kg,
+  });
+
+  it('names the heaviest logged set beside its ratio, in either unit', () => {
+    const sets = [set('a', 80), set('b', 82.5), set('c', 90, false)];
+    expect(heaviestSetLine(sets, 83.3, 'kg')).toBe('Heaviest 82.5 kg · 0.99× BW (83.3 kg)');
+    expect(heaviestSetLine(sets, 83.3, 'lb')).toBe('Heaviest 181.9 lb · 0.99× BW (183.6 lb)');
+  });
+  it('names the least help on an assisted lift, with the share of the body it lifted', () => {
+    const sets = [set('a', 60), set('b', 20), set('c', 40), set('d', 10, false)];
+    expect(heaviestSetLine(sets, 78.3, 'kg', 'help')).toBe('Least help 20 kg · 0.74× BW (78.3 kg)');
+    expect(heaviestSetLine([set('a', 60 / KG_TO_LB)], 78.3, 'lb', 'help')).toBe(
+      'Least help 60 lb · 0.65× BW (172.6 lb)',
+    );
+    expect(heaviestSetLine([set('a', 0)], 78.3, 'kg', 'help')).toBe(
+      'Least help 0 kg · 1.00× BW (78.3 kg)',
+    );
+    expect(heaviestSetLine([set('a', 80)], 78.3, 'kg', 'help')).toBe('At 78.3 kg BW');
+  });
+  it('keeps reading added weight on a bodyweight lift as added weight', () => {
+    expect(heaviestSetLine([set('a', 20)], 80, 'kg', 'body')).toBe(
+      'Heaviest 20 kg · 0.25× BW (80 kg)',
+    );
+  });
+  it('goes by the bodyweight the set was logged at, before the current one', () => {
+    expect(heaviestSetLine([set('a', 80, true, 80)], 100, 'kg')).toBe(
+      'Heaviest 80 kg · 1.00× BW (80 kg)',
+    );
+  });
+  it('says the bodyweight alone when the set has no weight', () => {
+    expect(heaviestSetLine([set('a', null)], 83.3, 'kg')).toBe('At 83.3 kg BW');
+    expect(heaviestSetLine([set('a', 0)], 83.3, 'kg')).toBe('At 83.3 kg BW');
+  });
+  it('is absent before a set is logged and without a bodyweight', () => {
+    expect(heaviestSetLine([set('a', 80, false)], 83.3, 'kg')).toBeNull();
+    expect(heaviestSetLine([set('a', 80)], null, 'kg')).toBeNull();
+    expect(heaviestSetLine([set('a', 80)], 0, 'kg')).toBeNull();
+  });
+});
+
 describe('heaviestLoggedSetKey', () => {
   const set = (key: string, weight_kg: number | null, completed = true) => ({
     key,
@@ -86,6 +155,18 @@ describe('heaviestLoggedSetKey', () => {
 
   it('treats a set with no weight as zero', () => {
     expect(heaviestLoggedSetKey([set('a', null), set('b', null)])).toBe('a');
+  });
+
+  it('picks the least help on an assisted lift, and an empty weight only when all are', () => {
+    const sets = [set('a', null), set('b', 60), set('c', 20), set('d', 20), set('e', 0, false)];
+    expect(heaviestLoggedSetKey(sets, 'help')).toBe('c');
+    expect(heaviestLoggedSetKey(sets.slice(0, 1), 'help')).toBe('a');
+  });
+
+  it('reads pounds from an import and typed pounds as one weight', () => {
+    const [typed, imported] = [185 / KG_TO_LB, 83.915];
+    expect(heaviestLoggedSetKey([set('a', typed), set('b', imported)])).toBe('a');
+    expect(heaviestLoggedSetKey([set('a', imported), set('b', typed)], 'help')).toBe('a');
   });
 });
 

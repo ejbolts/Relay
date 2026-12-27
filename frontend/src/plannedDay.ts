@@ -1,10 +1,17 @@
 import { prettyDate } from './appShared';
-import { splitPreview, type SplitPreviewDay } from './trainingSplit';
+import {
+  followsWorkouts,
+  splitDayTypeIds,
+  splitPreview,
+  splitStepOnDate,
+  type SplitPreviewDay,
+} from './trainingSplit';
 import { daysBetween, parseLocalDate, type SessionTemplate } from './trainingSummary';
 import type {
   Routine,
   RoutineDay,
   RoutineMovement,
+  SplitMissedDay,
   TrackedWorkout,
   TrainingSplit,
   WorkoutCategory,
@@ -12,6 +19,7 @@ import type {
 } from './types';
 import { splitDayTemplate } from './upNextSession';
 import type { WeightUnit } from './weightUnits';
+import { clockTimedWorkout } from './workoutResume';
 
 /** What the split plans on a day from today on. */
 export type PlannedDay =
@@ -22,6 +30,15 @@ export type PlannedDay =
   | { kind: 'update'; date: string }
   /** No split, or a day a workout-following split has not reached yet. */
   | { kind: 'none'; date: string };
+
+/** A past day whose planned workout was not done, for logging it on that day. */
+export interface MissedDay {
+  date: string;
+  /** The split day it was. Null when the type fits several and the server doesn't say which. */
+  step: number | null;
+  type: WorkoutType;
+  extraTypes: WorkoutType[];
+}
 
 /** How far ahead a rest day looks for the next training day. */
 const NEXT_TRAINING_LOOKAHEAD = 28;
@@ -50,6 +67,49 @@ export function plannedDayOn(
   if (!split?.enabled || !split.steps.length || date < today) return { kind: 'none', date };
   const preview = splitPreview(split, today, daysBetween(today, date) + 1);
   return planFor(preview.at(-1) ?? { date, typeId: undefined, typeIds: [] }, types);
+}
+
+/**
+ * The split day a missed day was. Servers before 1.5.0 leave it out: then it is the only day with
+ * those types, or for a By date split the one its date falls on (counted from the latest skip,
+ * the only one the phone knows, so not for days before it).
+ */
+function missedDayStep(split: TrainingSplit, day: SplitMissedDay, typeIds: string[]) {
+  const planned = typeIds.join('|');
+  const matches = split.steps.flatMap((step, index) =>
+    splitDayTypeIds(step).join('|') === planned ? [index] : [],
+  );
+  const dated =
+    followsWorkouts(split) || (split.shift && day.workout_date < split.shift.from_date)
+      ? null
+      : splitStepOnDate(split, day.workout_date);
+  const step = day.step ?? dated;
+  if (step !== null && matches.includes(step)) return step;
+  return matches.length === 1 ? matches[0] : null;
+}
+
+/**
+ * The workout a past day missed, from the days the server marks missed for both kinds of split.
+ * `loggedTypeIds` are the types logged that day, which the marks may not include yet. Null when
+ * nothing was missed or its workout type was removed.
+ */
+export function missedDayOn(
+  split: TrainingSplit | null | undefined,
+  date: string,
+  today: string,
+  types: WorkoutType[],
+  loggedTypeIds: readonly string[] = [],
+): MissedDay | null {
+  if (!split?.enabled || date >= today) return null;
+  const day = split.missed_days?.find((item) => item.workout_date === date);
+  if (!day) return null;
+  const typeIds = day.workout_type_ids?.length ? day.workout_type_ids : [day.workout_type_id];
+  if (typeIds.some((id) => loggedTypeIds.includes(id))) return null;
+  const [type, ...extraTypes] = typeIds.flatMap((id) =>
+    types.filter((item) => item.id === id && !item.archived),
+  );
+  if (!type) return null;
+  return { date, step: missedDayStep(split, day, typeIds), type, extraTypes };
 }
 
 /** The first training day from `from` on, for starting it early from a rest day. */
@@ -105,11 +165,29 @@ export function calendarDayTarget(
   return 'create';
 }
 
+/** A split day by its workout types: "Upper body + Cardio day". */
+export function trainingDayTitle(day: Pick<MissedDay, 'type' | 'extraTypes'>): string {
+  return `${[day.type, ...day.extraTypes].map((type) => type.name).join(' + ')} day`;
+}
+
+/**
+ * What a missed day says above its exercises. A split that follows workouts has no fixed dates:
+ * the same workout can be up next on several missed days. Just after midnight the clock still
+ * times yesterday's workout.
+ */
+export function missedDayNote(split: TrainingSplit, date: string, now = Date.now()): string {
+  const missed = followsWorkouts(split) ? 'Up next on this day' : 'Planned for this day';
+  const saved = clockTimedWorkout(now, date)
+    ? 'It is saved on this day.'
+    : 'It is saved on this day, without a time unless you add one.';
+  return `${missed} but not logged. ${saved}`;
+}
+
 /** The planned-day sheet's title. */
 export function plannedDayTitle(plan: PlannedDay): string {
   switch (plan.kind) {
     case 'training':
-      return `${[plan.type, ...plan.extraTypes].map((type) => type.name).join(' + ')} day`;
+      return trainingDayTitle(plan);
     case 'rest':
       return 'Rest day';
     case 'update':
@@ -153,10 +231,11 @@ export function plannedDayStart({
   today,
   weightUnit,
 }: {
-  startPlan: Extract<PlannedDay, { kind: 'training' }>;
+  startPlan: Pick<MissedDay, 'type' | 'step'>;
   routine: Routine | null | undefined;
   workouts: TrackedWorkout[];
   savedExercises: Record<string, RoutineMovement[]>;
+  /** The day the workout is for: a missed day repeats nothing done after it. */
   today: string;
   weightUnit: WeightUnit;
 }): PlannedStart {
@@ -166,7 +245,7 @@ export function plannedDayStart({
     category,
     type,
     template: splitDayTemplate({
-      routineDay: routineDayFor(routine, step, type),
+      routineDay: step === null ? null : routineDayFor(routine, step, type),
       type,
       category,
       name: `${type.name} workout`,
@@ -189,7 +268,7 @@ export function plannedDayButtons({
   activeWorkout,
 }: {
   plan: PlannedDay;
-  startPlan: Extract<PlannedDay, { kind: 'training' }> | null;
+  startPlan: Pick<MissedDay, 'type'> | null;
   today: string;
   activeWorkout: boolean;
 }): {
@@ -213,6 +292,17 @@ export function plannedDayButtons({
     : null;
   return { resume: false, start, empty };
 }
+
+/**
+ * A missed day's buttons: its workout, or an empty one for something else done that day. With a
+ * workout in progress they stay, and the calendar asks before replacing it. The title above names
+ * the workout; a long type name on the button would push Empty out of view.
+ */
+export const missedDayButtons = {
+  resume: false,
+  start: { label: 'Log workout', accessibilityLabel: 'Log workout' },
+  empty: { label: 'Empty', compact: true },
+};
 
 /** Asks before starting a workout on an empty day; red when it would discard the live one. */
 export function calendarCreatePrompt(workoutDate: string, activeWorkout: boolean) {

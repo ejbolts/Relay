@@ -10,17 +10,18 @@ Discard, as it does with auto-save off.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 from sqlalchemy.orm import Session
 
 from .active_workouts import AUTO_SAVE_SETTING, auto_save_minutes
 from .auth import as_utc
 from .config import Settings
+from .database import database_is_busy
 from .models import ActiveWorkoutSync, LiveWorkout, TrainingWorkout, User, UserSetting
 from .presence import hub
 from .tracker import insert_workout, load_workout, replace_workout
@@ -61,29 +62,39 @@ def _save(db: Session, settings: Settings, row: ActiveWorkoutSync) -> AutoSavedW
             "active_workout_session_id": row.session_id,
         }
     )
-    resuming = row.draft.get("resumingWorkoutId")
-    if resuming:
-        workout = load_workout(db, user.id, resuming)
-        replace_workout(db, user, settings, workout, payload, row.auto_save_client_version)
-    else:
-        session = str(payload.client_session_id) if payload.client_session_id else None
-        if session is None or session != row.session_id:
-            raise ValueError("The prepared workout belongs to another session.")
-        if db.scalar(
-            select(TrainingWorkout.id).where(
-                TrainingWorkout.user_id == user.id,
-                TrainingWorkout.client_session_id == session,
-            )
-        ):
-            raise ValueError("This workout session was already saved.")
-        insert_workout(db, user, settings, payload)
-    # Friends stop seeing the workout in progress straight away.
+    # Friends stop seeing the workout in progress, in the same commit as it is saved.
     live = db.get(LiveWorkout, user.id)
     if live is not None:
         db.delete(live)
-        db.commit()
-        hub.notify(user.id)
-    return AutoSavedWorkout(user_id=user.id, name=payload.name)
+    user_id, resuming = user.id, row.draft.get("resumingWorkoutId")
+    stored: list[Session] = []
+    event.listen(db, "after_commit", stored.append)
+    try:
+        if resuming:
+            workout = load_workout(db, user_id, resuming)
+            replace_workout(db, user, settings, workout, payload, row.auto_save_client_version)
+        else:
+            session = str(payload.client_session_id) if payload.client_session_id else None
+            if session is None or session != row.session_id:
+                raise ValueError("The prepared workout belongs to another session.")
+            if db.scalar(
+                select(TrainingWorkout.id).where(
+                    TrainingWorkout.user_id == user_id,
+                    TrainingWorkout.client_session_id == session,
+                )
+            ):
+                raise ValueError("This workout session was already saved.")
+            insert_workout(db, user, settings, payload)
+    except Exception:
+        if not stored:
+            raise
+        # The workout is saved. Only linking a finished video to it failed, which the next start
+        # makes up for.
+        db.rollback()
+        logger.exception("Could not link a video to an auto-saved workout")
+    if live is not None:
+        hub.notify(user_id)
+    return AutoSavedWorkout(user_id=user_id, name=payload.name)
 
 
 def _forget(db: Session, user_id: str, revision: int) -> None:
@@ -98,9 +109,9 @@ def _forget(db: Session, user_id: str, revision: int) -> None:
 
 def save_due_workouts(
     session_factory: Callable[[], Session], settings: Settings, now: datetime | None = None
-) -> list[AutoSavedWorkout]:
+) -> Iterator[AutoSavedWorkout]:
+    """Each workout as it is saved, so its owner is told even if a later one fails."""
     now = now or datetime.now(UTC)
-    saved: list[AutoSavedWorkout] = []
     with session_factory() as db:
         candidates = [
             (row.user_id, row.revision)
@@ -120,6 +131,7 @@ def save_due_workouts(
             )
         ]
     for user_id, revision in candidates:
+        saved = None
         with session_factory() as db:
             row = db.get(ActiveWorkoutSync, user_id)
             minutes = auto_save_minutes(db, user_id)
@@ -133,13 +145,18 @@ def save_due_workouts(
             ):
                 continue
             try:
-                saved.append(_save(db, settings, row))
+                saved = _save(db, settings, row)
             except (HTTPException, ValueError) as error:
                 db.rollback()
                 logger.info("Auto-save left a workout for its owner: %s", error)
                 _forget(db, user_id, revision)
-            except Exception:
+            except Exception as error:
                 db.rollback()
+                if database_is_busy(error):
+                    # A long import is saving: the next check tries this workout again.
+                    logger.info("Auto-save is waiting for the database")
+                    continue
                 logger.exception("Could not auto-save a workout")
                 _forget(db, user_id, revision)
-    return saved
+        if saved is not None:
+            yield saved

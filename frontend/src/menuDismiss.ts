@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react';
+import { showWholeMenu } from './menuInView';
 import { addBackLayer } from './overlayBack';
 
 /**
@@ -39,6 +40,7 @@ export function useDetailsMenu(root: RefObject<HTMLDetailsElement | null>) {
     const toggled = () => {
       if (!details.open) return close();
       if (ignore) return;
+      showWholeMenu(details.querySelector('.app-menu'));
       const removeLayer = addBackLayer({ close, place: root });
       document.addEventListener('pointerdown', outside);
       document.addEventListener('focusin', outside);

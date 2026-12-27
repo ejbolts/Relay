@@ -1,6 +1,7 @@
+import { useId } from 'react';
 import { PopupDialog } from './PopupDialog';
 import type { WeightUnit } from './weightUnits';
-import { warmupSetLabel } from './workingSetCheck';
+import { untickedSetsNote, warmupReminderTitle, warmupSetLabel } from './workingSetCheck';
 import './warmupOnlyFinishDialog.css';
 
 type LoggedWarmup = {
@@ -16,27 +17,49 @@ export type WarmupOnlyMovement = {
   sets: LoggedWarmup[];
 };
 
-/** Reminds the user, before finishing, which exercises were logged with only warm-up sets. */
+/**
+ * Before finishing, names the exercises logged with only warm-up sets and offers to save those
+ * sets as working sets instead.
+ */
 export function WarmupOnlyFinishDialog({
   movements,
+  workingSets,
+  untickedSets,
   weightUnit,
   saving,
   onKeepWorkingOut,
-  onFinishAnyway,
+  onFinishAsWarmups,
+  onFinishAsWorkingSets,
 }: {
   movements: WarmupOnlyMovement[];
+  /** Ticked working sets of the whole workout, which its other exercises have. */
+  workingSets: number;
+  /** Entered sets of the whole workout that aren't ticked, which finishing leaves out. */
+  untickedSets: number;
   weightUnit: WeightUnit;
   saving: boolean;
   onKeepWorkingOut: () => void;
-  onFinishAnyway: () => void;
+  onFinishAsWarmups: () => void;
+  onFinishAsWorkingSets: () => void;
 }) {
+  const messageId = useId();
+  const untickedNote = untickedSetsNote(untickedSets);
   return (
     <PopupDialog
-      title="No working sets"
+      title={warmupReminderTitle(movements.length, workingSets)}
       className="warmup-only-finish-dialog"
+      describedBy={messageId}
       onClose={onKeepWorkingOut}
       actions={
         <>
+          <button
+            type="button"
+            className="popup-tertiary-action"
+            disabled={saving}
+            onClick={onFinishAsWarmups}
+          >
+            Finish as warm-ups
+          </button>
           <button type="button" autoFocus onClick={onKeepWorkingOut}>
             Keep working out
           </button>
@@ -44,13 +67,17 @@ export function WarmupOnlyFinishDialog({
             type="button"
             className="popup-primary-action"
             disabled={saving}
-            onClick={onFinishAnyway}
+            onClick={onFinishAsWorkingSets}
           >
-            Finish anyway
+            Finish as working sets
           </button>
         </>
       }
     >
+      <div id={messageId} className="warmup-only-message">
+        <p>Warm-ups don't count towards volume or records.</p>
+        {untickedNote && <p>{untickedNote}</p>}
+      </div>
       <div className="warmup-only-movements">
         {movements.map((movement) => (
           <section key={movement.key} aria-label={movement.name}>

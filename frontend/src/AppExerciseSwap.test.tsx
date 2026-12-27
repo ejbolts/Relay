@@ -3,12 +3,18 @@ import { act } from 'react';
 import { type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { REMOTE_WORKOUT_APPLIED } from './activeWorkoutEvents';
 import { api } from './api';
 import { localDate } from './utils';
-import { readActiveWorkoutDraft, writeActiveWorkoutDraft } from './workoutDraft';
+import {
+  readActiveWorkoutDraft,
+  writeActiveWorkoutDraft,
+  type ActiveWorkoutDraft,
+} from './workoutDraft';
 import { createWorkoutSet } from './workoutSets';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 import type { DashboardData, Exercise, Routine, RoutineMovement, TrackedWorkout } from './types';
+import { POPUP_MS } from './popupTiming';
 import { createToastRoot, toastButton, toastText } from './toastTestUtils';
 
 vi.mock('./api', async (importOriginal) => {
@@ -143,6 +149,68 @@ function cardTitles() {
   );
 }
 
+/** A leg press after the chest press, with nothing ticked. */
+function addSecondExercise(supersetKey: string | null = null) {
+  const draft = readActiveWorkoutDraft()!;
+  const [first] = draft.movements;
+  writeActiveWorkoutDraft({
+    ...draft,
+    movements: [
+      { ...first, supersetKey },
+      {
+        ...first,
+        key: 'legs',
+        exerciseId: legPress.id,
+        supersetKey,
+        sets: ['legs-0', 'legs-1'].map((key) => ({
+          ...createWorkoutSet('strength', undefined, false),
+          key,
+          weight_kg: 120,
+          reps: 10,
+        })),
+      },
+    ],
+  });
+}
+
+/** From here on a toast stays until a test closes it, so a slow run can't lose its Undo. */
+function keepToasts() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+}
+
+function tickBox(exerciseIndex: number, setIndex: number) {
+  const card = container.querySelectorAll('.movement-card')[exerciseIndex];
+  return card.querySelectorAll<HTMLButtonElement>('.row-complete-button')[setIndex];
+}
+/**
+ * Another phone logs a set on the exercise `key`, and the tap on `target` was already under way:
+ * it lands after the edit is stored and before the screen shows it.
+ */
+async function tapAsAnotherPhoneLogs(key: string, target: HTMLElement) {
+  const draft = readActiveWorkoutDraft()!;
+  const remote: ActiveWorkoutDraft = {
+    ...draft,
+    movements: draft.movements.map((item) =>
+      item.key === key
+        ? {
+            ...item,
+            sets: item.sets.map((set, index) =>
+              index === 0 ? { ...set, weight_kg: 77, completed: true } : set,
+            ),
+          }
+        : item,
+    ),
+  };
+  await act(async () => {
+    writeActiveWorkoutDraft(remote);
+    window.dispatchEvent(new CustomEvent(REMOTE_WORKOUT_APPLIED, { detail: remote }));
+    target.click();
+  });
+}
+
+const ticks = () =>
+  readActiveWorkoutDraft()!.movements.map((item) => item.sets.map((set) => set.completed));
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -216,6 +284,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -248,6 +317,7 @@ describe('swapping an exercise mid-workout', () => {
     expect(benchOption.querySelector('.exercise-swap-match')?.textContent).toBe(
       '100% muscle match',
     );
+    keepToasts();
     await click(benchOption);
     expect(document.querySelector('.exercise-swap-sheet')).toBeNull();
     // The logged set moves with the swap, so the chest press is gone rather than kept beside it.
@@ -275,6 +345,22 @@ describe('swapping an exercise mid-workout', () => {
     await click(button('Undo'));
     expect(cardTitles()).toEqual([chestPress.name]);
     expect(readActiveWorkoutDraft()!.movements[0].sets).toHaveLength(3);
+  });
+
+  it('keeps sets ticked on other exercises when the swap is undone', async () => {
+    addSecondExercise();
+    await act(async () => root.render(<App />));
+    await click(button('Swap exercise'));
+    keepToasts();
+    await click(document.querySelector<HTMLButtonElement>('.exercise-swap-option')!);
+    expect(cardTitles()).toEqual([dumbbellBench.name, legPress.name]);
+    await click(tickBox(1, 0));
+    await click(toastButton('Undo')!);
+    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
+    expect(ticks()).toEqual([
+      [true, false, false],
+      [true, false],
+    ]);
   });
 
   it('searches the whole library from the sheet', async () => {
@@ -317,6 +403,182 @@ describe('swapping an exercise mid-workout', () => {
     await click(button('Browse all exercises'));
     expect(document.querySelector('.exercise-swap-sheet')).toBeNull();
     expect(document.querySelector('.exercise-option[data-exercise-id="leg-press"]')).not.toBeNull();
+  });
+});
+
+describe('removing an exercise mid-workout', () => {
+  const removeButton = (index: number) =>
+    button('Remove exercise', container.querySelectorAll('.movement-card')[index]);
+  const question = () =>
+    [...document.querySelectorAll('dialog')].find((dialog) =>
+      dialog.querySelector('h2')?.textContent?.startsWith('Remove '),
+    );
+  const supersets = () => readActiveWorkoutDraft()!.movements.map((item) => item.supersetKey);
+
+  it('asks first when sets are ticked, and Undo keeps what was ticked since', async () => {
+    addSecondExercise('pair');
+    await act(async () => root.render(<App />));
+    keepToasts();
+    await click(removeButton(0));
+    expect(question()!.querySelector('h2')!.textContent).toBe(`Remove ${chestPress.name}?`);
+    expect(question()!.textContent).toContain('Its logged sets will be removed too.');
+    expect(document.activeElement?.textContent).toBe('Keep');
+    await click(button('Keep', question()));
+    expect(question()).toBeUndefined();
+    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
+    expect(toastText()).toBeNull();
+
+    await click(removeButton(0));
+    await click(button('Remove', question()));
+    expect(question()).toBeUndefined();
+    expect(cardTitles()).toEqual([legPress.name]);
+    expect(supersets()).toEqual([null]);
+    expect(toastText()).toBe(`${chestPress.name} removed`);
+
+    await click(tickBox(0, 0));
+    await click(toastButton('Undo')!);
+    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
+    expect(supersets()).toEqual(['pair', 'pair']);
+    expect(ticks()).toEqual([
+      [true, false, false],
+      [true, false],
+    ]);
+    expect(toastText()).toBeNull();
+  });
+
+  it('keeps Undo for its full time after the workout is minimised', async () => {
+    addSecondExercise();
+    await act(async () => root.render(<App />));
+    keepToasts();
+    await click(removeButton(1));
+    await act(async () => vi.advanceTimersByTime(3000));
+    await click(button('Minimise workout'));
+    expect(toastText()).toBe(`${legPress.name} removed`);
+    await click(toastButton('Undo')!);
+    expect(readActiveWorkoutDraft()!.movements.map((item) => item.exerciseId)).toEqual([
+      chestPress.id,
+      legPress.id,
+    ]);
+
+    // It ends when it would have, not later because the screen changed.
+    await click(button('Resume'));
+    await click(removeButton(1));
+    await act(async () => vi.advanceTimersByTime(3000));
+    await click(button('Minimise workout'));
+    await act(async () => vi.advanceTimersByTime(POPUP_MS.important - 3001));
+    expect(toastText()).toBe(`${legPress.name} removed`);
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(toastText()).toBeNull();
+  });
+
+  it('gives focus to the Resume button after Undo over another screen', async () => {
+    addSecondExercise();
+    await act(async () => root.render(<App />));
+    keepToasts();
+    await click(removeButton(1));
+    await click(button('Minimise workout'));
+    await vi.waitFor(() => expect(window.location.hash).not.toBe('#log'));
+    toastButton('Undo')!.focus();
+    await click(toastButton('Undo')!);
+    await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Resume active workout');
+  });
+
+  it('gives focus to the exercise that Undo brought back', async () => {
+    addSecondExercise();
+    await act(async () => root.render(<App />));
+    keepToasts();
+    await click(removeButton(1));
+    toastButton('Undo')!.focus();
+    await click(toastButton('Undo')!);
+    await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(document.activeElement?.closest('.movement-card')).toBe(
+      container.querySelectorAll('.movement-card')[1],
+    );
+    expect(document.activeElement?.tagName).toBe('SUMMARY');
+  });
+
+  it('gives focus back to the exercise’s menu button when it stays', async () => {
+    await act(async () => root.render(<App />));
+    const menu = container.querySelector<HTMLElement>('.movement-overflow summary')!;
+    const openMenu = async () => {
+      menu.focus();
+      await click(menu);
+      removeButton(0).focus();
+      await click(removeButton(0));
+      expect(document.activeElement?.textContent).toBe('Keep');
+    };
+    await openMenu();
+    await click(button('Keep', question()));
+    expect(document.activeElement).toBe(menu);
+    await openMenu();
+    // Escape, and phone Back.
+    await act(async () => question()!.dispatchEvent(new Event('cancel', { cancelable: true })));
+    expect(question()).toBeUndefined();
+    expect(document.activeElement).toBe(menu);
+  });
+
+  it('keeps a set another phone logged at the moment of the tap', async () => {
+    addSecondExercise();
+    await act(async () => root.render(<App />));
+    keepToasts();
+    await click(removeButton(0));
+    await tapAsAnotherPhoneLogs('legs', button('Remove', question()));
+    expect(cardTitles()).toEqual([legPress.name]);
+    expect(ticks()).toEqual([[true, false]]);
+    expect(readActiveWorkoutDraft()!.movements[0].sets[0].weight_kg).toBe(77);
+    await click(toastButton('Undo')!);
+    expect(ticks()).toEqual([
+      [true, false, false],
+      [true, false],
+    ]);
+  });
+
+  it('brings back a set logged elsewhere on the removed exercise itself', async () => {
+    addSecondExercise();
+    await act(async () => root.render(<App />));
+    keepToasts();
+    // Nothing was ticked on it here yet, so it goes without a question.
+    await tapAsAnotherPhoneLogs('legs', removeButton(1));
+    expect(cardTitles()).toEqual([chestPress.name]);
+    await click(toastButton('Undo')!);
+    expect(ticks()[1]).toEqual([true, false]);
+    expect(readActiveWorkoutDraft()!.movements[1].sets[0].weight_kg).toBe(77);
+  });
+
+  it('still brings the exercise back when Remove was tapped twice', async () => {
+    addSecondExercise();
+    await act(async () => root.render(<App />));
+    keepToasts();
+    await click(removeButton(0));
+    const remove = button('Remove', question());
+    await act(async () => {
+      remove.click();
+      remove.click();
+    });
+    expect(cardTitles()).toEqual([legPress.name]);
+    await click(toastButton('Undo')!);
+    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
+  });
+
+  it('removes an exercise with nothing ticked at once, and saves the one left of a pair', async () => {
+    vi.spyOn(api, 'createWorkout').mockReturnValue(new Promise<TrackedWorkout>(() => {}));
+    addSecondExercise('pair');
+    await act(async () => root.render(<App />));
+    keepToasts();
+    await click(removeButton(1));
+    expect(question()).toBeUndefined();
+    expect(cardTitles()).toEqual([chestPress.name]);
+    expect(toastText()).toBe(`${legPress.name} removed`);
+    expect(toastButton('Undo')).toBeDefined();
+
+    await click(button('Finish workout'));
+    const dialog = document.querySelector('.workout-finish-dialog');
+    if (dialog) await click(button('Finish workout', dialog));
+    const [payload] = vi.mocked(api.createWorkout).mock.calls.at(-1)!;
+    expect(payload.movements.map((item) => [item.exercise_id, item.superset_key])).toEqual([
+      [chestPress.id, null],
+    ]);
   });
 });
 
@@ -370,12 +632,39 @@ describe('changing the workout type mid-workout', () => {
     // Nothing moves until it is answered.
     expect(cardTitles()).toEqual([chestPress.name, pecDeck.name]);
 
+    keepToasts();
     await click(button('Switch exercises'));
     expect(question()).toBeUndefined();
     expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
     expect(readActiveWorkoutDraft()!.movements[0].sets).toHaveLength(3);
     await click(toastButton('Undo')!);
     expect(cardTitles()).toEqual([chestPress.name, pecDeck.name]);
+  });
+
+  it('switches once when tapped twice, and can still be undone', async () => {
+    await act(async () => root.render(<App />));
+    await choose('lower');
+    keepToasts();
+    const confirm = button('Switch exercises');
+    await act(async () => {
+      confirm.click();
+      confirm.click();
+    });
+    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
+    await click(toastButton('Undo')!);
+    expect(cardTitles()).toEqual([chestPress.name, pecDeck.name]);
+  });
+
+  it('keeps a set another phone logged at the moment of the switch', async () => {
+    await act(async () => root.render(<App />));
+    await choose('lower');
+    // Logged now, so the pec deck stays although the question said it would go.
+    await tapAsAnotherPhoneLogs('deck', button('Switch exercises'));
+    expect(cardTitles()).toEqual([chestPress.name, pecDeck.name, legPress.name]);
+    expect(readActiveWorkoutDraft()!.movements[1].sets[0]).toMatchObject({
+      weight_kg: 77,
+      completed: true,
+    });
   });
 
   it('uses the active split’s day for the type, and keeps the exercises when told to', async () => {
@@ -472,6 +761,7 @@ describe('changing the workout type mid-workout', () => {
     await choose('other');
     expect(question()!.querySelector('h2')!.textContent).toBe('Clear exercises for Other?');
     expect(question()!.textContent).toContain('no Other exercises to bring in yet');
+    keepToasts();
     await click(button('Clear exercises'));
     expect(cardTitles()).toEqual([chestPress.name]);
     await click(toastButton('Undo')!);
@@ -515,9 +805,19 @@ describe('changing the workout type mid-workout', () => {
     await act(async () => root.render(<App />));
     await choose('push');
     expect(question()!.querySelector('h2')!.textContent).toBe('Add your Push exercises?');
+    keepToasts();
     await click(button('Add exercises'));
     expect(cardTitles()).toEqual([dumbbellBench.name]);
     await click(toastButton('Undo')!);
     expect(cardTitles()).toEqual([]);
   });
+});
+
+it('says earlier entries could not be loaded, not that there are none', async () => {
+  vi.mocked(api.listWorkouts).mockRejectedValue(new Error('Failed'));
+  await act(async () => root.render(<App />));
+  await click(button('Recent history'));
+  expect(container.querySelector('.movement-history')!.textContent).toContain(
+    'Your previous entries could not be loaded.',
+  );
 });

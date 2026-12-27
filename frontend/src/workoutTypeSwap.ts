@@ -11,9 +11,11 @@ import type {
   WorkoutCategory,
   WorkoutType,
 } from './types';
+import { newestFirst } from './workoutOrder';
 import { splitDayTemplate } from './upNextSession';
 import type { WeightUnit } from './weightUnits';
 import type { WorkoutDraftMovement } from './workoutMovements';
+import { dissolveLoneSupersets } from './workoutSupersets';
 
 // Changing a live workout's type part-way through. Plain functions with no React or browser APIs:
 // the web logger and the native app (mobile/) both use them.
@@ -80,19 +82,14 @@ export function loggedExercisesTemplate(
   const seen = new Set<string>();
   const groups = new Map(categories.map((key) => [key, [] as SessionTemplateExercise[]]));
   let source: TrackedWorkout | null = null;
-  const newestFirst = workouts
-    .filter((workout) => workout.workout_date <= today)
-    .sort(
-      (left, right) =>
-        right.workout_date.localeCompare(left.workout_date) ||
-        right.created_at.localeCompare(left.created_at),
-    );
-  for (const workout of newestFirst) {
+  for (const workout of newestFirst(workouts)) {
+    if (workout.workout_date > today) continue;
     for (const item of sessionTemplateFromWorkout(workout, weightUnit).exercises) {
       const group = groups.get(item.exercise.category);
       if (!group || !item.topSet || seen.has(item.exercise.id)) continue;
       seen.add(item.exercise.id);
-      group.push(item);
+      // A pick from several workouts, not a session: none of their supersets.
+      group.push({ ...item, supersetGroup: null });
       source ??= workout;
     }
   }
@@ -151,23 +148,21 @@ export function applyWorkoutTypeSwap(
   drafts: WorkoutDraftMovement[],
 ): WorkoutDraftMovement[] {
   const removed = new Set(swap.removed.map((movement) => movement.key));
-  // Work logged or added since the question was asked stays too.
+  // Work logged or added since the question was asked stays too, and is not brought in again.
   const stays = movements.filter((movement) => logged(movement) || !removed.has(movement.key));
-  const waiting = [...stays.filter((movement) => !logged(movement)), ...drafts];
+  const here = new Set(stays.map((movement) => movement.exercise.id));
+  const waiting = [
+    ...stays.filter((movement) => !logged(movement)),
+    ...drafts.filter((movement) => !here.has(movement.exercise.id)),
+  ];
   const place = (movement: WorkoutDraftMovement) => {
     const index = swap.planned.indexOf(movement.exercise.id);
     return index < 0 ? swap.planned.length : index;
   };
-  const next = [
+  return dissolveLoneSupersets([
     ...stays.filter(logged),
     ...waiting.sort((first, second) => place(first) - place(second)),
-  ];
-  const groupSize = (key: string) => next.filter((item) => item.supersetKey === key).length;
-  return next.map((movement) =>
-    movement.supersetKey && groupSize(movement.supersetKey) < 2
-      ? { ...movement, supersetKey: null }
-      : movement,
-  );
+  ]);
 }
 
 const names = (items: { exercise: { name: string } }[]) =>

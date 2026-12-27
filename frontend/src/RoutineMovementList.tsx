@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { ExerciseIcon } from './ExerciseIcon';
 import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
 import { Icon } from './Icon';
 import { leavesMenu } from './menuDismiss';
+import { showWholeMenu } from './menuInView';
 import { useBackLayer } from './overlayBack';
 import { RoutineExerciseSearch } from './RoutineExerciseSearch';
 import { REP_RANGE_PRESETS, repRangeFromKey, repRangeKey, repRangeLabel } from './repProgression';
@@ -19,6 +20,24 @@ import {
 } from './splitEditing';
 import { exerciseMuscleParts, movementRowValue } from './splitTargets';
 import type { Exercise, RoutineMovement } from './types';
+
+/** An exercise's muscles, the selected row's first. A line breaks between them, never inside one. */
+function MuscleLine({ lead, rest }: { lead: string | null; rest: string }) {
+  const muscles = [lead, ...rest.split(' · ')].filter(Boolean);
+  return (
+    <small>
+      {muscles.map((muscle, index) => (
+        <Fragment key={muscle}>
+          {index > 0 && ' '}
+          <span>
+            {lead && index === 0 ? <b className="routine-exercise-lead">{muscle}</b> : muscle}
+            {index < muscles.length - 1 && ' ·'}
+          </span>
+        </Fragment>
+      ))}
+    </small>
+  );
+}
 
 /**
  * Planned exercises with set (or cardio minute) steppers and a search to add more, shared by
@@ -82,9 +101,6 @@ export function RoutineMovementList({
             <header className="routine-exercise-head">
               <ExerciseIcon exercise={m.exercise} number={mi + 1} />
               <div className="routine-exercise-main">
-                <span className="routine-exercise-card-name" aria-hidden="true">
-                  {name}
-                </span>
                 <select
                   className="routine-exercise-name"
                   aria-label={fieldLabel(mi)}
@@ -100,21 +116,26 @@ export function RoutineMovementList({
                     </option>
                   ))}
                 </select>
-                <small>
-                  {muscles.lead && <b className="routine-exercise-lead">{muscles.lead}</b>}
-                  {muscles.lead && muscles.rest && ' · '}
-                  {muscles.rest}
-                </small>
+                <span className="routine-exercise-card-name" aria-hidden="true">
+                  {name}
+                </span>
+                <div className="routine-exercise-detail">
+                  <MuscleLine {...muscles} />
+                  <div className="routine-exercise-actions">
+                    <ExerciseMuscleHelp exercise={m.exercise} />
+                    <PlannedExerciseMenu
+                      name={name}
+                      target={target}
+                      canMoveEarlier={mi > 0}
+                      canMoveLater={mi < movements.length - 1}
+                      onMove={(direction) =>
+                        onChange(movePlannedExercise(movements, mi, direction))
+                      }
+                      onRemove={() => movement(mi, () => null)}
+                    />
+                  </div>
+                </div>
               </div>
-              <ExerciseMuscleHelp exercise={m.exercise} />
-              <PlannedExerciseMenu
-                name={name}
-                target={target}
-                canMoveEarlier={mi > 0}
-                canMoveLater={mi < movements.length - 1}
-                onMove={(direction) => onChange(movePlannedExercise(movements, mi, direction))}
-                onRemove={() => movement(mi, () => null)}
-              />
             </header>
             <div className="routine-exercise-plan">
               {!cardio && (
@@ -226,6 +247,7 @@ function PlannedExerciseMenu({
       setOpen(false);
       root.current?.querySelector('summary')?.focus();
     };
+    showWholeMenu(root.current?.querySelector('.app-menu'));
     document.addEventListener('pointerdown', outside);
     document.addEventListener('focusin', outside);
     document.addEventListener('keydown', escape);
@@ -254,7 +276,7 @@ function PlannedExerciseMenu({
         ⋮
       </summary>
       {open && (
-        <div className="movement-overflow-menu">
+        <div className="app-menu movement-overflow-menu">
           <button
             type="button"
             aria-label={`Move ${name} earlier on ${target}`}
@@ -277,9 +299,9 @@ function PlannedExerciseMenu({
             </span>
             Move later
           </button>
-          <button type="button" className="movement-menu-danger" onClick={choose(onRemove)}>
+          <button type="button" className="is-danger" onClick={choose(onRemove)}>
             <span aria-hidden="true">
-              <i className="trash-can-icon" />
+              <Icon name="trash" />
             </span>
             Remove exercise
           </button>

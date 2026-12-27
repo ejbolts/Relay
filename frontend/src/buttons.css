@@ -221,6 +221,21 @@
 }
 
 /*
+ * Retry inside an error: always a whole button on a line of its own, never a link glued to the
+ * words. It stands on the error's own box, so it takes the secondary look.
+ */
+[role='alert'] > .pulse-button.small {
+  display: flex;
+  width: fit-content;
+  min-height: var(--p-button-h-sm);
+  margin-top: 0.625rem;
+  border-color: var(--p-line-strong);
+  padding: 0 0.75rem;
+  background: var(--p-surface-2);
+  color: var(--p-ink);
+}
+
+/*
  * Variant buttons inside dialog footers. The shared footer rule in pulse.css paints every footer
  * button that is not .popup-primary-action as secondary, at a higher specificity than a variant.
  */

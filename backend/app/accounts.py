@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import hmac
+import itertools
 import re
 import shutil
 import threading
 from datetime import date, datetime
+from functools import partial
 from typing import Annotated, Literal
 
+from anyio import from_thread
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
@@ -53,6 +56,7 @@ from .config import Settings
 from .database import get_db
 from .errors import api_error
 from .expo_push import remove_account_tokens, remove_session_tokens
+from .member_day import member_today
 from .models import (
     AccountBackup,
     ActiveWorkoutReminder,
@@ -150,6 +154,11 @@ from .youtube_connections import YouTubeConnectionError, decrypt_credentials, re
 DbDependency = Annotated[Session, Depends(get_db)]
 Throttle = Annotated[LoginThrottle, Depends(get_login_throttle)]
 USERNAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{2,31}")
+MAX_USERNAME_LENGTH = 32
+# Sign-up checks one address may make within the sign-in throttle's window. Each reveals whether
+# a name is in use, so there are enough for a few people signing up behind one address, typing
+# with pauses, and too few to collect usernames.
+MAX_SIGNUP_CHECKS_PER_ADDRESS = 60
 REGISTRATION_LOCK = threading.Lock()
 
 # Every table that carries its own user_id. Rows with a NULL user_id predate accounts and are
@@ -199,6 +208,30 @@ def display_name_taken():
     return api_error(409, "display_name_taken", "Another account already uses that name.")
 
 
+def free_username(db: Session, wanted: str) -> str:
+    """``wanted``, or its first free variation: sam.sample2, sam.sample3 and so on.
+
+    A name that already ends in a number gets a dot first, as in sam90.2.
+    """
+    separator = "." if wanted[-1].isdigit() else ""
+
+    def variation(number: int) -> str:
+        if number == 1:
+            return wanted
+        ending = f"{separator}{number}"
+        return wanted[: MAX_USERNAME_LENGTH - len(ending)] + ending
+
+    for first in itertools.count(1, 50):
+        options = [variation(number) for number in range(first, first + 50)]
+        taken = {
+            name.lower()
+            for name in db.scalars(select(User.username).where(User.username.in_(options)))
+        }
+        for option in options:
+            if option not in taken:
+                return option
+
+
 def normalize_username(value: str) -> str:
     username = value.strip()
     if not USERNAME_PATTERN.fullmatch(username):
@@ -228,6 +261,32 @@ class RegisterRequest(BaseModel):
     @classmethod
     def clean_display_name(cls, value: object) -> object:
         return _clean_display_name(value)
+
+
+class SignupCheckRequest(BaseModel):
+    """What a sign-up form wants checked before it goes on. Leave out what is not known yet."""
+
+    invite_code: str | None = Field(default=None, max_length=200)
+    display_name: str | None = Field(default=None, min_length=1, max_length=80)
+    username: str | None = None
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, value: str | None) -> str | None:
+        return None if value is None else normalize_username(value)
+
+    @field_validator("display_name", mode="before")
+    @classmethod
+    def clean_display_name(cls, value: object) -> object:
+        return _clean_display_name(value)
+
+
+class SignupCheckRead(BaseModel):
+    # None for a name that was not asked about.
+    display_name_available: bool | None = None
+    username_available: bool | None = None
+    # The username asked about when it is free, or else a free one like it.
+    username_suggestion: str | None = None
 
 
 class LoginRequest(BaseModel):
@@ -337,14 +396,13 @@ def claim_legacy_data(db: Session, user: User) -> None:
 
 
 def seed_new_account(db: Session, settings: Settings, user: User) -> None:
-    """Give a new account the default exercise catalog and, optionally, sample data."""
+    """Give a new account the default exercise catalog and, optionally, sample data (no commit)."""
     seed_default_exercises(db, user.id)
     if settings.seed_sample_data and seed_sample_workouts(db, user.id):
         seed_sample_body_measurements(db, user.id)
         sync_all_workout_cardio_sessions(db, user.id)
         rebuild_personal_records(db, user.id)
         bump_workout_cache_revision(db, user.id)
-        db.commit()
 
 
 def create_user(
@@ -355,7 +413,7 @@ def create_user(
     display_name: str,
     password: str,
     force_admin: bool = False,
-) -> User:
+) -> UserRead:
     """Create an account. The first account becomes admin and claims all legacy data."""
     username = normalize_username(username)
     password_hash = hash_password(password)
@@ -383,12 +441,16 @@ def create_user(
             # A unique starting revision stops one account's cached snapshot from ever being
             # mistaken for another's on a shared browser.
             bump_workout_cache_revision(db, user.id)
-            db.commit()
+            db.flush()
         except IntegrityError as error:
             db.rollback()
             raise UsernameTakenError from error
-    seed_new_account(db, settings, user)
-    return user
+        seed_new_account(db, settings, user)
+        answer = user_to_read(db, user, settings)
+        # The only commit, and the last step that can fail: a refused sign-up leaves nothing
+        # behind, so the username is still free when it is sent again.
+        db.commit()
+    return answer
 
 
 def delete_account(db: Session, settings: Settings, user: User, app_state=None) -> None:
@@ -402,7 +464,12 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
             youtube_credentials = decrypt_credentials(settings, youtube_connection)
         except YouTubeConnectionError:
             pass
-    profile_photo_filename = user.profile_photo_filename
+    # Nobody else saves from here on: a photo added after these lists are read would lose its row
+    # below and leave its files behind.
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    profile_photo_filename = db.scalar(
+        select(User.profile_photo_filename).where(User.id == user_id)
+    )
     photo_files = [
         (row.full_filename, row.thumbnail_filename)
         for row in db.execute(
@@ -419,9 +486,11 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
     )
 
     # Train together: leave a session first, so partners are told and it ends properly.
+    from .profile_badges import keep_former_buddies
     from .train_together import account_removed, account_rows, notify
 
     trained = account_removed(db, user_id)
+    keep_former_buddies(db, user_id)
 
     workout_ids = select(TrainingWorkout.id).where(TrainingWorkout.user_id == user_id)
     movement_ids = select(WorkoutMovement.id).where(WorkoutMovement.workout_id.in_(workout_ids))
@@ -481,8 +550,6 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
     session_events.changed(user_id)
     if requested:
         presence.hub.admin_requests_changed()
-    if youtube_credentials:
-        revoke_credentials(youtube_credentials)
 
     for full_filename, thumbnail_filename in photo_files:
         delete_machine_photo_files(settings, full_filename, thumbnail_filename)
@@ -494,6 +561,9 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
     if rest_timers is not None:
         for endpoint in endpoints:
             rest_timers.cancel_endpoint(endpoint)
+    # Last, as it waits for Google: the account's files are gone by then.
+    if youtube_credentials:
+        revoke_credentials(youtube_credentials)
 
 
 def browser_bootstrap_allowed(settings: Settings) -> bool:
@@ -545,14 +615,17 @@ def friend_invite(user: CurrentUser, db: DbDependency, settings: AppSettings) ->
     )
 
 
-@auth_router.post("/register", response_model=UserRead, status_code=201)
-def register(
-    payload: RegisterRequest,
+def require_registration_access(
+    invite_code: str | None,
     request: Request,
-    db: DbDependency,
-    settings: AppSettings,
-    throttle: Throttle,
-) -> UserRead:
+    db: Session,
+    settings: Settings,
+    throttle: LoginThrottle,
+) -> None:
+    """Refuse unless sign-up is open and the invite code, when the server has one, is right.
+
+    Wrong codes count towards one allowance per address wherever they are tried.
+    """
     has_users = db.scalar(select(func.count(User.id))) > 0
     if not has_users and not browser_bootstrap_allowed(settings):
         raise api_error(
@@ -563,17 +636,54 @@ def register(
         )
     if has_users and not load_runtime_settings(db, settings).allow_registration:
         raise api_error(403, "registration_closed", "Registration is closed.")
-    invite_code = settings.registration_invite_code
-    if invite_code is not None:
+    expected = settings.registration_invite_code
+    if expected is not None:
         ip_key = f"ip:{client_ip(request)}"
         if throttle.is_blocked(ip_key):
             raise too_many_attempts()
-        supplied = (payload.invite_code or "").encode("utf-8")
-        if not hmac.compare_digest(supplied, invite_code.encode("utf-8")):
+        supplied = (invite_code or "").encode("utf-8")
+        if not hmac.compare_digest(supplied, expected.encode("utf-8")):
             throttle.record_failure(ip_key)
             raise api_error(403, "invalid_invite_code", "That invite code is not valid.")
+
+
+@auth_router.post("/signup-check", response_model=SignupCheckRead)
+def signup_check(
+    payload: SignupCheckRequest,
+    request: Request,
+    db: DbDependency,
+    settings: AppSettings,
+    throttle: Throttle,
+) -> SignupCheckRead:
+    """Tell a sign-up form about its invite code and names before the account is created.
+
+    Nothing is reserved and the invite code is not used up: ``register`` still decides. Whether
+    a name is in use is only answered to someone with a valid invite code, and only so often.
+    """
+    require_registration_access(payload.invite_code, request, db, settings, throttle)
+    if not throttle.allow(f"signup-check:ip:{client_ip(request)}", MAX_SIGNUP_CHECKS_PER_ADDRESS):
+        # Unlike too_many_attempts, the invite code was right and registering still works.
+        raise api_error(429, "too_many_checks", "Too many checks. Try again later.")
+    answer = SignupCheckRead()
+    if payload.display_name is not None:
+        answer.display_name_available = not display_name_in_use(db, payload.display_name)
+    if payload.username is not None:
+        answer.username_suggestion = free_username(db, payload.username)
+        answer.username_available = answer.username_suggestion == payload.username
+    return answer
+
+
+@auth_router.post("/register", response_model=UserRead, status_code=201)
+def register(
+    payload: RegisterRequest,
+    request: Request,
+    db: DbDependency,
+    settings: AppSettings,
+    throttle: Throttle,
+) -> UserRead:
+    require_registration_access(payload.invite_code, request, db, settings, throttle)
     try:
-        user = create_user(
+        return create_user(
             db,
             settings,
             username=payload.username,
@@ -586,7 +696,6 @@ def register(
         ) from error
     except DisplayNameTakenError as error:
         raise display_name_taken() from error
-    return user_to_read(db, user, settings)
 
 
 @auth_router.post("/login", response_model=LoginRead)
@@ -750,7 +859,7 @@ def update_profile(
 def profile_borders(
     request: Request, response: Response, user: CurrentUser, db: DbDependency
 ) -> Response:
-    today = date.today()
+    today: date = member_today()
     return conditional_read(
         request,
         response,
@@ -805,7 +914,7 @@ class BadgePins(BaseModel):
 def profile_badges(
     request: Request, response: Response, user: CurrentUser, db: DbDependency
 ) -> Response:
-    today = date.today()
+    today: date = member_today()
     return conditional_read(
         request,
         response,
@@ -830,6 +939,11 @@ def profile_unlocks(
 
 @profile_router.post("/unlocks/seen", status_code=204)
 def profile_unlocks_seen(payload: UnlocksSeen, user: CurrentUser, db: DbDependency) -> None:
+    if payload.account is not None and payload.account != user.id:
+        # Refused rather than quietly dropped, so the app keeps its list for that account.
+        raise api_error(
+            409, "unlocks_account_mismatch", "These belong to an account that is not signed in."
+        )
     mark_seen(db, user, payload)
 
 
@@ -843,8 +957,18 @@ def stop_badge_challenge(key: str, user: CurrentUser, db: DbDependency) -> Badge
     return stop_challenge(db, user, key)
 
 
+def current_profile_photo(db: Session, user: User) -> str | None:
+    """The photo this save replaces, which another device may have added since the request began.
+
+    Nobody else saves between this and the commit, so no photo is replaced unnoticed.
+    """
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    db.refresh(user, ["profile_photo_filename"])
+    return user.profile_photo_filename
+
+
 @profile_router.put("/photo", response_model=UserRead)
-async def upload_profile_photo(
+def upload_profile_photo(
     user: CurrentUser,
     db: DbDependency,
     settings: AppSettings,
@@ -852,14 +976,20 @@ async def upload_profile_photo(
 ) -> UserRead:
     limits = load_account_limits(db, settings)
     try:
-        filename = await store_profile_photo(
-            upload=file, settings=settings, max_bytes=limits.photo_upload_megabytes * 1024 * 1024
+        # This handler waits for the database, so it keeps to a worker thread.
+        filename = from_thread.run(
+            partial(
+                store_profile_photo,
+                upload=file,
+                settings=settings,
+                max_bytes=limits.photo_upload_megabytes * 1024 * 1024,
+            )
         )
     except PhotoValidationError as error:
         raise api_error(error.status_code, error.code, error.message) from error
-    previous = user.profile_photo_filename
-    user.profile_photo_filename = filename
     try:
+        previous = current_profile_photo(db, user)
+        user.profile_photo_filename = filename
         db.commit()
     except Exception:
         db.rollback()
@@ -872,7 +1002,7 @@ async def upload_profile_photo(
 
 @profile_router.delete("/photo", response_model=UserRead)
 def delete_profile_photo(user: CurrentUser, db: DbDependency, settings: AppSettings) -> UserRead:
-    previous = user.profile_photo_filename
+    previous = current_profile_photo(db, user)
     user.profile_photo_filename = None
     db.commit()
     delete_profile_photo_file(settings, previous)

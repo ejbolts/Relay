@@ -9,13 +9,36 @@ import {
   ACTIVE_WORKOUT_CHANGE_EVENT,
   ACTIVE_WORKOUT_DRAFT_KEY,
   readActiveWorkoutDraft,
+  type ActiveWorkoutDraft,
 } from './workoutDraft';
+import { isCompletedWorkingSet } from './workoutSets';
 import { localDate } from './utils';
 import type { DashboardData, Exercise, TrackedWorkout } from './types';
 
 export type { FinishedMuscleSource };
 
 const NONE: FinishedMuscleSource[] = [];
+
+/**
+ * What the app shows of the live workout outside the logger: the counted sets, its name, day and
+ * type. A typed weight, a rest or a note changes none of it, so the app is not drawn again.
+ */
+const shownOf = (draft: ActiveWorkoutDraft | null) =>
+  draft &&
+  JSON.stringify([
+    Boolean(draft.pendingSave),
+    draft.name,
+    draft.workoutDate,
+    draft.category,
+    draft.workoutTypeId,
+    draft.resumingWorkoutId,
+    draft.clientSessionId,
+    draft.movements.map((movement) => [
+      movement.key,
+      movement.exerciseId,
+      movement.sets.filter(isCompletedWorkingSet).length,
+    ]),
+  ]);
 
 export function useLiveMuscleSets(
   dashboard: DashboardData | null,
@@ -26,7 +49,10 @@ export function useLiveMuscleSets(
 ) {
   const [activeDraft, setActiveDraft] = useState(readActiveWorkoutDraft);
   useEffect(() => {
-    const update = () => setActiveDraft(readActiveWorkoutDraft());
+    const update = () => {
+      const next = readActiveWorkoutDraft();
+      setActiveDraft((current) => (shownOf(current) === shownOf(next) ? current : next));
+    };
     const onStorage = (event: StorageEvent) => {
       if (event.key === ACTIVE_WORKOUT_DRAFT_KEY || event.key === null) update();
     };

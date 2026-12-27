@@ -11,7 +11,7 @@ export function importFormFields(options: WorkoutImportOptions): Record<string, 
               Object.entries(value as Record<string, string>).filter(([, id]) => id),
             ),
           )
-        : (value as string),
+        : String(value),
     ]),
   );
 }
