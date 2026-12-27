@@ -101,7 +101,7 @@ describe('daily bodyweight check-in', () => {
     expect(container.querySelector('h2')?.textContent).toBe('Check-in');
     expect(container.querySelector('.quick-check-in-trend')).toBeNull();
     await act(async () =>
-      root.render(view({ weights: [86, 84.2], change: -1.8, checkIns: 2, onOpen: openBody })),
+      root.render(view({ weights: [86, 84.2], caption: '−1.8 kg in 30 days', onOpen: openBody })),
     );
     expect(container.querySelector('h2')?.textContent).toBe('Body weight');
     const trend = container.querySelector<HTMLButtonElement>('.quick-check-in-trend')!;

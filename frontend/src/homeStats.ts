@@ -4,8 +4,9 @@ import {
   weeklyBodyweightAverages,
   type WeeklyTotals,
 } from './trainingSummary';
+import { bodyGoalOn, movedTowardsGoal, type BodyHistoryGoal } from './bodyMeasurementHistory';
 import type { BodyCheckInMode } from './homeLayout';
-import type { BodyMeasurement, CardioGoalWeek, DashboardData } from './types';
+import type { BodyMeasurement, CardioGoalWeek, DashboardData, Sex } from './types';
 import { formatWeight, weightFromKg, weightToKg, type WeightUnit } from './weightUnits';
 
 /** Home's Workouts and Cardio sessions cards: this week's count and the weekly trend. */
@@ -98,6 +99,8 @@ export function homeBodyweightStats(
       .reverse(),
     /** Change since the latest check-in at least four weeks before the newest one, in kg. */
     monthChange: latest && monthAgo ? latest.weight_kg - monthAgo.weight_kg : null,
+    /** The weight `monthChange` is counted from, in kg. */
+    monthAgoKg: latest && monthAgo ? monthAgo.weight_kg : null,
     /** Average weight of each of the last 12 weeks that has a check-in, oldest first. */
     weeklyWeights: weeklyBodyweightAverages(measurements, today, weekStartDay, 12).filter(
       (value): value is number => value !== null,
@@ -105,10 +108,33 @@ export function homeBodyweightStats(
   };
 }
 
+/** Whether `monthChange` went towards the goal in force on the newest check-in's day. */
+export function monthChangeTowardsGoal(
+  { latest, monthAgoKg }: Pick<ReturnType<typeof homeBodyweightStats>, 'latest' | 'monthAgoKg'>,
+  goals: BodyHistoryGoal[],
+  measurements: BodyMeasurement[],
+  sex: Sex | null | undefined,
+): boolean {
+  return (
+    latest !== null &&
+    monthAgoKg !== null &&
+    // Shown as 0.0 kg, it went nowhere.
+    Math.abs(latest.weight_kg - monthAgoKg) >= 0.05 &&
+    movedTowardsGoal(
+      bodyGoalOn(goals, latest.measurement_date),
+      monthAgoKg,
+      latest,
+      measurements,
+      sex,
+    )
+  );
+}
+
 /** A weight change with its sign, such as "+1.2 kg", "−0.4 lb" or "±0.0 kg". */
 export function signedWeightChange(changeKg: number, unit: WeightUnit): string {
-  const sign = changeKg > 0 ? '+' : changeKg < 0 ? '−' : '±';
-  return `${sign}${weightFromKg(Math.abs(changeKg), unit).toFixed(1)} ${unit}`;
+  const shown = weightFromKg(Math.abs(changeKg), unit).toFixed(1);
+  const sign = Number(shown) === 0 ? '±' : changeKg > 0 ? '+' : '−';
+  return `${sign}${shown} ${unit}`;
 }
 
 /** The Body weight stat card's caption. */

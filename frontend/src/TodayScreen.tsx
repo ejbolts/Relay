@@ -66,7 +66,7 @@ import type {
   WorkoutTypeColors,
 } from './types';
 import { localDate } from './utils';
-import { shownBodyWeightGoals } from './bodyScreenData';
+import { shownBodyWeightGoals, useShownBodyWeightGoals } from './bodyScreenData';
 import { useUserSession } from './userContext';
 import { useWeighInQuestion } from './useWeighInQuestion';
 import { goalReachedMessage, type WeighIn } from './weighInCheck';
@@ -110,6 +110,7 @@ import {
   checkInSavedMessage,
   homeActivityStats,
   homeBodyweightStats,
+  monthChangeTowardsGoal,
   homeCardioGoals,
   homeCheckInMode,
   nudgedBodyFat,
@@ -428,6 +429,10 @@ export function TodayScreen({
   });
   const trainingDays = grid.flat().filter((day) => day.workouts > 0).length;
   const { goals: cardioGoals, daysLeft: cardioDaysLeft } = homeCardioGoals(data, today);
+  const bodyweightStats = useMemo(
+    () => homeBodyweightStats(measurements, today, weekStartDay),
+    [measurements, today, weekStartDay],
+  );
   const {
     latest,
     priorBodyweight,
@@ -436,10 +441,7 @@ export function TodayScreen({
     recentWeights,
     monthChange,
     weeklyWeights,
-  } = useMemo(
-    () => homeBodyweightStats(measurements, today, weekStartDay),
-    [measurements, today, weekStartDay],
-  );
+  } = bodyweightStats;
   const checkInMode = homeCheckInMode(
     homeSectionSettings(layout, 'check_in').mode,
     latestBodyFat !== null,
@@ -862,13 +864,17 @@ export function TodayScreen({
           height={70}
           yAxis
         />
-        <p className={monthChange !== null && monthChange < 0 ? 'trend-down' : ''}>
+        <p>
           {checkInsMissing === 'failed' ? (
             missingFigures(checkInsMissing, 'check-ins')
           ) : checkInsMissing ? (
             <PendingValue wide />
           ) : (
-            bodyweightTrendCaption(monthChange, measurements.length, weightUnit)
+            <BodyweightTrendCaption
+              stats={bodyweightStats}
+              measurements={measurements}
+              revision={dataRevision}
+            />
           )}
         </p>
       </button>
@@ -880,8 +886,13 @@ export function TodayScreen({
           folds.bodyweightTrend && recentWeights.length > 1
             ? {
                 weights: recentWeights,
-                change: monthChange,
-                checkIns: measurements.length,
+                caption: (
+                  <BodyweightTrendCaption
+                    stats={bodyweightStats}
+                    measurements={measurements}
+                    revision={dataRevision}
+                  />
+                ),
                 onOpen: onOpenBody,
               }
             : undefined
@@ -1215,9 +1226,34 @@ function CheckInStatus({
 interface CheckInTrend {
   /** The last 30 check-ins' weights in kg, oldest first. */
   weights: number[];
-  change: number | null;
-  checkIns: number;
+  caption: ReactNode;
   onOpen: () => void;
+}
+
+/** "+1.2 kg in 30 days": green when it went towards the weight goal, whichever way that is. */
+function BodyweightTrendCaption({
+  stats,
+  measurements,
+  revision,
+}: {
+  stats: ReturnType<typeof homeBodyweightStats>;
+  measurements: BodyMeasurement[];
+  revision: string | null;
+}) {
+  const weightUnit = useWeightUnit();
+  const goals = useShownBodyWeightGoals(revision);
+  const { user } = useUserSession();
+  return (
+    <span
+      className={
+        monthChangeTowardsGoal(stats, goals ?? [], measurements, user?.sex)
+          ? 'trend-towards-goal'
+          : undefined
+      }
+    >
+      {bodyweightTrendCaption(stats.monthChange, measurements.length, weightUnit)}
+    </span>
+  );
 }
 
 export function DashboardQuickBodyweight({
@@ -1436,9 +1472,7 @@ export function DashboardQuickBodyweight({
             label={`Bodyweight in ${weightUnitName(weightUnit)}, last 30 check-ins`}
             height={36}
           />
-          <span className={trend.change !== null && trend.change < 0 ? 'trend-down' : undefined}>
-            {bodyweightTrendCaption(trend.change, trend.checkIns, weightUnit)}
-          </span>
+          {trend.caption}
           <Icon name="chevron-right" />
         </button>
       )}

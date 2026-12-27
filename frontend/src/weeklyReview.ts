@@ -11,6 +11,7 @@ import type {
   BodyMeasurement,
   CardioWeek,
   PersonalRecord,
+  Sex,
   TrackedWorkout,
   TrainingBlock,
 } from './types';
@@ -107,6 +108,8 @@ export interface WeeklyReviewInput {
   blocks?: TrainingBlock[];
   /** Weight goals, past and present, to tell which way a change of weight was meant to go. */
   bodyGoals?: BodyHistoryGoal[];
+  /** The account's sex, which sets the weight below which a loss is not shown as good. */
+  sex?: Sex | null;
   today: string;
   weekStartDay: number;
   /** 0 is the current week. */
@@ -214,7 +217,13 @@ function bodyReview(
   const towards = (goal: BodyHistoryGoal | null) =>
     averageKg !== null &&
     previousAverageKg !== null &&
-    movedTowardsGoal(goal, previousAverageKg, averageKg);
+    movedTowardsGoal(
+      goal,
+      previousAverageKg,
+      { measurement_date: end, weight_kg: averageKg },
+      input.measurements.filter((item) => item.measurement_date < start),
+      input.sex,
+    );
   return {
     averageKg,
     previousAverageKg,

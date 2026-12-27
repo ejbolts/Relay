@@ -8,6 +8,7 @@ import {
   checkInChange,
   homeActivityStats,
   homeBodyweightStats,
+  monthChangeTowardsGoal,
   homeCardioGoals,
   nudgedBodyFat,
   nudgedBodyweightKg,
@@ -99,9 +100,45 @@ describe('Home bodyweight stats', () => {
     expect(stats.weeklyWeights).toEqual([86.1, 85, 84.2]);
   });
 
+  it('counts the four-week change as good only when it went towards the goal', () => {
+    const goal = (start: number, target: number, start_date = '2026-10-01', range?: number[]) => ({
+      start_date,
+      start_weight_kg: start,
+      target_weight_kg: target,
+      maintenance_min_kg: range?.[0] ?? null,
+      maintenance_max_kg: range?.[1] ?? null,
+    });
+    // 86.1 kg four weeks ago, 84.2 kg now.
+    const lost = homeBodyweightStats(measurements, '2026-11-20', 1);
+    const gained = homeBodyweightStats(
+      [measurement('2026-11-20', 86.1), measurement('2026-10-22', 84.2)],
+      '2026-11-20',
+      1,
+    );
+    const towards = (stats: typeof lost, goals: Parameters<typeof monthChangeTowardsGoal>[1]) =>
+      monthChangeTowardsGoal(stats, goals, measurements, 'male');
+    expect(lost.monthAgoKg).toBe(86.1);
+    expect(towards(lost, [goal(88, 82)])).toBe(true);
+    expect(towards(gained, [goal(88, 82)])).toBe(false);
+    expect(towards(lost, [goal(80, 90)])).toBe(false);
+    expect(towards(gained, [goal(80, 90)])).toBe(true);
+    expect(towards(lost, [goal(84, 84, '2026-10-01', [83, 85])])).toBe(true);
+    expect(towards(gained, [goal(84, 84, '2026-10-01', [83, 85])])).toBe(false);
+    // No goal, a goal that starts later, or nothing to compare with.
+    expect(towards(lost, [])).toBe(false);
+    expect(towards(lost, [goal(88, 82, '2026-11-21')])).toBe(false);
+    const first = homeBodyweightStats(measurements.slice(0, 1), '2026-11-20', 1);
+    expect(towards(first, [goal(88, 82)])).toBe(false);
+    // A change too small to show.
+    const still = { latest: measurement('2026-11-20', 86.07), monthAgoKg: 86.1 };
+    expect(towards({ ...lost, ...still }, [goal(88, 82)])).toBe(false);
+  });
+
   it('words the cards’ captions', () => {
     expect(signedWeightChange(-1.9, 'kg')).toBe('−1.9 kg');
     expect(signedWeightChange(0, 'kg')).toBe('±0.0 kg');
+    expect(signedWeightChange(-0.03, 'kg')).toBe('±0.0 kg');
+    expect(signedWeightChange(-0.03, 'lb')).toBe('−0.1 lb');
     expect(bodyweightStatCaption(1.25, 3, 'kg')).toBe('+1.3 kg / 4 wk');
     expect(bodyweightStatCaption(null, 1, 'kg')).toBe('1 check-in');
     expect(bodyweightStatCaption(null, 0, 'kg')).toBe('No check-ins');

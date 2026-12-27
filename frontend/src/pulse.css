@@ -1230,7 +1230,7 @@ body:not(.live-workout-sheet-dragging) [inert]:not(.home-section-content) .ringi
   font-size: 0.75rem;
 }
 
-.pulse-mini > p.trend-down {
+.pulse-mini > p > .trend-towards-goal {
   color: var(--p-good);
   font-weight: 600;
 }
