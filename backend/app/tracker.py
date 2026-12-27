@@ -411,16 +411,85 @@ DEFAULT_EXERCISES = (
     ("Machine Neck Extension", WorkoutCategory.UPPER, "Neck extensors", "Machine"),
     ("Plate Neck Extension", WorkoutCategory.UPPER, "Neck extensors", "Weight plate"),
     ("Band Neck Extension", WorkoutCategory.UPPER, "Neck extensors", "Resistance band"),
+    # Movements the first catalogue had no version of, by the session they belong to.
+    ("Decline Barbell Bench Press", WorkoutCategory.PUSH, "Chest", "Barbell"),
+    ("Close-Grip Bench Press", WorkoutCategory.PUSH, "Triceps", "Barbell"),
+    ("Arnold Press", WorkoutCategory.PUSH, "Shoulders", "Dumbbell"),
+    ("Push Press", WorkoutCategory.PUSH, "Shoulders", "Barbell"),
+    ("Landmine Press", WorkoutCategory.PUSH, "Shoulders", "Barbell"),
+    ("Handstand Push-up", WorkoutCategory.PUSH, "Shoulders", "Bodyweight"),
+    ("Dumbbell Front Raise", WorkoutCategory.PUSH, "Shoulders", "Dumbbell"),
+    ("Barbell Upright Row", WorkoutCategory.PUSH, "Shoulders", "Barbell"),
+    ("Bench Dip", WorkoutCategory.PUSH, "Triceps", "Bodyweight"),
+    ("Dumbbell Triceps Kickback", WorkoutCategory.PUSH, "Triceps", "Dumbbell"),
+    ("Sumo Deadlift", WorkoutCategory.PULL, "Posterior chain", "Barbell"),
+    ("Rack Pull", WorkoutCategory.PULL, "Posterior chain", "Barbell"),
+    ("T-Bar Row", WorkoutCategory.PULL, "Mid / Upper Back", "Machine"),
+    ("Inverted Row", WorkoutCategory.PULL, "Mid / Upper Back", "Bodyweight"),
+    ("Muscle-up", WorkoutCategory.PULL, "Lats", "Bodyweight"),
+    ("Barbell Shrug", WorkoutCategory.PULL, "Upper traps", "Barbell"),
+    ("Dumbbell Shrug", WorkoutCategory.PULL, "Upper traps", "Dumbbell"),
+    ("Band Pull-Apart", WorkoutCategory.PULL, "Rear Delts", "Resistance band"),
+    ("Concentration Curl", WorkoutCategory.PULL, "Biceps", "Dumbbell"),
+    ("Barbell Reverse Curl", WorkoutCategory.PULL, "Forearms", "Barbell"),
+    ("Dumbbell Wrist Curl", WorkoutCategory.PULL, "Forearms", "Dumbbell"),
+    ("Dumbbell Reverse Wrist Curl", WorkoutCategory.PULL, "Forearms", "Dumbbell"),
+    ("Farmer's Carry", WorkoutCategory.PULL, "Forearms", "Dumbbell"),
+    ("Dead Hang", WorkoutCategory.PULL, "Forearms", "Bodyweight"),
+    ("Step-up", WorkoutCategory.LOWER, "Quads", "Bodyweight"),
+    ("Dumbbell Step-up", WorkoutCategory.LOWER, "Quads", "Dumbbell"),
+    ("Dumbbell Walking Lunge", WorkoutCategory.LOWER, "Quads", "Dumbbell"),
+    ("Dumbbell Lateral Lunge", WorkoutCategory.LOWER, "Quads", "Dumbbell"),
+    ("Pistol Squat", WorkoutCategory.LOWER, "Quads", "Bodyweight"),
+    ("Wall Sit", WorkoutCategory.LOWER, "Quads", "Bodyweight"),
+    ("Box Jump", WorkoutCategory.LOWER, "Quads", "Bodyweight"),
+    ("Sled Push", WorkoutCategory.LOWER, "Quads", "Sled"),
+    ("Good Morning", WorkoutCategory.LOWER, "Hamstrings", "Barbell"),
+    ("Single-Leg Dumbbell Romanian Deadlift", WorkoutCategory.LOWER, "Hamstrings", "Dumbbell"),
+    ("Nordic Hamstring Curl", WorkoutCategory.LOWER, "Hamstrings", "Bodyweight"),
+    ("Cable Pull-Through", WorkoutCategory.LOWER, "Glutes", "Cable"),
+    ("Glute Bridge", WorkoutCategory.LOWER, "Glutes", "Bodyweight"),
+    ("Hip Adduction Machine", WorkoutCategory.LOWER, "Adductors", "Machine"),
+    ("Superman", WorkoutCategory.LOWER, "Lower Back", "Bodyweight"),
+    ("Pallof Press", WorkoutCategory.FULL_BODY, "Core", "Cable"),
+    ("Cable Woodchop", WorkoutCategory.FULL_BODY, "Core", "Cable"),
+    ("Side Plank", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Russian Twist", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Ab Wheel Rollout", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Sit-up", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Bicycle Crunch", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Lying Leg Raise", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Hanging Knee Raise", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Dumbbell Side Bend", WorkoutCategory.FULL_BODY, "Core", "Dumbbell"),
+    ("Dead Bug", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Bird Dog", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Mountain Climber", WorkoutCategory.FULL_BODY, "Core", "Bodyweight"),
+    ("Kettlebell Swing", WorkoutCategory.FULL_BODY, "Posterior chain", "Kettlebell"),
+    ("Power Clean", WorkoutCategory.FULL_BODY, "Posterior chain", "Barbell"),
+    ("Snatch", WorkoutCategory.FULL_BODY, "Posterior chain", "Barbell"),
+    ("Clean and Jerk", WorkoutCategory.FULL_BODY, "Full body", "Barbell"),
+    ("Barbell Thruster", WorkoutCategory.FULL_BODY, "Full body", "Barbell"),
+    ("Turkish Get-up", WorkoutCategory.FULL_BODY, "Full body", "Kettlebell"),
+    ("Burpee", WorkoutCategory.FULL_BODY, "Full body", "Bodyweight"),
+    ("Medicine Ball Slam", WorkoutCategory.FULL_BODY, "Core", "Medicine ball"),
 )
 
 DEFAULT_CARDIO = (
     ("Running", "Cardio", "Outdoor / Treadmill"),
+    ("Running (Indoor)", "Cardio", "Treadmill"),
     ("Incline Treadmill Walking", "Cardio", "Treadmill"),
     ("Cycling", "Cardio", "Bike"),
     ("Cycling (Indoor)", "Cardio", "Stationary Bike"),
     ("Rowing", "Cardio", "Rowing machine"),
     ("Stair Climber", "Cardio", "Machine"),
     ("Walking", "Cardio", "Outdoor / Treadmill"),
+    ("Hiking", "Cardio", "Outdoor"),
+    ("Elliptical", "Cardio", "Machine"),
+    ("Swimming", "Cardio", "Pool / Open water"),
+    ("Ski Erg", "Cardio", "Machine"),
+    ("Air Bike", "Cardio", "Stationary Bike"),
+    ("Jump Rope", "Cardio", "Jump rope"),
+    ("Battle Ropes", "Cardio", "Battle ropes"),
 )
 
 TRAINING_ROTATION = (
@@ -726,8 +795,12 @@ def seed_default_exercises(db: Session, user_id: str) -> None:
             exercise.equipment = equipment
         elif exercise:
             # Imported/custom entries keep their identity and user choices. Only fill
-            # absent equipment when an exact name or an explicit alias identifies it.
-            if not exercise.equipment or not exercise.equipment.strip():
+            # absent equipment when an exact name or an explicit alias identifies it. Once an
+            # exercise has history, Bodyweight stays unfilled: it adds the body to every logged
+            # weight, which would rewrite the records (and awards) that history has earned.
+            if not (exercise.equipment and exercise.equipment.strip()) and not (
+                carries_bodyweight(equipment) and exercise.id in logged_exercise_ids
+            ):
                 exercise.equipment = equipment
                 equipment_backfilled = True
         elif not exercise:
