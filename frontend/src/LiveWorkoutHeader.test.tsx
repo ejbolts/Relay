@@ -3,6 +3,7 @@ import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LiveWorkoutHeader } from './LiveWorkoutHeader';
+import { closeTopOverlay } from './overlayBack';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -166,6 +167,14 @@ it('offers Resume from the menu when the workout is paused', async () => {
   expect(button('Resume workout')).not.toBeNull();
   await click('Resume workout');
   expect(actions.onTogglePause).toHaveBeenCalledOnce();
+});
+
+it('closes the menu with Back', async () => {
+  await click('Workout options');
+  expect(await act(async () => closeTopOverlay())).toBe(true);
+  expect(container.querySelector('[role="menu"]')).toBeNull();
+  expect(document.activeElement).toBe(menuButtonRef.current);
+  expect(closeTopOverlay()).toBe(false);
 });
 
 it('supports keyboard menu navigation, Escape and outside dismissal', async () => {

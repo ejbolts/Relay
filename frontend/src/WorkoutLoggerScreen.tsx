@@ -101,6 +101,7 @@ import { MachineChooser } from './MachineChooser';
 import { WorkoutTypeSwapDialog } from './WorkoutTypeSwapDialog';
 import { applyWorkoutTypeSwap, workoutTypeChange, type WorkoutTypeOffer } from './workoutTypeSwap';
 import { loadSplitRoutine } from './splitRoutineRequest';
+import { useDetailsMenu } from './menuDismiss';
 import { motionReduced } from './motion';
 import {
   RPE_OPTIONS,
@@ -224,6 +225,7 @@ import { type TrainTogetherController } from './useTrainTogether';
 import { TrainTogetherDeck } from './TrainTogetherDeck';
 import { TrainTogetherPaceStrip } from './TrainTogetherPaceStrip';
 import { HistoryWorkoutCard, HistorySetFlow, MovementNotes } from './HistoryWorkoutCard';
+import { useBackLayer } from './overlayBack';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 
 type SetField = 'weight' | 'reps' | ExtraRepField | 'duration' | 'distance' | 'rpe' | 'notes';
@@ -641,6 +643,8 @@ export function WorkoutLogger({
   const detailsRef = useRef<HTMLElement>(null);
   const detailsBodyId = useId();
   useCollapseAnimation(detailsRef, detailsOpen);
+  // In the editor for a saved workout they start open and are part of the page.
+  useBackLayer(detailsOpen && !initialWorkout, () => setDetailsOpen(false), detailsRef);
   const startedAt = useState(() => restoredDraft?.startedAt ?? activeStartedAt ?? Date.now())[0];
   // Paused time is left out of the live time and the saved duration; the real start is kept.
   const [pause, setPause] = useState<WorkoutPause>(() => draftPause(restoredDraft));
@@ -3025,6 +3029,8 @@ function MovementCard({
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [typeMenuSetKey]);
+  useBackLayer(typeMenuSetKey !== null, () => setTypeMenuSetKey(null), setGridRef);
+  useDetailsMenu(movementMenuRef);
 
   function closeMovementMenu() {
     if (movementMenuRef.current) movementMenuRef.current.open = false;
