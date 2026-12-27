@@ -4542,8 +4542,9 @@ html.edge-swipe-ready .edge-swipe-indicator {
   --set-cols: 44px var(--set-values) minmax(44px, 0.75fr) 44px;
 }
 
+/* A time over an hour ("1:05:30") is the longest number of the row, so it has the widest column. */
 .logger-screen .set-grid-cardio {
-  --set-values: minmax(0, 1fr) minmax(0, 1fr) minmax(44px, 0.75fr);
+  --set-values: minmax(0, 1.14fr) minmax(0, 0.86fr) minmax(44px, 0.75fr);
 }
 
 .logger-screen .set-grid .set-grid-head,
@@ -4801,7 +4802,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 .logger-screen .set-grid-cardio .set-editor {
-  --set-values: minmax(0, 1fr) minmax(0, 1fr) minmax(48px, 0.75fr);
+  --set-values: minmax(0, 1.14fr) minmax(0, 0.86fr) minmax(48px, 0.75fr);
 }
 
 .logger-screen .set-editor > input,
@@ -4826,6 +4827,13 @@ html.edge-swipe-ready .edge-swipe-indicator {
   transition:
     border-color 160ms ease,
     box-shadow 160ms ease;
+}
+
+/* Side space a centred number doesn't need, and a time does on the narrowest phone. */
+.logger-screen .set-grid-cardio .set-editor > input {
+  width: calc(100% - 2px);
+  margin: 0 1px;
+  padding: 0 1px;
 }
 
 .logger-screen .set-grid-strength .set-editor > input[data-set-field='weight'] {
@@ -4939,8 +4947,8 @@ html.edge-swipe-ready .edge-swipe-indicator {
   font-weight: 650;
 }
 
-.logger-screen .set-editor .cardio-set-screenshot-actions > label,
-.logger-screen .set-editor .cardio-set-screenshot-actions > button {
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-actions > label,
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-actions > button {
   position: relative;
   min-height: 2.75rem;
   display: flex;
@@ -4949,7 +4957,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
   overflow: hidden;
   border: 1px dashed color-mix(in srgb, var(--p-accent) 55%, transparent);
   border-radius: 10px;
-  padding: 0 0.75rem;
+  padding: 0 0.25rem;
   background: transparent;
   color: var(--p-accent-text);
   font-size: 0.8125rem;
@@ -4957,13 +4965,13 @@ html.edge-swipe-ready .edge-swipe-indicator {
   cursor: pointer;
 }
 
-.logger-screen .set-editor .cardio-set-screenshot-actions > label.disabled,
-.logger-screen .set-editor .cardio-set-screenshot-actions > button:disabled {
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-actions > label.disabled,
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-actions > button:disabled {
   cursor: wait;
   opacity: 0.7;
 }
 
-.logger-screen .set-editor .cardio-set-screenshot-upload input[type='file'] {
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-upload input[type='file'] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -4972,13 +4980,13 @@ html.edge-swipe-ready .edge-swipe-indicator {
   white-space: nowrap;
 }
 
-.logger-screen .set-editor .cardio-set-screenshot-upload > small {
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-upload > small {
   color: #84e5a8;
   font-size: 0.75rem;
   line-height: 1.4;
 }
 
-.logger-screen .set-editor .cardio-set-screenshot-upload > small.warning {
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-upload > small.warning {
   color: var(--p-gold);
 }
 

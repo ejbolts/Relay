@@ -99,6 +99,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Same numbers everywhere:** Workouts, cardio, sets and Zone 2 minutes now match between Home, Training, Social, training blocks and the logger. A finished block shows the dates its totals cover, and the exercise list says when it only shows one block.
 - **Keyboard:** On a computer, the arrow keys, Page Up and Page Down now move through the training calendar, and Skip to content, the first stop of the Tab key, leads past the buttons at the top of a screen.
 - **Exports:** Export one day, one week or longer with a single tap from Settings > Data > Export.
+- **Editing cardio:** A session that is only cardio opens on its time, distance, calories and other measurements, without sets or reps. Correcting the time corrects the session's length.
 - **Check-ins:** A body weight far from your last one asks "Is this right?" before it is saved, and the check-in that reaches your weight goal says so. A number you are entering on Home is no longer replaced when Relay updates.
 - **Body history:** Your check-ins have a tidier table, and a weight change is green only when it goes towards your goal, on Body and on Home.
 - **Updates:** Check for updates from What's new, and pull down on Home, Training, Social or Body to reconnect and refresh, with the whole page following your finger.

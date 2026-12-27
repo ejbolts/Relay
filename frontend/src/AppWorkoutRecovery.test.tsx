@@ -3934,9 +3934,6 @@ describe('cardio set editing defaults', () => {
         ...container.querySelectorAll<HTMLButtonElement>('.workout-actions button'),
       ].find((button) => button.textContent === 'Edit')!;
       await act(async () => edit.click());
-      await act(async () =>
-        container.querySelector<HTMLElement>('.completed-set-summary')!.click(),
-      );
       const duration = container.querySelector<HTMLInputElement>(
         '[aria-label="Duration minutes"]',
       )!;
@@ -3957,7 +3954,9 @@ describe('cardio set editing defaults', () => {
         );
         return;
       }
-      expect(workoutTime()).toBe('30:00');
+      expect(container.querySelector('.logger-screen .overlay-header-copy')?.textContent).toContain(
+        '30:00',
+      );
       expect(
         container.querySelector<HTMLInputElement>('[aria-label="Workout end time"]')?.value,
       ).toBe('00:15');
