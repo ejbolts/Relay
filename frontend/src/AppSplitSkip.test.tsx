@@ -144,6 +144,7 @@ describe('Skip on Up next', () => {
     await act(async () => toastButton('Undo')!.click());
     expect(api.moveTrainingSplit).toHaveBeenLastCalledWith(0, { rest_saved: false });
     expect(heading()).toBe('Push day');
+    expect(toastText()).toBeNull();
   });
 
   it('passes over rest days and is hidden when the split has no other workout day', async () => {

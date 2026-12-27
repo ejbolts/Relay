@@ -2840,7 +2840,13 @@ function AppContent() {
     if (!moveSplit(skip)) return;
     showToast({
       message: splitSkipMessage(splitSkip, types),
-      action: { label: 'Undo', run: () => void moveSplit(undo) },
+      action: {
+        label: 'Undo',
+        run: () => {
+          dismissToast();
+          moveSplit(undo);
+        },
+      },
     });
   }
 
