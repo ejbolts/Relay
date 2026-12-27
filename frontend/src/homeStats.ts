@@ -19,6 +19,10 @@ export function homeActivityStats({
 }: {
   /** Weekly totals, oldest first, ending with the current week. */
   weeks: WeeklyTotals[];
+  /**
+   * Whether the workouts have loaded; until then the dashboard's own count stands in. A list that
+   * loaded empty is a real zero, such as while the only workout's deletion waits for its Undo.
+   */
   haveWorkouts: boolean;
   data:
     Pick<DashboardData, 'workouts_this_week' | 'strength_workouts_this_week'> | null | undefined;
@@ -32,8 +36,9 @@ export function homeActivityStats({
     workoutsThisWeek: haveWorkouts
       ? (currentWeek?.workouts ?? 0)
       : (data?.strength_workouts_this_week ?? data?.workouts_this_week ?? null),
-    // Cardio sessions are mirrored from workouts' cardio movements, so no workouts means none.
-    cardioSessionsThisWeek: haveWorkouts ? (currentWeek?.cardioSessions ?? 0) : data ? 0 : null,
+    // The week also holds cardio saved without a workout, so an empty workout list doesn't mean
+    // none. Those days come with the dashboard: until it is here, zero means "not known yet".
+    cardioSessionsThisWeek: currentWeek?.cardioSessions || (data ? 0 : null),
     workoutHistory,
     cardioHistory,
     averageWorkouts: averageOf(workoutHistory),
