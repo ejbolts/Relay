@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react';
+import relayLogo from './assets/relay-logo.webp';
 import {
   applyColourTheme,
   applyDarkStyle,
@@ -38,7 +39,7 @@ export function AuthBrand() {
   return (
     <header className="auth-brand">
       <div className="auth-brand-mark">
-        <img src="/relay-logo.png" alt="" width={72} height={72} />
+        <img src={relayLogo} alt="" width={72} height={72} />
         <h1>Relay</h1>
       </div>
       <p>Log every set, track every PR.</p>

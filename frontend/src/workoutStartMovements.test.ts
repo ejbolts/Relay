@@ -176,6 +176,41 @@ describe('live workout start movements', () => {
     expect(movement.sets.every((set) => set.fromPrevious)).toBe(true);
   });
 
+  it('plans the same help as last time on an assisted lift, not more', () => {
+    const planned = {
+      reps: 6,
+      weight_kg: null,
+      duration_seconds: null,
+      distance_km: null,
+      rest_seconds: null,
+      set_type: 'normal' as const,
+    };
+    const weights = (exercise: typeof bench) => {
+      const last = { ...lastBench, movements: [{ ...lastBench.movements[0], exercise }] };
+      const [movement] = templateDraftMovements(
+        [
+          {
+            exercise,
+            topSet: null,
+            summary: '',
+            repRange: { min: 5, max: 7 },
+            plannedSets: [planned],
+          },
+        ],
+        {
+          workouts: [last],
+          date: '2026-11-22',
+          weightUnit: 'kg',
+          defaultRest: 120,
+          newKey: keys(),
+        },
+      );
+      return movement.sets.map((set) => set.weight_kg).at(-1);
+    };
+    expect(weights(bench)).toBe(82.5);
+    expect(weights({ ...bench, name: 'Assisted Dip', equipment: 'Machine' })).toBe(80);
+  });
+
   it("starts a plan without warm-ups with last time's warm-ups", () => {
     const working = {
       reps: 8,

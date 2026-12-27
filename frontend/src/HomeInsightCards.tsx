@@ -580,11 +580,12 @@ export function FriendsWeekCard({
                   {row.friend ? (
                     <PresenceAvatar
                       user={{ ...row, username: row.display_name }}
+                      size={2}
                       status={presenceStatus(row.friend.presence)}
                     />
                   ) : (
                     <span className="presence-avatar">
-                      <ProfileAvatar className="shared-profile-avatar small" user={you} />
+                      <ProfileAvatar className="shared-profile-avatar small" size={2} user={you} />
                     </span>
                   )}
                   <span className="week-board-name">{row.is_you ? 'You' : row.display_name}</span>

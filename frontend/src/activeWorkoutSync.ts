@@ -18,7 +18,7 @@ import {
 import { pollIntervalMs } from './pollCadence';
 import { isPresenceConnected, onPresenceConnectionChange } from './presence';
 import type { WorkoutInput } from './types';
-import { noteUnansweredDraftSave } from './unansweredDraftSaves';
+import { noteServerCopyRead, noteUnansweredDraftSave } from './unansweredDraftSaves';
 import { workoutAutoSaveMinutes } from './workoutAutoSaveChoice';
 import {
   ACTIVE_WORKOUT_CHANGE_EVENT,
@@ -81,14 +81,17 @@ export async function sharedWorkoutFinishFields() {
 }
 
 export function useActiveWorkoutSync(userId: string | null) {
-  const [state, setState] = useState<{
-    status: WorkoutSyncStatus;
-    conflict: WorkoutSyncConflict | null;
-    error: string | null;
-  }>({ status: 'syncing', conflict: null, error: null });
+  const [conflict, setConflict] = useState<WorkoutSyncConflict | null>(null);
   const controller = useRef<ActiveWorkoutSynchronizer | null>(null);
   useEffect(() => {
     if (!userId) return;
+    // The app shows only the conflict. Each save also passes through several statuses, and
+    // holding those would redraw the whole app several times for every set.
+    const setState = (state: {
+      status: WorkoutSyncStatus;
+      conflict: WorkoutSyncConflict | null;
+      error: string | null;
+    }) => setConflict(state.conflict);
     let applying = false;
     let timer: number | undefined;
     const savedBase = (): SharedWorkoutSnapshot | null => {
@@ -139,6 +142,7 @@ export function useActiveWorkoutSync(userId: string | null) {
         saveBase: (base) => {
           try {
             localStorage.setItem(ACTIVE_WORKOUT_SYNC_KEY, JSON.stringify({ userId, base }));
+            noteServerCopyRead();
           } catch {
             /* A subsequent reload compares with the server before replacing anything. */
           }
@@ -214,7 +218,7 @@ export function useActiveWorkoutSync(userId: string | null) {
     };
   }, [userId]);
   return {
-    ...state,
+    conflict,
     retry: () => void controller.current?.sync(),
     resolve: (useLocal: boolean) => void controller.current?.resolve(useLocal),
   };

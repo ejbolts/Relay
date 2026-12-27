@@ -4,6 +4,7 @@ import { finishedSet, infersWorkoutType } from './finishedSet';
 import { isStoredSetLogged } from './workoutAutoSave';
 import { finalizeWorkoutIdentity, isAutomaticWorkoutName } from './workoutCategory';
 import { validStoredPause } from './workoutPause';
+import type { SuggestedValues } from './workoutSets';
 import type {
   ExerciseKind,
   MachinePhoto,
@@ -30,6 +31,8 @@ export interface DraftStorage {
 export interface StoredDraftSet extends WorkoutSetInput {
   key: string;
   fromPrevious?: boolean;
+  /** What the row was suggested when it was made; see `WorkoutDraftSet`. */
+  suggested?: SuggestedValues;
   restRevealed?: boolean;
   restConfirmed?: boolean;
 }
@@ -85,6 +88,16 @@ export interface PendingWorkoutSave {
   finishedAt: number;
   workoutId: string | null;
   payload: WorkoutInput;
+  /**
+   * Only in storage: the payload's minutes are a stand-in and the duration is not known. See
+   * finishedWorkoutQueue.ts, which takes them off again when it reads the entry.
+   */
+  durationUnknown?: true;
+  /**
+   * The exercises whose record the finished pop-up named, so it is not announced again when the
+   * app is reopened before the workout has synced. Never sent; older releases ignore it.
+   */
+  namedRecords?: string[];
 }
 
 function isPendingSave(value: unknown, draft: Record<string, unknown>): boolean {

@@ -79,6 +79,10 @@ export const HistoryScreen = lazyComponent(
   () => import('./HistoryScreen').then((module) => module.HistoryScreen),
   { ...screen, placeholder: () => <ScreenSkeleton screen="training" />, soon: true },
 );
+export const SessionSearch = lazyComponent(
+  () => import('./SessionSearch').then((module) => module.SessionSearch),
+  dialog(),
+);
 export const SharedWorkoutHistory = lazyComponent(
   () => import('./HistoryScreen').then((module) => module.SharedWorkoutHistory),
   panel,
@@ -178,6 +182,12 @@ export const TrainTogetherStartSheet = lazyComponent(
 export const TrainTogetherPartnerView = lazyComponent(
   () => import('./TrainTogetherPartnerView').then((module) => module.TrainTogetherPartnerView),
   panel,
+);
+
+// Asked when saving changes to a workout would cost a border or badge.
+export const BorderLossDialog = lazyComponent(
+  () => import('./BorderLossDialog').then((module) => module.BorderLossDialog),
+  { failed: (props) => <DialogLoadFailed onClose={props.onCancel} /> },
 );
 
 // Exercises, training blocks and settings.

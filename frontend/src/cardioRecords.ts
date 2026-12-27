@@ -25,7 +25,7 @@ const SPORT_DISTANCES: Array<[string[], number[]]> = [
   [['swim'], SWIMMING_DISTANCES],
   [['row'], ROWING_DISTANCES],
   [['cycl', 'bike', 'biking', 'spin'], CYCLING_DISTANCES],
-  [['run', 'jog', 'walk', 'hike', 'treadmill'], RUNNING_DISTANCES],
+  [['run', 'jog', 'walk', 'hike', 'hiking', 'treadmill'], RUNNING_DISTANCES],
 ];
 
 /** The set distances, in km and shortest first, an exercise's pace records use. */

@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { extraRepsText } from './extraReps';
 import { isAllTimeRecord, recordBadgeLabel, recordScopeLabel } from './recordScope';
-import { relativeStrength } from './relativeStrength';
+import { loadRatio, type LoadKind } from './relativeStrength';
 import { SET_KINDS, setKindOf, setNumberLabels } from './setFieldValues';
 import { useWeightUnit } from './trainingPreferencesContext';
 import type { MachinePhoto, PersonalRecord, TrackedSet } from './types';
@@ -31,6 +31,7 @@ export function HistorySetTable({
   machinePhotos = [],
   ratioColumn = false,
   recordColumn = false,
+  loadKind = 'plain',
   formatSet,
   recordLabel,
 }: {
@@ -44,6 +45,7 @@ export function HistorySetTable({
    */
   ratioColumn?: boolean;
   recordColumn?: boolean;
+  loadKind?: LoadKind;
   /** The one-line result of a set that does not fit the Weight and Reps columns. */
   formatSet: (item: TrackedSet) => string;
   recordLabel: (record: PersonalRecord) => string;
@@ -51,7 +53,7 @@ export function HistorySetTable({
   const weightUnit = useWeightUnit();
   const numbers = setNumberLabels(sets);
   const ratios = sets.map((item) =>
-    relativeStrength(item.weight_kg, item.bodyweight_kg ?? bodyweight),
+    loadRatio(loadKind, item.weight_kg, item.bodyweight_kg ?? bodyweight),
   );
   const records = sets.map((item) => personalRecords.filter((record) => record.set_id === item.id));
   const resultOnly = sets.every(spansResult);

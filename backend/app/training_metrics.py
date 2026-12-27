@@ -11,6 +11,9 @@ Rules:
   weight. A set with no known bodyweight is compared on its estimated 1RM alone and earns an
   estimated 1RM record. First attempts establish a baseline. Weight and reps-at-weight records
   are no longer created.
+* A bodyweight exercise lifts the body plus the logged weight, an empty one being 0. An assisted
+  exercise's logged weight is help and lifts the body less it, so more help is never a record; a
+  set there with no known bodyweight or no logged help earns none. See relative_strength.body_load.
 * PRs compare canonical kilograms rounded to four decimals, independently of
   display units.
 * Cardio exercises earn distance, time and pace records instead; see cardio_records.
@@ -25,7 +28,20 @@ from datetime import date, datetime, timedelta
 from typing import NamedTuple
 from uuid import uuid4
 
-from sqlalchemy import Row, and_, delete, func, or_, select
+from sqlalchemy import (
+    CTE,
+    Row,
+    String,
+    and_,
+    case,
+    cast,
+    delete,
+    func,
+    literal,
+    or_,
+    select,
+    type_coerce,
+)
 from sqlalchemy.orm import Session, selectinload
 
 from .cardio_records import (
@@ -35,6 +51,7 @@ from .cardio_records import (
     record_distance,
     time_over,
 )
+from .member_day import member_today
 from .models import (
     BodyMeasurement,
     Exercise,
@@ -52,15 +69,15 @@ from .models import (
     WorkoutType,
 )
 from .relative_strength import (
+    KG_TO_LB,
     BodyweightHistory,
-    carries_bodyweight,
+    body_load,
     estimated_max,
     strength_for_size,
 )
 from .user_settings import stored_setting
 from .weight_factors import normalising_factors
 
-KG_TO_LB = 2.2046226218
 EPLEY_FORMULA = "Epley: weight × (1 + reps ÷ 30), reps 1–30"
 
 # Exercise-specific bookkeeping estimates: direct work 1.0, meaningful indirect work 0.5.
@@ -296,6 +313,101 @@ DEFAULT_MUSCLE_MAPPING["Machine Neck Extension"] = NECK_EXTENSION
 DEFAULT_MUSCLE_MAPPING["Plate Neck Extension"] = NECK_EXTENSION
 DEFAULT_MUSCLE_MAPPING["Band Neck Extension"] = NECK_EXTENSION
 
+
+def _credits(
+    direct: tuple[str, ...], assisting: tuple[str, ...] = ()
+) -> tuple[tuple[str, MuscleRole, float], ...]:
+    """Direct work earns a full set for each muscle, assisting work half a set."""
+    return (
+        *((muscle, MuscleRole.PRIMARY, 1.0) for muscle in direct),
+        *((muscle, MuscleRole.SECONDARY, 0.5) for muscle in assisting),
+    )
+
+
+DEFAULT_MUSCLE_MAPPING |= {
+    # The same working muscles as an exercise above.
+    "Decline Barbell Bench Press": DEFAULT_MUSCLE_MAPPING["Barbell Bench Press"],
+    "Arnold Press": DEFAULT_MUSCLE_MAPPING["Dumbbell Shoulder Press"],
+    "Push Press": DEFAULT_MUSCLE_MAPPING["Overhead Press"],
+    "Handstand Push-up": DEFAULT_MUSCLE_MAPPING["Overhead Press"],
+    "Dumbbell Triceps Kickback": DEFAULT_MUSCLE_MAPPING["Triceps Pushdown"],
+    "T-Bar Row": DEFAULT_MUSCLE_MAPPING["Barbell Row"],
+    "Inverted Row": DEFAULT_MUSCLE_MAPPING["Seated Cable Row"],
+    "Band Pull-Apart": DEFAULT_MUSCLE_MAPPING["Face Pull"],
+    "Concentration Curl": DEFAULT_MUSCLE_MAPPING["Barbell Curl"],
+    "Step-up": DEFAULT_MUSCLE_MAPPING["Bulgarian Split Squat"],
+    "Dumbbell Step-up": DEFAULT_MUSCLE_MAPPING["Bulgarian Split Squat"],
+    "Dumbbell Walking Lunge": DEFAULT_MUSCLE_MAPPING["Bulgarian Split Squat"],
+    "Dumbbell Lateral Lunge": DEFAULT_MUSCLE_MAPPING["Bulgarian Split Squat"],
+    "Pistol Squat": DEFAULT_MUSCLE_MAPPING["Back Squat"],
+    "Good Morning": DEFAULT_MUSCLE_MAPPING["Back Extension Machine"],
+    "Single-Leg Dumbbell Romanian Deadlift": DEFAULT_MUSCLE_MAPPING["Romanian Deadlift"],
+    "Cable Pull-Through": DEFAULT_MUSCLE_MAPPING["Romanian Deadlift"],
+    "Kettlebell Swing": DEFAULT_MUSCLE_MAPPING["Romanian Deadlift"],
+    "Nordic Hamstring Curl": DEFAULT_MUSCLE_MAPPING["Lying Leg Curl"],
+    "Glute Bridge": DEFAULT_MUSCLE_MAPPING["Hip Thrust"],
+    "Lying Leg Raise": DEFAULT_MUSCLE_MAPPING["Hanging Leg Raise"],
+    "Hanging Knee Raise": DEFAULT_MUSCLE_MAPPING["Hanging Leg Raise"],
+    # Upper body.
+    "Close-Grip Bench Press": _credits(("Triceps",), ("Pectorals", "Front delts")),
+    "Landmine Press": _credits(("Front delts",), ("Pectorals", "Triceps")),
+    "Dumbbell Front Raise": _credits(("Front delts",)),
+    "Barbell Upright Row": _credits(("Side delts", "Upper traps"), ("Front delts", "Biceps")),
+    "Bench Dip": _credits(("Triceps",), ("Pectorals", "Front delts")),
+    "Muscle-up": _credits(("Lats",), ("Pectorals", "Triceps", "Biceps", "Forearms")),
+    "Barbell Shrug": _credits(("Upper traps",), ("Forearms",)),
+    "Dumbbell Shrug": _credits(("Upper traps",), ("Forearms",)),
+    "Barbell Reverse Curl": _credits(("Forearms",), ("Biceps",)),
+    "Dumbbell Wrist Curl": _credits(("Forearms",)),
+    "Dumbbell Reverse Wrist Curl": _credits(("Forearms",)),
+    "Farmer's Carry": _credits(("Forearms",), ("Upper traps", "Core")),
+    "Dead Hang": _credits(("Forearms",)),
+    # Lower body.
+    "Sumo Deadlift": _credits(
+        ("Glutes", "Hamstrings", "Spinal erectors"),
+        ("Quadriceps", "Adductors", "Mid / Upper Back", "Forearms"),
+    ),
+    "Rack Pull": _credits(
+        ("Glutes", "Spinal erectors"),
+        ("Hamstrings", "Upper traps", "Mid / Upper Back", "Forearms"),
+    ),
+    "Wall Sit": _credits(("Quadriceps",)),
+    "Box Jump": _credits(("Quadriceps", "Glutes"), ("Calves",)),
+    "Sled Push": _credits(("Quadriceps", "Glutes"), ("Calves",)),
+    "Hip Adduction Machine": _credits(("Adductors",)),
+    "Superman": _credits(("Spinal erectors",), ("Glutes",)),
+    # Core.
+    "Pallof Press": _credits(("Core",)),
+    "Cable Woodchop": _credits(("Core",)),
+    "Side Plank": _credits(("Core",)),
+    "Russian Twist": _credits(("Core",)),
+    "Ab Wheel Rollout": _credits(("Core",)),
+    "Bicycle Crunch": _credits(("Core",)),
+    "Dumbbell Side Bend": _credits(("Core",)),
+    "Dead Bug": _credits(("Core",)),
+    "Bird Dog": _credits(("Core",)),
+    "Sit-up": _credits(("Core",), ("Hip flexors",)),
+    "Mountain Climber": _credits(("Core",), ("Hip flexors",)),
+    "Medicine Ball Slam": _credits(("Core",), ("Lats",)),
+    # Whole-body lifts.
+    "Power Clean": _credits(
+        ("Glutes", "Hamstrings"), ("Quadriceps", "Upper traps", "Spinal erectors")
+    ),
+    "Snatch": _credits(
+        ("Glutes", "Hamstrings"),
+        ("Quadriceps", "Upper traps", "Spinal erectors", "Front delts"),
+    ),
+    "Clean and Jerk": _credits(
+        ("Glutes", "Hamstrings"),
+        ("Quadriceps", "Upper traps", "Spinal erectors", "Front delts", "Triceps"),
+    ),
+    "Barbell Thruster": _credits(
+        ("Quadriceps", "Front delts"), ("Glutes", "Adductors", "Side delts", "Triceps")
+    ),
+    "Turkish Get-up": _credits(("Core",), ("Front delts", "Glutes")),
+    "Burpee": _credits(("Quadriceps",), ("Pectorals", "Triceps", "Core")),
+}
+
 MUSCLE_GROUP_ALIASES = {
     "Upper back": "Mid / Upper Back",
     "Upper pectorals": "Pectorals",
@@ -339,6 +451,13 @@ def is_warmup(item: WorkoutSet) -> bool:
     return item.set_type == SetType.WARMUP or item.warmup
 
 
+def logged_only_cardio(workout) -> bool:
+    """``training_time.is_cardio_only_workout`` for a loaded workout."""
+    return bool(workout.movements) and all(
+        movement.exercise.kind == ExerciseKind.CARDIO for movement in workout.movements
+    )
+
+
 def is_working_set(item: WorkoutSet) -> bool:
     return bool(
         item.completed and not is_warmup(item) and (not item.failed or (item.reps or 0) > 0)
@@ -368,6 +487,53 @@ def is_pr_eligible(item: WorkoutSet) -> bool:
     if item.failed:
         return item.target_reps is not None and (item.reps or 0) >= item.target_reps
     return True
+
+
+def has_estimate_rows():
+    """Working ``WorkoutSet`` rows (``working_set_rows``) whose estimated 1RM is above 0: those
+    ``is_pr_eligible`` accepts, with a weight and 1 to 30 reps."""
+    return and_(
+        WorkoutSet.weight_kg > 0,
+        WorkoutSet.reps.between(1, 30),
+        WorkoutSet.set_type != SetType.DROP,
+        or_(WorkoutSet.failed.is_(False), WorkoutSet.reps >= WorkoutSet.target_reps),
+    )
+
+
+def charted_lifts(user_id: str, *conditions, read_whole: Collection[str] = ()) -> CTE:
+    """Each lift with a working set under ``conditions``: its sessions, counted, and the days its
+    sparkline covers. Those are the eight weeks up to its latest estimate, or the last day
+    trained when no set has one, and every day for the lifts to ``read_whole``."""
+    first_date = func.min(TrainingWorkout.workout_date)
+    last_date = func.max(TrainingWorkout.workout_date)
+    last_estimate = func.max(case((has_estimate_rows(), TrainingWorkout.workout_date)))
+    # Of two values, SQLite's max is the later one: never a day before the ones asked for.
+    eight_weeks = func.max(func.date(last_estimate, "-56 days"), first_date)
+    return (
+        select(
+            literal(user_id).label("user_id"),
+            WorkoutMovement.exercise_id,
+            func.count(TrainingWorkout.id.distinct()).label("session_count"),
+            case(
+                (WorkoutMovement.exercise_id.in_(read_whole), first_date),
+                else_=func.coalesce(eight_weeks, last_date),
+            ).label("shown_from"),
+            last_date.label("last_date"),
+            # The lift's place among all, by the first time it was trained.
+            func.min(
+                type_coerce(TrainingWorkout.workout_date, String)
+                + type_coerce(TrainingWorkout.created_at, String)
+                + cast(1000 + WorkoutMovement.order_index, String)
+            ).label("first_trained"),
+        )
+        .select_from(WorkoutSet)
+        .join(WorkoutMovement, WorkoutSet.movement_id == WorkoutMovement.id)
+        .join(TrainingWorkout, WorkoutMovement.workout_id == TrainingWorkout.id)
+        .join(Exercise, WorkoutMovement.exercise_id == Exercise.id)
+        .where(*conditions, working_set_rows())
+        .group_by(WorkoutMovement.exercise_id)
+        .cte("lifts")
+    )
 
 
 def top_set_candidates(sets: list[WorkoutSet]) -> list[WorkoutSet]:
@@ -407,7 +573,7 @@ def muscle_credits(
             muscle_name = MUSCLE_GROUP_ALIASES.get(item.muscle_name, item.muscle_name)
             credits[muscle_name] = max(credits.get(muscle_name, 0), item.contribution_factor)
         if include_partial is None:
-            include_partial = partial_sets_enabled_on(exercise, on_date or date.today())
+            include_partial = partial_sets_enabled_on(exercise, on_date or member_today())
         return [(name, sets) for name, sets in credits.items() if sets >= 1 or include_partial]
     # Custom exercises retain the user's explicit muscle field until they edit detailed credits.
     muscle_name = exercise.muscle_group.strip()
@@ -468,7 +634,7 @@ def seed_muscle_mappings(db: Session, user_id: str) -> None:
     if changed:
         # Workout snapshots contain these credits; invalidate old snapshots after a default update.
         set_setting(db, user_id, "workout_cache_revision", str(uuid4()))
-        db.commit()
+    db.flush()
 
 
 def workout_query(user_id: str):
@@ -717,8 +883,9 @@ def rebuild_personal_records(
 ) -> None:
     """Rebuild one user's derived milestone rows after any of their workout mutations.
 
-    A change to workouts alone passes ``exercise_ids``: every exercise in them, before and after.
-    An exercise's records follow from its own sets in order, so no other exercise's can change.
+    A change to workouts or machine photos alone passes ``exercise_ids``: every exercise in them,
+    before and after. An exercise's records follow from its own sets in order, so no other
+    exercise's can change.
 
     The history is replayed as rows (``replay_workouts``) and the records written in one
     statement: building an ORM object for every set and every record was most of the time a
@@ -789,17 +956,19 @@ def record_reading(event: RecordEvent, unit: str, bodyweight: float | None) -> R
         assert event.pace_km is not None and item.distance_km
         seconds = time_over(item.duration_seconds or 0, item.distance_km, event.pace_km)
         return RecordReading(seconds, "seconds", event.pace_km)
-    weight = normalized_weight(item.weight_kg, unit)
+    # An empty weight on a bodyweight exercise reads as 0.
+    weight = normalized_weight(item.weight_kg or 0, unit)
+    load = body_load(event.movement.exercise.name, event.movement.exercise.equipment)
     if event.record_type == PersonalRecordType.RELATIVE_STRENGTH:
         ratio = strength_for_size(
-            item.weight_kg,
+            load.weight(item.weight_kg),
             item.reps,
             bodyweight,
-            bodyweight_exercise=carries_bodyweight(event.movement.exercise.equipment),
+            bodyweight_exercise=load.carries_body,
         )
         return RecordReading(ratio or 0, "× BW", weight, "estimated 1RM / bodyweight")
     if event.record_type == PersonalRecordType.ESTIMATED_1RM:
-        estimate = estimated_max(item.weight_kg, item.reps) or 0
+        estimate = estimated_max(load.weight(item.weight_kg), item.reps) or 0
         return RecordReading(normalized_weight(estimate, unit), unit, weight, "estimated 1RM")
     if event.record_type == PersonalRecordType.WEIGHT:
         return RecordReading(weight, unit, weight)
@@ -807,7 +976,7 @@ def record_reading(event: RecordEvent, unit: str, bodyweight: float | None) -> R
 
 
 def machine_factor(
-    factors: dict[str, dict[str, float]] | None, exercise_id: str, item: WorkoutSet
+    factors: dict[str, dict[str, float]] | None, exercise_id: str, item: WorkoutSet | Row
 ) -> float:
     """Multiplier from a set's machine to its exercise's reference machine; 1 when not mapped."""
     by_machine = (factors or {}).get(exercise_id)
@@ -850,16 +1019,17 @@ def personal_record_events(
             if movement.exercise.kind != ExerciseKind.STRENGTH:
                 continue
             current = state[movement.exercise_id]
+            body = body_load(movement.exercise.name, movement.exercise.equipment)
             for item in sorted(movement.sets, key=lambda row: row.order_index):
+                weight = body.weight(item.weight_kg)
                 if (
-                    not is_pr_eligible(item)
-                    or item.weight_kg is None
-                    or item.weight_kg < 0
+                    weight is None
+                    or not is_pr_eligible(item)
                     or item.reps is None
                     or item.reps <= 0
                 ):
                     continue
-                load = item.weight_kg * machine_factor(factors, movement.exercise_id, item)
+                load = weight * machine_factor(factors, movement.exercise_id, item)
                 bodyweight = (
                     bodyweights.on(workout.workout_date, item.bodyweight_kg)
                     if bodyweights
@@ -870,7 +1040,7 @@ def personal_record_events(
                     load,
                     item.reps,
                     bodyweight,
-                    bodyweight_exercise=carries_bodyweight(movement.exercise.equipment),
+                    bodyweight_exercise=body.carries_body,
                 )
                 if ratio is not None:
                     if current["relative"] >= 0 and ratio > current["relative"]:
@@ -909,56 +1079,51 @@ def _pr(
     )
 
 
-def bodyweight_reach(db: Session, user_id: str, day: date) -> tuple[date | None, date | None]:
-    """The user's weigh-ins either side of ``day`` (None when there is none).
-
-    Training dated strictly between them is all a weigh-in on ``day`` can change: dated
-    lookups (``BodyweightHistory.on``) reach from ``day`` to the next weigh-in, and cardio
-    estimates dated before the first weigh-in use the first one.
-    """
+def exercises_using_weigh_in(db: Session, user_id: str, day: date) -> set[str]:
+    """The exercises whose sets are compared with a weigh-in on ``day``: those trained from that
+    day until the next weigh-in (see ``BodyweightHistory.on``)."""
     dates = BodyMeasurement.measurement_date
-    mine = BodyMeasurement.user_id == user_id
-    return (
-        db.scalar(select(func.max(dates)).where(mine, dates < day)),
-        db.scalar(select(func.min(dates)).where(mine, dates > day)),
+    next_weigh_in = db.scalar(
+        select(func.min(dates)).where(BodyMeasurement.user_id == user_id, dates > day)
     )
+    reached = [TrainingWorkout.user_id == user_id, TrainingWorkout.workout_date >= day]
+    if next_weigh_in is not None:
+        reached.append(TrainingWorkout.workout_date < next_weigh_in)
+    trained = select(WorkoutMovement.exercise_id).join(
+        TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id
+    )
+    return set(db.scalars(trained.where(*reached).distinct()))
 
 
 def refresh_records_after_weigh_in(db: Session, user_id: str, day: date) -> bool:
     """Bring the stored records in line with a weigh-in on ``day`` saved, changed or deleted
     (and flushed), as ``rebuild_personal_records`` would; returns whether any changed.
 
-    Only training between the weigh-ins either side can read a different bodyweight, and only
-    records after the previous weigh-in can follow from it, so the rest is left alone.
+    Only the exercises compared with that weigh-in are replayed. That holds for every kind of
+    lift, since all of them read the bodyweight of the day they were done.
     """
-    after, before = bodyweight_reach(db, user_id, day)
-    reached = [TrainingWorkout.user_id == user_id]
-    if after is not None:
-        reached.append(TrainingWorkout.workout_date > after)
-    if before is not None:
-        reached.append(TrainingWorkout.workout_date < before)
-    if db.scalar(select(TrainingWorkout.id).where(*reached).limit(1)) is None:
-        return False
-    return refresh_personal_records(db, user_id, after)
+    exercise_ids = exercises_using_weigh_in(db, user_id, day)
+    return bool(exercise_ids) and refresh_personal_records(db, user_id, exercise_ids, day)
 
 
-def refresh_personal_records(db: Session, user_id: str, after: date | None = None) -> bool:
-    """Make the stored records achieved after ``after`` (all, when None) what
-    ``rebuild_personal_records`` would store, deleting and adding only rows that differ, and
-    return whether any did.
+def refresh_personal_records(
+    db: Session, user_id: str, exercise_ids: Collection[str], since: date
+) -> bool:
+    """Make these exercises' stored records from ``since`` on what ``rebuild_personal_records``
+    would store, deleting and adding only rows that differ, and return whether any did.
 
-    Replays the history as rows (``replay_workouts``), so it is for changes that leave the
-    workouts as they are, such as weigh-ins; unchanged records keep their rows.
+    Replays the exercises' history as rows (``replay_workouts``), so it is for changes that leave
+    the workouts as they are, such as weigh-ins; unchanged records keep their rows.
     """
     unit = preferred_weight_unit(db, user_id)
     bodyweights = BodyweightHistory(db, user_id)
     factors = normalising_factors(db, user_id)
     wanted: Counter[tuple] = Counter()
     for event in personal_record_events(
-        replay_workouts(db, user_id, date.min), bodyweights, factors
+        replay_workouts(db, user_id, date.min, exercise_ids=exercise_ids), bodyweights, factors
     ):
         achieved = event.workout.workout_date
-        if after is not None and achieved <= after:
+        if achieved < since:
             continue
         reading = record_reading(event, unit, bodyweights.on(achieved, event.item.bodyweight_kg))
         wanted[
@@ -974,9 +1139,6 @@ def refresh_personal_records(db: Session, user_id: str, after: date | None = Non
                 reading.formula,
             )
         ] += 1
-    stored = [PersonalRecord.user_id == user_id]
-    if after is not None:
-        stored.append(PersonalRecord.achieved_date > after)
     stale = []
     for row in db.execute(
         select(
@@ -990,7 +1152,11 @@ def refresh_personal_records(db: Session, user_id: str, after: date | None = Non
             PersonalRecord.unit,
             PersonalRecord.normalized_weight,
             PersonalRecord.formula,
-        ).where(*stored)
+        ).where(
+            PersonalRecord.user_id == user_id,
+            PersonalRecord.exercise_id.in_(exercise_ids),
+            PersonalRecord.achieved_date >= since,
+        )
     ):
         key = tuple(row[1:])
         if wanted[key] > 0:

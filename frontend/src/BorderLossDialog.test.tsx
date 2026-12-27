@@ -118,7 +118,8 @@ describe('BorderLossDialog', () => {
       ]),
     ).toEqual([
       ['Locked In', 'Rare'],
-      ['Bench Club III', 'Epic'],
+      // The numeral is held to the word before it.
+      ['Bench Club\u00a0III', 'Epic'],
     ]);
     for (const [index, item] of items().entries()) {
       expect(item.querySelector('img')?.getAttribute('src')).toBe('/api/profile/photo?v=abc');
@@ -168,7 +169,7 @@ describe('BorderLossDialog', () => {
     expect(worn.querySelector('.border-loss-worn')).not.toBeNull();
     expect(worn.querySelector('.border-loss-name')?.textContent).toBe('Locked In, wearing');
     expect(other.querySelector('.border-loss-worn')).toBeNull();
-    expect(other.querySelector('.border-loss-name')?.textContent).toBe('Bench Club III');
+    expect(other.querySelector('.border-loss-name')?.textContent).toBe('Bench Club\u00a0III');
   });
 
   it('counts one border on its own', async () => {
@@ -190,6 +191,26 @@ describe('BorderLossDialog', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
     expect(onCancel).not.toHaveBeenCalled();
     expect(dialog()).toBeNull();
+  });
+
+  it('asks about saved changes in its own words, starting on Keep editing', async () => {
+    await act(async () =>
+      root.render(
+        <UserContext.Provider value={session}>
+          <BorderLossDialog
+            action="save"
+            borders={borders.slice(0, 1)}
+            onCancel={onCancel}
+            onConfirm={onConfirm}
+          />
+        </UserContext.Provider>,
+      ),
+    );
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Save these changes?');
+    expect(document.activeElement).toBe(button('Keep editing'));
+    await click(button('Save anyway'));
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(onCancel).not.toHaveBeenCalled();
   });
 
   it('starts on Keep workout and returns focus to Delete when kept', async () => {

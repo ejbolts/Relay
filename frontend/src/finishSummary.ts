@@ -1,6 +1,14 @@
 import { strengthSets } from './trainingSummary';
+import { workoutSetCounts } from './workoutSetCounts';
 import { isCompletedWorkingSet } from './workoutSets';
-import type { Exercise, TrackedWorkout, WorkoutInput, WorkoutSetInput } from './types';
+import type { FinishNews } from './finishLines';
+import type {
+  Exercise,
+  PersonalRecord,
+  TrackedWorkout,
+  WorkoutInput,
+  WorkoutSetInput,
+} from './types';
 
 /** What sums up the workout just finished, built on the device from what was logged. */
 export interface FinishSummary {
@@ -12,7 +20,10 @@ export interface FinishSummary {
   name: string;
   workoutDate: string;
   durationMinutes: number | null;
+  /** Working sets. Warm-ups and cardio are counted beside them; absent from older summaries. */
   sets: number;
+  warmups?: number;
+  cardio?: number;
   volumeKg: number;
   /** The last session with the same name, for the change in sets and volume. */
   previous: { workoutDate: string; sets: number; volumeKg: number } | null;
@@ -20,6 +31,10 @@ export interface FinishSummary {
   machineChanges: { exerciseId: string; exerciseName: string }[];
   /** Exercises whose top set has matched the two sessions before it. */
   plateaus: { exerciseId: string; exerciseName: string; weightKg: number; reps: number }[];
+  /** What the pop-up says besides these figures (see finishLines.ts). Absent from older summaries. */
+  news?: FinishNews | null;
+  /** The workout's records as the server has them, once it has answered. */
+  records?: Pick<PersonalRecord, 'id' | 'exercise_id' | 'scope'>[];
 }
 
 /** A summary not closed yet is kept for the rest of the day, not into the next session. */
@@ -109,6 +124,13 @@ export function buildFinishSummary(
       plateaus.push({ exerciseId: exercise.id, exerciseName: exercise.name, ...top });
   }
 
+  // The counts of the live header and the finish question, so the number stays the same.
+  const counts = workoutSetCounts(
+    payload.movements.map(({ exercise_id, sets }) => ({
+      exercise: { kind: byId.get(exercise_id)?.kind ?? 'strength' },
+      sets,
+    })),
+  );
   return {
     sessionId: payload.client_session_id ?? null,
     workoutId: resumedWorkoutId,
@@ -116,12 +138,9 @@ export function buildFinishSummary(
     name: payload.name,
     workoutDate: payload.workout_date,
     durationMinutes: payload.duration_minutes,
-    // Strength working sets, as history, the share card and the feed count them; warm-ups are
-    // left out as they are from volume.
-    sets: strength.reduce(
-      (total, movement) => total + movement.sets.filter(isCompletedWorkingSet).length,
-      0,
-    ),
+    sets: counts.working.ticked,
+    warmups: counts.warmups.ticked,
+    cardio: counts.cardio.ticked,
     volumeKg: strength.reduce((total, movement) => total + volumeOf(movement.sets), 0),
     previous: sameName
       ? {
@@ -147,6 +166,19 @@ export function finishSummaryIsFor(
     (summary.workoutId != null && summary.workoutId === workout.id) ||
     (summary.sessionId != null && summary.sessionId === workout.client_session_id)
   );
+}
+
+/**
+ * The exercises whose record this pop-up has named, or names once it has the server's `records`.
+ * A line that only said "heaviest yet" or "best since 2 Oct" named none.
+ */
+export function namedRecords({ news, records }: Pick<FinishSummary, 'news' | 'records'>): string[] {
+  const saved = new Set(records?.map((record) => record.exercise_id));
+  return (news?.lifts ?? [])
+    .filter(
+      (lift) => saved.has(lift.exerciseId) || (lift.kind === 'record' && lift.scope !== 'since'),
+    )
+    .map((lift) => lift.exerciseId);
 }
 
 /**

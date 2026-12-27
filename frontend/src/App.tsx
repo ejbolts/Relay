@@ -17,11 +17,14 @@ import {
   useState,
 } from 'react';
 import type { ContextType, ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ApiError,
   api,
+  isConnectionFailure,
   revisionAfterSave,
   revisionAtSignIn,
+  SAVED_COPY_AFTER_MS,
   type OpeningRead,
   type SavedStartupData,
 } from './api';
@@ -32,7 +35,7 @@ import { TrainingPreferencesProvider } from './TrainingPreferencesProvider';
 import { WorkoutTypesProvider } from './WorkoutTypesProvider';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { TrainingSplitEditor } from './lazyScreens';
-import { builtinTypeColors } from './workoutTypes';
+import { builtinTypeColors, startUnderSavedType } from './workoutTypes';
 import { splitSkipMessage, splitSkipMove } from './splitSkip';
 import type { PlannedStart } from './PlannedDaySheet';
 import { useWeightUnit } from './trainingPreferencesContext';
@@ -43,6 +46,7 @@ import type {
   Exercise,
   ExerciseCreateInput,
   PersonalRecord,
+  ProfileBorder,
   SharedProfileSummary,
   TrackedWorkout,
   WeeklyMuscleContribution,
@@ -97,6 +101,7 @@ import { ImportHistoryPrompt } from './lazyScreens';
 import { BackgroundActivityBar } from './BackgroundActivityBar';
 import { CachedTabPanel } from './CachedTabPanel';
 import { usePrefetchScreens } from './screenPrefetch';
+import { onPopupsClosed, popupOpen } from './popupsClosed';
 import { showFirstDashboard } from './firstHome';
 import { EdgeSwipeBack } from './EdgeSwipeBack';
 import { closeTopOverlay } from './overlayBack';
@@ -162,10 +167,11 @@ import {
   useFinishedWorkoutQueue,
   type SavedFromQueue,
 } from './useFinishedWorkoutQueue';
-import { finishedWorkoutKey, readFinishedWorkouts } from './finishedWorkoutQueue';
+import { finishedWorkoutKey, noteNamedRecords, readFinishedWorkouts } from './finishedWorkoutQueue';
 import { useDeferredDelete } from './useDeferredDelete';
 import { usePendingCommentSender } from './pendingComments';
 import {
+  dashboardWithoutWorkout,
   queuedWorkoutIds,
   WORKOUT_SYNCING_MESSAGE,
   workoutBlockedWhileSyncing,
@@ -180,6 +186,7 @@ import { PendingWorkoutSaveCard } from './PendingWorkoutSaveCard';
 import { AppNoticesContext, useAppNotices, useAppNoticesContext } from './appNotices';
 import { useLaunchPrompt } from './useLaunchPrompt';
 import { useWorkoutConflictPrompt, WorkoutEditDiscarded } from './useWorkoutConflictPrompt';
+import { WorkoutEditKeptOpen } from './editAwardLoss';
 import { loggerSessionKey, nextLoggerSession, type LoggerSession } from './loggerSession';
 import { LiveWorkoutSheet, FinishedWorkoutPopup } from './lazyScreens';
 import { multiMachineExerciseId } from './machineUsage';
@@ -190,16 +197,19 @@ import type { MoreRewards } from './UnlockSpotlight';
 import type { CollectionPlace } from './ProfileBorderPicker';
 import { moreRewardsLabel } from './moreRewardsLabel';
 import { CollectionPrefetch } from './CollectionPrefetch';
+import { cachedCollection } from './collectionStore';
 import { TrainingBlockDialog } from './lazyScreens';
 import {
   buildFinishSummary,
   finishSummaryIsFor,
+  namedRecords,
   finishSummaryTimeLeft,
   finishSummaryWorkoutGone,
   readFinishSummary,
   writeFinishSummary,
   type FinishSummary,
 } from './finishSummary';
+import type { SaveHold, SplitDraft } from './RoutinePanel';
 import type { LiveWorkoutSummary } from './liveWorkoutSummary';
 import { type LeaveGuard } from './WorkoutEditGuard';
 import {
@@ -254,10 +264,13 @@ import { onWorkoutFocusRequested } from './workoutFocus';
 import { onSavedWorkoutRequested, type SavedWorkoutRequest } from './savedWorkoutRequest';
 import {
   friendRequestSentNotice,
+  joinWaitsForEditNotice,
   leaveFailedNotice,
+  memberName,
   partners as sessionPartners,
   TRAIN_ERRORS,
   type TrainMember,
+  type TrainSession,
   type TrainTogetherRead,
 } from './trainTogether';
 import { partnerStartTemplate, unmatchedExercisesNotice } from './partnerStart';
@@ -272,6 +285,7 @@ import {
 import { usePartnerPalettes, useTrainTogether } from './useTrainTogether';
 import { TrainTogetherPartnerView } from './lazyScreens';
 import { TrainTogetherSheet } from './lazyScreens';
+import type { DescribeFinish } from './finishLines';
 import { type HistoryBaselines } from './WorkoutLoggerScreen';
 import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
@@ -287,6 +301,8 @@ import {
 export { BodyCompositionScreen, CardioScreen, ProgressScreen, SharedWorkoutHistory };
 
 type BackgroundActivity = { id: number; label: string };
+/** A start on hold, and the saved workout it repeats, if it does. */
+type WaitingStart = { run: () => void; finish: () => void; workoutId?: string };
 
 /** Set just before the reload that follows a backup restore, so it can be confirmed. */
 const BACKUP_RESTORED_KEY = 'relay-backup-restored';
@@ -385,12 +401,12 @@ function AppContent() {
   }, [finishSummaryOwner]);
   const finishSummaryRef = useRef(finishSummary);
   finishSummaryRef.current = finishSummary;
-  /** Records set by the workout in the pop-up; they arrive once it has synced. */
-  const [finishRecords, setFinishRecords] = useState<PersonalRecord[]>([]);
+  /** Pop-ups closed on this visit. What one already said is not said again once it has synced. */
+  const closedFinishes = useRef<FinishSummary[]>([]);
   const [finishShareOpen, setFinishShareOpen] = useState(false);
   function rememberFinish(summary: FinishSummary | null) {
+    if (finishSummaryRef.current?.news) closedFinishes.current.push(finishSummaryRef.current);
     setFinishSummary(summary);
-    setFinishRecords([]);
     setFinishShareOpen(false);
     writeFinishSummary(finishSummaryOwner, summary);
   }
@@ -410,7 +426,6 @@ function AppContent() {
     const expire = () => {
       if (finishSummaryTimeLeft(finishSummary, Date.now()) >= 0) return;
       setFinishSummary(null);
-      setFinishRecords([]);
       writeFinishSummary(finishSummaryOwner, null);
     };
     const timer = window.setTimeout(
@@ -485,6 +500,19 @@ function AppContent() {
   /** A revision pushed while the app was too busy to refresh for it, until a check settles it. */
   const missedRevisionRef = useRef<string | null>(null);
   const dashboardDateRef = useRef(localDate());
+  // The day is read while drawing, so a new one draws the app again: on return, or while it is open.
+  const [, setDay] = useState(localDate);
+  useEffect(() => {
+    const look = () => setDay(localDate());
+    const timer = window.setInterval(look, 30_000);
+    window.addEventListener('focus', look);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', look);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, []);
   const [dataRevision, setDataRevision] = useState<string | null>(null);
   const [visitedTabs, setVisitedTabs] = useState(() => new Set<AppTab>([tab]));
   // Record the visit before rendering the panels, like Training's visited sections. An effect
@@ -508,12 +536,18 @@ function AppContent() {
   // Workouts and calendar days are loaded from this date onwards; older ones load on demand.
   const [historyStart, setHistoryStart] = useState(() => initialHistoryStart());
   const historyStartRef = useRef(historyStart);
+  // Where the recent months began when the app opened, before any older ones were loaded.
+  const [recentHistoryStart] = useState(historyStart);
   const [olderHistory, setOlderHistory] = useState<{ loading: boolean; error: string | null }>({
     loading: false,
     error: null,
   });
   const loadingOlderHistoryRef = useRef(false);
   const [historyBaselines, setHistoryBaselines] = useState<HistoryBaselines | null>(null);
+  const historyBaselinesRef = useRef(historyBaselines);
+  historyBaselinesRef.current = historyBaselines;
+  /** The read of them under way. */
+  const baselinesReadRef = useRef<Promise<boolean> | null>(null);
   const [measurements, setMeasurements] = useState<BodyMeasurement[]>([]);
   const bodyMeasurementSync = useBodyMeasurementSync(user?.id ?? null, setMeasurements);
   const [personalRecords, setPersonalRecords] = useState<PersonalRecord[]>([]);
@@ -590,12 +624,25 @@ function AppContent() {
   );
   const [workoutStartDate, setWorkoutStartDate] = useState(localDate());
   const [editingWorkout, setEditingWorkout] = useState<TrackedWorkout | null>(null);
+  /** Kept by the open editor: whether it holds changes that are not saved yet. */
+  const unsavedEditRef = useRef(false);
   /** Set by the open editor: asks before Back throws away its unsaved changes. */
   const workoutEditGuardRef = useRef<LeaveGuard | null>(null);
+  /** Set by the open split editor, which closes with its page: asks before another screen opens. */
+  const splitEditGuardRef = useRef<LeaveGuard | null>(null);
+  const splitSaveHoldRef = useRef<SaveHold | null>(null);
+  /** Opens a screen nobody tapped for just now. A split being saved is stored first. */
+  const openUninvited = (open: () => void) => {
+    if (splitSaveHoldRef.current) splitSaveHoldRef.current(open);
+    else open();
+  };
   const [resumingWorkoutId, setResumingWorkoutId] = useState<string | null>(() => {
     const draft = readActiveWorkoutDraft();
     return draft?.pendingSave ? null : (draft?.resumingWorkoutId ?? null);
   });
+  /** A popup over a saved workout's editor: closing the editor would lose what was typed there. */
+  const popupOverEdit = () =>
+    workoutEditGuardRef.current !== null && currentTabRef.current === 'log' && popupOpen();
   const [activeWorkoutStartedAt, setActiveWorkoutStartedAt] = useState<number | null>(() => {
     const draft = readActiveWorkoutDraft();
     return draft?.pendingSave ? null : (draft?.startedAt ?? null);
@@ -633,7 +680,17 @@ function AppContent() {
   const [splitDestination, setSplitDestination] = useState<{
     routineId?: string;
     edit?: boolean;
+    draft?: SplitDraft;
+    opened?: number;
   }>({});
+  /** A split whose save failed after they had left its editor. Its message is the way back. */
+  const [lostSplit, setLostSplit] = useState<{
+    account: string | undefined;
+    splitId: string;
+    message: string;
+    edit: () => void;
+    shown: boolean;
+  } | null>(null);
   // The type chosen from the Start menu's Cardio option, before any exercise is added.
   const [workoutStartCategory, setWorkoutStartCategory] = useState<WorkoutCategory | null>(null);
   const [workoutStartType, setWorkoutStartType] = useState<WorkoutType | null>(null);
@@ -702,7 +759,9 @@ function AppContent() {
   const startsReadyRef = useRef(startsReady);
   startsReadyRef.current = startsReady;
   /** A start chosen before Home's figures were confirmed. It runs once they are. */
-  const waitingStartRef = useRef<{ run: () => void; finish: () => void } | null>(null);
+  const waitingStartRef = useRef<WaitingStart | null>(null);
+  /** The saved workout that a waiting start repeats: its button says so. */
+  const [startingWorkoutId, setStartingWorkoutId] = useState<string | null>(null);
   // Reads nothing on Home needs (an administrator's counts) follow the opening refresh.
   useEffect(() => {
     setOpeningSettled(startupRefreshed);
@@ -720,6 +779,8 @@ function AppContent() {
   const { show: showToast, dismiss: dismissToast, active: toastActive } = useToast();
   const [backgroundActivities, setBackgroundActivities] = useState<BackgroundActivity[]>([]);
   const [editingWorkoutSaving, setWorkoutSaving] = useState(false);
+  const editingWorkoutSavingRef = useRef(editingWorkoutSaving);
+  editingWorkoutSavingRef.current = editingWorkoutSaving;
   // Comments written offline send once Relay answers, from any screen.
   usePendingCommentSender(user?.id ?? null);
   const finishedQueue = useFinishedWorkoutQueue(user?.id ?? null, (saved, resumedId, queued) =>
@@ -743,6 +804,10 @@ function AppContent() {
       : undefined;
   // Finished workouts wait in their own queue, so only saving an edit stops a new workout.
   const workoutSaveBlocked = editingWorkoutSaving;
+  /** A start that takes the place of a saved workout's editor once that has nothing left to do. */
+  const [heldStart, setHeldStart] = useState<{ run: () => void } | null>(null);
+  const heldStartRef = useRef(heldStart);
+  heldStartRef.current = heldStart;
   // Finished workouts show straight away from this device's copy while they sync. One the server
   // refused waits for review instead, so it is not presented as saved.
   const finishedPreviews = useMemo(
@@ -778,7 +843,8 @@ function AppContent() {
   );
   // A deleted workout disappears at once and is removed once its Undo has passed.
   const workoutDeletion = useDeferredDelete(commitWorkoutDelete);
-  const deletingWorkoutId = workoutDeletion.pending?.id ?? null;
+  const deletingWorkout = workoutDeletion.pending;
+  const deletingWorkoutId = deletingWorkout?.id ?? null;
   const shownWorkouts = useMemo(
     () =>
       workoutsWithPreviews(workouts, finishedPreviews).filter(
@@ -792,7 +858,7 @@ function AppContent() {
         isNew && workout.movements.some((movement) => movement.exercise.kind === 'cardio'),
     ),
   );
-  const shownDashboard = useMemo(() => {
+  const savedDashboard = useMemo(() => {
     if (!dashboard) return dashboard;
     return dashboardWithPreviews(
       dashboard,
@@ -825,6 +891,14 @@ function AppContent() {
       ),
     [awaitingDashboard, finishedQueue.items, finishedQueue.refusals],
   );
+  // Like the lists, without the workout that can still be brought back with Undo.
+  const shownDashboard = useMemo(
+    () =>
+      savedDashboard && deletingWorkout
+        ? dashboardWithoutWorkout(savedDashboard, deletingWorkout)
+        : savedDashboard,
+    [deletingWorkout, savedDashboard],
+  );
   const muscleSets = useLiveMuscleSets(dashboard, exercises, workouts, finishedMuscleSources);
   const reviewMuscleWeeks = useMemo(() => {
     const current = muscleSets.weeklySets ?? dashboard?.weekly_sets;
@@ -853,6 +927,14 @@ function AppContent() {
   const [trainStartPartnerId, setTrainStartPartnerId] = useState<string | null>(null);
   const [activePartnerId, setActivePartnerId] = useState<string | null>(null);
   const [trainInviteTick, setTrainInviteTick] = useState(0);
+  // A session joined over an unfinished edit opens once that edit is saved or discarded.
+  const [trainJoinWaiting, setTrainJoinWaiting] = useState(false);
+  const trainJoinWaitingRef = useRef(trainJoinWaiting);
+  trainJoinWaitingRef.current = trainJoinWaiting;
+  /** The code of the session that waits, which has no use left when it is opened again. */
+  const waitingTrainTokenRef = useRef<string | null>(null);
+  const trainSessionRef = useRef(trainTogether.session);
+  trainSessionRef.current = trainTogether.session;
   const trainMountedRef = useRef(true);
   const trainUserIdRef = useRef<string | null>(user?.id ?? null);
   trainUserIdRef.current = user?.id ?? null;
@@ -862,15 +944,33 @@ function AppContent() {
   const lastPartnerFocusIdRef = useRef<string | null>(null);
   const prevActivePartnerIdRef = useRef<string | null>(null);
   const trainActionToastOpenRef = useRef(false);
-  const completeTrainJoin = (joined: TrainTogetherRead) => {
-    const joinedPartners = sessionPartners(joined.session);
+  /** What a joined session waits for: the save on its way, or the person's own choice. */
+  const trainJoinWaits = (session: TrainSession | null, saving: boolean) =>
+    joinWaitsForEditNotice(sessionPartners(session).map(memberName), saving);
+  const showTrainJoinWaits = (session: TrainSession | null, saving: boolean) =>
+    showToast({ message: trainJoinWaits(session, saving), duration: 'important' });
+  const completeTrainJoin = ({ session }: TrainTogetherRead, token: string) => {
+    const saving = editingWorkoutSavingRef.current;
+    if (!saving && !unsavedEditRef.current && !popupOverEdit()) {
+      openTrainSession(session);
+      return;
+    }
+    // Opening the session closes the editor, and would drop what was typed there.
+    setTrainJoinWaiting(true);
+    waitingTrainTokenRef.current = token;
+    showTrainJoinWaits(session, saving);
+    // A save that failed after they left the editor: its changes and the error are shown again.
+    if (!saving) setTab('log');
+  };
+  const openTrainSession = (session: TrainSession | null) => {
+    const joinedPartners = sessionPartners(session);
     const currentDraft = readActiveWorkoutDraft();
     const hasLiveWorkout =
       activeWorkoutStartedAtRef.current !== null ||
       Boolean(currentDraft && !currentDraft.pendingSave);
     if (hasLiveWorkout) {
       setEditingWorkout(null);
-      resumeLiveWorkout();
+      openUninvited(resumeLiveWorkout);
     } else if (joinedPartners.length > 0) {
       const withWorkout = joinedPartners.find((p) => p.workout !== null) ?? joinedPartners[0];
       setTrainStartPartnerId(withWorkout.user_id);
@@ -947,10 +1047,32 @@ function AppContent() {
   );
   useEffect(() => {
     // A URL (including an old phone notification) is navigation, never a Start action.
-    if (tab !== 'log' || editingWorkout || activeWorkoutStartedAt !== null) return;
+    if (tab !== 'log' || editingWorkout || activeWorkoutStartedAt !== null || heldStartRef.current)
+      return;
     navigationActionRef.current = 'replace';
     setTabState('dashboard');
   }, [activeWorkoutStartedAt, editingWorkout, tab]);
+  useEffect(() => {
+    if (!trainJoinWaiting) return;
+    if (editingWorkout && trainTogether.session) {
+      // Left with nothing to save any more: that editor closes, and the session opens.
+      if (tab !== 'log' && !editingWorkoutSaving && !unsavedEditRef.current)
+        setEditingWorkout(null);
+      return;
+    }
+    setTrainJoinWaiting(false);
+    // The session may have ended while it waited.
+    if (trainTogether.session) openTrainSession(trainTogether.session);
+    // Only the edit closing or the session ending matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingWorkout, editingWorkoutSaving, tab, trainJoinWaiting, trainTogether.session]);
+  useEffect(() => {
+    if (!trainJoinWaiting || !popupOverEdit()) return;
+    // Closed without changing the edit, the popup was all the session waited for.
+    return onPopupsClosed(() => {
+      if (!editingWorkoutSavingRef.current && !unsavedEditRef.current) setEditingWorkout(null);
+    });
+  }, [trainJoinWaiting]);
   useEffect(() => {
     if (activeWorkoutStartedAt === null) return;
     const reconcileDraft = () => {
@@ -1049,6 +1171,8 @@ function AppContent() {
 
   const setTab = useCallback((nextTab: AppTab, options: { replace?: boolean } = {}) => {
     if (nextTab === currentTabRef.current) return;
+    // A workout that was waiting for Home, say, opens once the split's changes are discarded.
+    if (splitEditGuardRef.current?.(() => setTab(nextTab, options))) return;
     scrollPositionsRef.current.set(historyIndexRef.current, window.scrollY);
     if (isMainTabScreen(currentTabRef.current))
       tabScrollRef.current.set(tabScrollKey(currentTabRef.current), window.scrollY);
@@ -1127,10 +1251,15 @@ function AppContent() {
         .join(token)
         .then((joined) => {
           if (!joined || !trainMountedRef.current || trainUserIdRef.current !== ownerUserId) return;
-          completeTrainJoin(joined);
+          completeTrainJoin(joined, token);
         })
         .catch((reason: unknown) => {
           if (!trainMountedRef.current || trainUserIdRef.current !== ownerUserId) return;
+          if (trainJoinWaitingRef.current && token === waitingTrainTokenRef.current) {
+            // They are in already: say what the session waits for, not that its code is used up.
+            showTrainJoinWaits(trainSessionRef.current, editingWorkoutSavingRef.current);
+            return;
+          }
           if (
             reason instanceof ApiError &&
             reason.code === TRAIN_ERRORS.notFriends &&
@@ -1268,7 +1397,11 @@ function AppContent() {
     if (tab === 'log') {
       // Unsaved changes to a saved workout are only thrown away once confirmed.
       if (editingWorkout && workoutEditGuardRef.current?.()) return;
-      if (!editingWorkoutSaving) setEditingWorkout(null);
+      if (!editingWorkoutSaving) {
+        setEditingWorkout(null);
+        // A session joined over this edit opens in its place.
+        if (trainJoinWaiting) return;
+      }
       if (isAppHistoryState(currentState) && currentState.index > 0) {
         window.history.back();
         return;
@@ -1313,6 +1446,28 @@ function AppContent() {
     } finally {
       finish();
     }
+  }
+
+  /** Reads the summary of everything before `windowStart`. False when it could not be used. */
+  function loadHistoryBaselines(windowStart: string, current = () => true): Promise<boolean> {
+    const read = api
+      .exerciseHistoryBaselines(windowStart)
+      .then(
+        (baselines) => {
+          if (!current()) return false;
+          setHistoryBaselines({
+            before: windowStart,
+            byExercise: new Map(baselines.map((baseline) => [baseline.exercise_id, baseline])),
+          });
+          return true;
+        },
+        () => false,
+      )
+      .finally(() => {
+        if (baselinesReadRef.current === read) baselinesReadRef.current = null;
+      });
+    baselinesReadRef.current = read;
+    return read;
   }
 
   async function refreshData({
@@ -1426,18 +1581,7 @@ function AppContent() {
             else show();
             if (hasOlderHistory(windowStart, nextDashboard.history)) {
               // Logging compares sets with older history; its summary loads off the startup path.
-              void api
-                .exerciseHistoryBaselines(windowStart)
-                .then((baselines) => {
-                  if (!current()) return;
-                  setHistoryBaselines({
-                    before: windowStart,
-                    byExercise: new Map(
-                      baselines.map((baseline) => [baseline.exercise_id, baseline]),
-                    ),
-                  });
-                })
-                .catch(() => undefined);
+              void loadHistoryBaselines(windowStart, current);
             } else setHistoryBaselines(null);
           }, readFailed('dashboard')),
         ),
@@ -1467,8 +1611,8 @@ function AppContent() {
         // The revision read above already precedes this read, so it is not asked for again.
         when('workouts', () =>
           (revision
-            ? api.listWorkouts(windowStart, revision.revision)
-            : api.listWorkouts(windowStart)
+            ? api.listWorkouts(windowStart, revision.revision, recentHistoryStart, current)
+            : api.listWorkouts(windowStart, undefined, recentHistoryStart, current)
           ).then((nextWorkouts) => {
             if (!current()) return;
             fromServer('workouts', nextWorkouts);
@@ -1853,9 +1997,26 @@ function AppContent() {
     // The app restores each screen's scroll itself; the browser's restore would fight it.
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
     const restoreNavigation = (event: PopStateEvent) => {
-      // The browser's Back closes an open sheet or dialog first and keeps the screen behind it.
+      // The browser's Back closes an open sheet, dialog or menu first and keeps the screen behind.
       const goingBack =
         !isAppHistoryState(event.state) || event.state.index < historyIndexRef.current;
+      // A Train together link opened over a saved workout's editor joins without leaving it: more
+      // may be typed there before the answer comes.
+      if (
+        currentTabRef.current === 'log' &&
+        workoutEditGuardRef.current !== null &&
+        captureTrainInvite()
+      ) {
+        // Steps back over the link's own entry, marked as the editor's until that has happened.
+        window.history.replaceState(
+          createAppHistoryState('log', historyIndexRef.current),
+          '',
+          '#log',
+        );
+        window.history.back();
+        setTrainInviteTick((tick) => tick + 1);
+        return;
+      }
       if (goingBack && closeTopOverlay()) {
         const shown = currentTabRef.current;
         window.history.pushState(
@@ -1868,9 +2029,22 @@ function AppContent() {
       const nextTab = isAppHistoryState(event.state)
         ? event.state.tab
         : appTabFromHash(window.location.hash);
-      // The browser's Back asks too, and stays on the editor until the changes are discarded.
-      if (currentTabRef.current === 'log' && nextTab !== 'log' && workoutEditGuardRef.current?.()) {
-        window.history.pushState(createAppHistoryState('log', historyIndexRef.current), '', '#log');
+      // The browser's Back and Forward ask too, and stay on the editor until its changes are
+      // discarded.
+      const shown = currentTabRef.current;
+      const editorGuard = shown === 'log' ? workoutEditGuardRef : splitEditGuardRef;
+      const steps = goingBack ? 0 : event.state.index - historyIndexRef.current;
+      // The split editor closes with its page, so Discard goes on; a workout's is closed first.
+      const goOn = steps > 0 && shown === 'split' ? () => window.history.go(steps) : undefined;
+      if (nextTab !== shown && editorGuard.current?.(goOn)) {
+        // Back left the editor's entry behind, so it is added again; Forward steps back to it.
+        if (steps > 0) window.history.go(-steps);
+        else
+          window.history.pushState(
+            createAppHistoryState(shown, historyIndexRef.current),
+            '',
+            `#${shown}`,
+          );
         return;
       }
       scrollPositionsRef.current.set(historyIndexRef.current, window.scrollY);
@@ -1888,12 +2062,41 @@ function AppContent() {
     return () => window.removeEventListener('popstate', restoreNavigation);
   }, []);
 
-  async function saveWorkout(payload: WorkoutInput) {
+  /** The finished pop-up's lines. They are extra: a workout is never held up by them. */
+  function finishNews(
+    summary: FinishSummary,
+    borders: ProfileBorder[] | null,
+    describe?: DescribeFinish,
+  ) {
+    try {
+      return describe?.({
+        summary,
+        workouts: shownWorkouts,
+        history: historySummary,
+        olderBefore: historySummary && !olderHistoryAvailable ? null : historyStart,
+        borders,
+        today: localDate(),
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async function saveWorkout(payload: WorkoutInput, describe?: DescribeFinish) {
     const wasEditing = editingWorkout !== null;
     const resumedId = resumingWorkoutId;
     if (!wasEditing) {
-      finishedQueue.queue(payload);
-      rememberFinish(buildFinishSummary(payload, exercises, workouts, Date.now(), resumedId));
+      // The kept Collection does not know of workouts still waiting to send, so it says nothing then.
+      const borders = finishedQueue.items.length ? null : cachedCollection()?.borders.borders;
+      const pendingSave = finishedQueue.queue(payload);
+      const built = buildFinishSummary(payload, exercises, shownWorkouts, Date.now(), resumedId);
+      const summary = { ...built, news: finishNews(built, borders ?? null, describe) };
+      // A resumed workout's earlier records were told after its first finish.
+      const told = resumedId ? personalRecords.filter((r) => r.workout_id === resumedId) : [];
+      noteNamedRecords(finishedWorkoutKey({ pendingSave }), [
+        ...new Set([...namedRecords(summary), ...told.map((record) => record.exercise_id)]),
+      ]);
+      rememberFinish(summary);
       setActiveWorkoutStartedAt(null);
       setActivePartnerId(null);
       setResumingWorkoutId(null);
@@ -1911,7 +2114,10 @@ function AppContent() {
         wasEditing || resumedId ? 'Saving workout changes…' : 'Saving workout…',
         () =>
           editingWorkout
-            ? conflictPrompt.saveEdit(editingWorkout, payload)
+            ? conflictPrompt.saveEdit(editingWorkout, payload, {
+                workouts,
+                since: historyStartRef.current,
+              })
             : resumedId
               ? api.updateWorkout(resumedId, payload)
               : api.createWorkout(payload),
@@ -1923,6 +2129,13 @@ function AppContent() {
         leaveWorkoutEditor();
         void refreshData({ silent: true });
         return;
+      }
+      if (error instanceof WorkoutEditKeptOpen || trainJoinWaitingRef.current) {
+        // They may have left while the server was looking. Shown before the editor takes focus.
+        // A session that waits for this edit needs it finished, so its editor comes back too.
+        flushSync(() => setTab('log'));
+        if (trainJoinWaitingRef.current) showTrainJoinWaits(trainSessionRef.current, false);
+        throw error;
       }
       if (currentTabRef.current !== 'log')
         showToast({
@@ -1959,7 +2172,8 @@ function AppContent() {
     setWorkouts((current) => upsertWorkoutByRecency(current, saved));
     // A queued save may finish after the user has opened another workout for editing.
     if (wasEditing) {
-      leaveWorkoutEditor();
+      // A start that waited for this save opens in the editor's place.
+      if (!heldStartRef.current) leaveWorkoutEditor();
       setEditingWorkout(null);
       // A deletion still waiting for its Undo goes through, so the two toasts never overlap.
       workoutDeletion.flush();
@@ -1976,18 +2190,32 @@ function AppContent() {
         .listPersonalRecords({ workoutId: saved.id })
         .then((records) => {
           const fresh = records.filter((record) => !existing.has(signature(record)));
-          if (!fresh.length) return;
-          const withFresh = (current: PersonalRecord[]) => [
-            ...current,
-            ...fresh.filter((record) => !current.some((item) => item.id === record.id)),
-          ];
-          // The finished pop-up lists its workout's records itself; a toast would cover it.
-          const inPopup =
-            finishSummaryRef.current !== null &&
-            finishSummaryIsFor(finishSummaryRef.current, saved);
+          const isTold = (summary: FinishSummary | null) =>
+            summary?.news && finishSummaryIsFor(summary, saved);
+          // Every pop-up of this workout: closed ones, the open one, and one of an earlier visit.
+          const named = new Set([
+            ...(queued?.finished.pendingSave.namedRecords ?? []),
+            ...closedFinishes.current.filter(isTold).flatMap(namedRecords),
+          ]);
+          const open = finishSummaryRef.current;
+          // The open pop-up names its records itself and corrects them in place. One on a lift
+          // it has no line for is celebrated here, so its height never changes.
+          if (open && isTold(open)) {
+            const checked = {
+              ...open,
+              records: fresh.map(({ id, exercise_id, scope }) => ({ id, exercise_id, scope })),
+            };
+            for (const id of namedRecords(checked)) named.add(id);
+            setFinishSummary(checked);
+            writeFinishSummary(finishSummaryOwner, checked);
+          }
+          const untold = fresh.filter((record) => !named.has(record.exercise_id));
+          if (!untold.length) return;
           // Several workouts can sync together after a reconnection; celebrate all their records.
-          if (inPopup) setFinishRecords(withFresh);
-          else setCompletionRecords(withFresh);
+          setCompletionRecords((current) => [
+            ...current,
+            ...untold.filter((record) => !current.some((item) => item.id === record.id)),
+          ]);
         })
         .catch(() => undefined);
     }
@@ -2002,7 +2230,8 @@ function AppContent() {
 
   /** Returns from a saved workout's editor to the screen it was opened from, at its place. */
   function leaveWorkoutEditor() {
-    if (currentTabRef.current !== 'log') return;
+    // A session joined meanwhile opens in the editor's place.
+    if (currentTabRef.current !== 'log' || trainJoinWaitingRef.current) return;
     const state = window.history.state;
     if (isAppHistoryState(state) && state.index > 0) window.history.back();
     else setTab('history', { replace: true });
@@ -2091,13 +2320,21 @@ function AppContent() {
     category: WorkoutCategory | null = null,
     startType: WorkoutType | null = null,
   ) {
-    if (workoutSaveBlocked) return;
+    // It takes the place of a saved workout being edited, perhaps behind another screen.
+    const again = () =>
+      startWorkoutRef.current(workoutDate, replaceActiveWorkout, template, category, startType);
+    if (workoutSaveBlocked || popupOverEdit()) {
+      setHeldStart({ run: again });
+      return;
+    }
+    if (editingWorkout && workoutEditGuardRef.current?.(again)) return;
     if (replaceActiveWorkout) clearActiveWorkoutDraft();
     const storedDraft = replaceActiveWorkout ? null : readActiveWorkoutDraft();
     const freshStart = !storedDraft && activeWorkoutStartedAt === null;
-    setWorkoutTemplate(freshStart ? template : null);
-    setWorkoutStartCategory(freshStart ? category : null);
-    setWorkoutStartType(freshStart ? startType : null);
+    const usesStart = freshStart || replaceActiveWorkout;
+    setWorkoutTemplate(usesStart ? template : null);
+    setWorkoutStartCategory(usesStart ? category : null);
+    setWorkoutStartType(usesStart ? startType : null);
     const startedAt = storedDraft?.startedAt ?? Date.now();
     if (freshStart) rememberFinish(null);
     setEditingWorkout(null);
@@ -2111,6 +2348,27 @@ function AppContent() {
 
   const startWorkoutRef = useRef(startWorkout);
   startWorkoutRef.current = startWorkout;
+  useEffect(() => {
+    if (!heldStart || workoutSaveBlocked) return;
+    const start = () => {
+      setHeldStart(null);
+      openUninvited(heldStart.run);
+    };
+    if (popupOverEdit()) return onPopupsClosed(start);
+    start();
+  }, [heldStart, workoutSaveBlocked]);
+  useLayoutEffect(
+    () => () => {
+      // Someone who goes elsewhere while an editor is being saved stays there: a start chosen
+      // before that no longer opens. Checked before the editor's page is taken down.
+      const saving = editingWorkoutSavingRef.current || splitSaveHoldRef.current;
+      if (!saving && !heldStartRef.current) return;
+      waitingStartRef.current?.finish();
+      waitingStartRef.current = null;
+      setHeldStart(null);
+    },
+    [tab],
+  );
   /** Starts cardio from the saved cardio exercises, or else from the most recent cardio workout. */
   const startCardioRef = useRef(() => {});
   startCardioRef.current = () => {
@@ -2130,6 +2388,23 @@ function AppContent() {
   const startMenuUpNextRef = useRef(startMenuUpNext);
   startMenuUpNextRef.current = startMenuUpNext;
 
+  /** Puts a start on hold, in place of an earlier one, and shows that it waits. */
+  function holdStart(run: () => void): WaitingStart {
+    waitingStartRef.current?.finish();
+    const endActivity = beginBackgroundActivity('Getting your latest training…');
+    const finish = () => {
+      endActivity();
+      setStartingWorkoutId(null);
+    };
+    return (waitingStartRef.current = { run, finish });
+  }
+
+  /** Shows the hold on the Repeat button of the saved workout too. */
+  function showStarting(waiting: WaitingStart, workoutId: string) {
+    waiting.workoutId = workoutId;
+    setStartingWorkoutId(workoutId);
+  }
+
   /**
    * Runs a start that follows Home's figures (the recommended day, a split day, recent cardio).
    * Before those are confirmed current, Home may show an older copy, so the start waits and
@@ -2140,21 +2415,27 @@ function AppContent() {
       run();
       return;
     }
-    waitingStartRef.current?.finish();
-    waitingStartRef.current = {
-      run,
-      finish: beginBackgroundActivity('Getting your latest training…'),
-    };
+    holdStart(run);
   }
   useEffect(() => {
     if (!startsReady) return;
     const waiting = waitingStartRef.current;
     waitingStartRef.current = null;
+    // It was chosen a while ago, so by now a split may be being saved.
+    if (waiting) waiting.run = openUninvited.bind(null, waiting.run);
     waiting?.finish();
     waiting?.run();
   }, [startsReady]);
 
-  /** Starts a workout on a calendar day. A day started with the split's plan follows Home. */
+  /** Discards the live workout for one on a calendar day, once the person has confirmed it. */
+  function replaceOnDay(workoutDate: string, start?: PlannedStart) {
+    startWorkout(workoutDate, true, start?.template, start?.category, start?.type);
+  }
+
+  /**
+   * Starts a workout on a calendar day. Today started with the split's plan follows Home; a
+   * missed day's plan is already settled.
+   */
   function startOnDay(workoutDate = localDate(), start?: PlannedStart) {
     const run = () =>
       startWorkoutRef.current(
@@ -2164,8 +2445,67 @@ function AppContent() {
         start?.category ?? null,
         start?.type ?? null,
       );
-    if (start) startWhenHomeConfirmed(run);
+    if (start && workoutDate >= localDate()) startWhenHomeConfirmed(run);
     else run();
+  }
+
+  /**
+   * Runs a start that repeats a workout from before the loaded months. A newer session of its
+   * exercises can be in the older history alone, so a missing summary is waited for, and asked for
+   * again when it failed. Without it the workout starts with its own sets, and says so.
+   */
+  async function startWithOlderHistory(run: () => void, workoutId: string) {
+    const waiting = holdStart(run);
+    showStarting(waiting, workoutId);
+    const read = async () =>
+      (await baselinesReadRef.current) ||
+      (baselinesReadRef.current ?? loadHistoryBaselines(historyStartRef.current));
+    const loaded = await Promise.race([
+      read(),
+      // A little longer than a slow answer takes to be replaced by the copy saved here.
+      new Promise<false>((resolve) =>
+        window.setTimeout(() => resolve(false), SAVED_COPY_AFTER_MS + 1000),
+      ),
+    ]);
+    // Another start took its place, or the account's screens have gone.
+    if (waitingStartRef.current !== waiting) return;
+    waitingStartRef.current = null;
+    waiting.finish();
+    const starts = !readActiveWorkoutDraft();
+    run();
+    if (starts && !loaded)
+      showToast({
+        message: 'Started with the sets of that session. Newer ones could not be checked.',
+        variant: 'warning',
+      });
+  }
+  useEffect(
+    () => () => {
+      waitingStartRef.current = null;
+    },
+    [],
+  );
+
+  const workoutTypesRef = useRef(workoutTypes);
+  workoutTypesRef.current = workoutTypes;
+  /** Starts a workout today with these exercises, their type and each one's latest sets. */
+  function startTemplate(saved: SessionTemplate) {
+    const { id, workout_date: savedOn } = saved.sourceWorkout;
+    // A second tap while it waits.
+    if (waitingStartRef.current?.workoutId === id) return;
+    const begin = () => {
+      const start = () => {
+        const { types, loading, error } = workoutTypesRef.current;
+        const { template, category } = startUnderSavedType(saved, types, !loading && !error);
+        startWorkoutRef.current(localDate(), false, template, category);
+      };
+      const older = savedOn < historyStartRef.current;
+      if (older && !historyBaselinesRef.current) void startWithOlderHistory(start, id);
+      else start();
+    };
+    startWhenHomeConfirmed(begin);
+    const waiting = waitingStartRef.current;
+    if (waiting?.run === begin) showStarting(waiting, id);
   }
 
   /** Starts the recommended day as it stands once Home's figures are confirmed. */
@@ -2285,6 +2625,44 @@ function AppContent() {
     setSplitDestination({ routineId });
     setTab('split');
   }
+
+  /** A split's save failed after they had left its editor, which opens again as it was typed. */
+  function offerSplitDraft(draft: SplitDraft, reason: unknown) {
+    // Someone else may have signed in since.
+    if (!trainMountedRef.current || trainUserIdRef.current !== user?.id) return;
+    const { edit } = splitDestination;
+    const open = () => {
+      setSplitDestination(({ opened = 0 }) => ({ edit, draft, opened: opened + 1 }));
+      setTab('split');
+    };
+    setLostSplit({
+      account: user?.id,
+      splitId: draft.value.id,
+      // Without an answer, the change may have been stored all the same.
+      message: isConnectionFailure(reason)
+        ? 'Your split may not have been saved.'
+        : "Your split wasn't saved.",
+      edit: () => {
+        setLostSplit(null);
+        // Another split may be open there by now, with changes of its own.
+        if (!splitEditGuardRef.current?.(open)) open();
+      },
+      shown: true,
+    });
+  }
+
+  useEffect(() => {
+    // Another message took its place. It comes back after that, since only it leads to the draft.
+    if (lostSplit && !lostSplit.shown && !toastActive) setLostSplit({ ...lostSplit, shown: true });
+  }, [lostSplit, toastActive]);
+
+  useEffect(() => {
+    // Back and Forward then open the split as it is stored.
+    if (tab !== 'split')
+      setSplitDestination((current) =>
+        current.draft ? { ...current, draft: undefined } : current,
+      );
+  }, [tab]);
 
   function openSplitSchedule() {
     setSplitDestination({});
@@ -2784,7 +3162,7 @@ function AppContent() {
             onOpenBody={() => setTab('body')}
           />
         )}
-        {/* An open sheet or dialog closes first; the next swipe changes screen. */}
+        {/* An open sheet, dialog or menu closes first; the next swipe changes screen. */}
         <EdgeSwipeBack
           onBack={() => closeTopOverlay() || navigateBack()}
           enabled={canNavigateBack}
@@ -2795,11 +3173,6 @@ function AppContent() {
             <FinishedWorkoutPopup
               key={finishSummary.finishedAt}
               summary={finishSummary}
-              records={finishRecords.map((record) => ({
-                id: record.id,
-                exercise: record.exercise_name ?? 'Exercise',
-                detail: completionRecordDetail(record, weightUnit),
-              }))}
               onClose={() => rememberFinish(null)}
               onOpenWorkout={() => {
                 rememberFinish(null);
@@ -2823,7 +3196,7 @@ function AppContent() {
             {finishShareOpen && finishedSaved && (
               <WorkoutShareCard
                 workout={finishedSaved}
-                records={finishRecords.length}
+                records={finishSummary.records?.length ?? 0}
                 onClose={() => setFinishShareOpen(false)}
               />
             )}
@@ -2880,6 +3253,17 @@ function AppContent() {
         )}
         {cardioShare && <WorkoutShareCard {...cardioShare} onClose={() => setCardioShare(null)} />}
         {restAlertReminderOpen && <RestAlertReminder onClose={closeRestAlertReminder} />}
+        {lostSplit?.shown && lostSplit.account === user?.id && (
+          <Toast
+            message={lostSplit.message}
+            variant="error"
+            stays
+            action={{ label: 'Edit split', run: lostSplit.edit }}
+            dismissLabel="Dismiss and discard the split's changes"
+            onDismiss={() => setLostSplit(null)}
+            onTimeout={() => setLostSplit({ ...lostSplit, shown: false })}
+          />
+        )}
         {tipBlocksOpen && (
           <TrainingBlockDialog
             start="new"
@@ -3066,11 +3450,7 @@ function AppContent() {
                       };
                     })
                   }
-                  onStartTemplate={(template) =>
-                    startWhenHomeConfirmed(() =>
-                      startWorkoutRef.current(localDate(), false, template),
-                    )
-                  }
+                  onStartTemplate={startTemplate}
                   onStartEmpty={() => startWorkout()}
                   onStartRecommended={() => startUpNext('home')}
                   onEditSplit={editActiveSplit}
@@ -3125,7 +3505,7 @@ function AppContent() {
                       onEditWorkout={editWorkout}
                       onOpenWorkout={(workout) => openSavedWorkout(workout.id, null)}
                       onStartWorkout={startOnDay}
-                      onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
+                      onReplaceActiveWorkout={replaceOnDay}
                       onEditSplit={editActiveSplit}
                     />
                   }
@@ -3145,7 +3525,7 @@ function AppContent() {
                       onEditWorkout={editWorkout}
                       onOpenWorkout={(workout) => openSavedWorkout(workout.id, null)}
                       onStartWorkout={startOnDay}
-                      onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
+                      onReplaceActiveWorkout={replaceOnDay}
                       onEditSplit={editActiveSplit}
                     />
                   }
@@ -3277,6 +3657,14 @@ function AppContent() {
                                 workoutEditGuard={
                                   editingWorkout && !viewedWorkout ? workoutEditGuardRef : undefined
                                 }
+                                unsavedEdit={
+                                  editingWorkout && !viewedWorkout ? unsavedEditRef : undefined
+                                }
+                                saveNote={
+                                  trainJoinWaiting && editingWorkout && !viewedWorkout
+                                    ? trainJoinWaits(trainTogether.session, editingWorkoutSaving)
+                                    : undefined
+                                }
                                 trainTogether={
                                   !editingWorkout && !viewedWorkout ? trainTogether : undefined
                                 }
@@ -3377,11 +3765,14 @@ function AppContent() {
                 workouts={shownWorkouts}
                 homeReads={homeReadsView}
                 syncingWorkoutIds={syncingWorkoutIds}
+                deletingWorkoutId={deletingWorkoutId}
                 categoryColors={workoutTypeColors}
                 measurements={measurements}
                 exercises={exercises}
                 onEdit={editWorkout}
                 onResume={resumeWorkout}
+                onRepeat={startTemplate}
+                startingWorkoutId={startingWorkoutId}
                 onDelete={deleteWorkout}
                 personalRecords={personalRecords}
                 onDataChange={refreshAfterMutation}
@@ -3404,6 +3795,8 @@ function AppContent() {
                 rootRequest={tabRootRequest}
                 initialMovementId={historyMovementId}
                 weekStartDay={weekStartDayFrom(dashboard?.weekly_sets?.week_start)}
+                cardioTotal={shownDashboard?.total_cardio_sessions ?? null}
+                cardioDates={shownDashboard?.cardio_dates_without_workout}
                 heatmap={shownDashboard?.heatmap ?? []}
                 trainingSplit={shownDashboard?.training_split ?? null}
                 historySummary={shownDashboard?.history ?? null}
@@ -3413,7 +3806,7 @@ function AppContent() {
                 activeWorkoutDate={activeWorkoutDate}
                 onResumeWorkout={() => setTab('log')}
                 onStartWorkout={startOnDay}
-                onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
+                onReplaceActiveWorkout={replaceOnDay}
                 onEditSplit={editActiveSplit}
                 cardioTrendRequest={cardioTrendRequest}
               />
@@ -3421,12 +3814,21 @@ function AppContent() {
           )}
           {!stillOpening && tab === 'split' && (
             <TrainingSplitEditor
+              key={splitDestination.opened}
               initialRoutineId={splitDestination.routineId}
               editActive={splitDestination.edit}
-              onEditedActive={(message) => {
+              leaveGuard={splitEditGuardRef}
+              saveHold={splitSaveHoldRef}
+              draft={splitDestination.draft}
+              onSaveLost={offerSplitDraft}
+              onChanged={(id) =>
+                setLostSplit((lost) => (lost && lost.splitId === id ? null : lost))
+              }
+              onEditedActive={(message, next) => {
                 if (message) showToast(message);
+                if (next) next();
                 // A save that finishes after moving on leaves the screen now open alone.
-                if (currentTabRef.current === 'split') navigateBack();
+                else if (currentTabRef.current === 'split') navigateBack();
               }}
               onSaved={async () => {
                 await refreshData({ silent: true, activityLabel: null });
@@ -3499,6 +3901,7 @@ function AppContent() {
                 key={user.id}
                 onOpenSplits={openSplits}
                 dataRevision={dataRevision}
+                workouts={loading ? null : workouts}
                 active={tab === 'profile'}
                 openCollection={collectionToOpen}
                 onCollectionClosed={() => setCollectionToOpen(null)}
@@ -3604,7 +4007,7 @@ function AppContent() {
             onJoin={async (token) => {
               const joined = await trainTogether.join(token);
               if (!joined || !trainMountedRef.current) return;
-              completeTrainJoin(joined);
+              completeTrainJoin(joined, token);
             }}
             onLeave={leaveTrainSession}
             onCancelInvite={trainTogether.cancelInvite}

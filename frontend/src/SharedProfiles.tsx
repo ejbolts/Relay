@@ -22,6 +22,7 @@ import { SharedCollectionDialog } from './SharedCollectionDialog';
 import type { CollectionTab } from './ProfileBorderPicker';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { useCopyAccountId } from './useCopyAccountId';
+import { useMenuOnScreen } from './useMenuOnScreen';
 import { ProfileIdentity } from './ProfileIdentity';
 import { SexMark } from './SexMark';
 import { SharedBodySizesCard } from './SharedBodySizesCard';
@@ -46,6 +47,7 @@ import { splitCalendarDays } from './trainingSplit';
 import { builtinTypeColors, calendarLegendTypes } from './workoutTypes';
 import { entriesInMonths } from './calendarRange';
 import { ImportedShare, TrainingTimeCard } from './TrainingTimeStats';
+import { useBackLayer } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { RoutinePanel } from './RoutinePanel';
 import { HeadToHeadCard } from './LiftComparison';
@@ -250,6 +252,8 @@ function ProfileFriendControl({
     onFailed: () => setError('Could not remove this friend. You are still friends.'),
   });
 
+  useMenuOnScreen(menu, open);
+
   useEffect(() => {
     if (!open) return;
     menu.current?.querySelector<HTMLButtonElement>('button')?.focus();
@@ -269,6 +273,7 @@ function ProfileFriendControl({
       document.removeEventListener('keydown', escape);
     };
   }, [open]);
+  useBackLayer(open, () => setOpen(false), trigger);
 
   if (profile.is_you) return null;
   const status = removal.pending ? 'none' : profile.friend_status;
@@ -375,7 +380,7 @@ function ProfileFriendControl({
             )}
           </button>
           {open && (
-            <div ref={menu} id={menuId} className="profile-follow-menu" role="menu">
+            <div ref={menu} id={menuId} className="app-menu profile-follow-menu" role="menu">
               {since && <p>{since}</p>}
               <button
                 type="button"
@@ -395,6 +400,7 @@ function ProfileFriendControl({
                 <button
                   type="button"
                   role="menuitem"
+                  className="is-danger"
                   disabled={busy}
                   onClick={() => {
                     setOpen(false);
@@ -408,13 +414,20 @@ function ProfileFriendControl({
                 </button>
               )}
               {status === 'outgoing' && (
-                <button type="button" role="menuitem" disabled={busy} onClick={() => void remove()}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="is-danger"
+                  disabled={busy}
+                  onClick={() => void remove()}
+                >
                   Cancel request
                 </button>
               )}
               <button
                 type="button"
                 role="menuitem"
+                className="is-danger"
                 disabled={busy}
                 onClick={() => {
                   setOpen(false);
@@ -501,7 +514,11 @@ function FriendRow({
         aria-label={onOpen ? `Open ${person.display_name}'s profile` : undefined}
         onClick={onOpen}
       >
-        <ProfileAvatar className="shared-profile-avatar small" user={avatarUser(person)} />
+        <ProfileAvatar
+          className="shared-profile-avatar small"
+          size={2.4}
+          user={avatarUser(person)}
+        />
         <span className="shared-connection-copy">
           <strong>{person.display_name}</strong>
           {detail && <small>{detail}</small>}
@@ -1306,7 +1323,7 @@ export function SharedProfileScreen({
   preloadReady?: boolean;
   ownProfile?: Pick<
     ComponentProps<typeof ProfileIdentity>,
-    'user' | 'onSaved' | 'openCollection' | 'onCollectionClosed'
+    'user' | 'workouts' | 'onSaved' | 'openCollection' | 'onCollectionClosed'
   >;
   /** Opened from a friend QR code or invite link. */
   invite?: boolean;
@@ -1640,7 +1657,8 @@ export function SharedProfileScreen({
 
   const ownIdentity =
     ownProfile?.user.id === profileId ? (
-      <ProfileIdentity {...ownProfile} onChooseSharing={onChooseSharing}>
+      // The key keeps it, and a Collection or editor opened in it, when the profile loads.
+      <ProfileIdentity key="identity" {...ownProfile} onChooseSharing={onChooseSharing}>
         {profile?.is_you && <ProfileStats profile={profile} />}
       </ProfileIdentity>
     ) : null;
@@ -1738,6 +1756,7 @@ export function SharedProfileScreen({
             ) : (
               <ProfileAvatar
                 className="profile-avatar"
+                size={4.5}
                 user={avatarUser(profile)}
                 viewable
                 animated
@@ -1753,7 +1772,9 @@ export function SharedProfileScreen({
               </strong>
               {memberSince && (
                 <span className="shared-status-chips profile-joined">
-                  <small>Joined {memberSince}</small>
+                  <small>
+                    Joined <span className="whole-part">{memberSince}</span>
+                  </small>
                 </span>
               )}
               <ProfileFriendControl

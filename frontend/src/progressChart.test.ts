@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { personalBestProgressPoint, progressPointsForChart } from './progressChart';
+import { lowerIsBetter, personalBestProgressPoint, progressPointsForChart } from './progressChart';
 import type { ProgressPoint } from './types';
 
 function point(workout_date: string, estimated_1rm: number): ProgressPoint {
@@ -50,5 +50,19 @@ describe('exercise progress chart points', () => {
 
     expect(personalBestProgressPoint(points, 'best_weight_kg')?.workout_date).toBe('2026-08-19');
     expect(personalBestProgressPoint(points, 'estimated_1rm')?.workout_date).toBe('2026-09-20');
+  });
+
+  it('reads less weight as better only for the weight of an assisted lift', () => {
+    const assisted = { name: 'Assisted Pull-up', equipment: 'Machine' };
+    expect(lowerIsBetter(assisted, 'best_weight_kg')).toBe(true);
+    // Its estimate is of the body less the help, so there more is better.
+    expect(lowerIsBetter(assisted, 'estimated_1rm')).toBe(false);
+    expect(lowerIsBetter({ name: 'Pull-up', equipment: 'Bodyweight' }, 'best_weight_kg')).toBe(
+      false,
+    );
+    const points = [point('2026-08-19', 40), point('2026-09-01', 20), point('2026-09-20', 55)];
+    expect(personalBestProgressPoint(points, 'best_weight_kg', true)?.workout_date).toBe(
+      '2026-09-01',
+    );
   });
 });

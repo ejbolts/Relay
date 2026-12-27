@@ -5,12 +5,17 @@ import { act } from 'react';
  * own reaction to it flushed. jsdom moves through history on a later task, and on a busy machine
  * that task can take longer than any fixed wait, so tests wait for the event itself.
  */
-export async function browserBack(): Promise<void> {
+export const browserBack = (): Promise<void> => travel(() => window.history.back());
+
+/** The same for the browser's Forward. */
+export const browserForward = (): Promise<void> => travel(() => window.history.forward());
+
+async function travel(press: () => void): Promise<void> {
   await act(async () => {
     const moved = new Promise<void>((resolve) =>
       window.addEventListener('popstate', () => resolve(), { once: true }),
     );
-    window.history.back();
+    press();
     await moved;
   });
 }
