@@ -1,8 +1,13 @@
 import { cardioRecordLabel } from './cardioRecords';
 import type { PersonalRecord } from './types';
 import { shortDate } from './trainingSummary';
-import { formatWeight, type WeightUnit } from './weightUnits';
-import type { WeeklyCardioReview, WeeklyZoneReview } from './weeklyReview';
+import { formatWeight, weightFromKg, type WeightUnit } from './weightUnits';
+import type {
+  WeeklyBodyReview,
+  WeeklyCardioReview,
+  WeeklyReview,
+  WeeklyZoneReview,
+} from './weeklyReview';
 
 // How the weekly review words and marks its figures, shared by the web's popup and the app's.
 
@@ -24,8 +29,8 @@ export const reviewNumber = (value: number) => Number(value.toFixed(1)).toLocale
 
 export interface ReviewDelta {
   direction: 'up' | 'down' | 'same';
-  /** Whether the change is good, bad or neither. */
-  tone: 'good' | 'bad' | 'neutral';
+  /** A change the good way is good; the other way is neutral, never bad. */
+  tone: 'good' | 'neutral';
   /** "+3", "−1.5 kg" or "±0". */
   text: string;
   /** What a screen reader says: "up 3 on the week before". */
@@ -34,7 +39,8 @@ export interface ReviewDelta {
 
 /**
  * A change against the week before, or null when the week before isn't known. `better` marks
- * which direction is good, if either is.
+ * which direction is good, if either is. The other one is only a change: a lighter week can be
+ * a rest, an illness or a holiday, so it is never marked as bad.
  */
 export function reviewDelta(
   change: number | null,
@@ -51,7 +57,7 @@ export function reviewDelta(
   if (change === null) return null;
   const size = Math.abs(change) < 0.05 ? 0 : change;
   const direction = size > 0 ? 'up' : size < 0 ? 'down' : 'same';
-  const tone = direction === 'same' || !better ? 'neutral' : direction === better ? 'good' : 'bad';
+  const tone = direction === better ? 'good' : 'neutral';
   const amount = format(Math.abs(size));
   return {
     direction,
@@ -62,6 +68,18 @@ export function reviewDelta(
         ? 'same as the week before'
         : `${direction} ${amount}${unit} on the week before`,
   };
+}
+
+/** The body weight average's change: good only when it went towards the weight goal. */
+export function reviewBodyDelta(body: WeeklyBodyReview, unit: WeightUnit): ReviewDelta | null {
+  if (body.averageKg === null || body.previousAverageKg === null) return null;
+  const change = weightFromKg(body.averageKg - body.previousAverageKg, unit);
+  const delta = reviewDelta(change, {
+    format: (value) => value.toFixed(1),
+    unit: ` ${unit}`,
+    better: !body.towardsGoal ? null : change > 0 ? 'up' : 'down',
+  });
+  return delta?.tone === 'good' ? { ...delta, label: `${delta.label}, towards your goal` } : delta;
 }
 
 const RECORD_LABELS: Partial<Record<PersonalRecord['record_type'], string>> = {
@@ -89,6 +107,21 @@ export function reviewRecordDetail(
         ? `at ${formatWeight(record.bodyweight_kg, weightUnit)} BW`
         : null,
   };
+}
+
+/**
+ * The line under the dates of a week planned as a deload, or null in any other week. It says the
+ * week was lighter only when it was: a deload can follow a week off.
+ */
+export function reviewDeloadText({
+  deload,
+  training,
+  previousTraining,
+}: Pick<WeeklyReview, 'deload' | 'training' | 'previousTraining'>): string | null {
+  if (!deload) return null;
+  const lighter =
+    training.sets < previousTraining.sets && training.volumeKg < previousTraining.volumeKg;
+  return lighter ? 'Deload week. Lighter on purpose.' : 'Deload week.';
 }
 
 /** The review's line when a week has nothing in it. */
