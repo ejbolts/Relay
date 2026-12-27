@@ -21,6 +21,16 @@ import {
 } from './workoutDraft';
 import { clearWorkoutCache } from './workoutCache';
 import {
+  noteUnansweredDraftSave,
+  readUnansweredDraftSaves,
+  savedCopyInDoubt,
+} from './unansweredDraftSaves';
+import { forgetPendingComments, readPendingComments } from './pendingCommentQueue';
+import { writeStoredRestTimer } from './liveRestTimer';
+import { BODY_MEASUREMENT_QUEUE_KEY } from './bodyMeasurementQueue';
+import { forgetAccountData } from './heldAccountData';
+import { PENDING_REACTIONS_KEY } from './pendingReactionQueue';
+import {
   clearBodyMeasurementQueue,
   hasQueuedBodyMeasurements,
   holdBodyMeasurementQueue,
@@ -34,6 +44,7 @@ import {
 } from './pendingReactions';
 import {
   clearFinishedWorkouts,
+  forgetFinishedWorkouts,
   holdFinishedWorkouts,
   keepFinishedWorkoutsFor,
   readFinishedWorkouts,
@@ -73,7 +84,8 @@ export function hasLocalWorkout(storage: CleanupStorage | null): boolean {
 
 /**
  * True when this device holds workout changes the server has not confirmed: a finished workout
- * waiting to save, or a live workout that differs from the last copy the server acknowledged.
+ * waiting to save, a live workout that differs from the last copy the server acknowledged, or one
+ * changed back to that copy after a save that got no answer and may have replaced it there.
  */
 export function hasUnsyncedWorkout(
   storage: CleanupStorage | null = browserAccountStorage(),
@@ -89,16 +101,23 @@ export function hasUnsyncedWorkout(
     const acknowledged = saved?.base?.draft;
     return (
       draftSignature(isActiveWorkoutDraft(acknowledged) ? acknowledged : null) !==
-      draftSignature(draft)
+        draftSignature(draft) || savedCopyInDoubt(draft, readUnansweredDraftSaves(storage))
     );
   } catch {
     return true;
   }
 }
 
+/** True when a comment by the account signed in here waits to be sent. */
+function hasPendingComments(storage: CleanupStorage | null): boolean {
+  const account = endedSessionAccount(storage);
+  return Boolean(storage && account && readPendingComments(storage, account.id).length);
+}
+
 /**
  * True when this device holds anything the server has not confirmed: workout changes, body
- * check-ins or reactions. Signing out keeps them for the same account's next sign-in here.
+ * check-ins, reactions or comments. Signing out keeps them for the same account's next sign-in
+ * here.
  */
 export function hasUnsentChanges(
   storage: CleanupStorage | null = browserAccountStorage(),
@@ -106,7 +125,8 @@ export function hasUnsentChanges(
   return (
     hasUnsyncedWorkout(storage) ||
     hasQueuedBodyMeasurements(storage) ||
-    hasPendingReactions(storage)
+    hasPendingReactions(storage) ||
+    hasPendingComments(storage)
   );
 }
 
@@ -120,7 +140,8 @@ export function hasUnsentChanges(
  * have not reached the server yet, and the live workout with the server copy it was last synced
  * against. They sync after the same account signs in again. If a different account signs in
  * first, the finished workouts, check-ins and reactions are set aside for their own account
- * (`reconcileSignedInUser`) and the live workout is discarded.
+ * (`reconcileSignedInUser`) and the live workout is discarded. Waiting comments each carry their
+ * account, so they stay without any of this and send only from it.
  */
 export async function clearUserDeviceData(
   deps: CleanupDeps = browserDeps(),
@@ -140,13 +161,14 @@ export async function clearUserDeviceData(
     }
     if (!keepDraft) clearActiveWorkoutDraft(storage);
     clearActiveWorkoutReminderKey(storage);
+    // First, so another tab ending the same session always finds one of the two.
+    rememberSignedOutAccount(owner, storage);
     try {
       storage.removeItem(LAST_USER_KEY);
       if (!keepDraft) storage.removeItem(ACTIVE_WORKOUT_SYNC_KEY);
     } catch {
       // Ignore unavailable storage.
     }
-    rememberSignedOutAccount(owner, storage);
   }
   await deps.clearCache();
 }
@@ -237,10 +259,43 @@ export function restartApp(): void {
   window.location.reload();
 }
 
-/** After the server deleted the account: drop the browser push subscription and local data. */
+/**
+ * Removes what signing out leaves for an account's next sign-in here, for one that won't have any:
+ * its waiting comments, check-ins, reactions and finished workouts, also those set aside while
+ * another account used this device, the notes of its unanswered workout saves, and every entry
+ * kept under its id, such as its last finished workout, tips and guides. Other accounts'
+ * entries and this device's own settings stay.
+ */
+function forgetAccount(id: string, storage: CleanupStorage | null): void {
+  if (!storage) return;
+  try {
+    forgetPendingComments(storage, id);
+    forgetAccountData(storage, BODY_MEASUREMENT_QUEUE_KEY, id);
+    forgetAccountData(storage, PENDING_REACTIONS_KEY, id);
+    forgetFinishedWorkouts(id, storage);
+    if (readUnansweredDraftSaves(storage)?.userId === id)
+      noteUnansweredDraftSave(id, null, storage);
+    for (const key of Object.keys(storage))
+      if (key.split(':').includes(encodeURIComponent(id))) storage.removeItem(key);
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
+/**
+ * After the server deleted the account: drop the browser push subscription and everything Relay
+ * stored for it on this device. Nothing of it can be sent any more.
+ */
 export async function clearAfterAccountDeletion(
+  id: string,
   deps: Pick<SignOutDeps, 'releasePush' | 'storage' | 'clearCache'> = browserSignOutDeps(),
 ): Promise<void> {
+  const known = endedSessionAccount(deps.storage);
+  forgetAccount(id, deps.storage);
+  // Another account may have used this device before the answer arrived.
+  if (!known || known.id === id) {
+    if (deps.storage) writeStoredRestTimer(null, deps.storage);
+    await clearUserDeviceData(deps);
+  }
   await withTimeout(deps.releasePush(), 4000);
-  await clearUserDeviceData(deps);
 }
