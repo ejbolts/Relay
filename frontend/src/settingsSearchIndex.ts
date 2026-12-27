@@ -228,9 +228,9 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
   },
   {
     id: 'name',
-    title: 'Change display name',
+    title: 'Change profile name',
     page: 'profile',
-    keywords: 'profile name edit',
+    keywords: 'display name edit',
     selector: '.profile-identity input[autocomplete="name"]',
     editProfile: true,
   },

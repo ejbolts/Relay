@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { usePanelShown } from './panelShown';
 import { whenIdle } from './webPrefetch';
 import { Icon } from './Icon';
@@ -8,6 +8,7 @@ import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
 import { ExerciseAddMenu, type ExerciseAddAction } from './ExerciseAddMenu';
 import { isCardioSummary } from './cardioLibrary';
 import { exerciseInitials } from './exerciseInitials';
+import { formatLastDoneDay } from './exerciseLastDone';
 import { PaginationControls } from './PaginationControls';
 import { PopupDialog } from './PopupDialog';
 import {
@@ -45,6 +46,16 @@ function savePageSize(size: number) {
     // The choice still applies until the list is closed.
   }
 }
+/**
+ * Short parts stay whole, so "Mid / Upper Back · Cable" breaks only after its dot. A longer one,
+ * such as typed equipment, may break at its spaces, so that it never has to break inside a word.
+ */
+function groupAndEquipment(...parts: (string | null)[]) {
+  return parts
+    .filter((part): part is string => Boolean(part))
+    .map((part) => (part.length > 16 ? part : part.replaceAll(' ', '\u00a0')))
+    .join('\u00a0· ');
+}
 /** Lifts chart their estimated 1RM; cardio rows chart minutes. */
 function Sparkline({ summary }: { summary: ExerciseLibrarySummary | undefined }) {
   const cardio = isCardioSummary(summary);
@@ -52,7 +63,7 @@ function Sparkline({ summary }: { summary: ExerciseLibrarySummary | undefined })
     ? summary.minutes_trend
     : (summary?.trend.map((p) => p.estimated_1rm) ?? []);
   const change = (cardio ? summary.minutes_change : summary?.change_kg) ?? 0;
-  if (values.length < 2) return <span className="exercise-list-spark" aria-hidden="true" />;
+  if (values.length < 2) return null;
   const minimum = Math.min(...values),
     span = Math.max(...values) - minimum || 1;
   const points = values
@@ -80,6 +91,7 @@ function Sparkline({ summary }: { summary: ExerciseLibrarySummary | undefined })
 
 export function ExerciseLibraryList({
   exercises,
+  exercisesProblem,
   library,
   onOpen,
   onIntent,
@@ -88,6 +100,8 @@ export function ExerciseLibraryList({
   onMerge,
 }: {
   exercises: Exercise[];
+  /** Says that the exercises are missing, while they are; cardio is still listed. */
+  exercisesProblem?: ReactNode;
   library: ExerciseLibraryState;
   onOpen: (id: string) => void;
   onIntent?: (id: string) => void;
@@ -115,6 +129,8 @@ export function ExerciseLibraryList({
       ? 'current'
       : blocks.block.id
     : 'all';
+  // Summaries cover the chosen block only, so an exercise without one may be trained outside it.
+  const untrainedLabel = blocks.block ? 'Not\u00a0in\u00a0this\u00a0block' : 'Not trained';
   const { summaries, loading, error, retry } = library;
   const input = useRef<HTMLInputElement>(null);
   const optionsButton = useRef<HTMLButtonElement>(null);
@@ -177,45 +193,35 @@ export function ExerciseLibraryList({
             <span className={`exercise-list-icon${cardio ? ' cardio' : ''}`} aria-hidden="true">
               {exerciseInitials(exercise.name)}
             </span>
-            <div className="exercise-list-copy">
-              <div className="exercise-list-name">
-                <button
-                  type="button"
-                  className="exercise-list-open"
-                  data-exercise-id={exercise.id}
-                  onMouseEnter={() => actions.current.onIntent?.(exercise.id)}
-                  onPointerDown={() => actions.current.onIntent?.(exercise.id)}
-                  onFocus={() => actions.current.onIntent?.(exercise.id)}
-                  onClick={() => actions.current.onOpen(exercise.id)}
-                >
-                  <strong>{exercise.name}</strong>
-                </button>
-              </div>
-              <small>
-                {[
-                  cardio ? 'Cardio' : exercise.muscle_group,
-                  exercise.equipment,
-                  summary
-                    ? new Date(`${summary.last_date}T12:00:00`).toLocaleDateString(undefined, {
-                        day: 'numeric',
-                        month: 'short',
-                      })
-                    : loading || error
-                      ? null
-                      : 'Not trained',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </small>
+            <div className="exercise-list-name">
+              <button
+                type="button"
+                className="exercise-list-open"
+                data-exercise-id={exercise.id}
+                onMouseEnter={() => actions.current.onIntent?.(exercise.id)}
+                onPointerDown={() => actions.current.onIntent?.(exercise.id)}
+                onFocus={() => actions.current.onIntent?.(exercise.id)}
+                onClick={() => actions.current.onOpen(exercise.id)}
+              >
+                <strong>{exercise.name}</strong>
+              </button>
+              {!cardio && <ExerciseMuscleHelp exercise={exercise} />}
             </div>
-            {cardio ? <span aria-hidden="true" /> : <ExerciseMuscleHelp exercise={exercise} />}
             <Sparkline summary={summary} />
-            <span className="exercise-list-value">
-              {summary?.latest_estimated_1rm != null && (
-                <small className="exercise-list-metric">
-                  <abbr title="Estimated one-rep max">e1RM</abbr>
-                </small>
+            <small className="exercise-list-meta">
+              {groupAndEquipment(
+                cardio ? 'Cardio' : exercise.muscle_group,
+                exercise.equipment,
+                summary || loading || error ? null : untrainedLabel,
               )}
+              {summary && <span>{formatLastDoneDay(summary.last_date, localDate())}</span>}
+            </small>
+            {summary?.latest_estimated_1rm != null && (
+              <small className="exercise-list-metric">
+                <abbr title="Estimated one-rep max">e1RM</abbr>
+              </small>
+            )}
+            <span className="exercise-list-value">
               <b title={summary?.normalised ? 'In your reference machine’s weights' : undefined}>
                 {minutes ? (
                   <>
@@ -243,7 +249,7 @@ export function ExerciseLibraryList({
           </li>
         );
       }),
-    [pageItems, byId, loading, error, weightUnit],
+    [pageItems, byId, loading, error, untrainedLabel, weightUnit],
   );
   return (
     <section className="exercise-list-library" aria-label="Exercise library">
@@ -279,12 +285,13 @@ export function ExerciseLibraryList({
           ref={optionsButton}
           type="button"
           className="exercise-list-options"
+          // A chosen block is announced by its chip below, so the dot adds no words for it.
           aria-label={
             equipment ? 'Exercise list options, equipment filtered' : 'Exercise list options'
           }
           aria-haspopup="dialog"
           aria-expanded={optionsOpen}
-          data-active={equipment ? '' : undefined}
+          data-active={equipment || blocks.block ? '' : undefined}
           onClick={() => setOptionsOpen(true)}
         >
           <Icon name="filter" />
@@ -329,6 +336,23 @@ export function ExerciseLibraryList({
           </button>
         )}
         <div className="exercise-muscle-filters" role="group" aria-label="Muscle group">
+          {blocks.block && (
+            <button
+              type="button"
+              aria-label={`Showing ${blocks.block.name} only. Show all time.`}
+              aria-pressed="true"
+              disabled={blocks.loading}
+              onClick={(event) => {
+                // The chip goes away, so its place in the row passes to the next one.
+                (event.currentTarget.nextElementSibling as HTMLElement | null)?.focus({
+                  preventScroll: true,
+                });
+                blocks.select('all');
+              }}
+            >
+              {blockScope === 'current' ? 'This block' : 'Past block'}
+            </button>
+          )}
           {['All', ...muscles].map((name) => (
             <button
               type="button"
@@ -456,12 +480,13 @@ export function ExerciseLibraryList({
           onNotice={toast.show}
         />
       )}
-      {loading && summaries === null && (
+      {exercisesProblem}
+      {loading && summaries === null && !exercisesProblem && (
         <p className="exercise-list-status" role="status">
           Loading trends…
         </p>
       )}
-      {error && (
+      {error && !exercisesProblem && (
         <div className="exercise-progress-error" role="alert">
           Could not load exercise trends.{' '}
           <button type="button" className="pulse-button link small" onClick={retry}>
@@ -469,7 +494,7 @@ export function ExerciseLibraryList({
           </button>
         </div>
       )}
-      {!list.length && (
+      {!list.length && !exercisesProblem && (
         <p className="exercise-list-status" role="status">
           {exercises.length ? 'No exercises match your search and filters.' : 'No exercises yet.'}
         </p>

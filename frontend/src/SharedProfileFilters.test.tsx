@@ -6,11 +6,13 @@ import { api } from './api';
 import { SharedProfileScreen } from './SharedProfiles';
 import { consistencyWeeks } from './consistencyWeeks';
 import { clearSharedProfileCache, prefetchSharedProfile } from './sharedProfileCache';
+import { closeTopOverlay } from './overlayBack';
 import { addDays } from './trainingSummary';
 import { GOAL_UNDO_MS } from './useGoalRemoval';
 import { localDate } from './utils';
 import type { SharedProfile, SharedWorkoutPage, TrackedWorkout, User } from './types';
 import { importedTime } from './utils';
+import { WEEK_STREAK_RULE } from './weekStreak';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 
 const profile: SharedProfile = {
@@ -32,6 +34,7 @@ const profile: SharedProfile = {
   cardio_sessions: null,
   consistency: {
     current_streak: 2,
+    week_streak: { weeks: 9, best: 14, this_week: true },
     training_days: 23,
     workout_types: DEFAULT_WORKOUT_TYPES.map((type) =>
       type.id === 'push' ? { ...type, color: '#abcdef' } : type,
@@ -241,6 +244,53 @@ describe('shared profile friend control', () => {
     }
   });
 
+  it('moves the menu left as far as it must to stay on the screen', async () => {
+    let start = 271;
+    let resized = () => {};
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe(element: Element) {
+          observed.push(element);
+        }
+        disconnect() {}
+      },
+    );
+    const menuWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(271);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      // Like the browser with reduced motion, the menu never reports the place it was just given.
+      return new DOMRect(this.role === 'menu' ? -500 : start, 200, 36, 36);
+    });
+    const width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390);
+    const left = () => container.querySelector<HTMLElement>('[role="menu"]')!.style.left;
+    await act(async () => button('Friends').click());
+    expect(left()).toBe('-164px');
+    expect(observed).toContain(container.querySelector('.profile-summary-main'));
+    expect(observed).toContain(container.querySelector('[role="menu"]'));
+    // Turned on its side, the screen has room for the menu under its button.
+    width.mockReturnValue(844);
+    resized();
+    expect(left()).toBe('');
+    // Turned back, the button reaches its own place in more than one step.
+    width.mockReturnValue(320);
+    start = 109;
+    resized();
+    expect(left()).toBe('-72px');
+    start = 252;
+    resized();
+    expect(left()).toBe('-215px');
+    // With large text the menu's own width is the last to settle.
+    menuWidth.mockReturnValue(296);
+    resized();
+    expect(left()).toBe('-240px');
+  });
+
   it('copies the account UUID from the menu, which then closes', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
@@ -302,6 +352,15 @@ describe('shared profile friend control', () => {
     expect(unblock).toHaveBeenCalledExactlyOnceWith('friend');
     expect(container.textContent).not.toContain('You blocked Sample Friend');
     expect(button('Add friend')).toBeTruthy();
+  });
+
+  it('closes the friend menu on Back and stays on the profile', async () => {
+    await renderProfile();
+    await act(async () => button('Friends').click());
+    expect(container.querySelector('.profile-follow-menu')).not.toBeNull();
+    await act(async () => closeTopOverlay());
+    expect(container.querySelector('.profile-follow-menu')).toBeNull();
+    expect(document.activeElement).toBe(button('Friends'));
   });
 
   it('accepts or declines a friend request from a friends-only profile', async () => {
@@ -942,6 +1001,19 @@ it('switches Time trained between all time, selected by default, and the past ye
   expect(card.textContent).toContain('4h 33min');
 });
 
+it('keeps a longer earlier streak in sight, and explains the streak on your own profile', async () => {
+  const stats = () => container.querySelector('.consistency-stats')!;
+  const help = () => stats().querySelector<HTMLButtonElement>('[aria-label="About weekly streak"]');
+  expect(stats().textContent).toContain('Streak9 weeksBest 14');
+  expect(help()).toBeNull();
+
+  vi.mocked(api.sharing.profile).mockResolvedValue({ ...profile, id: 'me', is_you: true });
+  await renderProfile('me');
+  expect(stats().textContent).toContain('9 weeksBest 14');
+  await act(async () => help()!.click());
+  expect(document.querySelector('.help-popup-dialog')?.textContent).toContain(WEEK_STREAK_RULE);
+});
+
 it('hides the Time trained range when the server sends only lifetime totals', async () => {
   vi.mocked(api.sharing.profile).mockResolvedValue({
     ...profile,
@@ -968,7 +1040,7 @@ it('shows lifetime time separately from history filters, with no reaction contro
 it('shows the viewed account calendar, toggles its legend and selects a day without truncating stats', async () => {
   const card = container.querySelector('.calendar-panel')!;
   expect(card.textContent).toContain('Consistency');
-  expect(card.querySelector('.consistency-stats')?.textContent).toContain('2 days');
+  expect(card.querySelector('.consistency-stats')?.textContent).toContain('Streak9 weeks');
   expect(card.querySelector('.consistency-stats')?.textContent).toContain('23');
   // Averaged over the weeks since the member's first workout, up to twelve.
   expect(card.querySelector('.consistency-stats')?.textContent).toContain(

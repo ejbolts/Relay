@@ -1,4 +1,5 @@
 import type { BodyTrendStatistic } from './bodyTrend';
+import type { Sex } from './types';
 import { formatWeight, formatWeightNumber, weightFromKg, type WeightUnit } from './weightUnits';
 
 export type BodyHistoryPeriod = 'week' | 'month';
@@ -134,24 +135,117 @@ export function bodyGoalOn<G extends BodyHistoryGoal>(goals: G[], date: string):
   return current;
 }
 
+/**
+ * The lowest weight a loss is praised at, by a colour or in words. Relay knows no heights, so these
+ * are where a healthy weight ends (a BMI of 18.5) for a man of 1.80 m and a woman of 1.64 m.
+ * Without a set sex the higher one counts: saying nothing is the safer mistake.
+ */
+const LOWEST_PRAISED_KG: Record<Sex, number> = { male: 60, female: 50 };
+
+/** Whether a weight is too low to praise a loss that ends there, whatever the goal. */
+function tooLightToPraise(weightKg: number, sex: Sex | null | undefined): boolean {
+  return weightKg < LOWEST_PRAISED_KG[sex ?? 'male'];
+}
+
+/** A check-in as the rules read it: its day and its weight. */
+export interface WeighIn {
+  measurement_date: string;
+  weight_kg: number;
+}
+
+/** Days since 1970 of a calendar date such as "2026-12-24". */
+const dayNumber = (date: string) => Date.parse(date) / 864e5;
+/** Further below its target than this, a weight is no longer about the goal. */
+const FAR_PAST_RATIO = 0.03;
+/**
+ * The fastest loss that is praised: 1% a week, about where advice on losing weight safely ends, on
+ * top of what water moves within days. Losing 2% a week goes unpraised from the third week on.
+ */
+const WATER_RATIO = 0.025;
+const PRAISED_LOSS_PER_WEEK = 0.01;
+
+/**
+ * Whether a loss may be praised, in words or by a colour: not when the weight is a low one
+ * (whatever the target), when it is far past the target, or when it was lost fast. A maintenance
+ * range ends where it ends: `changeAgainstGoal` never calls a loss that falls below it good.
+ */
+export function safeLoss(
+  goal: BodyHistoryGoal,
+  weighIn: WeighIn,
+  history: readonly WeighIn[],
+  sex: Sex | null | undefined,
+): boolean {
+  const { measurement_date: day, weight_kg: kg } = weighIn;
+  if (tooLightToPraise(kg, sex)) return false;
+  const lowest = goal.target_weight_kg * (1 - FAR_PAST_RATIO);
+  if (bodyGoalKind(goal) !== 'maintain' && kg < lowest) return false;
+  const today = dayNumber(day);
+  const slowSince = (date: string, weightKg: number) => {
+    const lost = 1 - kg / weightKg;
+    return lost <= WATER_RATIO + PRAISED_LOSS_PER_WEEK * ((today - dayNumber(date)) / 7);
+  };
+  // Most check-ins weigh too little to matter, so their dates are not read: a long history has
+  // every row checked against all the rows before it.
+  const heavy = kg / (1 - WATER_RATIO);
+  return (
+    slowSince(goal.start_date, goal.start_weight_kg) &&
+    history.every(
+      (item) =>
+        item.weight_kg <= heavy ||
+        item.measurement_date >= day ||
+        slowSince(item.measurement_date, item.weight_kg),
+    )
+  );
+}
+
+/**
+ * How a change of weight sits with the goal: the one rule behind every green weight change, in
+ * Body's history, on Home and in the weekly review. Losing or gaining more after a loss or gain
+ * goal has been reached is neither for nor against it, nor is a loss that is not a safe one.
+ * `history` is what a fast loss is measured against; only check-ins before this one count.
+ */
 function changeStatus(
   goal: BodyHistoryGoal | null,
-  direction: 'up' | 'down',
+  current: WeighIn,
+  previousKg: number,
+  history: readonly WeighIn[],
+  sex: Sex | null | undefined,
+): BodyHistoryWeightChange['status'] {
+  const status = changeAgainstGoal(goal, current.weight_kg, previousKg);
+  if (!goal || status !== 'favorable' || current.weight_kg > previousKg) return status;
+  return safeLoss(goal, current, history, sex) ? status : 'neutral';
+}
+
+function changeAgainstGoal(
+  goal: BodyHistoryGoal | null,
   current: number,
   previous: number,
 ): BodyHistoryWeightChange['status'] {
-  if (!goal) return 'neutral';
+  const direction = weightDirection(current, previous);
+  if (!goal || !direction) return 'neutral';
   const kind = bodyGoalKind(goal);
   if (kind !== 'maintain') {
+    if (weightGoalReached(goal, previous) && weightGoalReached(goal, current)) return 'neutral';
     return direction === (kind === 'loss' ? 'down' : 'up') ? 'favorable' : 'unfavorable';
   }
-  const range = maintenanceRange(goal);
-  const distanceFromGoal = (weight: number) =>
-    range
-      ? Math.max(range[0] - weight, 0, weight - range[1])
-      : Math.abs(weight - goal.target_weight_kg);
+  const [low, high] = maintenanceRange(goal) ?? [goal.target_weight_kg, goal.target_weight_kg];
+  const distanceFromGoal = (weight: number) => Math.max(low - weight, 0, weight - high);
   const distance = weightDirection(distanceFromGoal(current), distanceFromGoal(previous));
-  return distance === 'down' ? 'favorable' : distance === 'up' ? 'unfavorable' : 'neutral';
+  // Falling out on the other side of the range is not a way back into it, however near it ends.
+  const crossed = (previous > high && current < low) || (previous < low && current > high);
+  if (distance === 'down') return crossed ? 'neutral' : 'favorable';
+  return distance === 'up' ? 'unfavorable' : 'neutral';
+}
+
+/** Whether a change of weight went towards the goal, by the rule above. */
+export function movedTowardsGoal(
+  goal: BodyHistoryGoal | null,
+  previousKg: number,
+  current: WeighIn,
+  history: readonly WeighIn[],
+  sex: Sex | null | undefined,
+): boolean {
+  return changeStatus(goal, current, previousKg, history, sex) === 'favorable';
 }
 
 /**
@@ -166,8 +260,13 @@ export function bodyHistoryWithWeightChanges<
   history: T[],
   goals: G[],
   dateOf: (entry: T) => string,
+  sex?: Sex | null,
 ): (T & { weight_change: BodyHistoryWeightChange | null; goal_change: G | null })[] {
   const entryGoals = history.map((entry) => bodyGoalOn(goals, dateOf(entry)));
+  const weighIns = history.map((entry) => ({
+    measurement_date: dateOf(entry),
+    weight_kg: entry.weight_kg,
+  }));
   return history.map((entry, index) => {
     const previous = history[index + 1];
     const goal = entryGoals[index];
@@ -179,7 +278,7 @@ export function bodyHistoryWithWeightChanges<
             direction,
             current_kg: entry.weight_kg,
             previous_kg: previous.weight_kg,
-            status: changeStatus(goal, direction, entry.weight_kg, previous.weight_kg),
+            status: changeStatus(goal, weighIns[index], previous.weight_kg, weighIns, sex),
             goalDirection: goal ? bodyGoalKind(goal) : null,
           }
         : null,
@@ -272,12 +371,12 @@ export function bodyGoalName(goal: BodyHistoryGoal, unit: WeightUnit): string {
     : `${kind === 'loss' ? 'Lose' : 'Gain'} to ${target}`;
 }
 
+/** Named only for a change towards the goal: the others get their number, without a judgement. */
 function goalComparison(change: BodyHistoryWeightChange): string {
-  if (!change.goalDirection || change.status === 'neutral') return '';
-  if (change.goalDirection === 'maintain') {
-    return `; ${change.status === 'favorable' ? 'closer to' : 'further from'} maintenance weight`;
-  }
-  return `; ${change.status === 'favorable' ? 'in line with' : 'opposite to'} weight-${change.goalDirection} goal`;
+  if (!change.goalDirection || change.status !== 'favorable') return '';
+  return change.goalDirection === 'maintain'
+    ? '; closer to maintenance weight'
+    : `; in line with weight-${change.goalDirection} goal`;
 }
 
 /** What a history row's change arrow says, such as "Weight decreased by 0.4 kg since …". */

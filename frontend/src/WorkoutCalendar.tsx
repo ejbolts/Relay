@@ -17,6 +17,7 @@ import { calendarDayLook, todayOutlineColors, weekStripLabels } from './calendar
 import { calendarMonths, calendarWeekdays, monthCountFromOldestWorkout } from './calendarRange';
 import { useWeekStartDay } from './trainingPreferencesContext';
 import { Icon } from './Icon';
+import { OutlineRipple } from './OutlineRipple';
 import {
   addDays,
   isoLocalDate as localCalendarDate,
@@ -24,6 +25,7 @@ import {
   weekStartFor,
 } from './trainingSummary';
 import { dayRing, workoutTypeColor } from './dayColors';
+import { calendarDayLabel, calendarDaySets, loggedSetsLabel } from './workoutSetCounts';
 import { usePanelShown } from './panelShown';
 const prettyDateFormat = new Intl.DateTimeFormat(undefined, {
   month: 'short',
@@ -480,7 +482,7 @@ const CalendarMonth = memo(function CalendarMonth({
                           : inProgress
                             ? `Resume workout in progress for ${prettyDate(key)}`
                             : entry
-                              ? `View ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'} for ${prettyDate(key)}`
+                              ? `View ${calendarDayLabel(entry)} for ${prettyDate(key)}`
                               : `${readOnly ? 'No workouts' : key > todayKey ? 'Plan' : 'Create workout'} for ${prettyDate(key)}${scheduledNote ? `, ${scheduledNote}` : ''}`
                       }
                       title={
@@ -489,18 +491,22 @@ const CalendarMonth = memo(function CalendarMonth({
                           : inProgress
                             ? `${prettyDate(key)}: workout in progress`
                             : entry
-                              ? `${prettyDate(key)}: ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'}, ${entry.set_count} ${entry.set_count === 1 ? 'set' : 'sets'}`
+                              ? `${prettyDate(key)}: ${calendarDayLabel(entry)}${calendarDaySets(entry) ? `, ${loggedSetsLabel(calendarDaySets(entry))}` : ''}`
                               : scheduledNote
                                 ? `${prettyDate(key)}: ${scheduledNote}`
                                 : prettyDate(key)
                       }
                     >
-                      {todayRing && (
+                      {todayRing ? (
                         <span
                           className="calendar-today-ring"
                           aria-hidden="true"
                           style={{ '--day-ring': dayRing(todayColors) } as CSSProperties}
-                        />
+                        >
+                          <OutlineRipple />
+                        </span>
+                      ) : (
+                        key === todayKey && <OutlineRipple />
                       )}
                       <span className="calendar-day-number">{day.getDate()}</span>
                       <span className="calendar-day-dots" aria-hidden="true">
@@ -624,7 +630,7 @@ export function WeekStrip({
               inProgress
                 ? `Resume workout in progress for ${prettyDate(key)}`
                 : entry
-                  ? `View ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'} for ${prettyDate(key)}`
+                  ? `View ${calendarDayLabel(entry)} for ${prettyDate(key)}`
                   : `${key > todayKey ? 'Plan' : 'Create workout'} for ${prettyDate(key)}${scheduledNote ? `, ${scheduledNote}` : ''}`
             }
           >
@@ -633,7 +639,9 @@ export function WeekStrip({
                 className="calendar-today-ring"
                 aria-hidden="true"
                 style={todayRing ? ({ '--day-ring': todayRing } as CSSProperties) : undefined}
-              />
+              >
+                <OutlineRipple />
+              </span>
             )}
             <span className="week-strip-weekday" aria-hidden="true">
               {WEEKDAY_LETTERS[date.getDay()]}

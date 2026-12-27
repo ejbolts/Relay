@@ -1,13 +1,18 @@
 """Dated bodyweight lookup and unit-independent lift/bodyweight ratios."""
 
+import re
 from bisect import bisect_left, bisect_right
 from datetime import date
+from functools import lru_cache
 from math import floor, isfinite
+from typing import NamedTuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .models import BodyMeasurement
+
+KG_TO_LB = 2.2046226218
 
 
 class BodyweightHistory:
@@ -39,7 +44,57 @@ class BodyweightHistory:
 
 def carries_bodyweight(equipment: str | None) -> bool:
     """Whether an exercise lifts the body itself (pull-ups, dips), so its sets log added weight."""
-    return (equipment or "").replace(" ", "").lower() == "bodyweight"
+    return _equipment_key(equipment) == "bodyweight"
+
+
+# The word an import gives exercises logged with help (see tracker_csv.assisted_exercise_name).
+ASSISTED_WORD = re.compile(r"\bassisted\b", re.IGNORECASE | re.ASCII)
+# On these the logged weight is what was lifted, whatever helped: a band-assisted bench press.
+FREE_WEIGHTS = frozenset(
+    {"barbell", "dumbbell", "ezbar", "kettlebell", "smithmachine", "trapbar", "weightplate"}
+)
+
+
+def _equipment_key(equipment: str | None) -> str:
+    return re.sub(r"\s", "", equipment or "").lower()
+
+
+def is_assisted(name: str, equipment: str | None) -> bool:
+    """Whether an exercise's sets log help rather than load: an assisted pull-up's 20 kg takes
+    20 kg off the body. Only its name says so. Shared rule: relativeStrength.ts in the frontend."""
+    return bool(ASSISTED_WORD.search(name)) and _equipment_key(equipment) not in FREE_WEIGHTS
+
+
+def typed_weight(kg: float) -> float:
+    """A weight as typing it in the app stores it. An import rounds pounds to grams and typing them
+    does not, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other. Weights on
+    a quarter kilogram are left alone: those are kilograms."""
+    typed = floor(kg * KG_TO_LB * 2 + 0.5) / 2 / KG_TO_LB
+    return typed if kg * 4 % 1 and floor(typed * 1000 + 0.5) / 1000 == kg else kg
+
+
+class BodyLoad(NamedTuple):
+    """How a strength exercise's logged weights count in a record."""
+
+    # Its sets lift the body too: more by the logged weight, or less by it when assisted.
+    carries_body: bool
+    assisted: bool
+
+    def weight(self, logged: float | None) -> float | None:
+        """A set's weight as a record counts it: help is negative, and an empty weight is 0 on a
+        bodyweight exercise. None when the set says too little to compare."""
+        if logged is None:
+            return 0.0 if self.carries_body and not self.assisted else None
+        if logged < 0:
+            return None
+        weight = typed_weight(logged)
+        return 0 - weight if self.assisted else weight
+
+
+@lru_cache(maxsize=4096)
+def body_load(name: str, equipment: str | None) -> BodyLoad:
+    assisted = is_assisted(name, equipment)
+    return BodyLoad(assisted or carries_bodyweight(equipment), assisted)
 
 
 def strength_for_size(
@@ -53,6 +108,7 @@ def strength_for_size(
 
     Epley, as everywhere else, for 1-30 reps; other sets have no ratio. A bodyweight exercise
     lifts the body plus its logged (added) weight, so 9 pull-ups beat 8 at the same bodyweight.
+    Help on an assisted one is a negative weight (see BodyLoad); as much as the body, no ratio.
     """
     if weight is None or reps is None or reps < 1 or reps > 30:
         return None

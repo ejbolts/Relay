@@ -1,4 +1,5 @@
 import { useId, useState, type CSSProperties, type FormEvent } from 'react';
+import { missingFigures, type MissingRead } from './homePendingReads';
 import { Icon } from './Icon';
 import {
   contributionDetail,
@@ -28,12 +29,15 @@ import './muscleSets.css';
 export function MuscleSetsCard({
   weeklySets,
   history = [],
+  missing = null,
   goal,
   goals,
   onOpenWorkout,
   onChangeGoal,
 }: {
   weeklySets: MuscleSetsWeek | null | undefined;
+  /** Set while the sets are still on their way, or could not be loaded. */
+  missing?: MissingRead | null;
   /** The weeks before `weeklySets`, newest first. Older cached dashboards have none. */
   history?: MuscleSetsWeek[];
   goal: number;
@@ -169,7 +173,11 @@ export function MuscleSetsCard({
       </ul>
       {!trainedCount && (
         <p className="pulse-empty-line">
-          {current ? 'No working sets logged yet this week.' : 'No working sets logged that week.'}
+          {missing
+            ? missingFigures(missing, 'sets')
+            : current
+              ? 'No working sets logged yet this week.'
+              : 'No working sets logged that week.'}
         </p>
       )}
       {trainedCount > 0 && untrained > 0 && (

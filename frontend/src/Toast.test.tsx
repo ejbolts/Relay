@@ -268,6 +268,24 @@ describe('countdown', () => {
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
+  it('waits for the tap when a press on Undo ends in its last moments', async () => {
+    const onDismiss = vi.fn();
+    const run = vi.fn();
+    await render(<Toast {...base({ onDismiss, action: { label: 'Undo', run } })} />);
+    await advance(TOAST_MS.standard - 50);
+    await act(async () => pointer(button('Undo'), 'pointerdown', 'touch'));
+    await advance(120);
+    await act(async () => pointer(button('Undo'), 'pointerup', 'touch'));
+    // The finger is up; the tap itself follows, late on a busy phone.
+    await advance(400);
+    expect(onDismiss).not.toHaveBeenCalled();
+    await act(async () => button('Undo').click());
+    expect(run).toHaveBeenCalledOnce();
+    // Without a tap it still closes soon.
+    await advance(600);
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
   it('pauses while busy and disables its buttons', async () => {
     const onDismiss = vi.fn();
     const action = { label: 'Undo', run: vi.fn() };
@@ -291,6 +309,22 @@ describe('countdown', () => {
     await advance(TOAST_MS.standard - 1);
     expect(onDismiss).not.toHaveBeenCalled();
     await advance(1);
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it('stays until it is answered, also while the app is hidden', async () => {
+    const onDismiss = vi.fn();
+    const onTimeout = vi.fn();
+    const action = { label: 'Edit', run: vi.fn() };
+    await render(<Toast {...base({ stays: true, onDismiss, onTimeout, action })} />);
+    expect(document.querySelector('.toast-timer')).toBeNull();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    visibility.mockRestore();
+    await advance(60_000);
+    expect(onTimeout).not.toHaveBeenCalled();
+    expect(onDismiss).not.toHaveBeenCalled();
+    await act(async () => button('Dismiss notification').click());
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 

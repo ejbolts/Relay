@@ -34,6 +34,7 @@ import {
 } from './sharedProfileDisplay';
 import {
   choicesFrom,
+  choicesStored,
   livePreview,
   PRIVATE_DEFAULTS,
   savesAtOnce,
@@ -224,6 +225,23 @@ describe('friends and profiles', () => {
         last_workout_date: '2026-11-20',
       }).map((stat) => stat.value),
     ).toEqual(['1,204', '6', '20 Nov']);
+    // Both without cardio-only sessions, so the last 30 days never hold more than there are.
+    expect(
+      profileStats({
+        strength_workout_count: 3,
+        workout_count: 5,
+        recent_workout_count: 5,
+        recent_strength_workout_count: 3,
+        last_workout_date: '2026-11-20',
+      }).map((stat) => stat.value),
+    ).toEqual(['3', '3', '20 Nov']);
+    expect(
+      friendListDetail({
+        presence: null,
+        recent_workout_count: 5,
+        recent_strength_workout_count: 3,
+      }),
+    ).toBe('3 workouts in the last 30 days');
     expect(sharedHistoryEmpty('cardio', false)).toBe('No cardio sessions yet.');
     expect(sharedHistoryEmpty(undefined, true)).toBe('No workouts match these filters.');
   });
@@ -285,6 +303,13 @@ describe('sharing choices', () => {
     // A private profile saves nothing until it chooses who can see it.
     const privateSaved = { ...saved, visibility: 'private' } as SharingSettings;
     expect(savesAtOnce(privateSaved, choicesFrom(privateSaved))).toBe(false);
+  });
+
+  it('know whether a save whose answer was lost is stored', () => {
+    const wanted = choicesFrom(saved);
+    expect(choicesStored(saved, wanted)).toBe(true);
+    expect(choicesStored(saved, { ...wanted, visibility: 'private' })).toBe(false);
+    expect(choicesStored(saved, { ...wanted, share_notes: !wanted.share_notes })).toBe(false);
   });
 
   it('preview what friends see live', () => {

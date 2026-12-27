@@ -105,3 +105,29 @@ def api_error(status_code: int, code: str, message: str) -> HTTPException:
     return HTTPException(
         status_code=status_code, detail={"error": {"code": code, "message": message}}
     )
+
+
+def database_busy() -> HTTPException:
+    """Another save, such as a long import, holds the database: nothing of this one was saved.
+
+    Every released app treats a 503 as a server it could not reach. It keeps a finished workout,
+    live workout, check-in or reaction on the phone and sends it again, where a 500 shows an
+    error, and the web app and the native app show the message for anything they do not keep.
+    """
+    error = api_error(
+        503,
+        "database_busy",
+        "Relay is busy with another save. Try again in a moment.",
+    )
+    error.headers = {"Retry-After": "5"}
+    return error
+
+
+def not_in_library(places: Sequence[str]) -> HTTPException:
+    """A plan names exercises the account does not have, such as one that another device removed
+    by undoing its import. Only the app still knows their names, so this says where they stand."""
+    return HTTPException(
+        422,
+        f"No longer in your library: {'; '.join(places)}. "
+        "Choose another exercise there or remove it.",
+    )
