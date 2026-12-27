@@ -2,17 +2,10 @@
 // native app, so it imports no packages.
 
 import { searchWords, typoMatch } from './fuzzyText';
+import { SETTINGS_GROUP_LABELS, type SettingsGroupId } from './settingsGroups';
 import type { TipAction } from './tipActions';
 
-export const SETTINGS_GROUP_LABELS = {
-  training: 'Training',
-  appearance: 'Appearance',
-  notifications: 'Notifications',
-  account: 'Account & privacy',
-  data: 'Data & connections',
-  help: 'Help & about',
-} as const;
-export type SettingsGroupId = keyof typeof SETTINGS_GROUP_LABELS;
+export { SETTINGS_GROUP_LABELS, type SettingsGroupId };
 
 /** Screens a search result can open; settings found elsewhere live on Cardio, Home and Admin. */
 export type SettingsPage = 'settings' | 'profile' | 'cardio' | 'dashboard' | 'admin';

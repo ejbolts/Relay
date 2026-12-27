@@ -69,6 +69,7 @@ _Relay was called Gym Logger before version 1.0._
 - **New rewards:** Closing the first of several no longer hides the rest: a message opens them in your Collection, and leaving the app shows them next time. They also come up sooner after a workout.
 - **Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.
 - **Back and menus:** Back and Escape close the open menu first, instead of putting your workout away or leaving the screen.
+- **One step back:** Back goes from an exercise to the list, from a settings page to Settings, and from any tab to Home before it closes the app. It also closes a popup you opened on Home, and leaving Edit Home asks before your changes are lost.
 - **Animations:** Reduce animations is gone from Settings. Relay follows your device's own setting.
 - **Backups:** Restoring an older backup never shares more of your profile than you share now.
 - **Comments:** You see every comment on your own workouts, get a notice for it and can delete it, whoever wrote it.

@@ -110,13 +110,30 @@ function closedByBackSwipe(): boolean {
   return layer !== null && !layers.includes(layer);
 }
 
+let watcher: (() => void) | null = null;
+
+/** Calls `check` whenever a dialog or layer has opened or closed. */
+export function watchOverlays(check: () => void): () => void {
+  watcher = check;
+  return () => {
+    if (watcher === check) watcher = null;
+  };
+}
+
+/** Once all that opens and closes together has done so. */
+export function overlaysChanged() {
+  queueMicrotask(() => watcher?.());
+}
+
 /** Adds an open layer; call the result once it has closed. `useBackLayer` does both. */
 export function addBackLayer(layer: BackLayer): () => void {
   watchPresses();
   layers.push(layer);
+  overlaysChanged();
   return () => {
     const index = layers.indexOf(layer);
     if (index >= 0) layers.splice(index, 1);
+    overlaysChanged();
   };
 }
 
@@ -148,17 +165,23 @@ function closeLayer(layer: BackLayer) {
 
 /**
  * Back (the header, the edge swipe or the browser's Back) closes the newest open sheet, dialog or
- * menu, as Escape would, before it changes screen. Returns false when none is open.
+ * menu, as Escape would, before it changes screen. Returns false when none is open. `first` runs
+ * before anything closes, as closing a full-screen editor changes screen itself.
  */
-export function closeTopOverlay(): boolean {
-  if (closedByBackSwipe()) return true;
+export function closeTopOverlay(first?: () => void): boolean {
+  if (closedByBackSwipe()) {
+    first?.();
+    return true;
+  }
   const layer = topLayer();
   if (layer) {
+    first?.();
     closeLayer(layer);
     return true;
   }
   const overlay = topOverlay();
   if (!overlay) return false;
+  first?.();
   if (overlay instanceof HTMLDialogElement) {
     // A dialog's own cancel handler closes it the way it chooses; otherwise the browser's way.
     if (overlay.dispatchEvent(new Event('cancel', { cancelable: true }))) overlay.close();

@@ -37,11 +37,13 @@ export function SettingsHub({
   revealData: boolean;
   revealHelp?: boolean;
   selected: SettingsGroupId | null;
-  onSelect: (group: SettingsGroupId | null) => void;
+  /** `inPlace` when the app chose the page, so that Back does not stop at what was there. */
+  onSelect: (group: SettingsGroupId, inPlace?: boolean) => void;
 }) {
   const navigation = useContext(SettingsNavigationContext);
   const shown = usePanelShown();
   const previousSelection = useRef(selected);
+  const hub = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const overviewButtons = useRef(new Map<SettingsGroupId, HTMLButtonElement>());
   const handled = useRef(0);
@@ -52,15 +54,15 @@ export function SettingsHub({
     if (!active || !request || handled.current === request.serial) return;
     if (request.destination.page !== 'settings' || !request.destination.group) return;
     handled.current = request.serial;
-    onSelect(request.destination.group);
+    onSelect(request.destination.group, true);
   }, [active, navigation?.request, onSelect]);
 
   useEffect(() => {
-    if (revealData) onSelect('data');
+    if (revealData) onSelect('data', true);
   }, [revealData, onSelect]);
 
   useEffect(() => {
-    if (revealHelp) onSelect('help');
+    if (revealHelp) onSelect('help', true);
   }, [revealHelp, onSelect]);
 
   useEffect(() => {
@@ -73,15 +75,18 @@ export function SettingsHub({
 
   function choose(id: SettingsGroupId) {
     onSelect(id);
-    // Search handles its own destination focus; category navigation focuses the panel title.
+    // Search handles its own destination focus; category navigation focuses the panel title and
+    // shows the page from its search field on.
     requestAnimationFrame(() => {
       heading.current?.focus({ preventScroll: true });
-      heading.current?.scrollIntoView({ behavior: 'instant', block: 'start' });
+      hub.current
+        ?.querySelector('.settings-search')
+        ?.scrollIntoView({ behavior: 'instant', block: 'start' });
     });
   }
 
   return (
-    <div className={`settings-hub${group ? ' has-selection' : ''}`}>
+    <div className={`settings-hub${group ? ' has-selection' : ''}`} ref={hub}>
       {includeAccount && (
         <button type="button" className="settings-profile-link" onClick={onOpenProfile}>
           <Icon name="user" />
@@ -138,7 +143,8 @@ export function SettingsHub({
           </div>
         </nav>
         <div className="settings-section-content">
-          <header className="settings-section-heading">
+          {/* The screen's header shows the name; this one is read out and takes the focus. */}
+          <header className="settings-section-heading sr-only">
             <h2 ref={heading} tabIndex={-1}>
               {group ? SETTINGS_GROUP_LABELS[group.id] : ''}
             </h2>
