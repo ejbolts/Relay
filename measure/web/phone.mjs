@@ -1,5 +1,6 @@
 // A phone-sized Chromium signed in to the sample account, and the page probes the suites share.
 import { createRequire } from "node:module";
+import { CERTIFICATE_KEY } from "./edge.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 export const ACCOUNT = {
@@ -12,7 +13,10 @@ const READY = "Workouts\\s*3\\d\\d\\s*Cardio";
 
 export const launch = () =>
   chromium.launch({
-    args: ["--ignore-certificate-errors", "--disable-background-networking"],
+    args: [
+      `--ignore-certificate-errors-spki-list=${CERTIFICATE_KEY}`,
+      "--disable-background-networking",
+    ],
   });
 
 /** The sign-in cookie, got straight from the app so signing in is not part of a measurement. */
@@ -115,7 +119,6 @@ export async function phone(browser, url, cookie) {
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
-    ignoreHTTPSErrors: true,
   });
   await context.addCookies([{ ...cookie, url, httpOnly: true }]);
   await context.addInitScript(probe, READY);
