@@ -55,6 +55,8 @@ export function useReleaseAnnouncement(
   return {
     release: bundledRelease,
     open: userId !== null && (chosen ?? automatic),
+    /** Asked for from Settings or the version badge, so it opens whatever else has shown. */
+    requested: userId !== null && chosen === true,
     /** False until the account has said what it has already seen, so nothing opens too early. */
     checked: notices.ready,
     noticeUnread: userId !== null && state.noticeUnread,

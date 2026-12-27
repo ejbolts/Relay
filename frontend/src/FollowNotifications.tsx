@@ -74,7 +74,7 @@ function PersonAvatar({ person, onOpen }: PersonProps) {
       aria-label={`View ${person.display_name}’s profile`}
       onClick={() => onOpen(person)}
     >
-      <ProfileAvatar className="profile-avatar" user={{ ...person, username: '' }} />
+      <ProfileAvatar className="profile-avatar" size={2} user={{ ...person, username: '' }} />
     </button>
   );
 }
@@ -124,7 +124,6 @@ function OpenWorkoutButton({
 function NotificationDate({ since }: { since: string }) {
   return (
     <span className="follow-notification-date">
-      {' · '}
       <time dateTime={since}>{notificationDate(since)}</time>
     </span>
   );
@@ -547,7 +546,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
                     </p>
                     <p>{row.item.title}</p>
                     {row.item.date && (
-                      <span className="follow-notification-date release-notification-date">
+                      <span className="follow-notification-date">
                         <time dateTime={row.item.date}>{formatReleaseDate(row.item.date)}</time>
                       </span>
                     )}

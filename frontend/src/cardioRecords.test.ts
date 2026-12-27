@@ -49,6 +49,7 @@ const oneK = record({
 describe('cardio record rules', () => {
   it.each([
     ['Running', RUNNING_DISTANCES],
+    ['Hiking', RUNNING_DISTANCES],
     ['Incline Treadmill Walking', RUNNING_DISTANCES],
     ['Rowing', ROWING_DISTANCES],
     ['Cycling (Indoor)', CYCLING_DISTANCES],

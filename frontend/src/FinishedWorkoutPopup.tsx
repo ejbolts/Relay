@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { Icon, type IconName } from './Icon';
+import { NextRewardSummary } from './NextRewardSummary';
 import { closeTopOverlay } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
+import { FinishWaitingNote } from './FinishWaitingNote';
 import { RepRangeDialog } from './RepRangeDialog';
 import { activeRoutineWithout } from './routineRepRange';
 import { formatVolume, shortDate } from './trainingSummary';
 import { formatWeight } from './weightUnits';
 import { useWeightUnit } from './trainingPreferencesContext';
+import { useUserSession } from './userContext';
 import { useWorkoutShareReminder } from './useWorkoutShareReminder';
 import type { FinishSummary } from './finishSummary';
 import type { Routine } from './types';
@@ -44,6 +47,7 @@ export function FinishedWorkoutPopup({
   onCompareMachines,
   onNotice,
   onShare,
+  waiting = false,
   onResume,
 }: {
   summary: FinishSummary;
@@ -55,10 +59,13 @@ export function FinishedWorkoutPopup({
   onNotice: (message: string) => void;
   /** Opens the share card; available once the workout has saved. */
   onShare?: () => void;
+  /** The workout has not reached the server yet. */
+  waiting?: boolean;
   /** Goes back to logging the workout just finished; available once it has saved. */
   onResume?: () => void;
 }) {
   const unit = useWeightUnit();
+  const { user } = useUserSession();
   const [shareReminder] = useWorkoutShareReminder();
   const [machineExerciseId, setMachineExerciseId] = useState<string | null>(null);
   const [routine, setRoutine] = useState<Routine | null>(null);
@@ -215,6 +222,11 @@ export function FinishedWorkoutPopup({
             ))}
           </ul>
         )}
+        {summary.nextReward && user && !records.length && !steps.length && (
+          <div className="next-reward">
+            <NextRewardSummary user={user} next={summary.nextReward} />
+          </div>
+        )}
         <div className="finished-workout-links">
           <button type="button" className="pulse-button link small" onClick={onOpenWorkout}>
             View workout
@@ -228,6 +240,7 @@ export function FinishedWorkoutPopup({
             Resume workout
           </button>
         </div>
+        {waiting && <FinishWaitingNote share={shareReminder} />}
       </div>
       {rangeFor && routine && (
         <RepRangeDialog

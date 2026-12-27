@@ -24,6 +24,25 @@
   width: 16px;
   height: 16px;
 }
+/* In large text the title keeps its words whole and New block moves under it. */
+.popup-dialog.training-block-dialog > header:has(.training-block-new) {
+  flex-wrap: wrap;
+}
+.popup-dialog.training-block-dialog > header:has(.training-block-new) .popup-dialog-heading {
+  flex: 1 1 7rem;
+}
+.popup-dialog.training-block-dialog > header:has(.training-block-new) h2 {
+  overflow-wrap: break-word;
+}
+/* "Training blocks" keeps to one line beside New. */
+@media (max-width: 359px) {
+  .popup-dialog.training-block-dialog > header:has(.training-block-new) {
+    gap: 0.5rem;
+  }
+  .training-block-new .pulse-icon {
+    display: none;
+  }
+}
 .popup-dialog.training-block-dialog {
   width: min(460px, calc(100vw - 24px));
 }
@@ -126,6 +145,10 @@
 .training-block-swatch.current {
   background: var(--p-accent-text);
 }
+/* That accent is pale in dark mode and deep in light mode; the page is always its opposite. */
+.training-block-segment.current {
+  color: var(--p-page-solid);
+}
 .training-block-segment.tone-0,
 .training-block-swatch.tone-0 {
   background: #8aa4bd;
@@ -184,6 +207,7 @@
 /* The first field starts clear of the title bar. */
 .training-block-form {
   padding: 12px 16px 16px;
+  container-type: inline-size;
 }
 .training-block-form fieldset {
   display: grid;
@@ -228,17 +252,32 @@
   margin: 0;
   text-align: left;
 }
+/* Columns as wide as their words, sharing what is left, so "1 January" keeps to one line. */
 .training-block-starts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, auto);
   gap: 8px;
 }
 .training-block-starts.plan {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+/* Four in a row would break "8 weeks" on a phone. */
+@container (max-width: 25rem) {
+  .training-block-starts.plan {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Very large text: one choice per row. */
+@container (max-width: 14rem) {
+  .training-block-starts,
+  .training-block-starts.plan {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .training-block-cards .training-block-plan {
   color: var(--p-accent-text);
   font-weight: 600;
+  text-wrap: balance;
 }
 .training-block-starts > span {
   grid-column: 1 / -1;
@@ -250,7 +289,7 @@
   margin: 0;
   border: 1px solid var(--p-line-strong);
   border-radius: 12px;
-  padding: 8px 10px;
+  padding: 8px;
   background: var(--p-surface);
   color: var(--p-ink);
   text-align: left;
@@ -318,11 +357,14 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-/* The pill is tiny: give it a finger-sized hit area without changing its look. */
+/*
+ * The pill is tiny: give it a bigger hit area without changing its look. It reaches further down than
+ * up, because the weight above has its own button, and not left, where the set's type is.
+ */
 .logger-screen button.pr-badge::before {
   content: '';
   position: absolute;
-  inset: -10px -6px;
+  inset: -6px -6px -12px 0;
 }
 .logger-screen button.pr-badge:focus-visible {
   outline: 2px solid var(--p-accent, #256abf);
@@ -382,6 +424,8 @@ button.pulse-card.training-block-home {
   display: grid;
   /* Long names and timelines shrink to the card instead of widening it. */
   grid-template-columns: minmax(0, 1fr);
+  /* Beside a taller card the lines stay together at the top. */
+  align-content: start;
   gap: 4px;
 }
 .training-block-home-top {
@@ -410,6 +454,20 @@ button.pulse-card.training-block-home {
 .training-block-home-week {
   color: var(--p-ink-2);
   font-size: 0.8rem;
+}
+@container (max-width: 18.125rem) {
+  .training-block-home-top {
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
+  .training-block-home > strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    text-wrap: balance;
+    white-space: normal;
+  }
 }
 .training-block-home-bar {
   height: 6px;
@@ -465,10 +523,6 @@ button.pulse-card.training-block-home {
   flex: 1;
   background: var(--p-accent-text);
 }
-
-.training-block-starts.plan.three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 .training-block-dialog .badge.deload {
   background: color-mix(in srgb, var(--p-gold) 15%, transparent);
   color: var(--p-gold);
@@ -506,6 +560,7 @@ button.pulse-card.training-block-home {
 .training-block-summary-range {
   color: var(--p-ink-2);
   font-size: 0.85rem;
+  text-wrap: balance;
 }
 .training-block-summary-compare {
   color: var(--p-muted);

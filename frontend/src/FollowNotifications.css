@@ -11,10 +11,11 @@
   flex-direction: column;
   height: min(32rem, 80dvh);
 }
-.follow-notifications[open]:has(> .pagination-controls) > * {
+/* These two only matter in the column above, so they need no :has() of their own. */
+.follow-notifications[open] > * {
   flex-shrink: 0;
 }
-.follow-notifications[open]:has(> .pagination-controls) > .follow-notification-list {
+.follow-notifications[open] > .follow-notification-list {
   flex-grow: 1;
 }
 .follow-notifications > .shared-card-empty,
@@ -60,8 +61,10 @@
   font-weight: 550;
 }
 .follow-notification-date {
-  white-space: nowrap;
+  display: block;
+  margin-top: 0.125rem;
   color: var(--p-muted);
+  font-size: 0.75rem;
 }
 .follow-notification-emoji {
   font-size: 1.25rem;
@@ -177,11 +180,6 @@
   font-size: 0.625rem;
   font-weight: 650;
   color: var(--p-accent);
-}
-.release-notification-date {
-  display: block;
-  margin-top: 0.25rem;
-  font-size: 0.6875rem;
 }
 .follow-notifications .release-notification-view {
   flex-shrink: 0;

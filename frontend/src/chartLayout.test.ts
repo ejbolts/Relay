@@ -119,4 +119,51 @@ describe('goal label placement', () => {
     expect(withSeries.y).toBeLessThan(falling.y2);
     expect(withSeries.y - 9).toBeGreaterThanOrEqual(0);
   });
+
+  it('moves further from the goal line when the plotted series runs through both sides of it', () => {
+    const falling = { x1: 180, y1: 80, x2: 330, y2: 100, label: 'Goal 81.3 kg' };
+    // A day above the goal's line, then the last days below it.
+    const series = [
+      { x: 250, y: 118 },
+      { x: 290, y: 78 },
+      { x: 330, y: 114 },
+    ];
+    const label = goalLabelPlacement(falling, chart, null, series);
+    const left = label.x - chartLabelWidth(falling.label);
+    for (let x = left; x <= label.x; x += 1) {
+      const [from, to] = x <= 290 ? [series[0], series[1]] : [series[1], series[2]];
+      const line = from.y + ((to.y - from.y) * (x - from.x)) / (to.x - from.x);
+      expect(line < label.y - 9 || line > label.y + 3).toBe(true);
+    }
+    expect(label.y - 9).toBeGreaterThanOrEqual(0);
+    expect(label.y + 3).toBeLessThanOrEqual(chart.plotBottom);
+  });
+
+  it('goes in front of a steep line when nothing beside its end is clear', () => {
+    const steep = { x1: 204, y1: 133, x2: 286, y2: 72, label: 'Goal 85.2 kg' };
+    const narrow = { width: 298, height: 170, plotRight: 286, plotBottom: 142 };
+    const series = [
+      { x: 40, y: 60 },
+      { x: 120, y: 100 },
+      { x: 220, y: 10 },
+      { x: 250, y: 70 },
+      { x: 286, y: 88 },
+    ];
+    expect(goalLabelPlacement(steep, narrow, null, series)).toEqual({
+      x: 200,
+      y: 137,
+      anchor: 'end',
+    });
+  });
+
+  it('keeps its usual place when no spot near the line is clear', () => {
+    const falling = { x1: 180, y1: 80, x2: 330, y2: 100, label: 'Goal 81.3 kg' };
+    const zigzag = Array.from({ length: 60 }, (_, index) => ({
+      x: 40 + index * 5,
+      y: index % 2 ? 0 : 160,
+    }));
+    expect(goalLabelPlacement(falling, chart, null, zigzag)).toEqual(
+      goalLabelPlacement(falling, chart),
+    );
+  });
 });

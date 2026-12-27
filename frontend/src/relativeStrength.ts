@@ -1,5 +1,5 @@
 import type { BodyMeasurement } from './types';
-import { formatWeight, type WeightUnit } from './weightUnits';
+import { formatWeight, KG_TO_LB, type WeightUnit } from './weightUnits';
 
 export function bodyweightOn(
   measurements: Pick<BodyMeasurement, 'measurement_date' | 'weight_kg'>[],
@@ -62,9 +62,73 @@ export function relativeStrength(
   return Math.round((weight / bodyweight) * 10_000) / 10_000;
 }
 
+const equipmentKey = (equipment: string | null | undefined) =>
+  (equipment ?? '').replace(/\s/g, '').toLowerCase();
+
 /** Whether an exercise lifts the body itself (pull-ups, dips), so its sets log added weight. */
 export function carriesBodyweight(equipment: string | null | undefined): boolean {
-  return (equipment ?? '').replace(/\s/g, '').toLowerCase() === 'bodyweight';
+  return equipmentKey(equipment) === 'bodyweight';
+}
+
+// The word an import gives exercises logged with help. On free weights the logged weight is what
+// was lifted, whatever helped: a band-assisted bench press. The server's rule is the same
+// (backend/app/relative_strength.py); recordRuleCases.json checks both.
+const ASSISTED_WORD = /\bassisted\b/i;
+const FREE_WEIGHTS = new Set([
+  'barbell',
+  'dumbbell',
+  'ezbar',
+  'kettlebell',
+  'smithmachine',
+  'trapbar',
+  'weightplate',
+]);
+
+/**
+ * How a strength exercise's logged weights count in a record. `body`: its sets lift the body too,
+ * more by the logged weight. `help`: the body less the logged weight, as on an assisted pull-up.
+ */
+export type LoadKind = 'plain' | 'body' | 'help';
+
+export function loadKind(exercise: { name: string; equipment?: string | null }): LoadKind {
+  if (ASSISTED_WORD.test(exercise.name) && !FREE_WEIGHTS.has(equipmentKey(exercise.equipment)))
+    return 'help';
+  return carriesBodyweight(exercise.equipment) ? 'body' : 'plain';
+}
+
+/**
+ * The load of a set as a share of the bodyweight: its logged weight, or on a lift that logs help
+ * the body less it, so less help reads higher.
+ */
+export function loadRatio(
+  kind: LoadKind,
+  weight?: number | null,
+  bodyweight?: number | null,
+): number | null {
+  if (kind !== 'help' || weight == null || bodyweight == null)
+    return relativeStrength(weight, bodyweight);
+  return relativeStrength(bodyweight - weight, bodyweight);
+}
+
+/**
+ * A weight as typing it in the app stores it. An import rounds pounds to grams and typing them
+ * doesn't, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other. Weights on a
+ * quarter kilogram are left alone: those are kilograms. The server's `typed_weight` is the same.
+ */
+export function typedWeight(kg: number): number {
+  const typed = Math.round(kg * KG_TO_LB * 2) / 2 / KG_TO_LB;
+  return (kg * 4) % 1 !== 0 && Math.round(typed * 1000) / 1000 === kg ? typed : kg;
+}
+
+/**
+ * A set's weight as a record counts it: help is negative, and an empty weight is 0 on a bodyweight
+ * exercise. Null when the set says too little to compare.
+ */
+export function countedWeight(kind: LoadKind, weight: number | null | undefined): number | null {
+  if (weight == null) return kind === 'body' ? 0 : null;
+  if (!Number.isFinite(weight) || weight < 0) return null;
+  const typed = typedWeight(weight);
+  return kind === 'help' ? 0 - typed : typed;
 }
 
 /**
@@ -83,7 +147,8 @@ export function estimatedMax(
 /**
  * Estimated 1RM / bodyweight: what relative strength records compare, as the server works it out.
  * Epley for 1-30 reps; other sets have none. A bodyweight exercise lifts the body plus its logged
- * (added) weight, so 9 pull-ups beat 8 at the same bodyweight.
+ * (added) weight, so 9 pull-ups beat 8 at the same bodyweight. Help on an assisted one is a
+ * negative weight (see countedWeight); as much as the body, no ratio.
  */
 export function strengthForSize(
   weight: number | null | undefined,
@@ -100,9 +165,10 @@ export function bodyweightContext(
   weight: number | null | undefined,
   bodyweight: number | null | undefined,
   unit: WeightUnit,
+  kind: LoadKind = 'plain',
 ): string {
   if (bodyweight == null || bodyweight <= 0 || !Number.isFinite(bodyweight)) return '';
-  const ratio = relativeStrength(weight, bodyweight);
+  const ratio = loadRatio(kind, weight, bodyweight);
   return `${ratio !== null ? `${ratio.toFixed(2)}× BW · ` : ''}at ${formatWeight(bodyweight, unit)} BW`;
 }
 
@@ -118,17 +184,51 @@ export function sharedBodyweight(items: { bodyweight_kg: number | null }[]): num
 }
 
 /**
- * The set an exercise's bodyweight ratio is said on: its heaviest logged set (the first of equal
- * ones), or null before any is logged. Callers leave cardio out.
+ * The set an exercise's bodyweight ratio is said on: its heaviest logged set, or on a lift that
+ * logs help the one with the least (the first of equal ones), or null before any is logged.
+ * Callers leave cardio out.
  */
 export function heaviestLoggedSetKey(
   sets: readonly { key: string; completed: boolean; weight_kg: number | null }[],
+  kind: LoadKind = 'plain',
 ): string | null {
-  let best: (typeof sets)[number] | null = null;
-  for (const item of sets)
-    if (item.completed && (best === null || (item.weight_kg ?? 0) > (best.weight_kg ?? 0)))
-      best = item;
-  return best?.key ?? null;
+  let best: string | null = null;
+  let most = -Infinity;
+  for (const item of sets) {
+    if (!item.completed) continue;
+    const weight = countedWeight(kind, item.weight_kg) ?? -Infinity;
+    if (best !== null && weight <= most) continue;
+    best = item.key;
+    most = weight;
+  }
+  return best;
+}
+
+/**
+ * An exercise's bodyweight ratio as one line under its sets. It names the set it is about, since it
+ * no longer sits on it: "Heaviest 82.5 kg · 0.99× BW (83.3 kg)", or "At 83.3 kg BW" when that
+ * set has no weight. On a lift that logs help it names the least of it, and the ratio is of the
+ * body less that help. Null before a set is logged, or when no bodyweight is known.
+ */
+export function heaviestSetLine(
+  sets: readonly {
+    key: string;
+    completed: boolean;
+    weight_kg: number | null;
+    bodyweight_kg?: number | null;
+  }[],
+  bodyweight: number | null | undefined,
+  unit: WeightUnit,
+  kind: LoadKind = 'plain',
+): string | null {
+  const key = heaviestLoggedSetKey(sets, kind);
+  const heaviest = sets.find((item) => item.key === key);
+  const loggedAt = heaviest?.bodyweight_kg ?? bodyweight;
+  if (!heaviest || loggedAt == null || loggedAt <= 0 || !Number.isFinite(loggedAt)) return null;
+  const ratio = loadRatio(kind, heaviest.weight_kg, loggedAt);
+  return ratio === null || heaviest.weight_kg === null
+    ? `At ${formatWeight(loggedAt, unit)} BW`
+    : `${kind === 'help' ? 'Least help' : 'Heaviest'} ${formatWeight(heaviest.weight_kg, unit)} · ${ratio.toFixed(2)}× BW (${formatWeight(loggedAt, unit)})`;
 }
 
 /**

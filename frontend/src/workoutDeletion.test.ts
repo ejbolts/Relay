@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { HeatmapDay, WorkoutCategory } from './types';
+import type { DashboardData, HeatmapDay, TrackedWorkout, WorkoutCategory } from './types';
 import {
+  dashboardWithoutWorkout,
   heatmapWithoutWorkouts,
   queuedWorkoutIds,
   workoutBlockedWhileSyncing,
@@ -30,6 +31,33 @@ const day = (date: string, workouts: ReturnType<typeof workout>[]): HeatmapDay =
     set_count: workouts.reduce((sum, item) => sum + item.exercises[0].set_count, 0),
     workouts,
   }) as unknown as HeatmapDay;
+
+describe('dashboardWithoutWorkout', () => {
+  const movement = (kind: 'strength' | 'cardio') => ({
+    exercise: { kind },
+    sets: [{ completed: true, duration_seconds: kind === 'cardio' ? 1800 : null }],
+  });
+  const dashboard = {
+    total_cardio_sessions: 4,
+    history: { total_workouts: 6, strength_workouts: 3 },
+    heatmap: [day('2026-11-20', [workout('a', 'upper', 5), workout('b', 'cardio', 1)])],
+  } as unknown as DashboardData;
+  const without = (id: string, ...kinds: Array<'strength' | 'cardio'>) =>
+    dashboardWithoutWorkout(dashboard, {
+      id,
+      movements: kinds.map(movement),
+    } as unknown as TrackedWorkout);
+
+  it('takes a workout out of the totals beside the lists that no longer show it', () => {
+    const lifted = without('a', 'strength', 'cardio');
+    expect(lifted.history).toMatchObject({ total_workouts: 5, strength_workouts: 2 });
+    expect(lifted.total_cardio_sessions).toBe(3);
+    expect(lifted.heatmap[0]).toMatchObject({ workout_count: 1, set_count: 1 });
+    const ran = without('b', 'cardio');
+    expect(ran.history).toMatchObject({ total_workouts: 5, strength_workouts: 3 });
+    expect(ran.total_cardio_sessions).toBe(3);
+  });
+});
 
 describe('heatmapWithoutWorkouts', () => {
   const days = [

@@ -173,6 +173,35 @@ describe('Home figures counted on this device', () => {
     expect(next.history).toMatchObject({ total_workouts: 11, last_workout_date: '2026-10-20' });
   });
 
+  it('counts cardio finished offline where the server will: a run is no workout', () => {
+    const cardio = {
+      ...preview.movements[0],
+      exercise: run,
+      sets: [{ ...preview.movements[0].sets[0], warmup: false, duration_seconds: 1800 }],
+    } as (typeof preview.movements)[number];
+    const before = dashboard({
+      total_cardio_sessions: 4,
+      strength_workouts_this_week: 1,
+      history: { ...dashboard().history!, strength_workouts: 7 },
+    });
+    const after = (movements: typeof preview.movements) => {
+      const shown = dashboardWithPreview(
+        before,
+        { ...preview, movements },
+        DEFAULT_WORKOUT_TYPES,
+        '2026-10-20',
+        true,
+      );
+      return [
+        shown.history?.strength_workouts,
+        shown.total_cardio_sessions,
+        shown.strength_workouts_this_week,
+      ];
+    };
+    expect(after([cardio])).toEqual([7, 5, 1]);
+    expect(after([...preview.movements, cardio])).toEqual([8, 5, 2]);
+  });
+
   it('adds a second workout to the same calendar day without extending the streak', () => {
     const today = dashboard({
       heatmap: [
@@ -229,6 +258,8 @@ describe('Home figures counted on this device', () => {
     );
     expect(next.workouts_this_week).toBe(1);
     expect(next.current_streak).toBe(2);
+    // An older server sent no weekly streak, so none is made up.
+    expect(next).not.toHaveProperty('week_streak');
     expect(
       dashboardWithPreview(
         { recommendation: null } as unknown as DashboardData,

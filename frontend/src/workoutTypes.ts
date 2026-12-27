@@ -1,3 +1,4 @@
+import type { SessionTemplate } from './trainingSummary';
 import type { HeatmapDay, WorkoutCategory, WorkoutType, WorkoutTypeColors } from './types';
 
 export const DEFAULT_WORKOUT_TYPES: WorkoutType[] = [
@@ -45,6 +46,30 @@ export function effectiveWorkoutType(
     custom ??
     DEFAULT_WORKOUT_TYPES.find((type) => type.id === workout.category)!
   );
+}
+
+/**
+ * How a past workout starts again: under the type it was saved as. A workout cannot be saved under
+ * a type that has been archived or removed, so then it starts without one and is named after its
+ * exercises. Until the account's own types have loaded, the workout's copy of its type decides.
+ */
+export function startUnderSavedType(
+  template: SessionTemplate,
+  types: WorkoutType[],
+  typesLoaded: boolean,
+): { template: SessionTemplate; category: WorkoutCategory | null } {
+  const { sourceWorkout, category } = template;
+  const id = sourceWorkout.workout_type_id ?? category;
+  const type =
+    types.find((item) => item.id === id) ?? (typesLoaded ? null : sourceWorkout.workout_type);
+  if (type && !type.archived) return { template, category };
+  return {
+    template: {
+      ...template,
+      sourceWorkout: { ...sourceWorkout, workout_type_id: null, workout_type: null },
+    },
+    category: null,
+  };
 }
 
 /** A mixed strength/cardio day can have both its named strength type and Cardio. */
