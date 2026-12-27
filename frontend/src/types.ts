@@ -226,6 +226,8 @@ export interface TrackedMovement {
   machine_settings?: MachineSetting[];
   superset_group_id: string | null;
   superset_name: string | null;
+  /** Only on this device's copy of a cardio session still waiting to be sent. */
+  cardio_metrics?: WorkoutCardioMetrics | null;
 }
 
 export interface TrackedWorkout {
@@ -261,7 +263,9 @@ export interface WorkoutCacheRevision {
   revision: string;
 }
 
-export interface WorkoutSnapshot extends WorkoutCacheRevision {
+export interface WorkoutSnapshot {
+  /** Null when the workouts were asked for without it. */
+  revision: string | null;
   workouts: TrackedWorkout[];
 }
 
@@ -290,10 +294,19 @@ export interface WorkoutSetInput {
   completed: boolean;
 }
 
+/** What the cardio form logs that no set has a place for. */
+export interface WorkoutCardioMetrics {
+  average_power_watts: number | null;
+  average_mets: number | null;
+  elevation_gain_m: number | null;
+}
+
 export interface WorkoutInput {
   client_session_id?: string;
   active_workout_revision?: number;
   active_workout_session_id?: string;
+  /** No save of the live workout was ever answered, so there is no revision to name. */
+  active_workout_unanswered?: boolean;
   name: string;
   workout_date: string;
   category: WorkoutCategory;
@@ -308,6 +321,8 @@ export interface WorkoutInput {
     machine_photo_ids: string[];
     machine_settings?: MachineSetting[];
     superset_key?: string | null;
+    /** Sent for a session from the cardio form. Leaving it out keeps a saved session's own. */
+    cardio_metrics?: WorkoutCardioMetrics | null;
     sets: WorkoutSetInput[];
   }>;
   /** Edits: the revision the editor loaded. Omitted, the save replaces the workout regardless. */
@@ -418,9 +433,17 @@ export interface TrainingSplit {
   rest_saved?: boolean;
   next_date?: string | null;
   /** Past days whose planned workout was not done, from the server's replay (last year only). */
-  missed_days?: { workout_date: string; workout_type_id: string; workout_type_ids?: string[] }[];
+  missed_days?: SplitMissedDay[];
   /** The latest skip: from this date the split stands at this step. */
   shift?: SplitShift | null;
+}
+
+export interface SplitMissedDay {
+  workout_date: string;
+  workout_type_id: string;
+  workout_type_ids?: string[];
+  /** The split day it was; missing from servers before 1.5.0. */
+  step?: number | null;
 }
 
 export interface SplitShift {
@@ -528,6 +551,16 @@ export interface CardioWeek {
   goals: CardioGoalWeek[];
 }
 
+/** Weeks trained in a row. Once it starts, up to two of the seven before each one can be missed. */
+export interface WeekStreak {
+  /** Trained weeks in the streak still open; 0 when none is. */
+  weeks: number;
+  /** Trained weeks in the longest streak so far. */
+  best: number;
+  /** The current week is already trained, so another workout in it doesn't add to `weeks`. */
+  this_week: boolean;
+}
+
 export interface DashboardData {
   cardio_goals?: CardioGoalWeek[];
   /** The current week then earlier weeks, newest first; absent from dashboards cached by earlier releases. */
@@ -535,7 +568,10 @@ export interface DashboardData {
   workouts_this_week: number;
   sets_this_week: number;
   volume_this_week_kg: number;
+  /** Days in a row, which only the native app shows. */
   current_streak: number;
+  /** Absent from older servers and from dashboards cached by earlier releases. */
+  week_streak?: WeekStreak | null;
   total_cardio_sessions: number;
   cardio_minutes_this_week: number;
   cardio_energy_periods: CardioEnergyPeriod[];
@@ -662,13 +698,20 @@ export interface ExerciseHistoryBaseline extends CardioBests {
   exercise_id: string;
   best_weight_kg: number | null;
   reps_by_weight: Array<{ weight_kg: number; reps: number }>;
-  latest: {
-    workout_id: string;
-    workout_date: string;
-    workout_name: string;
-    movement_notes: string | null;
-    sets: TrackedSet[];
-  } | null;
+  /** Its last workout, with every set of it: two of that workout's exercises can be merged. */
+  latest: ExerciseLatestSession | null;
+  /** The last one with a working set, when `latest` only has warm-ups. */
+  latest_working?: ExerciseLatestSession | null;
+  /** How many working sets the workout before that one had, when it had more. */
+  working_sets_before?: number | null;
+}
+
+export interface ExerciseLatestSession {
+  workout_id: string;
+  workout_date: string;
+  workout_name: string;
+  movement_notes: string | null;
+  sets: TrackedSet[];
 }
 
 export interface MuscleVolume {
@@ -915,6 +958,10 @@ export interface ArchivePreview {
   archive: ArchiveCounts;
   current: ArchiveCounts;
   photos_skipped: number;
+  /** The backup shared something the account keeps private now; missing on older servers. */
+  sharing_kept?: boolean;
+  /** The backup shared less than the account does now, and that comes back; missing likewise. */
+  sharing_reduced?: boolean;
 }
 
 export interface ArchiveRestored {
@@ -952,6 +999,10 @@ export interface WorkoutImportOptions {
   source: 'gym' | 'strengthlevel' | 'hevy' | 'strong';
   weight_unit: 'kg' | 'lb';
   distance_unit: 'km' | 'mi';
+  /** Add sessions the member deleted after an earlier import again. */
+  restore_deleted?: boolean;
+  /** Leave out sessions that look like ones already in Relay. */
+  leave_out_similar?: boolean;
 }
 
 export interface CsvImportPreview {
@@ -963,9 +1014,17 @@ export interface CsvImportPreview {
     exercises: string[];
     sets: number;
     duplicate: boolean;
+    /** Deleted by the member after an earlier import; older servers leave it out. */
+    deleted?: boolean;
+    /** Same day and sets as an imported workout, under another exercise. */
+    similar?: boolean;
   }[];
   workouts_to_create: number;
   workouts_to_skip: number;
+  /** Sessions the member deleted, whether they are skipped or added again. */
+  workouts_deleted?: number;
+  /** Sessions that look like ones already in Relay, whether they are added or left out. */
+  workouts_similar?: number;
   sets_to_import: number;
   new_exercises: string[];
   warnings: string[];
@@ -1108,9 +1167,12 @@ export interface ProfileUnlocks {
   unlocks: ProfileUnlock[];
 }
 
-/** A streak border's runs: the latest one and the longest, in days, Mondays or weeks. */
+/**
+ * A streak border's runs: the latest one and the longest, in Mondays, weeks or months, with room
+ * for some time off. In days, the days logged in the border's window up to today, and in its best.
+ */
 export interface BorderStreak {
-  /** "days", "Mondays" or "weeks"; an unknown unit is shown as sent. */
+  /** "days", "Mondays", "weeks" or "months"; an unknown unit is shown as sent. */
   unit: string;
   /** Length of the latest run, 0 if none. */
   current: number;
@@ -1118,7 +1180,7 @@ export interface BorderStreak {
   current_end?: string | null;
   /** The latest run can still be continued. */
   active: boolean;
-  /** When the latest run is over: the first day, Monday or week that was missed. */
+  /** When the latest run is over: the first day of the Monday, week or month whose miss ended it. */
   broken_on?: string | null;
   best: number;
   best_start?: string | null;
@@ -1350,6 +1412,21 @@ export interface RegisterInput {
   password: string;
   display_name: string;
   invite_code: string | null;
+}
+
+/** What to check before registering; leave out a name that is not known yet. */
+export interface SignupCheckInput {
+  invite_code: string | null;
+  display_name?: string;
+  username?: string;
+}
+
+/** Null, or missing, for a name that was not asked about. */
+export interface SignupCheck {
+  display_name_available?: boolean | null;
+  username_available?: boolean | null;
+  /** The username asked about when it is free, or else a free one like it. */
+  username_suggestion?: string | null;
 }
 
 export interface ProfileUpdateInput {
@@ -1683,7 +1760,10 @@ export type SharedCardioSession = Pick<
 /** Complete calendar data for the viewed account, independent of workout list filters. */
 export interface SharedConsistency {
   heatmap: HeatmapDay[];
+  /** Days in a row, which only the native app shows. */
   current_streak: number;
+  /** Absent from older servers. */
+  week_streak?: WeekStreak | null;
   training_days: number;
   workout_types: WorkoutType[];
   /** The member's split while it is on; absent from servers before it was shared. */

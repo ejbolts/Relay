@@ -1,6 +1,6 @@
 import { Icon } from './Icon';
 
-const NUMERALS = ['I', 'II', 'III', 'IV', 'V'];
+const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 type Tier = { key: string; tier?: number | null } & (
   { unlocked: boolean } | { earned_on?: string | null }
 );

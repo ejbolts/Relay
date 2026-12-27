@@ -229,6 +229,8 @@ describe('Home figures counted on this device', () => {
     );
     expect(next.workouts_this_week).toBe(1);
     expect(next.current_streak).toBe(2);
+    // An older server sent no weekly streak, so none is made up.
+    expect(next).not.toHaveProperty('week_streak');
     expect(
       dashboardWithPreview(
         { recommendation: null } as unknown as DashboardData,

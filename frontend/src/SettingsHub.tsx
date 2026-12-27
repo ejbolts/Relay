@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
+import { PanelShown, usePanelShown } from './panelShown';
 import {
   SETTINGS_GROUP_LABELS,
   SettingsNavigationContext,
@@ -39,6 +40,7 @@ export function SettingsHub({
   onSelect: (group: SettingsGroupId | null) => void;
 }) {
   const navigation = useContext(SettingsNavigationContext);
+  const shown = usePanelShown();
   const previousSelection = useRef(selected);
   const heading = useRef<HTMLHeadingElement>(null);
   const overviewButtons = useRef(new Map<SettingsGroupId, HTMLButtonElement>());
@@ -142,9 +144,11 @@ export function SettingsHub({
             </h2>
           </header>
           {groups.map((entry) => (
-            <div key={entry.id} data-settings-group={entry.id} hidden={selected !== entry.id}>
-              {entry.content}
-            </div>
+            <PanelShown.Provider key={entry.id} value={shown && selected === entry.id}>
+              <div data-settings-group={entry.id} hidden={selected !== entry.id}>
+                {entry.content}
+              </div>
+            </PanelShown.Provider>
           ))}
         </div>
       </div>

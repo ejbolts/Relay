@@ -46,7 +46,7 @@ export function WorkoutShareCard(props: ShareCardProps) {
   if (failed)
     return (
       <PopupDialog title="Share workout" onClose={props.onClose}>
-        <p className="inline-error" role="alert">
+        <p className="inline-error workout-share-load-error" role="alert">
           Could not prepare the card.{' '}
           <button
             type="button"

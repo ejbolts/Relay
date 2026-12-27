@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useBackLayer } from './overlayBack';
 import { PLATES, addPair, pairsLoaded, removePair, type Plate } from './plateLoading';
 import type { WeightUnit } from './weightUnits';
 
@@ -60,6 +61,7 @@ export function PlatePicker({
       document.removeEventListener('keydown', escape);
     };
   }, [open, onOpen]);
+  useBackLayer(open !== null, () => onOpen(null), root);
 
   const name = `${bubble.weight} ${unit} plates`;
   const count = pairsLoaded(perSide, bubble.weight);

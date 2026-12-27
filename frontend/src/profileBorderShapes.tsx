@@ -35,8 +35,8 @@ interface Spec {
   tier?: number;
   /** Words on the banner instead of the tier, such as an event's year. */
   bannerText?: string;
-  /** A fan of bristles behind the crest, like the crest on a centurion's helmet. */
-  plume?: boolean;
+  /** The colours of a fan of bristles behind the crest, like the one on a centurion's helmet. */
+  plume?: Palette;
 }
 
 type Detail = (id: string, spec: Spec) => ReactNode;
@@ -81,11 +81,25 @@ const GLYPHS = {
   rank: {
     d: 'M12 3.4l.8 2.1 2.2.1-1.7 1.4.6 2.2L12 8l-1.9 1.2.6-2.2L9 5.6l2.2-.1zM5.5 15.5L12 11.5l6.5 4M5.5 20L12 16l6.5 4',
   },
+  // A castle keep: the guard that has stood longest.
+  keep: {
+    d: 'M5 20.5V6h3v2.6h2.6V6h2.8v2.6H16V6h3v14.5zM9.8 20.5v-4.3a2.2 2.2 0 0 1 4.4 0v4.3M5 12.4h14',
+  },
+  // A star between two laurel branches.
+  laurels: {
+    d: 'M12 5.2l2 4.2 4.6.6-3.4 3.2.9 4.6-4.1-2.3-4.1 2.3.9-4.6L5.4 10l4.6-.6zM5.2 4.2C1.6 8 1.3 14.5 4.7 18.8c1.5 1.8 3.5 2.9 5.8 3.2M18.8 4.2c3.6 3.8 3.9 10.3.5 14.6-1.5 1.8-3.5 2.9-5.8 3.2',
+  },
   swords: { d: 'M4.5 4.5l10 10M19.5 4.5l-10 10M7 15l2 2M17 15l-2 2M4 20l3.5-3.5M20 20l-3.5-3.5' },
   whale: {
     d: 'M12 21v-7.5M12 13.5C10 9.3 6.2 8.2 3 9c2 2.3 5 4.5 9 4.5zm0 0c2-4.2 5.8-5.3 9-4.5-2 2.3-5 4.5-9 4.5z',
   },
   diamond: { d: 'M7 4.5h10l4 4.8-9 10.7L3 9.3zM3 9.3h18M9.2 4.5L12 9.3l2.8-4.8M12 9.3V20' },
+  rocket: {
+    d: 'M19.8 4.2c-4.6-.3-8.2 1.5-10.7 5.2l-1.6 2.4 4.7 4.7 2.4-1.6c3.7-2.5 5.5-6.1 5.2-10.7zM9.1 9.4L5.5 9.9 3.6 13l3.9-1.2M14.6 14.9l-.5 3.6-3.1 1.9 1.2-3.9M7.2 15.8c-1.8.7-2.6 2.2-2.8 4 1.8-.2 3.3-1 4-2.8',
+  },
+  eiffel: {
+    d: 'M12 1.8v3.7M12 5.5c-.4 6-2.3 11.5-7 16h3.6c.2-2 1.6-3.3 3.4-3.3s3.2 1.3 3.4 3.3H19c-4.7-4.5-6.6-10-7-16zM9 11h6M7 16h10',
+  },
   bench: { d: 'M2.5 7h19M5 4v6M19 4v6M7.2 5v4M16.8 5v4M6 15h12M8.5 15v5M15.5 15v5' },
   rack: { d: 'M6 3v18M18 3v18M2.5 9h19M8.5 7v4M15.5 7v4M3.5 21h5M15.5 21h5' },
   bentbar: { d: 'M2.5 9.5q9.5 5 19 0M5 6.5v8M19 6.5v8M7.3 7.5v6.5M16.7 7.5v6.5' },
@@ -133,6 +147,9 @@ const GLYPHS = {
   },
   tree: {
     d: 'M12 2.8l5.2 6.2h-3l4.3 5.2h-3.2l4.2 5.3H4.5l4.2-5.3H5.5L9.8 9h-3zM12 19.5v2.2M12 2.8v-.1',
+  },
+  maple: {
+    d: 'M12 22v-5M12 2.2l2.2 4 2.3-1.2-.6 5 3.3-2.5.7 2.1 2.8-.2-1.5 3 1.3 1.3-5.3 3.2.5 1.9-5.7-1-5.7 1 .5-1.9-5.3-3.2 1.3-1.3-1.5-3 2.8.2.7-2.1 3.3 2.5-.6-5 2.3 1.2zM12 17V9.5',
   },
   repeat: {
     d: 'M17 2.5l3 3-3 3M4 11.5v-1a5 5 0 0 1 5-5h11M7 21.5l-3-3 3-3M20 12.5v1a5 5 0 0 1-5 5H4',
@@ -722,7 +739,7 @@ function crest(id: string, spec: Spec) {
           strokeLinejoin="round"
         />
       )}
-      {spec.plume && plume(id, spec, cy, r)}
+      {spec.plume && plume(id, spec.plume, cy, r)}
       {grade === 5 && (
         <ellipse
           className="profile-border-halo"
@@ -789,7 +806,7 @@ function crest(id: string, spec: Spec) {
 }
 
 /** Bristles fanning out across the top of the crest, gathered in a trim band at their root. */
-function plume(id: string, spec: Spec, cy: number, r: number) {
+function plume(id: string, colours: Palette, cy: number, r: number) {
   const point = (rx: number, ry: number, deg: number) => {
     const angle = (deg * Math.PI) / 180;
     return `${round(C + rx * Math.sin(angle))} ${round(cy - ry * Math.cos(angle))}`;
@@ -803,7 +820,7 @@ function plume(id: string, spec: Spec, cy: number, r: number) {
     <g className="profile-border-plume">
       <path
         d={outline}
-        fill={spec.palette.base}
+        fill={colours.base}
         stroke={OUTLINE}
         strokeWidth={0.8}
         strokeLinejoin="round"
@@ -812,7 +829,7 @@ function plume(id: string, spec: Spec, cy: number, r: number) {
         d={tips
           .map((deg) => `M${point(r + 1.5, r + 1.5, deg)}L${point(r + 13, r + 8.5, deg)}`)
           .join('')}
-        stroke={spec.palette.deep}
+        stroke={colours.deep}
         strokeWidth={0.7}
         strokeLinecap="round"
       />
@@ -820,7 +837,7 @@ function plume(id: string, spec: Spec, cy: number, r: number) {
         d={tips
           .map((deg) => `M${point(r + 4, r + 3, deg + 4)}L${point(r + 12, r + 7.5, deg + 4)}`)
           .join('')}
-        stroke={spec.palette.light}
+        stroke={colours.light}
         strokeOpacity={0.7}
         strokeWidth={0.6}
         strokeLinecap="round"
@@ -835,7 +852,7 @@ function plume(id: string, spec: Spec, cy: number, r: number) {
   );
 }
 
-const NUMERALS = ['I', 'II', 'III', 'IV', 'V'];
+const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
 /** The bottom: a banner with the tier for a family, a gem for a single border from rare. */
 function base(id: string, spec: Spec) {
@@ -1085,22 +1102,32 @@ const plates: Detail = () => (
 const arcPath = (r: number, from: number, to: number) =>
   `M${at(r, from)}A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${at(r, to)}`;
 
-/** Coloured arcs laid over the ring. */
-const colourArcs =
-  (colours: string[]): Detail =>
+const SEASONS = ['#4ade80', '#facc15', '#f97316', '#7dd3fc'];
+
+/** The seasons of this many years round the ring: spring, summer, autumn, winter, spring... */
+const seasons =
+  (years: number): Detail =>
   (_, spec) => {
-    const span = 360 / colours.length;
+    const w = ringWidth(spec);
+    const span = 90 / years;
     return (
       <>
-        {colours.map((colour, index) => (
+        {SEASONS.map((colour, season) => (
           <path
             key={colour}
-            d={arcPath(RING, index * span + 4, (index + 1) * span - 4)}
+            d={around(years, season * span)
+              .map((from) => arcPath(RING, from, from + span))
+              .join('')}
             fill="none"
             stroke={colour}
-            strokeWidth={ringWidth(spec) - 2}
+            strokeWidth={w - 2}
           />
         ))}
+        <path
+          d={radialLines(around(years * 4), RING - w / 2 + 0.6, RING + w / 2 - 0.6)}
+          stroke={spec.palette.deep}
+          strokeWidth={2}
+        />
       </>
     );
   };
@@ -1347,6 +1374,7 @@ const P = {
   magenta: palette('#3b0764', '#c026d3', '#fae8ff', '#fde047', '#e879f9'),
   track: palette('#431407', '#ea580c', '#ffedd5', '#fef3c7', '#fb923c'),
   forge: palette('#1c1917', '#78716c', '#f5f5f4', '#f97316', '#fb923c'),
+  autumn: palette('#431407', '#b45309', '#ffedd5', '#fbbf24', '#f59e0b'),
   summit: palette('#082f49', '#0369a1', '#f0f9ff', '#e0f2fe', '#7dd3fc'),
   christmas: palette('#052e16', '#15803d', '#dcfce7', '#ef4444', '#f87171'),
   newYear: palette('#0b1033', '#1e3a8a', '#fef9c3', '#fde047', '#facc15'),
@@ -1360,8 +1388,6 @@ const P = {
   asphalt: palette('#020617', '#334155', '#cbd5e1', '#facc15', '#cbd5e1'),
   volt: palette('#1f2203', '#d0d816', '#fdffd6', '#f4ff6b', '#e2ec3a'),
 };
-
-const SEASONS = ['#4ade80', '#facc15', '#f97316', '#7dd3fc'];
 
 /**
  * Lights strung round the ring, alternating red and gold. Each is an unlit bulb with its lit
@@ -1410,6 +1436,38 @@ const lights: Detail = () => (
   </>
 );
 
+/** Leaves fallen on the ring, clear of the crest and the banner: [angle, tilt]. */
+const FALLEN: [number, number][] = [
+  [22, 38],
+  [44, -24],
+  [68, 62],
+  [91, 14],
+  [114, -40],
+  [136, 48],
+  [157, 5],
+  [203, -5],
+  [226, 40],
+  [248, -52],
+  [270, 20],
+  [293, 66],
+  [315, -28],
+  [338, 36],
+];
+const LEAVES = ['#fbbf24', '#e2452b', '#fb923c', '#fde68a'];
+const fallenLeaves: Detail = () => (
+  <>
+    {FALLEN.map(([deg, tilt], index) => (
+      <path
+        key={deg}
+        d={leaf(RING + [-1.2, 1.4, 0][index % 3], deg, 10, 5, tilt)}
+        fill={LEAVES[index % LEAVES.length]}
+        stroke={OUTLINE}
+        strokeWidth={0.7}
+      />
+    ))}
+  </>
+);
+
 const BENCH = { palette: P.crimson, glyph: 'bench', detail: plates } as const;
 // Squat curls its side spikes into rack hooks, so it doesn't read as Bench in blue.
 const SQUAT = { palette: P.cobalt, glyph: 'rack', detail: plates, sides: 'hook' } as const;
@@ -1425,6 +1483,7 @@ const POUND = { palette: P.bronze, glyph: 'scale', sides: 'scales' } as const;
 // own emblem.
 const STREAK = { palette: P.emerald, sides: 'laurel' } as const;
 const WORKOUTS = { palette: P.ember, detail: chain } as const;
+const YEARS = { palette: P.seasons, glyph: 'seasons' } as const;
 const TONNES = { palette: P.ocean, detail: waves } as const;
 const HOURS = { palette: P.aeon, sides: 'crystal', detail: clock } as const;
 const IRON = { palette: P.iron, detail: rivets } as const;
@@ -1451,9 +1510,12 @@ const SPECS: Record<string, Spec> = {
   'hundred-days': { grade: 3, ...STREAK, glyph: 'flame', tier: 3 },
   'first-steps': { grade: 1, ...WORKOUTS, glyph: 'steps', tier: 1 },
   regular: { grade: 2, ...WORKOUTS, glyph: 'shield', tier: 2 },
-  // Centurion wears the crest of bristles from a centurion's helmet, and Veteran keeps it.
-  centurion: { grade: 2, ...WORKOUTS, glyph: 'helmet', plume: true, tier: 3 },
-  veteran: { grade: 3, ...WORKOUTS, glyph: 'rank', plume: true, tier: 4 },
+  // Centurion wears the crest of bristles from a centurion's helmet, and the tiers after it keep
+  // it: Old Guard's is white, so it doesn't read as Veteran.
+  centurion: { grade: 2, ...WORKOUTS, glyph: 'helmet', plume: P.ember, tier: 3 },
+  veteran: { grade: 3, ...WORKOUTS, glyph: 'rank', plume: P.ember, tier: 4 },
+  'old-guard': { grade: 3, ...WORKOUTS, glyph: 'keep', plume: P.ivory, tier: 5 },
+  'living-legend': { grade: 4, ...WORKOUTS, glyph: 'laurels', plume: P.ember, tier: 6 },
   'monday-club': { grade: 2, palette: P.lime, glyph: 'calendar', detail: segments(12) },
   'dawn-patrol': { grade: 2, palette: P.dawn, glyph: 'sunrise', detail: sunrays },
   'night-shift': { grade: 2, palette: P.night, glyph: 'moon', detail: starlight },
@@ -1463,9 +1525,16 @@ const SPECS: Record<string, Spec> = {
   'balanced-build': { grade: 2, palette: P.ivory, glyph: 'pentagon', detail: studs },
   'iron-habit': { grade: 3, ...IRON, glyph: 'anvil', tier: 1 },
   'iron-legion': { grade: 4, ...IRON, glyph: 'swords', tier: 2 },
-  'four-seasons': { grade: 3, palette: P.seasons, glyph: 'seasons', detail: colourArcs(SEASONS) },
+  // An arc of the ring for every season trained through.
+  'four-seasons': { grade: 3, ...YEARS, detail: seasons(1), tier: 1 },
+  'eight-seasons': { grade: 3, ...YEARS, detail: seasons(2), tier: 2 },
+  'twelve-seasons': { grade: 4, ...YEARS, detail: seasons(3), tier: 3 },
+  'twenty-seasons': { grade: 4, ...YEARS, detail: seasons(5), sides: 'crystal', tier: 4 },
   'whale-lifter': { grade: 2, ...TONNES, glyph: 'whale', tier: 1 },
   'million-kilo': { grade: 3, ...TONNES, glyph: 'diamond', tier: 2 },
+  // Icy shards, so it doesn't read as the Million Kilo Club, which is as rare.
+  moonshot: { grade: 3, ...TONNES, glyph: 'rocket', sides: 'crystal', tier: 3 },
+  'iron-lady': { grade: 4, ...TONNES, glyph: 'eiffel', tier: 4 },
   'on-the-clock': { grade: 1, ...HOURS, glyph: 'hourglass', tier: 1 },
   'hundred-hours': { grade: 2, ...HOURS, glyph: 'stopwatch', tier: 2 },
   clockwork: { grade: 3, ...HOURS, glyph: 'gear', tier: 3 },
@@ -1537,6 +1606,13 @@ const EVENT_LOOKS: Record<string, Omit<Spec, 'bannerText'>> = {
     glyph: 'firework',
     sides: 'crystal',
     detail: starlight,
+  },
+  autumn: {
+    grade: 1,
+    palette: P.autumn,
+    glyph: 'maple',
+    sides: 'laurel',
+    detail: fallenLeaves,
   },
   winter: { grade: 1, palette: P.winter, glyph: 'snowflake', sides: 'crystal', detail: starlight },
   halloween: {

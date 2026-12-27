@@ -59,10 +59,6 @@
   appearance: none;
   margin: 0;
 }
-.machine-setting-row input::placeholder {
-  color: var(--p-muted);
-  opacity: 1;
-}
 .machine-settings button {
   display: inline-flex;
   align-items: center;
@@ -123,10 +119,6 @@
   color: var(--p-danger);
 }
 .machine-settings-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
   font-size: 0.75rem;
 }
 .machine-settings-summary {

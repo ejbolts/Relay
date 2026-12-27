@@ -34,6 +34,7 @@ import {
 } from './sharedProfileDisplay';
 import {
   choicesFrom,
+  choicesStored,
   livePreview,
   PRIVATE_DEFAULTS,
   savesAtOnce,
@@ -285,6 +286,13 @@ describe('sharing choices', () => {
     // A private profile saves nothing until it chooses who can see it.
     const privateSaved = { ...saved, visibility: 'private' } as SharingSettings;
     expect(savesAtOnce(privateSaved, choicesFrom(privateSaved))).toBe(false);
+  });
+
+  it('know whether a save whose answer was lost is stored', () => {
+    const wanted = choicesFrom(saved);
+    expect(choicesStored(saved, wanted)).toBe(true);
+    expect(choicesStored(saved, { ...wanted, visibility: 'private' })).toBe(false);
+    expect(choicesStored(saved, { ...wanted, share_notes: !wanted.share_notes })).toBe(false);
   });
 
   it('preview what friends see live', () => {

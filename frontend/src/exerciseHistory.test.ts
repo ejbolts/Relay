@@ -133,6 +133,13 @@ describe('recent exercise history', () => {
       movementNotes: 'Seat 3',
     });
     expect(recentExerciseHistory([loaded], exercise.id, undefined, 1, older)).toHaveLength(1);
+    // The last session had only warm-ups, so the one before it with working sets follows.
+    const before = { ...older, workout_id: 'before', workout_date: '2025-01-01' };
+    expect(
+      recentExerciseHistory([loaded], exercise.id, undefined, 5, older, before, null).map(
+        (entry) => entry.workoutId,
+      ),
+    ).toEqual(['loaded', 'older', 'before']);
     expect(recentExerciseHistory([], exercise.id, 'older', 5, older)).toEqual([]);
   });
 });
@@ -212,6 +219,11 @@ describe('machine history', () => {
       [100],
     );
     expect(lastWorkingSessionSets([warmupsOnly])).toEqual([]);
+    // Two exercises merged since then: both parts of that one workout, as in its suggested sets.
+    const merged = entry(history[0].workoutId, undefined, 80);
+    expect(
+      lastWorkingSessionSets([history[0], merged, ...history.slice(1)]).map((s) => s.weight_kg),
+    ).toEqual([100, 80]);
   });
 
   it('uses only the assigned sets from a mixed session, including merged aliases', () => {

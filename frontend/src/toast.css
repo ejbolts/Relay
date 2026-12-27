@@ -35,7 +35,10 @@
   --toast-title: var(--p-ink);
   position: relative;
   display: flex;
+  /* With large text the buttons go below the message, which keeps the full width. */
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.25rem;
   min-height: 3.5rem;
   overflow: hidden;
@@ -72,7 +75,7 @@
 }
 
 .toast-text {
-  flex: 1;
+  flex: 1 1 6rem;
   min-width: 0;
   padding: 0.375rem 0;
 }
@@ -114,6 +117,12 @@
   font-weight: 550;
 }
 
+.toast-buttons {
+  display: flex;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
 .toast .toast-action,
 .toast .toast-close {
   flex: none;
@@ -128,6 +137,7 @@
 }
 
 .toast .toast-action {
+  flex: 0 1 auto;
   padding: 0 0.75rem;
   color: var(--p-accent-text);
   font-size: 0.9375rem;

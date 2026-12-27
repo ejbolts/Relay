@@ -16,12 +16,12 @@ import type { CollectionPlace } from './ProfileBorderPicker';
 import { ProfileBadge } from './ProfileBadge';
 import { badgeLevel } from './profileBadgeShapes';
 import { MAX_PINNED_BADGES, badgeKindLabel } from './profileBadges';
-import { RARITY_LABELS } from './profileBorderLabels';
+import { RARITY_LABELS, holdUnits } from './profileBorderLabels';
 import {
   alsoUnlockedLabel,
   celebrationQueue,
   celebrationUnlocks,
-  unlockKeys,
+  seenUnlocks,
   withoutUnlocks,
   type Celebration,
   type CelebrationGrade,
@@ -232,7 +232,7 @@ export function UnlockSpotlight({
           ) : (
             <span className="badge-kind">{badgeKindLabel({ kind: unlock.badge_kind ?? '' })}</span>
           )}
-          <p className="unlock-requirement">{unlock.requirement}</p>
+          <p className="unlock-requirement">{holdUnits(unlock.requirement)}</p>
           {also && <p className="unlock-also">{also}</p>}
           {items.length > 1 && (
             <p className="unlock-count">
@@ -328,7 +328,7 @@ export function UnlockCelebrations({
     if (!shown.length || telling.current === keys) return;
     telling.current = keys;
     try {
-      await api.markUnlocksSeen({ ...unlockKeys(shown), account: owner });
+      await api.markUnlocksSeen({ ...seenUnlocks(shown), account: owner });
       writeShownUnlocks(owner, withoutUnlocks(readShownUnlocks(owner), shown));
     } catch {
       // Still noted on this device: the next check leaves them out and tells the server then.
