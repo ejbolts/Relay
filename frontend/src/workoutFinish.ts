@@ -12,6 +12,7 @@ import {
   liveWorkoutTimes,
 } from './workoutResume';
 import { hasRecordedPerformance } from './workoutSets';
+import { dissolveLoneSupersets } from './workoutSupersets';
 
 // Whether a workout can be saved, and exactly what saving it sends. Plain functions with no
 // React or browser APIs: the web logger and the native app (mobile/) both use them, so both send
@@ -290,7 +291,8 @@ export function finishedWorkoutInput(
       editing && startTime && endTime
         ? cardioAdjustedEndTime(startTime, endTime, cardioDurationSeconds)
         : (liveTimes?.end ?? null),
-    movements: movementsToSave.map((movement) => ({
+    // Workouts already in progress can hold a superset of one, which the server used to refuse.
+    movements: dissolveLoneSupersets(movementsToSave).map((movement) => ({
       exercise_id: movement.exercise.id,
       notes: movement.notes.trim() || null,
       machine_photo_ids: movement.machinePhotoIds,

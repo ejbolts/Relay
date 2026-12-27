@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date, datetime, time
 from typing import Annotated, Literal
 from uuid import UUID
@@ -360,6 +361,19 @@ class TrainingWorkoutCreate(BaseModel):
     @classmethod
     def clean_strings(cls, value: str | None) -> str | None:
         return value.strip() or None if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def end_lone_supersets(self) -> TrainingWorkoutCreate:
+        """Ungroup an exercise whose superset partners were removed.
+
+        Installed apps still send such a group. It ends here, before the workout is compared or
+        stored, so sending the same save again after a lost answer matches what was saved.
+        """
+        sizes = Counter(movement.superset_key for movement in self.movements)
+        for movement in self.movements:
+            if movement.superset_key is not None and sizes[movement.superset_key] < 2:
+                movement.superset_key = None
+        return self
 
     @model_validator(mode="after")
     def require_completed_set(self) -> TrainingWorkoutCreate:

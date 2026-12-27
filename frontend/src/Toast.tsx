@@ -22,6 +22,9 @@ export type { ToastVariant };
 /** Toast times: the app's pop-up times. An Undo hook waits as long as its toast. */
 export const TOAST_MS = POPUP_MS;
 
+/** The least a toast stays after a pause, so a slow tap on its Undo still lands. */
+const MS_AFTER_PAUSE = 1000;
+
 const MAX_LINES = 3;
 
 export interface ToastAction {
@@ -342,7 +345,9 @@ function useToastCard(props: ToastProps, current: boolean): ReactElement {
     if (!Object.is(state.id, id)) Object.assign(state, { id, used: 0 });
     const since = Date.now();
     state.since = since;
-    const timer = window.setTimeout(settleOnce, Math.max(0, durationMs - state.used));
+    // After a pause it stays a moment longer: a press ends before its tap arrives.
+    const least = state.used > 0 ? MS_AFTER_PAUSE : 0;
+    const timer = window.setTimeout(settleOnce, Math.max(least, durationMs - state.used));
     return () => {
       window.clearTimeout(timer);
       state.used += Date.now() - since;

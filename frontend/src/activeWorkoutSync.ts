@@ -83,19 +83,21 @@ export function useActiveWorkoutSync(userId: string | null) {
     if (!userId) return;
     let applying = false;
     let timer: number | undefined;
-    let savedBase: SharedWorkoutSnapshot | null = null;
-    try {
-      const saved = JSON.parse(localStorage.getItem(ACTIVE_WORKOUT_SYNC_KEY) ?? 'null');
-      if (
-        saved?.userId === userId &&
-        Number.isInteger(saved.base?.revision) &&
-        saved.base.revision >= 0 &&
-        (saved.base.draft === null || isActiveWorkoutDraft(saved.base.draft))
-      )
-        savedBase = saved.base;
-    } catch {
-      /* A missing or invalid journal requires a fresh server read. */
-    }
+    const savedBase = (): SharedWorkoutSnapshot | null => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(ACTIVE_WORKOUT_SYNC_KEY) ?? 'null');
+        if (
+          saved?.userId === userId &&
+          Number.isInteger(saved.base?.revision) &&
+          saved.base.revision >= 0 &&
+          (saved.base.draft === null || isActiveWorkoutDraft(saved.base.draft))
+        )
+          return saved.base;
+      } catch {
+        /* A missing or invalid journal requires a fresh server read. */
+      }
+      return null;
+    };
     const sync = new ActiveWorkoutSynchronizer(
       {
         read: api.activeWorkout,
@@ -133,10 +135,11 @@ export function useActiveWorkoutSync(userId: string | null) {
             /* A subsequent reload compares with the server before replacing anything. */
           }
         },
+        savedBase,
         changed: (status, conflict, error) => setState({ status, conflict, error }),
         unanswered: (put) => noteUnansweredDraftSave(userId, put),
       },
-      savedBase,
+      savedBase(),
     );
     controller.current = currentSync = sync;
     const wake = () => {
