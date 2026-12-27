@@ -9,7 +9,7 @@ is fine, only two backdated entries a week (saved more than two days after their
 The lift standards and training-hours borders are the exceptions: a lift is as heavy and a
 session is as long whenever and however it was logged, so every non-sample workout counts towards
 them, imported or backdated. They are the Bench, Squat, Deadlift and Press Clubs, Pound for Pound
-(with the body weight recorded on those sets), Gravity Defier (see BorderHistory.lift_sets), and
+(with the body weight recorded on those sets), Gravity Defier (see BorderHistory.lifts), and
 On the Clock, Hundred Hours, Clockwork and Thousand Hours (see BorderHistory.workout_durations).
 Everything else they feed (tonnes, lifting days, workout counts, regions trained) still counts
 only training logged in Relay.
@@ -37,7 +37,7 @@ from math import ceil, floor
 from typing import Literal, NamedTuple
 
 from pydantic import BaseModel
-from sqlalchemy import delete, exists, or_, select
+from sqlalchemy import case, delete, exists, func, or_, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, selectinload
 
@@ -817,15 +817,38 @@ class AwardCardio(NamedTuple):
     effective_elevation_gain_m: float | None
 
 
+class LiftBest(NamedTuple):
+    """What one exercise of a workout reached, when a lift standard reads it: its heaviest
+    working set and its most reps in one, which can be two different sets."""
+
+    day: date
+    # Its barbell lift (see LIFT_NAMES), if it is one.
+    lift: str | None
+    kg: float
+    reps: int
+    # Its Gravity Defier movement (see BODYWEIGHT_MOVES), if it is one.
+    movement: str | None
+    workout_id: str
+
+
+class Lifting(NamedTuple):
+    """The parts of a BorderHistory that come from lifting sets; see read_lifting."""
+
+    lifted: list[tuple[date, float]]
+    region_days: list[tuple[date, frozenset[str]]]
+    lifts: list[LiftBest]
+    set_body_weights: dict[date, float]
+
+
 @dataclass
 class BorderHistory:
     week_of: Callable[[date], date]
     workouts: list[tuple[date, time | None, int | None, datetime]]
     cardio: list[AwardCardio]
     weigh_in_days: list[date]
-    # (day, lift, weight, reps, Gravity Defier movement) for each set of a counted workout:
-    # what counts as lifting (tonnes, lifting days).
-    sets: list[tuple[date, str | None, float, int, str | None]]
+    # (day, kg lifted) for each day with a working set in a counted workout: what counts as
+    # lifting (tonnes, lifting days). A day of bodyweight sets alone is there with 0 kg.
+    lifted: list[tuple[date, float]]
     records: list[tuple[date, int]]
     # Each workout's exercises, sorted, when it has enough of them for The Specialist.
     routines: list[tuple[date, tuple[str, ...]]] = field(default_factory=list)
@@ -848,12 +871,10 @@ class BorderHistory:
     efforts: list[tuple[date, float, float, datetime]] = field(default_factory=list)
 
     # Saved sources let a specific unlock link to the right session on a busy day.
-    set_sources: list[str] = field(default_factory=list)
     pr_sources: list[tuple[date, str]] = field(default_factory=list)
-    # The sets the lift standards read, in the same shape as `sets`: every set of a barbell lift
-    # or a Gravity Defier movement in a non-sample workout, imported and backdated ones included.
-    lift_sets: list[tuple[date, str | None, float, int, str | None]] = field(default_factory=list)
-    lift_set_sources: list[str] = field(default_factory=list)
+    # What the lift standards read: the best of every barbell lift and Gravity Defier movement
+    # in each non-sample workout, imported and backdated ones included.
+    lifts: list[LiftBest] = field(default_factory=list)
     # Every non-sample workout's (day, duration_minutes, id) with logged time, imported and
     # backdated ones included: what counts towards training_hours.
     workout_durations: list[tuple[date, int, str]] = field(default_factory=list)
@@ -872,7 +893,7 @@ class BorderHistory:
             {day for day, *_ in self.workouts}
             | {session.session_date for session in self.cardio}
             | set(self.weigh_in_days)
-            | {day for day, *_ in self.lift_sets}
+            | {best.day for best in self.lifts}
             | {day for day, *_ in self.workout_durations}
         )
 
@@ -976,77 +997,13 @@ def load_border_history(
         )
     ]
     weigh_in_days = [row.measurement_date for row in weigh_in_rows if f"m{row.id}" in counted]
-    # Completed working sets of strength exercises: what counts as lifting.
-    sets = db.execute(
-        select(
-            TrainingWorkout.id,
-            TrainingWorkout.workout_date,
-            Exercise.id,
-            Exercise.name,
-            WorkoutSet.weight_kg,
-            WorkoutSet.reps,
-            WorkoutSet.bodyweight_kg,
-        )
-        .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
-        .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
-        .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
-        .where(
-            TrainingWorkout.user_id == user.id,
-            TrainingWorkout.is_sample.is_(False),
-            TrainingWorkout.workout_date <= today,
-            Exercise.kind == ExerciseKind.STRENGTH,
-            WorkoutSet.completed.is_(True),
-            WorkoutSet.warmup.is_(False),
-            WorkoutSet.set_type != SetType.WARMUP,
-            WorkoutSet.failed.is_(False),
-            WorkoutSet.reps >= 1,
-        )
-    ).all()
-    prepared_sets = []
-    set_sources = []
-    lift_sets = []
-    lift_set_sources = []
-    lift_for_name = cache(lift_of)
-
-    @cache
-    def bodyweight_move(name: str) -> str | None:
-        return BODYWEIGHT_MOVES.get(canonical_exercise_name(name).casefold())
-
-    regions_of = exercise_regions(db, user.id)
-    regions_by_day: dict[date, set[str]] = defaultdict(set)
-    # Body weights recorded on Pound for Pound lift sets, by day: from counted workouts, and from
-    # imported or backdated ones (used only on days without a counted Pound for Pound lift, so
-    # a day an account already earned on keeps the body weight it was earned at).
-    counted_body_weights: dict[date, float] = {}
-    other_body_weights: dict[date, float] = {}
-    counted_total_days: set[date] = set()
-    for workout_id, day, exercise_id, name, weight, reps, body_weight in sets:
-        if workout_id == without:
-            continue
-        # Assisted sets (negative weight) earn no Gravity Defier reps.
-        movement = bodyweight_move(name) if weight is None or weight >= 0 else None
-        lift = lift_for_name(name)
-        prepared = (day, lift, max(weight or 0, 0), reps, movement)
-        recorded = lift in TOTAL_LIFTS and body_weight is not None and body_weight > 0
-        # Imported and backdated sets count for the lift standards only.
-        if lift is not None or movement is not None:
-            lift_set_sources.append(workout_id)
-            lift_sets.append(prepared)
-        if workout_id in skipped_workouts:
-            if recorded:
-                other_body_weights[day] = max(body_weight, other_body_weights.get(day, 0))
-            continue
-        if lift in TOTAL_LIFTS:
-            counted_total_days.add(day)
-        if recorded:
-            counted_body_weights[day] = max(body_weight, counted_body_weights.get(day, 0))
-        set_sources.append(workout_id)
-        prepared_sets.append(prepared)
-        regions_by_day[day] |= regions_of.get(exercise_id, frozenset())
-    set_body_weights = {
-        **{day: kg for day, kg in other_body_weights.items() if day not in counted_total_days},
-        **counted_body_weights,
-    }
+    lifting = read_lifting(
+        db,
+        user.id,
+        today,
+        {row.id: (row.workout_date, row.id) for row in all_workout_rows},
+        skipped_workouts,
+    )
     body_weights = [
         (day, weight)
         for day, weight in db.execute(
@@ -1107,7 +1064,7 @@ def load_border_history(
             for session in cardio
         ],
         weigh_in_days,
-        prepared_sets,
+        lifting.lifted,
         [
             (day, count)
             for workout_id, day, count in record_counts
@@ -1116,8 +1073,8 @@ def load_border_history(
         workout_routines(movement_rows, skipped_workouts),
         old_rival_days(movement_rows, strength_records, skipped_workouts),
         body_weights,
-        set_body_weights,
-        [(day, frozenset(regions)) for day, regions in regions_by_day.items()],
+        lifting.set_body_weights,
+        lifting.region_days,
         five_k_times(efforts),
         [
             (row.workout_date, row.created_at, row.id)
@@ -1125,11 +1082,98 @@ def load_border_history(
             if row.id not in skipped_workouts
         ],
         efforts,
-        set_sources,
         [(day, wid) for day, wid in pr_sources if wid not in skipped_workouts],
-        lift_sets,
-        lift_set_sources,
+        lifting.lifts,
         workout_durations,
+    )
+
+
+def read_lifting(
+    db: Session,
+    user_id: str,
+    today: date,
+    workouts: dict[str, tuple[date, str]],
+    skipped: set[str],
+) -> Lifting:
+    """The completed working sets of strength exercises, added up by the database: one row for
+    each exercise of a workout, however many sets it has.
+
+    `workouts` holds the (day, id) of every workout to read. Those in `skipped` count for the
+    lift standards only.
+    """
+    kg = func.max(func.coalesce(WorkoutSet.weight_kg, 0), 0)
+    rows = db.execute(
+        select(
+            WorkoutMovement.workout_id,
+            WorkoutMovement.exercise_id,
+            Exercise.name,
+            func.sum(kg * WorkoutSet.reps),
+            func.max(kg),
+            # Assisted sets (negative weight) earn no Gravity Defier reps.
+            func.max(case((func.coalesce(WorkoutSet.weight_kg, 0) >= 0, WorkoutSet.reps))),
+            func.max(WorkoutSet.bodyweight_kg),
+        )
+        .select_from(TrainingWorkout)
+        .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
+        .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
+        .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
+        .where(
+            TrainingWorkout.user_id == user_id,
+            TrainingWorkout.is_sample.is_(False),
+            TrainingWorkout.workout_date <= today,
+            Exercise.kind == ExerciseKind.STRENGTH,
+            WorkoutSet.completed.is_(True),
+            WorkoutSet.warmup.is_(False),
+            WorkoutSet.set_type != SetType.WARMUP,
+            WorkoutSet.failed.is_(False),
+            WorkoutSet.reps >= 1,
+        )
+        .group_by(WorkoutMovement.id)
+    )
+
+    @cache
+    def standard(name: str) -> tuple[str | None, str | None]:
+        return lift_of(name), BODYWEIGHT_MOVES.get(canonical_exercise_name(name).casefold())
+
+    regions_of = exercise_regions(db, user_id)
+    lifted: dict[date, float] = defaultdict(float)
+    regions: dict[date, set[str]] = defaultdict(set)
+    lifts: list[LiftBest] = []
+    # Body weights recorded on Pound for Pound lift sets, by day: from counted workouts, and from
+    # imported or backdated ones (used only on days without a counted Pound for Pound lift, so
+    # a day an account already earned on keeps the body weight it was earned at).
+    counted_body_weights: dict[date, float] = {}
+    other_body_weights: dict[date, float] = {}
+    counted_total_days: set[date] = set()
+    for workout_id, exercise_id, name, total_kg, heaviest, most_reps, body_weight in rows:
+        if workout_id not in workouts:
+            continue
+        # The workout's own day and id, so a long history holds each of them once.
+        day, workout_id = workouts[workout_id]
+        lift, movement = standard(name)
+        if most_reps is None:
+            movement = None
+        if lift is not None or movement is not None:
+            lifts.append(LiftBest(day, lift, heaviest, most_reps or 0, movement, workout_id))
+        counted = workout_id not in skipped
+        if lift in TOTAL_LIFTS:
+            if counted:
+                counted_total_days.add(day)
+            if body_weight is not None and body_weight > 0:
+                found = counted_body_weights if counted else other_body_weights
+                found[day] = max(body_weight, found.get(day, 0))
+        # Imported and backdated sets count for the lift standards only.
+        if counted:
+            lifted[day] += total_kg
+            regions[day] |= regions_of.get(exercise_id, frozenset())
+    return Lifting(
+        list(lifted.items()),
+        [(day, frozenset(trained)) for day, trained in regions.items()],
+        lifts,
+        {
+            **{day: kg for day, kg in other_body_weights.items() if day not in counted_total_days},
+            **counted_body_weights,
+        },
     )
 
 
@@ -1204,26 +1248,24 @@ def border_source(
     target = border.target_for(sex)
     if target is None:
         return None
-    lift_sets = zip(history.lift_sets, history.lift_set_sources, strict=True)
+    lifts = [best for best in history.lifts if best.day == day]
     if border.metric in PLATE_LIFTS:
         return unique_source(
-            wid
-            for (d, lift, weight, _, _), wid in lift_sets
-            if d == day and lift == border.metric.removesuffix("_kg") and weight + 1e-9 >= target
+            best.workout_id
+            for best in lifts
+            if best.lift == border.metric.removesuffix("_kg") and best.kg + 1e-9 >= target
         )
     if border.metric == "bodyweight_reps" and border.dip_target:
         dips = border.dip_target[sex == "female"]
         return unique_source(
-            wid
-            for (d, _, _, reps, move), wid in lift_sets
-            if d == day
-            and ((move == "pull-ups" and reps >= target) or (move == "dips" and reps >= dips))
+            best.workout_id
+            for best in lifts
+            if (best.movement == "pull-ups" and best.reps >= target)
+            or (best.movement == "dips" and best.reps >= dips)
         )
     if border.metric == "total_ratio":
         # The day's workouts with the three lifts; imported ones count here too.
-        return unique_source(
-            wid for (d, lift, *_), wid in lift_sets if d == day and lift in TOTAL_LIFTS
-        )
+        return unique_source(best.workout_id for best in lifts if best.lift in TOTAL_LIFTS)
     if border.metric == "training_hours":
         return unique_source(wid for d, _, wid in history.workout_durations if d == day)
     if border.metric == "workouts":
@@ -1347,10 +1389,12 @@ def workout_routines(
     """
     days: dict[str, date] = {}
     names: dict[str, set[str]] = defaultdict(set)
+    # Once per name: a long history then holds each name once too.
+    matched = cache(lambda name: canonical_exercise_name(name).casefold())
     for workout_id, day, _, name in rows:
         if workout_id not in skipped:
             days[workout_id] = day
-            names[workout_id].add(canonical_exercise_name(name).casefold())
+            names[workout_id].add(matched(name))
     return [
         (days[workout_id], tuple(sorted(exercises)))
         for workout_id, exercises in names.items()
@@ -1410,12 +1454,12 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
     # The heaviest set of each Pound for Pound lift, by day.
     total_days: dict[date, dict[str, float]] = defaultdict(dict)
     bodyweight_reps = {"pull-ups": 0, "dips": 0}
-    for day, _, weight, reps, _ in history.sets:
+    for day, kg in history.lifted:
         if day <= through:
             lifting_days.add(day)
-            lifted_kg += weight * reps
-    # The lift standards read every lift set, imported and backdated ones included.
-    for day, lift, weight, reps, movement in history.lift_sets:
+            lifted_kg += kg
+    # The lift standards read every lift, imported and backdated ones included.
+    for day, lift, weight, reps, movement, _ in history.lifts:
         if day > through:
             continue
         if movement:
@@ -1490,7 +1534,8 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
             month for month, days in days_per_month.items() if days >= DAYS_IN_A_TRAINED_MONTH
         ),
         "same_workout": max(routines.values(), default=0),
-        "tonnes": lifted_kg / 1000,
+        # To the gram: a sum of many sets can end a hair either side of the kilos it adds up to.
+        "tonnes": round(lifted_kg, 3) / 1000,
         "training_hours": sum(
             minutes for day, minutes, _ in history.workout_durations if day <= through
         )

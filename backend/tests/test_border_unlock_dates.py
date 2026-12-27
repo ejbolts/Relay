@@ -1,8 +1,9 @@
+import random
 from datetime import date, datetime, timedelta
 from time import perf_counter
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select, update
 from test_account_archive import download, send
 from test_auth import TEST_PASSWORD
 from test_profile_borders import borders, wear, workout
@@ -10,8 +11,17 @@ from test_sharing import profile, share
 
 from app import profile_borders
 from app.database import SessionLocal
-from app.models import CardioSession, ProfileBorderUnlock, TrainingWorkout, User, WorkoutCategory
-from app.profile_borders import borders_for
+from app.models import (
+    CardioSession,
+    Exercise,
+    ProfileBorderUnlock,
+    TrainingWorkout,
+    User,
+    WorkoutCategory,
+    WorkoutMovement,
+    WorkoutSet,
+)
+from app.profile_borders import borders_for, compute_border_stats, load_border_history
 
 
 @pytest.fixture(autouse=True)
@@ -61,6 +71,67 @@ def log_training_days(user_id: str, first: date, count: int) -> None:
             for day in (first + timedelta(days=i) for i in range(count))
         )
         db.commit()
+
+
+@pytest.mark.parametrize(("key", "tonnes"), [("whale-lifter", 200), ("million-kilo", 1000)])
+def test_a_holder_exactly_on_a_tonnes_target_keeps_the_border_and_its_date(client, key, tonnes):
+    """These workouts reach the target to the gram, but added up as floats they can end a hair
+    under it, depending on the order. Nobody may lose a border to that."""
+    user_id = client.user["id"]
+    count = tonnes // 4
+    first = date.today() - timedelta(days=count)
+    reached = first + timedelta(days=count - 1)
+    # 4,000 kg a workout on average: the leg press goes up by 20 g each time.
+    kilos = {"Seated Cable Row": 97.96, "Machine Chest Press": 85.58}
+    log_training_days(user_id, first, count)
+    with SessionLocal() as db:
+        exercises = db.scalars(
+            select(Exercise).where(
+                Exercise.user_id == user_id, Exercise.name.in_([*kilos, "Leg Press"])
+            )
+        ).all()
+        sessions = db.scalars(select(TrainingWorkout).where(TrainingWorkout.user_id == user_id))
+        for session in sessions:
+            place = (session.workout_date - first).days
+            press = round(316.46 + (2 * place - count + 1) / 100, 2)
+            session.movements = [
+                WorkoutMovement(
+                    exercise_id=exercise.id,
+                    order_index=index,
+                    sets=[
+                        WorkoutSet(order_index=0, weight_kg=kilos.get(exercise.name, press), reps=8)
+                    ],
+                )
+                for index, exercise in enumerate(exercises)
+            ]
+        # Earned and worn since before the workouts that are left were logged.
+        held_since = first - timedelta(days=90)
+        db.add(ProfileBorderUnlock(user_id=user_id, border_key=key, unlocked_on=held_since))
+        db.execute(update(User).where(User.id == user_id).values(profile_border=key))
+        db.commit()
+
+    with SessionLocal() as db:
+        history = load_border_history(db, db.get(User, user_id), date.today())
+    for seed in range(20):
+        random.Random(seed).shuffle(history.lifted)
+        assert compute_border_stats(history, date.today()).values["tonnes"] == tonnes
+    held = borders(client)[key]
+    assert held["unlocked"] and held["unlocked_on"] == str(held_since)
+    assert held["progress"]["current"] == held["progress"]["target"] == tonnes
+    assert client.get("/api/profile/borders").json()["selected"] == key
+
+    # Found again from nothing, it dates from the workout that reached the target.
+    with SessionLocal() as db:
+        db.execute(delete(ProfileBorderUnlock).where(ProfileBorderUnlock.border_key == key))
+        db.commit()
+    assert borders(client)[key]["unlocked_on"] == str(reached)
+
+    # Eight grams short is still short.
+    with SessionLocal() as db:
+        lightest = db.scalars(select(WorkoutSet).where(WorkoutSet.weight_kg == 85.58)).first()
+        lightest.weight_kg = 85.579
+        db.commit()
+    assert not borders(client)[key]["unlocked"]
 
 
 def test_event_date_ignores_activity_outside_its_window(client):
