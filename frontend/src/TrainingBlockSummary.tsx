@@ -9,7 +9,7 @@ import {
   nextBlockInput,
   nextBlockPlanOptions,
   type NextBlockPlan,
-} from './trainingBlockForm';
+} from './nextBlock';
 import { summaryRange, summaryTiles } from './trainingBlockStats';
 import { TrainingBlockDialog } from './lazyScreens';
 import type { TrainingBlockDialogStart } from './TrainingBlockDialog';

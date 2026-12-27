@@ -2,10 +2,10 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { api, isConnectionFailure } from './api';
 import { captureAccountCacheScope, type AccountCacheScope } from './accountCacheScope';
 import { canPrefetch, whenIdle } from './webPrefetch';
-import { authErrorMessage } from './authForm';
+import { authErrorMessage } from './authErrorMessage';
 import { reactionChoice, reactionPile, reactionTotal } from './friendFeedData';
 import { Icon } from './Icon';
-import { useHeightAnimation } from './motionHooks';
+import { useHeightAnimation } from './heightAnimation';
 import { pendingReactionLabel } from './pendingReactionQueue';
 import { usePanelShown } from './panelShown';
 import { queueReaction, usePendingReaction } from './pendingReactions';

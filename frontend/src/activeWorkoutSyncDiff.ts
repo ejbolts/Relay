@@ -28,6 +28,8 @@ import {
 import { effectiveWorkoutType } from './workoutTypes';
 import { formatWeight, type WeightUnit } from './weightUnits';
 
+export { savedWorkoutOf } from './workoutDraft';
+
 export interface WorkoutSyncDifference {
   key: string;
   label: string;
@@ -377,17 +379,6 @@ function orderText(movements: [name: string, superset: string | null][]): string
       return `${index === 0 ? '' : superset && superset === before ? ' + ' : ', '}${name}`;
     })
     .join('');
-}
-
-/** The saved workout an open one belongs to: the one it was opened again from, or its own. */
-export function savedWorkoutOf(
-  open: ActiveWorkoutDraft,
-  workouts: TrackedWorkout[],
-): TrackedWorkout | null {
-  const { resumingWorkoutId: id, clientSessionId: session } = open;
-  const own = (item: TrackedWorkout) =>
-    id ? item.id === id : Boolean(session) && item.client_session_id === session;
-  return workouts.find(own) ?? null;
 }
 
 /** The question about a workout that has ended on one device and is still open on another. */

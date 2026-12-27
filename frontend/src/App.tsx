@@ -195,7 +195,7 @@ import { Toast, useToast } from './Toast';
 import { UnlockCelebrations } from './lazyScreens';
 import type { MoreRewards } from './UnlockSpotlight';
 import type { CollectionPlace } from './ProfileBorderPicker';
-import { moreRewardsLabel } from './profileUnlocks';
+import { moreRewardsLabel } from './moreRewardsLabel';
 import { CollectionPrefetch } from './CollectionPrefetch';
 import { cachedCollection } from './collectionStore';
 import { TrainingBlockDialog } from './lazyScreens';
@@ -273,7 +273,7 @@ import {
   type TrainSession,
   type TrainTogetherRead,
 } from './trainTogether';
-import { partnerStartTemplate, unmatchedExercisesNotice } from './trainTogetherView';
+import { partnerStartTemplate, unmatchedExercisesNotice } from './partnerStart';
 import {
   captureTrainInvite,
   claimTrainInviteToken,

@@ -12,7 +12,7 @@ import type { StoredDraftMovement } from './workoutDraft';
 import type { SuggestedValues } from './workoutSets';
 import { hasUnassignedMachineSets } from './setMachines';
 import { reorder } from './utils';
-import { dissolveLoneSupersets } from './workoutSupersets';
+import { dissolveLoneSupersets } from './loneSupersets';
 
 export type WorkoutDraftSet = WorkoutSetInput & {
   key: string;

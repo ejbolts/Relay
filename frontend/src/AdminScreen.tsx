@@ -23,7 +23,7 @@ import {
   type AccountFilter,
 } from './adminAccounts';
 import { useAdminUsers } from './useAdminUsers';
-import { adminUserRowId, clearAdminAccountFocus, useAdminAccountFocus } from './adminAccountFocus';
+import { clearAdminAccountFocus, useAdminAccountFocus } from './adminAccountFocus';
 import { useNow, workoutElapsed } from './presence';
 import {
   LIMIT_GROUPS,
@@ -97,6 +97,11 @@ export interface AdminScreenViewProps {
   onTemporaryPasswordDismiss: () => void;
   onNoticeDismiss?: () => void;
   onRefresh: () => void;
+}
+
+/** The account card's element id in the admin console. */
+function adminUserRowId(userId: string): string {
+  return `admin-user-${userId}`;
 }
 
 function SwitchesPanel({

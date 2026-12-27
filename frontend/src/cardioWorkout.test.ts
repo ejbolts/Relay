@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { cardioFormMetricErrors, cardioFormProblem } from './cardioFormCheck';
 import {
-  cardioFormMetricErrors,
-  cardioFormProblem,
   cardioNotIn,
   cardioSessionsOf,
   finishedCardioSession,
