@@ -174,7 +174,7 @@ describe('editCanCostAwards', () => {
       editCanCostAwards(
         workout,
         edited((input) => Object.assign(input.movements[0].sets[index], fields), workout),
-        latest,
+        { ...latest, workouts: [workout, day('2026-11-20', pullUp)] },
       );
     // More help can cost a record, less of it lowers the volume, and an empty weight says nothing.
     expect(asks(0, { weight_kg: 60 })).toBe(true);
@@ -182,6 +182,29 @@ describe('editCanCostAwards', () => {
     expect(asks(1, { weight_kg: null })).toBe(true);
     expect(asks(0, { reps: 9 })).toBe(false);
     expect(asks(0, { notes: 'Strict' })).toBe(false);
+  });
+
+  it('asks for more reps than records compare, but not once they were past it', () => {
+    const reps = (from: number, to: number) => {
+      const workout = { ...saved, movements: [movement('bench', [{ reps: from, weight_kg: 20 }])] };
+      const more = edited(
+        (input) => Object.assign(input.movements[0].sets[0], { reps: to }),
+        workout,
+      );
+      return editCanCostAwards(workout, more, latest);
+    };
+    expect(reps(28, 32)).toBe(true);
+    expect(reps(28, 30)).toBe(false);
+    expect(reps(32, 40)).toBe(false);
+  });
+
+  it('asks for a distance that makes a run too fast to count', () => {
+    const over = (distance_km: number) =>
+      inMovement(1, ({ sets }) => Object.assign(sets[0], { distance_km }));
+    // 25 minutes: 10 km is 2:30 per km.
+    expect(over(10)).toBe(false);
+    expect(over(11)).toBe(true);
+    expect(over(52)).toBe(true);
   });
 
   it('asks for less cardio, and for a slower time over the same distance', () => {
@@ -271,6 +294,78 @@ describe('editCanCostAwards for more in an earlier session', () => {
     expect(
       costs((input) => (input.notes = 'Easy'), { workouts: [saved], since: '2026-12-02' }),
     ).toBe(false);
+  });
+});
+
+describe('editCanCostAwards for more in the first session of an exercise', () => {
+  // Nothing before it: its first set is the best that its second one beat.
+  const first: HeldWorkouts = { ...latest, workouts: [saved] };
+  const heavier = ({ sets }: InputMovement) => Object.assign(sets[1], { weight_kg: 150 });
+
+  it.each<[string, (item: InputMovement) => void]>([
+    ['a heavier set ahead of another', heavier],
+    ['more reps ahead of another', ({ sets }) => Object.assign(sets[1], { reps: 12 })],
+    ['a set added ahead of another', ({ sets }) => sets.splice(1, 0, { ...sets[2] })],
+  ])('asks for %s', (_, change) => {
+    expect(inMovement(0, change, first)).toBe(true);
+    expect(inMovement(0, change)).toBe(false);
+  });
+
+  it.each<[string, (item: InputMovement) => void]>([
+    ['a heavier last set', ({ sets }) => Object.assign(sets[2], { weight_kg: 150 })],
+    ['a set added after the others', ({ sets }) => sets.push({ ...sets[1], weight_kg: 160 })],
+    ['a note', ({ sets }) => Object.assign(sets[1], { notes: 'Easy', rpe: 7 })],
+  ])('does not ask for %s', (_, change) => {
+    expect(inMovement(0, change, first)).toBe(false);
+  });
+
+  it.each<[string, SetFields]>([
+    ['no body weight', { bodyweight_kg: null }],
+    ['only a warm-up', { set_type: 'warmup', warmup: true }],
+    ['only a drop set', { set_type: 'drop' }],
+    ['a missed set', { failed: true }],
+    ['an unticked set', { completed: false }],
+    ['no weight', { weight_kg: null }],
+    ['too many reps to compare', { reps: 40 }],
+  ])('asks when an earlier session with %s may have left no best', (_, fields) => {
+    const before = day('2026-11-20', movement('bench', [{ reps: 5, weight_kg: 95, ...fields }]));
+    expect(inMovement(0, heavier, { ...latest, workouts: [saved, before] })).toBe(true);
+  });
+
+  it('asks when only some of its sets have a body weight, whatever came before', () => {
+    const sets = [
+      { reps: 5, weight_kg: 60 },
+      { reps: 5, weight_kg: 105, bodyweight_kg: null },
+    ];
+    const workout = { ...saved, movements: [movement('bench', sets)] };
+    const more = edited(({ movements }) => {
+      movements[0].sets[0].weight_kg = 110;
+    }, workout);
+    expect(editCanCostAwards(workout, more, latest)).toBe(true);
+    // One that isn't ticked was never compared, so it doesn't matter.
+    workout.movements[0].sets[1].completed = false;
+    more.movements[0].sets[1].completed = false;
+    expect(editCanCostAwards(workout, more, latest)).toBe(false);
+  });
+
+  it.each<[string, Partial<Exercise>, number | null, boolean]>([
+    ['an empty weight is a best', { equipment: 'Bodyweight' }, null, false],
+    ['help is a best', { name: 'Assisted pull-up' }, 20, false],
+    ['as much help as the body is none', { name: 'Assisted pull-up' }, 80, true],
+  ])('knows a best on pull-ups: %s', (_, exercise, weight_kg, asks) => {
+    const pullUp = (...reps: number[]) => {
+      const item = movement(
+        'pull-up',
+        reps.map((count) => ({ reps: count, weight_kg })),
+      );
+      return { ...item, exercise: { ...item.exercise, ...exercise } };
+    };
+    const workout = { ...saved, movements: [pullUp(5, 8)] };
+    const more = edited(({ movements }) => {
+      movements[0].sets[0].reps = 9;
+    }, workout);
+    const held = { ...latest, workouts: [workout, day('2026-11-20', pullUp(5))] };
+    expect(editCanCostAwards(workout, more, held)).toBe(asks);
   });
 });
 

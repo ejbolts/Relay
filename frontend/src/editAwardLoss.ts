@@ -1,11 +1,12 @@
-import { loadKind } from './relativeStrength';
+import { countedWeight, loadKind, strengthForSize } from './relativeStrength';
 import type { TrackedWorkout, WorkoutBorderImpact, WorkoutInput, WorkoutSetInput } from './types';
+import { isStrengthPrEligible } from './workoutPr';
 
 // Correcting a saved workout can take away a border or badge it was holding up. The app then asks
 // the server to refuse the save once and list them (`awards_at_stake`), and the person decides.
 // Plain functions with no React or browser APIs, so the native app (mobile/) can use them too.
 
-/** What more of only ever adds to an award, apart from a later record (see `doneSince`). */
+/** What more of only ever adds to an award, while it counts and takes no record (see below). */
 const MORE_IS_SAFE = [
   'reps',
   'weight_kg',
@@ -48,6 +49,17 @@ function done<T extends Movement>(movements: T[]): T[] {
 
 const onlyOne = (machines: string[]) => (machines.length === 1 ? machines[0] : null);
 
+/**
+ * Whether a set that grew still counts as it did. Records compare up to 30 reps, and a run faster
+ * than 2:30 per km is taken for a mistake.
+ */
+function stillCounts(set: WorkoutSetInput, saved: WorkoutSetInput): boolean {
+  const reps = (item: WorkoutSetInput) => (item.reps ?? 0) <= 30;
+  const pace = (item: WorkoutSetInput) =>
+    (item.duration_seconds ?? 0) >= 150 * (item.distance_km ?? 0);
+  return (reps(set) || !reps(saved)) && (pace(set) || !pace(saved));
+}
+
 function holds(
   after: Movement,
   set: WorkoutSetInput,
@@ -59,6 +71,7 @@ function holds(
   return (
     set.completed &&
     MORE_IS_SAFE.every((field) => (set[field] ?? 0) >= (saved[field] ?? 0)) &&
+    stillCounts(set, saved) &&
     COUNTED_AS.every((field) => (set[field] ?? null) === (saved[field] ?? null)) &&
     (!before.help || (set.weight_kg ?? null) === (saved.weight_kg ?? null)) &&
     (set.machine_photo_id ?? after.machine) === (saved.machine_photo_id ?? before.machine) &&
@@ -76,18 +89,24 @@ function holdsEverySet(after: Movement, before: SavedMovement): boolean {
   return found === saved.length;
 }
 
+const grew = (set: WorkoutSetInput, saved: WorkoutSetInput) =>
+  [...MORE_IS_SAFE, 'duration_seconds' as const].some(
+    (field) => (set[field] ?? 0) !== (saved[field] ?? 0),
+  );
+
 /** Whether more was done: a ticked set grew or was added, given that every saved one still holds. */
 function didMore(after: Movement, before: Movement): boolean {
   const sets = after.sets.filter((set) => set.completed);
   const saved = before.sets.filter((set) => set.completed);
-  return (
-    sets.length !== saved.length ||
-    sets.some((set, index) =>
-      [...MORE_IS_SAFE, 'duration_seconds' as const].some(
-        (field) => (set[field] ?? 0) !== (saved[index][field] ?? 0),
-      ),
-    )
-  );
+  return sets.length !== saved.length || sets.some((set, index) => grew(set, saved[index]));
+}
+
+/** Whether more was done ahead of a saved set of the same session, given that every one holds. */
+function didMoreEarlier(after: Movement, before: Movement): boolean {
+  const sets = after.sets.filter((set) => set.completed);
+  const saved = before.sets.filter((set) => set.completed);
+  const added = sets.length > saved.length;
+  return saved.some((set, index) => (added || index < saved.length - 1) && grew(sets[index], set));
 }
 
 /**
@@ -110,10 +129,43 @@ function doneSince(exercise: string, saved: TrackedWorkout, held: HeldWorkouts):
 }
 
 /**
+ * Whether an earlier session on this device set a best for the exercise, and this one is compared
+ * with it by body weight throughout. A set that grows then sets the record itself or leaves it to
+ * the set that had it. Without a best, the first set is the one to beat, and more in it can take
+ * the record of a later set.
+ */
+function hadBest(before: Movement, saved: TrackedWorkout, held: HeldWorkouts): boolean {
+  return (
+    before.sets.every((set) => !set.completed || set.bodyweight_kg !== null) &&
+    held.workouts.some(
+      (workout) =>
+        workout.workout_date < saved.workout_date &&
+        workout.movements.some((movement) => {
+          const kind = loadKind(movement.exercise);
+          return (
+            movement.exercise.id === before.exercise &&
+            movement.sets.some(
+              (set) =>
+                isStrengthPrEligible(set, kind) &&
+                strengthForSize(
+                  countedWeight(kind, set.weight_kg),
+                  set.reps,
+                  set.bodyweight_kg,
+                  kind !== 'plain',
+                ) !== null,
+            )
+          );
+        }),
+    )
+  );
+}
+
+/**
  * Whether saving an edit could cost a border or badge: something in the workout got smaller, went
- * away or moved to another time, or got bigger in an exercise done again since. A note, a name, a
- * type or a photo can't, nor can a bigger or added set in the exercise's latest session, so those
- * saves never ask the server to look.
+ * away, moved to another time or got too big to count, or got bigger in an exercise done again
+ * since, or ahead of another set without an earlier best to beat. A note, a name, a type or a photo
+ * can't, nor can any other bigger or added set in the exercise's latest session, so those saves
+ * never ask the server to look.
  */
 export function editCanCostAwards(
   saved: TrackedWorkout,
@@ -148,7 +200,8 @@ export function editCanCostAwards(
       return (
         !now ||
         !holdsEverySet(now, movement) ||
-        (didMore(now, movement) && doneSince(movement.exercise, saved, held))
+        (didMore(now, movement) && doneSince(movement.exercise, saved, held)) ||
+        (didMoreEarlier(now, movement) && !hadBest(movement, saved, held))
       );
     })
   );
