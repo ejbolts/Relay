@@ -1,6 +1,6 @@
 import { useTips } from './Tips';
 import { useEffect, useRef } from 'react';
-import { topOverlay } from './overlayBack';
+import { overlayOpen } from './overlayBack';
 import {
   completesEdgeSwipe,
   EDGE_SWIPE_DISTANCE_PX,
@@ -17,12 +17,12 @@ function isStandalonePwa(): boolean {
 
 /**
  * A full-screen chart keeps edge drags for itself, and so does the live workout (it minimises
- * with its own drag). A sheet or dialog above either is closed by the swipe like any other, but
- * dragging a zoomed photo looks around it.
+ * with its own drag). A sheet, dialog or menu above either is closed by the swipe like any other,
+ * but dragging a zoomed photo looks around it.
  */
 function gestureBlocked(target: EventTarget | null): boolean {
   if (target instanceof Element && target.closest('.zoomable-photo[data-zoomed]')) return true;
-  if (topOverlay()) return false;
+  if (overlayOpen()) return false;
   return Boolean(document.querySelector('[aria-modal="true"], body.chart-fullscreen-open'));
 }
 
@@ -35,7 +35,7 @@ function gestureBlocked(target: EventTarget | null): boolean {
 export function EdgeSwipeBack({ onBack, enabled }: { onBack: () => void; enabled: boolean }) {
   const { learn } = useTips();
   const onBackRef = useRef(onBack);
-  // Without a screen to go back to, the swipe still closes an open sheet.
+  // Without a screen to go back to, the swipe still closes an open sheet or menu.
   const enabledRef = useRef(enabled);
 
   useEffect(() => {
@@ -63,7 +63,7 @@ export function EdgeSwipeBack({ onBack, enabled }: { onBack: () => void; enabled
 
     const begin = (id: number, x: number, y: number, target: EventTarget | null) => {
       if (x > EDGE_SWIPE_START_PX || gestureBlocked(target)) return;
-      if (!enabledRef.current && !topOverlay()) return;
+      if (!enabledRef.current && !overlayOpen()) return;
       trackingId = id;
       startX = x;
       startY = y;

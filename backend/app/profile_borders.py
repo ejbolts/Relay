@@ -9,7 +9,7 @@ is fine, only two backdated entries a week (saved more than two days after their
 The lift standards and training-hours borders are the exceptions: a lift is as heavy and a
 session is as long whenever and however it was logged, so every non-sample workout counts towards
 them, imported or backdated. They are the Bench, Squat, Deadlift and Press Clubs, Pound for Pound
-(with the body weight recorded on those sets), Gravity Defier (see BorderHistory.lift_sets), and
+(with the body weight recorded on those sets), Gravity Defier (see BorderHistory.lifts), and
 On the Clock, Hundred Hours, Clockwork and Thousand Hours (see BorderHistory.workout_durations).
 Everything else they feed (tonnes, lifting days, workout counts, regions trained) still counts
 only training logged in Relay.
@@ -29,7 +29,7 @@ import calendar
 import re
 from bisect import bisect_right
 from collections import Counter, defaultdict, deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
@@ -37,7 +37,7 @@ from math import ceil, floor
 from typing import Literal, NamedTuple
 
 from pydantic import BaseModel
-from sqlalchemy import delete, exists, or_, select
+from sqlalchemy import case, delete, exists, func, or_, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, selectinload
 
@@ -59,6 +59,7 @@ from .models import (
     WorkoutSet,
 )
 from .profile_sex import Sex
+from .runs import MONTHS_OFF, NONE_OFF, WEEKS_OFF, TimeOff, run_lengths
 from .training_metrics import (
     KG_TO_LB,
     get_setting,
@@ -72,7 +73,7 @@ Status = Literal["active", "upcoming", "ended"]
 
 # Workouts that start from 4 am up to 7 am are early; from 9 pm until 4 am they are late.
 EARLY_FROM, EARLY_UNTIL, LATE_FROM = time(4), time(7), time(21)
-# Four Seasons counts months with at least this many training days.
+# The seasons family counts months with at least this many training days.
 DAYS_IN_A_TRAINED_MONTH = 4
 # The Specialist counts workouts of at least this many exercises ("three or more").
 SPECIALIST_EXERCISES = 3
@@ -93,6 +94,13 @@ TOTAL_DAYS, BODY_WEIGHT_DAYS = 90, 30
 # 45-day stretch with a quarter of that, more than Everest's 8,849 m, so it can't be earned
 # without Everest.
 CLIMB_WINDOWS = {"climb_45_m": (45, "45 days"), "climb_180_m": (180, "180 days")}
+# Seven Strong, Locked In and Hundred Days count the days logged inside a window of this many
+# days, so rest days, illness and travel never undo them.
+LOG_WINDOWS = {
+    "logged_21_days": (21, "three weeks"),
+    "logged_90_days": (90, "90 days"),
+    "logged_200_days": (200, "200 days"),
+}
 # 5K Pace reads runs this long or longer, at their average pace. Anything faster than this
 # many seconds for 5 km beats the world record, so it is a logging mistake.
 PACE_KM, FASTEST_5K_SECONDS = 5.0, 12 * 60 + 30
@@ -208,14 +216,25 @@ BODYWEIGHT_MOVES = {
 
 METRICS = {
     "workouts": Metric("Consistency", "Log {target} workouts", "workouts"),
-    "log_streak": Metric(
-        "Consistency", "Log a workout, cardio or weigh-in {target} days in a row", "days"
-    ),
-    "monday_streak": Metric("Consistency", "Train on {target} Mondays in a row", "Mondays"),
     **{
         metric: Metric(
             "Consistency",
-            f"Work out {days} or more days a week for {{target}} weeks straight",
+            f"Log a workout, cardio or weigh-in on {{target}} days within any {span}",
+            "days",
+        )
+        for metric, (_, span) in LOG_WINDOWS.items()
+    },
+    "monday_streak": Metric(
+        "Consistency",
+        "Train on {target} Mondays. "
+        "Once you start, you can miss up to two of the seven before each one.",
+        "Mondays",
+    ),
+    **{
+        metric: Metric(
+            "Consistency",
+            f"Work out {days} or more days a week for {{target}} weeks. "
+            "Once you start, up to two of the seven before each one can be lighter.",
             "weeks",
         )
         for metric, days in WEEK_STREAK_DAYS.items()
@@ -224,7 +243,14 @@ METRICS = {
     "late_starts": Metric("Consistency", "Start {target} workouts after 9 pm", "workouts"),
     "months_trained": Metric(
         "Consistency",
-        f"Train on {DAYS_IN_A_TRAINED_MONTH} or more days a month for {{target}} months in a row",
+        f"Train on {DAYS_IN_A_TRAINED_MONTH} or more days a month for {{target}} months. "
+        "Once you start, you can miss up to two of the eleven before each one.",
+        "months",
+    ),
+    "months_in_all": Metric(
+        "Consistency",
+        f"Train on {DAYS_IN_A_TRAINED_MONTH} or more days a month for {{target}} months. "
+        "Breaks never set it back.",
         "months",
     ),
     "same_workout": Metric(
@@ -387,13 +413,12 @@ def five_tiers(
 # lift is elite, which is why it is the only route to mythic.
 # In the order the app lists them: by group, then roughly by how long each takes to earn.
 BORDERS: tuple[Border, ...] = (
-    *tiers(
-        "streak",
-        "log_streak",
-        ("seven-straight", "Seven Straight", "common", 7),
-        ("locked-in", "Locked In", "rare", 30),
-        ("hundred-days", "Hundred Days", "epic", 100),
+    # One family on three measures: each tier has a longer window.
+    Border(
+        "seven-straight", "Seven Strong", "common", "logged_21_days", 7, family="streak", tier=1
     ),
+    Border("locked-in", "Locked In", "rare", "logged_90_days", 30, family="streak", tier=2),
+    Border("hundred-days", "Hundred Days", "epic", "logged_200_days", 100, family="streak", tier=3),
     *tiers(
         "workouts",
         "workouts",
@@ -401,8 +426,10 @@ BORDERS: tuple[Border, ...] = (
         ("regular", "Regular", "rare", 50),
         ("centurion", "Centurion", "rare", 100),
         ("veteran", "Veteran", "epic", 250),
+        ("old-guard", "Old Guard", "epic", 500),
+        ("living-legend", "Living Legend", "legendary", 1000),
     ),
-    Border("monday-club", "Never Miss a Monday", "rare", "monday_streak", 12),
+    Border("monday-club", "Monday Club", "rare", "monday_streak", 12),
     Border("dawn-patrol", "Dawn Patrol", "rare", "early_starts", 25),
     Border("night-shift", "Night Shift", "rare", "late_starts", 25),
     Border("specialist", "The Specialist", "rare", "same_workout", 25),
@@ -410,12 +437,35 @@ BORDERS: tuple[Border, ...] = (
     # One family on two measures: four training days a week, then five for longer.
     Border("iron-habit", "Iron Habit", "epic", "week_streak", 16, family="iron", tier=1),
     Border("iron-legion", "Iron Legion", "legendary", "legion_weeks", 26, family="iron", tier=2),
-    Border("four-seasons", "Four Seasons", "epic", "months_trained", 12),
+    # One family on two measures: a year of months in a row, then every such month there is. Years
+    # of training don't start again because of an operation or a baby.
+    Border("four-seasons", "Four Seasons", "epic", "months_trained", 12, family="seasons", tier=1),
+    Border("eight-seasons", "Eight Seasons", "epic", "months_in_all", 24, family="seasons", tier=2),
+    Border(
+        "twelve-seasons",
+        "Twelve Seasons",
+        "legendary",
+        "months_in_all",
+        36,
+        family="seasons",
+        tier=3,
+    ),
+    Border(
+        "twenty-seasons",
+        "Twenty Seasons",
+        "legendary",
+        "months_in_all",
+        60,
+        family="seasons",
+        tier=4,
+    ),
     *tiers(
         "tonnes",
         "tonnes",
         ("whale-lifter", "Whale Lifter", "rare", 200, "the weight of a blue whale"),
         ("million-kilo", "Million Kilo Club", "epic", 1000, "a million kilos"),
+        ("moonshot", "Moonshot", "epic", 3000, "about the weight of a moon rocket"),
+        ("iron-lady", "Iron Lady", "legendary", 7300, "all the iron in the Eiffel Tower"),
     ),
     *tiers(
         "hours",
@@ -522,6 +572,20 @@ BORDERS: tuple[Border, ...] = (
 
 BORDERS_BY_KEY = {border.key: border for border in BORDERS}
 
+# These first asked for their number in a row, without a miss. Someone who met that by this day
+# keeps the date it gave, even if they haven't opened their collection since (see
+# first_rule_date). The day is safely after the release that allows time off, 1.5.0.
+FIRST_RULE_BORDERS = {
+    "seven-straight",
+    "locked-in",
+    "hundred-days",
+    "monday-club",
+    "iron-habit",
+    "iron-legion",
+    "four-seasons",
+}
+FIRST_RULES_UNTIL = date(2027, 3, 31)
+
 # Single lifts, whose targets also read as plates on the bar.
 PLATE_LIFTS = {"bench_kg", "squat_kg", "deadlift_kg", "press_kg"}
 
@@ -530,7 +594,7 @@ PLATE_LIFTS = {"bench_kg", "squat_kg", "deadlift_kg", "press_kg"}
 class Event:
     """A yearly limited edition, open from the first of `first_month` to the end of `last_month`.
 
-    Winter follows the southern hemisphere, where Relay started.
+    Autumn and Winter follow the southern hemisphere, where Relay started.
     """
 
     slug: str
@@ -555,6 +619,7 @@ class Event:
 
 EVENTS = (
     Event("new-year", "New Year", "common", 12, 1, 1),
+    Event("autumn", "Autumn", "common", 24, 3, 5),
     Event("winter", "Winter", "common", 36, 6, 8),
     Event("halloween", "Halloween", "common", 13, 10, 10),
     Event("christmas", "Christmas", "common", 12, 12, 12),
@@ -618,15 +683,20 @@ class TimedProgress(BorderProgress):
     kind: Literal["time"] = "time"
 
 
-StreakUnit = Literal["days", "Mondays", "weeks"]
+StreakUnit = Literal["days", "Mondays", "weeks", "months"]
 
 
 class BorderStreak(BaseModel):
+    """A run border's latest and longest run (see run_details), or the days a window border has
+    now and had at best (see window_details)."""
+
     unit: StreakUnit
     current: int = 0
     current_start: date | None = None
     current_end: date | None = None
+    # The latest run can still go on.
     active: bool = False
+    # The first day of the week or month (or the Monday) whose miss ended the latest run.
     broken_on: date | None = None
     best: int = 0
     best_start: date | None = None
@@ -691,42 +761,110 @@ def worn_border_name(user: User) -> str | None:
     return border.name if border else None
 
 
-def longest_run(days: Iterable[date], step: int = 1) -> int:
-    """The most dates in a row that are each ``step`` days after the one before."""
-    return max((length for length, _, _ in streak_runs(days, step)), default=0)
+class RunRule(NamedTuple):
+    """What a border counts in a row: Mondays, weeks or months with enough training days."""
+
+    unit: StreakUnit
+    training_days: int
+    off: TimeOff
 
 
-def streak_runs(days: Iterable[date], step: int) -> Iterable[tuple[int, date, date]]:
-    start = end = None
-    length = 0
-    for day in sorted(set(days)):
-        if end is None or (day - end).days != step:
-            if start is not None and end is not None:
-                yield length, start, end
-            start = day
-            length = 0
-        length += 1
-        end = day
-    if start is not None and end is not None:
-        yield length, start, end
+RUN_RULES = {
+    "monday_streak": RunRule("Mondays", 1, WEEKS_OFF),
+    **{metric: RunRule("weeks", days, WEEKS_OFF) for metric, days in WEEK_STREAK_DAYS.items()},
+    "months_trained": RunRule("months", DAYS_IN_A_TRAINED_MONTH, MONTHS_OFF),
+}
 
 
-def streak_details(
-    days: Iterable[date], unit: StreakUnit, step: int, active_since: date
+def run_number(unit: StreakUnit, day: date) -> int:
+    """The number of this Monday, week or month, by its first day; ones in a row follow on."""
+    return day.year * 12 + day.month - 1 if unit == "months" else day.toordinal() // 7
+
+
+def run_day(unit: StreakUnit, first: date, count: int) -> date:
+    """The first day of the week or month (or the Monday) this many after the one from `first`."""
+    if unit != "months":
+        return first + timedelta(weeks=count)
+    number = run_number(unit, first) + count
+    return date(number // 12, number % 12 + 1, 1)
+
+
+def counted_days(
+    training_days: Iterable[date], rule: RunRule, week_of: Callable[[date], date]
+) -> dict[date, date]:
+    """Each Monday, week or month trained enough, by its first day, oldest first, with the
+    training day that made it enough."""
+    counted: dict[date, date] = {}
+    trained: Counter[date] = Counter()
+    for day in sorted(training_days):
+        if rule.unit == "Mondays":
+            if day.weekday():
+                continue
+            first = day
+        else:
+            first = week_of(day) if rule.unit == "weeks" else day.replace(day=1)
+        trained[first] += 1
+        if trained[first] == rule.training_days:
+            counted[first] = day
+    return counted
+
+
+def run_details(
+    counted: Sequence[date], rule: RunRule, through: date, week_of: Callable[[date], date]
 ) -> BorderStreak:
-    streak = BorderStreak(unit=unit)
-    for length, start, end in streak_runs(days, step):
-        streak.current = length
-        streak.current_start = start
-        streak.current_end = end
-        if length >= streak.best:
-            streak.best = length
-            streak.best_start = start
-            streak.best_end = end
-    if streak.current_end is not None:
-        streak.active = streak.current_end >= active_since
-        if not streak.active:
-            streak.broken_on = streak.current_end + timedelta(days=step)
+    """The latest and the longest run of these Mondays, weeks or months (see counted_days)."""
+    streak = BorderStreak(unit=rule.unit)
+    if not counted:
+        return streak
+    unit = rule.unit
+    numbers = [run_number(unit, first) for first in counted]
+    # The next one that can still count: this week or month, or the first Monday from today.
+    if unit == "Mondays":
+        upcoming = run_number(unit, through + timedelta(days=-through.weekday() % 7))
+    else:
+        upcoming = run_number(unit, week_of(through) if unit == "weeks" else through)
+    lengths = run_lengths(numbers, rule.off)
+
+    def last_day(first: date) -> date:
+        """Its last day, or today while that week or month is on."""
+        if unit == "Mondays":
+            return first
+        return min(run_day(unit, first, 1) - timedelta(days=1), through)
+
+    streak.best = max(lengths)
+    # The latest of equally long runs.
+    last = len(lengths) - 1 - lengths[::-1].index(streak.best)
+    streak.best_start = counted[last - streak.best + 1]
+    streak.best_end = last_day(counted[last])
+    streak.current = lengths[-1]
+    streak.active = True
+    if upcoming > numbers[-1]:
+        # The run that counting the next one would carry on, shorter once a miss too many leaves
+        # its first part behind, and over once nothing is left of it.
+        open_length = run_lengths([*numbers, upcoming], rule.off)[-1] - 1
+        streak.active = open_length > 0
+        streak.current = open_length or lengths[-1]
+    streak.current_start = counted[-streak.current]
+    streak.current_end = last_day(counted[-1])
+    if not streak.active:
+        streak.broken_on = run_day(unit, counted[-1], rule.off.missed + 1)
+    return streak
+
+
+def window_details(logged: Sequence[date], span: int, through: date) -> BorderStreak:
+    """The days logged in the `span` days up to `through`, and the most in any such window."""
+    streak = BorderStreak(unit="days")
+    first = 0
+    for last, day in enumerate(logged):
+        while (day - logged[first]).days >= span:
+            first += 1
+        if last - first + 1 >= streak.best:
+            streak.best = last - first + 1
+            streak.best_start, streak.best_end = logged[first], day
+    if recent := logged[bisect_right(logged, through - timedelta(days=span)) :]:
+        streak.current = len(recent)
+        streak.current_start, streak.current_end = recent[0], recent[-1]
+        streak.active = True
     return streak
 
 
@@ -817,15 +955,38 @@ class AwardCardio(NamedTuple):
     effective_elevation_gain_m: float | None
 
 
+class LiftBest(NamedTuple):
+    """What one exercise of a workout reached, when a lift standard reads it: its heaviest
+    working set and its most reps in one, which can be two different sets."""
+
+    day: date
+    # Its barbell lift (see LIFT_NAMES), if it is one.
+    lift: str | None
+    kg: float
+    reps: int
+    # Its Gravity Defier movement (see BODYWEIGHT_MOVES), if it is one.
+    movement: str | None
+    workout_id: str
+
+
+class Lifting(NamedTuple):
+    """The parts of a BorderHistory that come from lifting sets; see read_lifting."""
+
+    lifted: list[tuple[date, float]]
+    region_days: list[tuple[date, frozenset[str]]]
+    lifts: list[LiftBest]
+    set_body_weights: dict[date, float]
+
+
 @dataclass
 class BorderHistory:
     week_of: Callable[[date], date]
     workouts: list[tuple[date, time | None, int | None, datetime]]
     cardio: list[AwardCardio]
     weigh_in_days: list[date]
-    # (day, lift, weight, reps, Gravity Defier movement) for each set of a counted workout:
-    # what counts as lifting (tonnes, lifting days).
-    sets: list[tuple[date, str | None, float, int, str | None]]
+    # (day, kg lifted) for each day with a working set in a counted workout: what counts as
+    # lifting (tonnes, lifting days). A day of bodyweight sets alone is there with 0 kg.
+    lifted: list[tuple[date, float]]
     records: list[tuple[date, int]]
     # Each workout's exercises, sorted, when it has enough of them for The Specialist.
     routines: list[tuple[date, tuple[str, ...]]] = field(default_factory=list)
@@ -848,12 +1009,10 @@ class BorderHistory:
     efforts: list[tuple[date, float, float, datetime]] = field(default_factory=list)
 
     # Saved sources let a specific unlock link to the right session on a busy day.
-    set_sources: list[str] = field(default_factory=list)
     pr_sources: list[tuple[date, str]] = field(default_factory=list)
-    # The sets the lift standards read, in the same shape as `sets`: every set of a barbell lift
-    # or a Gravity Defier movement in a non-sample workout, imported and backdated ones included.
-    lift_sets: list[tuple[date, str | None, float, int, str | None]] = field(default_factory=list)
-    lift_set_sources: list[str] = field(default_factory=list)
+    # What the lift standards read: the best of every barbell lift and Gravity Defier movement
+    # in each non-sample workout, imported and backdated ones included.
+    lifts: list[LiftBest] = field(default_factory=list)
     # Every non-sample workout's (day, duration_minutes, id) with logged time, imported and
     # backdated ones included: what counts towards training_hours.
     workout_durations: list[tuple[date, int, str]] = field(default_factory=list)
@@ -872,7 +1031,7 @@ class BorderHistory:
             {day for day, *_ in self.workouts}
             | {session.session_date for session in self.cardio}
             | set(self.weigh_in_days)
-            | {day for day, *_ in self.lift_sets}
+            | {best.day for best in self.lifts}
             | {day for day, *_ in self.workout_durations}
         )
 
@@ -976,77 +1135,13 @@ def load_border_history(
         )
     ]
     weigh_in_days = [row.measurement_date for row in weigh_in_rows if f"m{row.id}" in counted]
-    # Completed working sets of strength exercises: what counts as lifting.
-    sets = db.execute(
-        select(
-            TrainingWorkout.id,
-            TrainingWorkout.workout_date,
-            Exercise.id,
-            Exercise.name,
-            WorkoutSet.weight_kg,
-            WorkoutSet.reps,
-            WorkoutSet.bodyweight_kg,
-        )
-        .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
-        .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
-        .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
-        .where(
-            TrainingWorkout.user_id == user.id,
-            TrainingWorkout.is_sample.is_(False),
-            TrainingWorkout.workout_date <= today,
-            Exercise.kind == ExerciseKind.STRENGTH,
-            WorkoutSet.completed.is_(True),
-            WorkoutSet.warmup.is_(False),
-            WorkoutSet.set_type != SetType.WARMUP,
-            WorkoutSet.failed.is_(False),
-            WorkoutSet.reps >= 1,
-        )
-    ).all()
-    prepared_sets = []
-    set_sources = []
-    lift_sets = []
-    lift_set_sources = []
-    lift_for_name = cache(lift_of)
-
-    @cache
-    def bodyweight_move(name: str) -> str | None:
-        return BODYWEIGHT_MOVES.get(canonical_exercise_name(name).casefold())
-
-    regions_of = exercise_regions(db, user.id)
-    regions_by_day: dict[date, set[str]] = defaultdict(set)
-    # Body weights recorded on Pound for Pound lift sets, by day: from counted workouts, and from
-    # imported or backdated ones (used only on days without a counted Pound for Pound lift, so
-    # a day an account already earned on keeps the body weight it was earned at).
-    counted_body_weights: dict[date, float] = {}
-    other_body_weights: dict[date, float] = {}
-    counted_total_days: set[date] = set()
-    for workout_id, day, exercise_id, name, weight, reps, body_weight in sets:
-        if workout_id == without:
-            continue
-        # Assisted sets (negative weight) earn no Gravity Defier reps.
-        movement = bodyweight_move(name) if weight is None or weight >= 0 else None
-        lift = lift_for_name(name)
-        prepared = (day, lift, max(weight or 0, 0), reps, movement)
-        recorded = lift in TOTAL_LIFTS and body_weight is not None and body_weight > 0
-        # Imported and backdated sets count for the lift standards only.
-        if lift is not None or movement is not None:
-            lift_set_sources.append(workout_id)
-            lift_sets.append(prepared)
-        if workout_id in skipped_workouts:
-            if recorded:
-                other_body_weights[day] = max(body_weight, other_body_weights.get(day, 0))
-            continue
-        if lift in TOTAL_LIFTS:
-            counted_total_days.add(day)
-        if recorded:
-            counted_body_weights[day] = max(body_weight, counted_body_weights.get(day, 0))
-        set_sources.append(workout_id)
-        prepared_sets.append(prepared)
-        regions_by_day[day] |= regions_of.get(exercise_id, frozenset())
-    set_body_weights = {
-        **{day: kg for day, kg in other_body_weights.items() if day not in counted_total_days},
-        **counted_body_weights,
-    }
+    lifting = read_lifting(
+        db,
+        user.id,
+        today,
+        {row.id: (row.workout_date, row.id) for row in all_workout_rows},
+        skipped_workouts,
+    )
     body_weights = [
         (day, weight)
         for day, weight in db.execute(
@@ -1107,7 +1202,7 @@ def load_border_history(
             for session in cardio
         ],
         weigh_in_days,
-        prepared_sets,
+        lifting.lifted,
         [
             (day, count)
             for workout_id, day, count in record_counts
@@ -1116,8 +1211,8 @@ def load_border_history(
         workout_routines(movement_rows, skipped_workouts),
         old_rival_days(movement_rows, strength_records, skipped_workouts),
         body_weights,
-        set_body_weights,
-        [(day, frozenset(regions)) for day, regions in regions_by_day.items()],
+        lifting.set_body_weights,
+        lifting.region_days,
         five_k_times(efforts),
         [
             (row.workout_date, row.created_at, row.id)
@@ -1125,11 +1220,98 @@ def load_border_history(
             if row.id not in skipped_workouts
         ],
         efforts,
-        set_sources,
         [(day, wid) for day, wid in pr_sources if wid not in skipped_workouts],
-        lift_sets,
-        lift_set_sources,
+        lifting.lifts,
         workout_durations,
+    )
+
+
+def read_lifting(
+    db: Session,
+    user_id: str,
+    today: date,
+    workouts: dict[str, tuple[date, str]],
+    skipped: set[str],
+) -> Lifting:
+    """The completed working sets of strength exercises, added up by the database: one row for
+    each exercise of a workout, however many sets it has.
+
+    `workouts` holds the (day, id) of every workout to read. Those in `skipped` count for the
+    lift standards only.
+    """
+    kg = func.max(func.coalesce(WorkoutSet.weight_kg, 0), 0)
+    rows = db.execute(
+        select(
+            WorkoutMovement.workout_id,
+            WorkoutMovement.exercise_id,
+            Exercise.name,
+            func.sum(kg * WorkoutSet.reps),
+            func.max(kg),
+            # Assisted sets (negative weight) earn no Gravity Defier reps.
+            func.max(case((func.coalesce(WorkoutSet.weight_kg, 0) >= 0, WorkoutSet.reps))),
+            func.max(WorkoutSet.bodyweight_kg),
+        )
+        .select_from(TrainingWorkout)
+        .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
+        .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
+        .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
+        .where(
+            TrainingWorkout.user_id == user_id,
+            TrainingWorkout.is_sample.is_(False),
+            TrainingWorkout.workout_date <= today,
+            Exercise.kind == ExerciseKind.STRENGTH,
+            WorkoutSet.completed.is_(True),
+            WorkoutSet.warmup.is_(False),
+            WorkoutSet.set_type != SetType.WARMUP,
+            WorkoutSet.failed.is_(False),
+            WorkoutSet.reps >= 1,
+        )
+        .group_by(WorkoutMovement.id)
+    )
+
+    @cache
+    def standard(name: str) -> tuple[str | None, str | None]:
+        return lift_of(name), BODYWEIGHT_MOVES.get(canonical_exercise_name(name).casefold())
+
+    regions_of = exercise_regions(db, user_id)
+    lifted: dict[date, float] = defaultdict(float)
+    regions: dict[date, set[str]] = defaultdict(set)
+    lifts: list[LiftBest] = []
+    # Body weights recorded on Pound for Pound lift sets, by day: from counted workouts, and from
+    # imported or backdated ones (used only on days without a counted Pound for Pound lift, so
+    # a day an account already earned on keeps the body weight it was earned at).
+    counted_body_weights: dict[date, float] = {}
+    other_body_weights: dict[date, float] = {}
+    counted_total_days: set[date] = set()
+    for workout_id, exercise_id, name, total_kg, heaviest, most_reps, body_weight in rows:
+        if workout_id not in workouts:
+            continue
+        # The workout's own day and id, so a long history holds each of them once.
+        day, workout_id = workouts[workout_id]
+        lift, movement = standard(name)
+        if most_reps is None:
+            movement = None
+        if lift is not None or movement is not None:
+            lifts.append(LiftBest(day, lift, heaviest, most_reps or 0, movement, workout_id))
+        counted = workout_id not in skipped
+        if lift in TOTAL_LIFTS:
+            if counted:
+                counted_total_days.add(day)
+            if body_weight is not None and body_weight > 0:
+                found = counted_body_weights if counted else other_body_weights
+                found[day] = max(body_weight, found.get(day, 0))
+        # Imported and backdated sets count for the lift standards only.
+        if counted:
+            lifted[day] += total_kg
+            regions[day] |= regions_of.get(exercise_id, frozenset())
+    return Lifting(
+        list(lifted.items()),
+        [(day, frozenset(trained)) for day, trained in regions.items()],
+        lifts,
+        {
+            **{day: kg for day, kg in other_body_weights.items() if day not in counted_total_days},
+            **counted_body_weights,
+        },
     )
 
 
@@ -1204,26 +1386,24 @@ def border_source(
     target = border.target_for(sex)
     if target is None:
         return None
-    lift_sets = zip(history.lift_sets, history.lift_set_sources, strict=True)
+    lifts = [best for best in history.lifts if best.day == day]
     if border.metric in PLATE_LIFTS:
         return unique_source(
-            wid
-            for (d, lift, weight, _, _), wid in lift_sets
-            if d == day and lift == border.metric.removesuffix("_kg") and weight + 1e-9 >= target
+            best.workout_id
+            for best in lifts
+            if best.lift == border.metric.removesuffix("_kg") and best.kg + 1e-9 >= target
         )
     if border.metric == "bodyweight_reps" and border.dip_target:
         dips = border.dip_target[sex == "female"]
         return unique_source(
-            wid
-            for (d, _, _, reps, move), wid in lift_sets
-            if d == day
-            and ((move == "pull-ups" and reps >= target) or (move == "dips" and reps >= dips))
+            best.workout_id
+            for best in lifts
+            if (best.movement == "pull-ups" and best.reps >= target)
+            or (best.movement == "dips" and best.reps >= dips)
         )
     if border.metric == "total_ratio":
         # The day's workouts with the three lifts; imported ones count here too.
-        return unique_source(
-            wid for (d, lift, *_), wid in lift_sets if d == day and lift in TOTAL_LIFTS
-        )
+        return unique_source(best.workout_id for best in lifts if best.lift in TOTAL_LIFTS)
     if border.metric == "training_hours":
         return unique_source(wid for d, _, wid in history.workout_durations if d == day)
     if border.metric == "workouts":
@@ -1347,10 +1527,12 @@ def workout_routines(
     """
     days: dict[str, date] = {}
     names: dict[str, set[str]] = defaultdict(set)
+    # Once per name: a long history then holds each name once too.
+    matched = cache(lambda name: canonical_exercise_name(name).casefold())
     for workout_id, day, _, name in rows:
         if workout_id not in skipped:
             days[workout_id] = day
-            names[workout_id].add(canonical_exercise_name(name).casefold())
+            names[workout_id].add(matched(name))
     return [
         (days[workout_id], tuple(sorted(exercises)))
         for workout_id, exercises in names.items()
@@ -1386,17 +1568,6 @@ def old_rival_days(
     return days
 
 
-def longest_month_run(months: Iterable[tuple[int, int]]) -> int:
-    """The most (year, month) pairs in a row, with no month missing between them."""
-    best = run = 0
-    previous = None
-    for index in sorted(year * 12 + month for year, month in months):
-        run = run + 1 if previous == index - 1 else 1
-        best = max(best, run)
-        previous = index
-    return best
-
-
 def compute_border_stats(history: BorderHistory, through: date) -> Stats:
     week_of = history.week_of
     workouts = [row for row in history.workouts if row[0] <= through]
@@ -1410,12 +1581,12 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
     # The heaviest set of each Pound for Pound lift, by day.
     total_days: dict[date, dict[str, float]] = defaultdict(dict)
     bodyweight_reps = {"pull-ups": 0, "dips": 0}
-    for day, _, weight, reps, _ in history.sets:
+    for day, kg in history.lifted:
         if day <= through:
             lifting_days.add(day)
-            lifted_kg += weight * reps
-    # The lift standards read every lift set, imported and backdated ones included.
-    for day, lift, weight, reps, movement in history.lift_sets:
+            lifted_kg += kg
+    # The lift standards read every lift, imported and backdated ones included.
+    for day, lift, weight, reps, movement, _ in history.lifts:
         if day > through:
             continue
         if movement:
@@ -1441,11 +1612,6 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
 
     record_counts = [count for day, count in history.records if day <= through]
 
-    days_per_week: dict[date, int] = defaultdict(int)
-    days_per_month: dict[tuple[int, int], int] = defaultdict(int)
-    for day in training_days:
-        days_per_week[week_of(day)] += 1
-        days_per_month[(day.year, day.month)] += 1
     routines = Counter(routine for day, routine in history.routines if day <= through)
     lifting_days_per_week: dict[date, int] = defaultdict(int)
     for day in lifting_days:
@@ -1455,42 +1621,30 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
         if day <= through:
             regions_per_week[week_of(day)] |= regions
 
-    monday = through - timedelta(days=through.weekday())
-    if through == monday:
-        monday -= timedelta(weeks=1)
-    streaks = {
-        "log_streak": streak_details(
-            [*training_days, *(session.session_date for session in cardio), *weigh_in_days],
-            "days",
-            1,
-            through - timedelta(days=1),
-        ),
-        "monday_streak": streak_details(
-            (day for day in training_days if day.weekday() == 0), "Mondays", 7, monday
-        ),
+    logged = sorted({*training_days, *(session.session_date for session in cardio), *weigh_in_days})
+    counted = {
+        metric: list(counted_days(training_days, rule, week_of))
+        for metric, rule in RUN_RULES.items()
     }
-    for metric, needed in WEEK_STREAK_DAYS.items():
-        weeks = streak_details(
-            (week for week, days in days_per_week.items() if days >= needed),
-            "weeks",
-            7,
-            week_of(through) - timedelta(weeks=1),
-        )
-        # A run of weeks ends on the last day of its last week, or today while that week is on.
-        for end in ("current_end", "best_end"):
-            if (last := getattr(weeks, end)) is not None:
-                setattr(weeks, end, min(last + timedelta(days=6), through))
-        streaks[metric] = weeks
+    streaks = {
+        **{
+            metric: window_details(logged, days, through)
+            for metric, (days, _) in LOG_WINDOWS.items()
+        },
+        **{
+            metric: run_details(counted[metric], rule, through, week_of)
+            for metric, rule in RUN_RULES.items()
+        },
+    }
     values = {
         "workouts": len(workouts),
         **{metric: streak.best for metric, streak in streaks.items()},
+        "months_in_all": len(counted["months_trained"]),
         "early_starts": sum(EARLY_FROM <= start < EARLY_UNTIL for start in starts),
         "late_starts": sum(start >= LATE_FROM or start < EARLY_FROM for start in starts),
-        "months_trained": longest_month_run(
-            month for month, days in days_per_month.items() if days >= DAYS_IN_A_TRAINED_MONTH
-        ),
         "same_workout": max(routines.values(), default=0),
-        "tonnes": lifted_kg / 1000,
+        # To the gram: a sum of many sets can end a hair either side of the kilos it adds up to.
+        "tonnes": round(lifted_kg, 3) / 1000,
         "training_hours": sum(
             minutes for day, minutes, _ in history.workout_durations if day <= through
         )
@@ -1804,6 +1958,26 @@ def border_attempt(
     )
 
 
+def first_rule_date(border: Border, history: BorderHistory) -> date | None:
+    """The day the account met this border's first rule, its number in a row without a miss, if
+    that was by FIRST_RULES_UNTIL. None for a border whose rule was never narrower."""
+    if border.key not in FIRST_RULE_BORDERS:
+        return None
+    days = {day for day, *_ in history.workouts}
+    if rule := RUN_RULES.get(border.metric):
+        counted = counted_days(days, rule, history.week_of)
+        numbers = [run_number(rule.unit, first) for first in counted]
+        reached = list(counted.values())
+    else:
+        days |= {session.session_date for session in history.cardio} | {*history.weigh_in_days}
+        reached = sorted(days)
+        numbers = [day.toordinal() for day in reached]
+    for day, length in zip(reached, run_lengths(numbers, NONE_OFF), strict=True):
+        if day <= FIRST_RULES_UNTIL and length >= border.target:
+            return day
+    return None
+
+
 def sync_unlock_dates(
     db: Session,
     user: User,
@@ -1827,6 +2001,9 @@ def sync_unlock_dates(
         dates = history.dates() or [date.today()]
         stats_on = cache(history.stats_on)
         for border in missing:
+            if first_date := first_rule_date(border, history):
+                stored[border.key] = first_date
+                continue
             low, high = 0, len(dates) - 1
             while low < high:
                 middle = (low + high) // 2

@@ -2,7 +2,8 @@ import { historyOnMachine, recentExerciseHistory, withSuggestedSets } from './ex
 import { withLastSessionReps, withLastSessionValues, withTargetWeight } from './lastSessionSet';
 import { progressionTarget, type ProgressionTarget } from './repProgression';
 import { setKindOf } from './setFieldValues';
-import type { SessionTemplate } from './trainingSummary';
+import type { SavedExerciseSession, SessionTemplate } from './trainingSummary';
+import { olderSessionSets } from './olderSession';
 import type {
   Exercise,
   ExerciseHistoryBaseline,
@@ -53,17 +54,13 @@ export function suggestedSetsFromHistory(
   olderHistory: Map<string, ExerciseHistoryBaseline> | null | undefined,
   defaultRest: number | null,
   newKey: () => string,
+  saved?: SavedExerciseSession,
 ): WorkoutDraftSet[] {
   let previousSets = latestExerciseSets(workouts, exercise.id, onOrBeforeDate, excludedWorkoutId);
-  // Not logged in the loaded window: fall back to its latest session from older history.
-  const older = olderHistory?.get(exercise.id)?.latest;
-  if (
-    !previousSets.length &&
-    older &&
-    older.workout_id !== excludedWorkoutId &&
-    older.workout_date <= onOrBeforeDate
-  ) {
-    previousSets = older.sets;
+  // Not logged in the loaded window: fall back to its latest session from before it.
+  if (!previousSets.length) {
+    const older = olderHistory?.get(exercise.id);
+    previousSets = olderSessionSets(older, onOrBeforeDate, excludedWorkoutId, saved);
   }
   if (!previousSets.length) return [emptyDraftSet(exercise.kind, undefined, defaultRest, newKey())];
   return previousSets.map((previous) => ({
@@ -142,15 +139,20 @@ export interface TemplateMovementContext {
   weightUnit: WeightUnit;
   defaultRest: number | null;
   newKey: () => string;
+  /** The exercises' own sets in the workout being repeated, by exercise. */
+  savedSessions?: ReadonlyMap<string, SavedExerciseSession>;
+}
+
+/** Older history, for a workout that starts after it. */
+function olderHistoryOf({ historyBaselines, date }: TemplateMovementContext) {
+  return historyBaselines && date >= historyBaselines.before ? historyBaselines.byExercise : null;
 }
 
 /** The exercise's latest session, from older history when the loaded window lacks it. */
 function latestSessionOf(exerciseId: string, context: TemplateMovementContext): TrackedSet[] {
-  const { workouts, historyBaselines, date } = context;
-  const loaded = latestExerciseSets(workouts, exerciseId, date);
-  if (loaded.length || !historyBaselines || date < historyBaselines.before) return loaded;
-  const older = historyBaselines.byExercise.get(exerciseId)?.latest;
-  return older && older.workout_date <= date ? older.sets : [];
+  const loaded = latestExerciseSets(context.workouts, exerciseId, context.date);
+  if (loaded.length) return loaded;
+  return olderSessionSets(olderHistoryOf(context)?.get(exerciseId), context.date);
 }
 
 /**
@@ -183,7 +185,7 @@ function templateMovement(
   lastSession: TrackedSet[],
   context: TemplateMovementContext,
 ): WorkoutDraftMovement {
-  const { workouts, historyBaselines, date, defaultRest, newKey } = context;
+  const { workouts, date, defaultRest, newKey, savedSessions } = context;
   return {
     key: newKey(),
     exercise,
@@ -226,9 +228,10 @@ function templateMovement(
           exercise,
           date,
           undefined,
-          historyBaselines && date >= historyBaselines.before ? historyBaselines.byExercise : null,
+          olderHistoryOf(context),
           defaultRest,
           newKey,
+          savedSessions?.get(exercise.id),
         ),
   };
 }
@@ -236,8 +239,13 @@ function templateMovement(
 /** Draft rows for planned or last-session exercises, with sets suggested from history. */
 export function templateDraftMovements(
   items: SessionTemplate['exercises'],
-  context: TemplateMovementContext,
+  shared: TemplateMovementContext,
 ): WorkoutDraftMovement[] {
+  const savedSessions = new Map(
+    items.flatMap((item) => (item.saved ? [[item.exercise.id, item.saved] as const] : [])),
+  );
+  const context = { ...shared, savedSessions };
+
   return items.map(({ exercise, plannedSets, repRange }) => {
     const ranged = repRange && plannedSets && exercise.kind !== 'cardio';
     const lastSession =

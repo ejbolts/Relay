@@ -18,6 +18,7 @@ from .csv_text import TEXT_ENCODING, TEXT_ENCODING_HEADER, decode_text, encode_t
 from .exercise_aliases import (
     alternative_exercise_names,
     canonical_exercise_name,
+    earlier_standard_name,
     exercise_name_words,
 )
 from .models import (
@@ -138,6 +139,17 @@ def equipment_value(equipment: str | None) -> str:
     return EQUIPMENT_SPELLINGS.get(clean, clean)
 
 
+def standard_name_key(name: str) -> str:
+    """The key a name shares with its exercise's other names, assisted ones included.
+
+    "Assisted Muscle Ups" from an earlier import and "Assisted Muscle-up" are one exercise.
+    """
+    first, _, rest = " ".join(name.split()).partition(" ")
+    if first.casefold() == "assisted" and rest:
+        return f"assisted {canonical_exercise_name(rest)}".casefold()
+    return canonical_exercise_name(name).casefold()
+
+
 def owned_exercise_finder(owned: Iterable[Exercise]) -> Callable[..., Exercise | None]:
     """Find an account's exercise for an imported name.
 
@@ -160,14 +172,14 @@ def owned_exercise_finder(owned: Iterable[Exercise]) -> Callable[..., Exercise |
     standard: dict[str, Exercise] = {}
     for item in items:
         own = " ".join(item.name.split()).casefold()
-        key = canonical_exercise_name(item.name).casefold()
+        key = standard_name_key(item.name)
         named.setdefault(own, item)
         if key not in standard or own == key:
             standard[key] = item
     by_words: dict[frozenset[str], list[Exercise]] = defaultdict(list)
     for item in items:
         names = [item.name]
-        if standard.get(canonical_exercise_name(item.name).casefold()) is item:
+        if standard.get(standard_name_key(item.name)) is item:
             names += alternative_exercise_names(item.name)
         for other in names:
             if item not in by_words[exercise_name_words(other)]:
@@ -194,9 +206,7 @@ def owned_exercise_finder(owned: Iterable[Exercise]) -> Callable[..., Exercise |
         name: str, *, earlier: bool = False, kind: ExerciseKind | None = None
     ) -> Exercise | None:
         clean = " ".join(name.split())
-        found = named.get(clean.casefold()) or standard.get(
-            canonical_exercise_name(clean).casefold()
-        )
+        found = named.get(clean.casefold()) or standard.get(standard_name_key(clean))
         return found or (None if earlier else by_name_words(clean, kind))
 
     return find
@@ -257,6 +267,8 @@ class ParsedRow:
     # standard name) earlier imports filed that name under, to recognise sessions they saved.
     earlier_exercise_name: str | None = None
     earlier_exercise_key: str | None = None
+    # The exercise (id, else standard name) an earlier release's aliases filed the name under.
+    earlier_standard_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -772,10 +784,19 @@ def matching_session(
     cardio: dict[int, CardioSession] | None = None,
 ) -> bool:
     """Whether a workout holds these rows, as filed now or as an earlier import filed them."""
-    return same_session(rows, workout, cardio, row_exercise_key) or (
-        any(row.earlier_exercise_key for row in rows)
-        and same_session(
-            rows, workout, cardio, lambda row: row.earlier_exercise_key or row_exercise_key(row)
+    return (
+        same_session(rows, workout, cardio, row_exercise_key)
+        or (
+            any(row.earlier_standard_key for row in rows)
+            and same_session(
+                rows, workout, cardio, lambda row: row.earlier_standard_key or row_exercise_key(row)
+            )
+        )
+        or (
+            any(row.earlier_exercise_key for row in rows)
+            and same_session(
+                rows, workout, cardio, lambda row: row.earlier_exercise_key or row_exercise_key(row)
+            )
         )
     )
 
@@ -943,6 +964,9 @@ def plan_import(
                 if earlier
                 else canonical_exercise_name(row.earlier_exercise_name).casefold(),
             )
+        if standard := earlier_standard_name(row.exercise_name):
+            earlier = find_exercise(standard, earlier=True)
+            row = replace(row, earlier_standard_key=earlier.id if earlier else standard.casefold())
         resolved_rows.append(
             replace(row, exercise_name=target.name, exercise_id=target.id) if target else row
         )

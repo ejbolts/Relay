@@ -4,10 +4,19 @@ The reads the apps make on opening (personal records, history baselines, the das
 profile collection, ...) are worked out from an account's whole history on every request,
 although most openings find nothing changed. A read wired through :func:`conditional_read`:
 
-* carries a weak ``ETag`` naming everything it was worked out from. A client that sends it back
-  in ``If-None-Match`` gets ``304 Not Modified`` and no body, without the work;
+* carries a weak ``ETag`` with two halves: a *key* naming everything it was worked out from, and a
+  *fingerprint* of the answer itself. A client that sends it back in ``If-None-Match`` gets
+  ``304 Not Modified`` and no body when either half is current. A current key says so without the
+  work. When only the key moved (a new day, a restart, a save that changed another screen), the
+  fingerprint says whether the answer changed, so the same answer is not downloaded again;
 * otherwise answers with exactly the body it always did (FastAPI's own serializer), usually from a
-  small cache of recent bodies, compressed and bounded in size (``CACHE_BUDGET_BYTES``).
+  small cache of recent bodies, compressed and bounded in size (``CACHE_BUDGET_BYTES``);
+* is worked out once when several windows or devices of an account ask for it at the same time.
+
+The apps keep the label they sent when the answer is "not modified", so theirs can name an older
+key for as long as the answer stays the same. The newest label of each read is therefore kept
+apart from its body and for longer (``MAX_LABELS``): without it, every opening would work the
+answer out again once other members' reads had pushed the body out.
 
 What a read depends on is followed through writes, not listed per endpoint, so a new input can't
 be forgotten:
@@ -51,7 +60,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any
+from typing import Any, NamedTuple
 
 from fastapi import Request, Response
 from fastapi.datastructures import DefaultPlaceholder
@@ -123,12 +132,16 @@ MAX_ENTRY_BYTES = 1024 * 1024
 # every change; it still gets its ETag and 304s.
 MAX_BODY_BYTES = 2 * 1024 * 1024
 COMPRESS_LEVEL = 1
+# Labels kept after their bodies are gone: about 0.8 MB, an opening (14 to 17 reads) of about 90
+# accounts. With more in use at once, those of the ones seen longest ago are worked out again.
+MAX_LABELS = 1536
 
 _WRITING = "read_cache_writing"
 _COMMITTED = "read_cache_committed"
 _OWNERS = "read_cache_owners"
 _WRITE_SQL = re.compile(r"^\s*(insert|update|delete|replace)\b", re.IGNORECASE)
 _TOKEN = re.compile(r'(?:W/)?"[^"]*"|\*')
+_LABEL = re.compile(r'"([0-9a-f]{32})-([0-9a-f]{32})"')
 
 
 @dataclass
@@ -586,18 +599,19 @@ def _account_row(user: User) -> str:
     )
 
 
+def _address(request: Request, user: User) -> tuple:
+    """Whose read this is, and of what."""
+    # Stable sort by name only. For repeated parameters FastAPI takes the last value.
+    query = tuple(sorted(request.query_params.multi_items(), key=lambda item: item[0]))
+    return request.url.path, query, user.id
+
+
 def read_key(
     request: Request, db: Session, user: User, variation: object = None
-) -> tuple[tuple, str]:
-    """The cache slot for this read and its weak ETag. Taken before the read reads anything."""
-    version = request.headers.get(CLIENT_VERSION_HEADER, "")
-    slot = (
-        request.url.path,
-        # Stable sort by name only. For repeated parameters FastAPI takes the last value.
-        tuple(sorted(request.query_params.multi_items(), key=lambda item: item[0])),
-        user.id,
-        version,
-    )
+) -> tuple[bytes, str]:
+    """The cache slot for this read, and the key of its answer now: the first half of its ETag.
+    Taken before the read reads anything."""
+    slot = (*_address(request, user), request.headers.get(CLIENT_VERSION_HEADER, ""))
     everyone, social, account = generations.of(user.id)
     parts = (
         PROCESS,
@@ -612,27 +626,41 @@ def read_key(
     )
     digest = hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:32]
     # Do not retain arbitrary URL/query/header strings in memory for each cache entry.
-    return (hashlib.sha256(repr(slot).encode()).digest(),), f'W/"{digest}"'
+    return hashlib.sha256(repr(slot).encode()).digest(), digest
 
 
-def etag_matches(if_none_match: str | None, etag: str) -> bool:
-    """RFC 9110 weak comparison of ``If-None-Match`` against the current ETag."""
-    if not if_none_match:
-        return False
-    wanted = etag.removeprefix("W/")
-    for token in _TOKEN.findall(if_none_match):
-        if token == "*" or token.removeprefix("W/") == wanted:
-            return True
-    return False
+def fingerprint(request: Request, user: User, body: bytes) -> str:
+    """The second half of an ETag: this answer, for this account, at this address.
+
+    Two accounts, or two addresses, can have the same answer (an empty list), and a label from
+    one must say nothing about the other. The app release is left out, so that updating the app
+    doesn't download everything again.
+    """
+    digest = hashlib.sha256(f"{_address(request, user)!r}\n".encode())
+    digest.update(body)
+    return digest.hexdigest()[:32]
 
 
 # The cache ---------------------------------------------------------------------------------------
 
 
-class ResponseCache:
-    """Recent read bodies by slot, compressed, least recently used out first.
+class Answer(NamedTuple):
+    body: bytes
+    fingerprint: str
 
-    A slot keeps only its newest body: a key that has moved on never comes back.
+
+class _Work:
+    """An answer being worked out, which others asking for the same one wait for."""
+
+    def __init__(self) -> None:
+        self.finished = threading.Event()
+        self.answer: Answer | None = None  # Still None once finished: working it out failed.
+
+
+class ResponseCache:
+    """Recent answers by slot: bodies compressed, least recently used out first, and their labels.
+
+    A slot keeps only its newest answer: a key that has moved on never comes back.
     """
 
     def __init__(
@@ -640,44 +668,101 @@ class ResponseCache:
         budget: int = CACHE_BUDGET_BYTES,
         max_entry: int = MAX_ENTRY_BYTES,
         max_body: int = MAX_BODY_BYTES,
+        max_labels: int = MAX_LABELS,
     ) -> None:
         self.budget = budget
         self.max_entry = max_entry
         self.max_body = max_body
+        self.max_labels = max_labels
         self._lock = threading.Lock()
-        self._entries: OrderedDict[tuple, tuple[str, bytes]] = OrderedDict()
+        self._bodies: OrderedDict[bytes, tuple[str, bytes]] = OrderedDict()
+        # (key, fingerprint) of each slot's newest answer, also for a body dropped or never kept.
+        self._labels: OrderedDict[bytes, tuple[str, str]] = OrderedDict()
+        self._working: dict[tuple[bytes, str], _Work] = {}
         self.size = 0
 
-    def get(self, slot: tuple, etag: str) -> bytes | None:
+    def fingerprint(self, slot: bytes, key: str) -> str | None:
+        """The fingerprint of the slot's answer, when it was already worked out for this key."""
         with self._lock:
-            entry = self._entries.get(slot)
-            if entry is None or entry[0] != etag:
+            label = self._labels.get(slot)
+            if label is None or label[0] != key:
                 return None
-            self._entries.move_to_end(slot)
-            packed = entry[1]
-        return zlib.decompress(packed)
+            self._labels.move_to_end(slot)
+            return label[1]
 
-    def put(self, slot: tuple, etag: str, body: bytes) -> None:
-        packed = zlib.compress(body, COMPRESS_LEVEL) if len(body) <= self.max_body else None
+    def get(self, slot: bytes, key: str) -> Answer | None:
         with self._lock:
-            old = self._entries.pop(slot, None)
+            body, label = self._bodies.get(slot), self._labels.get(slot)
+            if body is None or label is None or body[0] != key or label[0] != key:
+                return None
+            self._bodies.move_to_end(slot)
+            self._labels.move_to_end(slot)
+        return Answer(zlib.decompress(body[1]), label[1])
+
+    def put(self, slot: bytes, key: str, answer: Answer) -> None:
+        packed = (
+            zlib.compress(answer.body, COMPRESS_LEVEL)
+            if len(answer.body) <= self.max_body
+            else None
+        )
+        with self._lock:
+            self._labels[slot] = (key, answer.fingerprint)
+            self._labels.move_to_end(slot)
+            while len(self._labels) > self.max_labels:
+                self._labels.popitem(last=False)
+            old = self._bodies.pop(slot, None)
             if old is not None:
                 self.size -= len(old[1])
             if packed is None or len(packed) > self.max_entry:
                 return
-            self._entries[slot] = (etag, packed)
+            self._bodies[slot] = (key, packed)
             self.size += len(packed)
-            while self.size > self.budget or len(self._entries) > 2048:
-                _, (_, evicted) = self._entries.popitem(last=False)
+            while self.size > self.budget or len(self._bodies) > 2048:
+                _, (_, evicted) = self._bodies.popitem(last=False)
                 self.size -= len(evicted)
+
+    def answer(self, slot: bytes, key: str, work: Callable[[], Answer]) -> Answer:
+        """The slot's answer for this key: kept, being worked out by another request, or ``work``.
+
+        Only requests with the same key share one, so nobody is given an answer from before a
+        change their own key already names.
+        """
+        found = self.get(slot, key)
+        if found is not None:
+            return found
+        with self._lock:
+            working = self._working.get((slot, key))
+            if working is None:
+                mine = self._working[slot, key] = _Work()
+        if working is not None:
+            working.finished.wait()
+            if working.answer is not None:
+                return working.answer
+            # The first one failed. Everyone who waited tries for themselves, all at once, so one
+            # failure never makes the last of them wait for each of the others in turn.
+            return self._worked_out(slot, key, work)
+        try:
+            # It may have been finished between looking for it and getting here.
+            mine.answer = self.get(slot, key) or self._worked_out(slot, key, work)
+            return mine.answer
+        finally:
+            with self._lock:
+                del self._working[slot, key]
+            mine.finished.set()
+
+    def _worked_out(self, slot: bytes, key: str, work: Callable[[], Answer]) -> Answer:
+        answer = work()
+        self.put(slot, key, answer)
+        return answer
 
     def clear(self) -> None:
         with self._lock:
-            self._entries.clear()
+            self._bodies.clear()
+            self._labels.clear()
             self.size = 0
 
     def __len__(self) -> int:
-        return len(self._entries)
+        return len(self._bodies)
 
 
 cache = ResponseCache()
@@ -714,26 +799,43 @@ def conditional_read(
     """Answer a cacheable GET: 304 when the client's ETag is current, else the body (cached or
     worked out by ``compute``), with the ETag. ``response`` is the request's own: headers its
     dependencies set (a refreshed session cookie, ``Cache-Control``) are sent either way."""
-    slot, etag = read_key(request, db, user, variation)
-    headers = {"ETag": etag}
+    slot, key = read_key(request, db, user, variation)
+    headers = {}
     if "cache-control" not in response.headers:
         # Kept privately and checked with the server before each reuse.
         headers["Cache-Control"] = "private, no-cache"
-    condition = request.headers.get("if-none-match")
+    condition = request.headers.get("if-none-match") or ""
+    held = _LABEL.findall(condition)
+    known = cache.fingerprint(slot, key)
+    # The answer the client holds is current when its key is, or when its fingerprint is that of
+    # the answer worked out for the key now. Neither needs the answer itself.
+    # A key with another fingerprint than the answer's is no label of ours.
+    current = next(
+        (
+            mark
+            for made_from, mark in held
+            if (made_from == key and known in (None, mark)) or mark == known
+        ),
+        None,
+    )
+
+    def work() -> Answer:
+        body = _render(request, compute())
+        return Answer(body, fingerprint(request, user, body))
+
     # A wildcard alone does not prove a resource exists or the viewer can see it.
     # Validate through the normal read path first, including on a cache miss.
-    matches = etag_matches(condition, etag)
-    if matches and "*" not in condition:
+    wildcard = "*" in _TOKEN.findall(condition)
+    if current is not None and not wildcard:
+        headers["ETag"] = f'W/"{key}-{known or current}"'
         answer = Response(status_code=304, headers=headers)
     else:
-        body = cache.get(slot, etag)
-        if body is None:
-            body = _render(request, compute())
-            cache.put(slot, etag, body)
+        found = cache.answer(slot, key, work)
+        headers["ETag"] = f'W/"{key}-{found.fingerprint}"'
         answer = (
             Response(status_code=304, headers=headers)
-            if matches
-            else Response(content=body, media_type="application/json", headers=headers)
+            if wildcard or any(mark == found.fingerprint for _, mark in held)
+            else Response(content=found.body, media_type="application/json", headers=headers)
         )
     answer.headers.raw.extend(response.headers.raw)
     return answer

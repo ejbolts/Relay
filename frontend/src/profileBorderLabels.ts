@@ -27,3 +27,10 @@ export function borderUnlockedLabel(day?: string | null): string | null {
   // The app's own short date ("12 Nov"), so it matches the streak ranges beside it.
   return `Unlocked ${dayMonth(match[0])} ${year}`;
 }
+
+/**
+ * A requirement such as "50 workouts within 60 days", with each number held to the word after it
+ * and no word left alone on the last line.
+ */
+export const holdUnits = (text: string) =>
+  text.replace(/(\d) (?=\p{L})/gu, '$1\u00a0').replace(/ (?=\S+$)/, '\u00a0');

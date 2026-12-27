@@ -61,6 +61,25 @@ describe('TrendChart goal path', () => {
     expect(markup).toContain('Goal 85 kg');
   });
 
+  it('ends the last date inside the chart instead of running past it', () => {
+    const markup = renderToStaticMarkup(
+      <TrendChart
+        points={[
+          { date: '2026-11-25', value: 80 },
+          { date: '2026-12-23', value: 79 },
+        ]}
+        label="Bodyweight"
+        seriesLabel="Bodyweight"
+        unit="kg"
+      />,
+    );
+    const width = Number(markup.match(/viewBox="0 0 (\d+)/)![1]);
+    const last = markup.match(/x="([\d.]+)"[^>]*text-anchor="(\w+)">23 Dec/)!;
+    expect(last[2]).toBe('end');
+    expect(Number(last[1])).toBeLessThanOrEqual(width);
+    expect(markup).toMatch(/text-anchor="middle">25 Nov/);
+  });
+
   it('moves the goal label to the other side of its line when the trend runs through it', () => {
     const goal = (points: TrendPoint[]) => {
       const markup = renderToStaticMarkup(
