@@ -1,4 +1,4 @@
-import { blockChange, blockFinished, blockProgress, blockRange } from './trainingBlocks';
+import { blockChange, blockDay, blockFinished, blockProgress, blockRange } from './trainingBlocks';
 import { addDays, daysBetween, formatVolume } from './trainingSummary';
 import type { BlockStats, TrainingBlock, TrainingBlocks } from './types';
 import type { WeightUnit } from './weightUnits';
@@ -21,8 +21,11 @@ export function summaryTiles(stats: BlockStats, previous: BlockStats | null, uni
     },
     {
       label: 'Workouts',
-      value: stats.workout_count.toLocaleString(),
-      change: blockChange(stats.workout_count, previous?.workout_count),
+      value: (stats.strength_workout_count ?? stats.workout_count).toLocaleString(),
+      change: blockChange(
+        stats.strength_workout_count ?? stats.workout_count,
+        previous?.strength_workout_count ?? previous?.workout_count,
+      ),
     },
     {
       label: 'Sets',
@@ -32,9 +35,19 @@ export function summaryTiles(stats: BlockStats, previous: BlockStats | null, uni
   ];
 }
 
-/** "12 Apr – 9 Aug 2026 · 8 weeks": to the planned end when there is one. */
+/**
+ * "12 Apr – 9 Aug 2026 · 8 weeks": to the planned end when there is one. The totals run until the
+ * next block, so a block that ran past or short of its plan shows the days they cover:
+ * "23 Nov – Today · planned to 20 Dec".
+ */
 export function summaryRange(block: TrainingBlock, today: string) {
   const weeks = blockProgress(block, today).weeks;
+  const planned = block.planned_end_date;
+  const ran = block.end_date ? addDays(block.end_date, -1) : today;
+  if (planned && (block.end_date ? ran !== planned : ran > planned)) {
+    const range = blockRange(block.start_date, block.end_date);
+    return `${range} · planned to ${blockDay(planned, planned.slice(0, 4) !== ran.slice(0, 4))}`;
+  }
   const range = block.planned_end_date
     ? blockRange(block.start_date, addDays(block.planned_end_date, 1))
     : blockRange(block.start_date, block.end_date);

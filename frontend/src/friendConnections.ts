@@ -9,17 +9,11 @@ import {
   onFriendPresence,
   onPresenceConnectionChange,
 } from './presence';
-import { readAhead, takeReadAhead } from './readAhead';
+import { takeReadAhead } from './readAhead';
+import { FRIENDS_READ_AHEAD } from './socialReadAhead';
 import type { FriendConnections, WorkoutReactions } from './types';
 
 export type FriendConnectionsState = 'loading' | 'ready' | 'locked' | 'error';
-
-const READ_AHEAD_KEY = 'friend-connections';
-
-/** Starts the first read of the friends list before Social's file is in (`readAhead.ts`). */
-export function readFriendConnectionsAhead(): void {
-  readAhead(READ_AHEAD_KEY, () => api.sharing.friends());
-}
 
 /**
  * Friends, requests and blocks for Social, refreshed while `active`: on focus, when the app is
@@ -80,7 +74,9 @@ export function useFriendConnections(active: boolean, preload = false) {
     function load(): Promise<void> {
       if (document.visibilityState === 'hidden') return Promise.resolve();
       const current = ++request;
-      const ahead = settled.current ? undefined : takeReadAhead<FriendConnections>(READ_AHEAD_KEY);
+      const ahead = settled.current
+        ? undefined
+        : takeReadAhead<FriendConnections>(FRIENDS_READ_AHEAD);
       return (ahead ?? api.sharing.friends())
         .then((next) => {
           if (cancelled || current !== request) return;

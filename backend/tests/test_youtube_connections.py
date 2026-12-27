@@ -427,7 +427,9 @@ def test_account_snapshot_excludes_credentials_and_deletion_revokes_them(
 
     save_connection(real_youtube, client.user["id"])
     begin(client)
-    revoke = Mock(return_value=True)
+    # Google may take a while to answer: the account's files are not kept until then.
+    files_left = []
+    revoke = Mock(side_effect=lambda _: files_left.append(database.exists()))
     monkeypatch.setattr("app.accounts.revoke_credentials", revoke)
     with SessionLocal() as db:
         user = db.get(User, client.user["id"])
@@ -438,6 +440,7 @@ def test_account_snapshot_excludes_credentials_and_deletion_revokes_them(
             assert snapshot.execute("SELECT COUNT(*) FROM youtube_oauth_states").fetchone()[0] == 0
         delete_account(db, real_youtube, user)
     revoke.assert_called_once()
+    assert files_left == [False]
     with SessionLocal() as db:
         assert db.get(YouTubeConnection, client.user["id"]) is None
         assert db.query(YouTubeOAuthState).count() == 0

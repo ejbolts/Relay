@@ -1,4 +1,10 @@
-import { addDays, isStrengthWorkout, workingSets, workoutVolumeKg } from './trainingSummary';
+import {
+  addDays,
+  cardioSessionCount,
+  isStrengthWorkout,
+  workingSets,
+  workoutVolumeKg,
+} from './trainingSummary';
 import type {
   DashboardData,
   Exercise,
@@ -119,7 +125,10 @@ export function pendingWorkoutPreview(
   };
 }
 
-function alreadySaved(workouts: ReadonlyArray<TrackedWorkout>, preview: TrackedWorkout): boolean {
+export function alreadySaved(
+  workouts: ReadonlyArray<TrackedWorkout>,
+  preview: TrackedWorkout,
+): boolean {
   // A save the server committed but whose answer was lost can already be in refreshed data.
   return Boolean(
     preview.client_session_id &&
@@ -214,6 +223,7 @@ export function calendarDay(
         const sets = movement.sets.filter(isCompletedWorkingSet);
         return {
           exercise_name: movement.exercise.name,
+          kind: movement.exercise.kind,
           set_count: sets.length,
           bodyweight_kg: sets.find((item) => item.bodyweight_kg !== null)?.bodyweight_kg ?? null,
         };
@@ -239,7 +249,8 @@ export function calendarDay(
     ],
     workout_count: current.workout_count + 1,
     set_count: current.set_count + setCount,
-    workouts: [...current.workouts, entry],
+    // The one just finished comes first, as the server lists the sessions of a day.
+    workouts: [entry, ...current.workouts],
   };
 }
 
@@ -373,6 +384,10 @@ export function dashboardWithPreview(
     ...dashboard,
     ...(thisWeek && {
       workouts_this_week: (dashboard.workouts_this_week ?? 0) + 1,
+      ...(dashboard.strength_workouts_this_week != null &&
+        isStrengthWorkout(preview) && {
+          strength_workouts_this_week: dashboard.strength_workouts_this_week + 1,
+        }),
       sets_this_week: (dashboard.sets_this_week ?? 0) + sets,
       volume_this_week_kg: round1((dashboard.volume_this_week_kg ?? 0) + workoutVolumeKg(preview)),
       weekly_days: placeDay(
@@ -399,6 +414,9 @@ export function dashboardWithPreview(
       }),
     heatmap: nextHeatmap,
     recent_workouts: recentWorkouts,
+    ...(dashboard.total_cardio_sessions != null && {
+      total_cardio_sessions: dashboard.total_cardio_sessions + cardioSessionCount(preview),
+    }),
     history: history && {
       ...history,
       total_workouts: history.total_workouts + 1,

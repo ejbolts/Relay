@@ -1,3 +1,4 @@
+import type { SharedWorkoutChange } from './activeWorkoutSynchronizer';
 import type { AppNotices } from './appNotices';
 import type { BodySizeLog } from './bodySizes';
 import { freshStartPath, type FreshStartKind } from './freshStartView';
@@ -8,6 +9,7 @@ import type {
   TrainPartnerWriteResult,
   TrainTogetherRead,
 } from './trainTogether';
+import type { SessionSearchAnswer } from './workoutSearch';
 import type { ActiveWorkoutDraft } from './workoutDraft';
 import type { NotificationReadReference } from './types';
 import type {
@@ -66,6 +68,8 @@ import type {
   ProfileUpdateInput,
   PushConfig,
   RegisterInput,
+  SignupCheck,
+  SignupCheckInput,
   ServerSettings,
   ServerSettingsUpdate,
   ServerStatus,
@@ -139,6 +143,7 @@ import {
 } from './clientVersion';
 import { earlySessionAnswer } from './startupSession';
 import { workoutTypeExercisesPayload } from './workoutTypeExerciseSettings';
+import type { SeenUnlocks } from './profileUnlocks';
 import type { HomeLayout } from './homeLayout';
 import { tipSyncPath } from './tipSync';
 import { takeOpeningRead, waitForFirstHome } from './firstHome';
@@ -153,6 +158,7 @@ import {
   type ReadTag,
 } from './conditionalReads';
 import { answerTagged, offerSavedAnswer, recallAnswer, rememberAnswer } from './confirmedAnswers';
+import { readLastUser } from './deviceAccount';
 import {
   deleteLocalBodyMeasurement,
   listLocalBodyMeasurements,
@@ -174,6 +180,8 @@ export class ApiError extends Error {
     public readonly code = 'request_failed',
     public readonly status = 0,
     public readonly member?: ApiErrorMember,
+    /** The borders and badges a refused edit would take away (see editAwardLoss). */
+    public readonly awards?: WorkoutBorderImpact,
   ) {
     super(message);
   }
@@ -187,6 +195,11 @@ export function isWorkoutConflict(reason: unknown): reason is ApiError {
 interface RequestOptions {
   /** Public auth endpoints handle their own 401s (for example a wrong password). */
   signalExpiredSession?: boolean;
+  /**
+   * The request itself ends the session. The socket can report that before the answer arrives, so
+   * the answer still counts once nobody is signed in.
+   */
+  endsSession?: boolean;
   /** Reads headers from a successful answer before its body is returned. */
   onHeaders?: (headers: Headers) => void;
   /**
@@ -325,7 +338,7 @@ function request<T>(path: string, init?: RequestInit, options?: RequestOptions):
 async function requestJson<T>(
   path: string,
   init?: RequestInit,
-  { signalExpiredSession = true, onHeaders, ifNoneMatch, send }: RequestOptions = {},
+  { signalExpiredSession = true, endsSession, onHeaders, ifNoneMatch, send }: RequestOptions = {},
 ): Promise<T> {
   // A first visit asked for this read while the app downloaded. That request ran these checks.
   const early = init === undefined && takeOpeningRead(path);
@@ -333,6 +346,9 @@ async function requestJson<T>(
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
     if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
+  };
+  const checkAnswer = () => {
+    if (!endsSession || readLastUser()) checkAccount();
   };
   const method = init?.method?.toUpperCase() ?? 'GET';
   const changes = method !== 'GET' && method !== 'HEAD';
@@ -368,7 +384,7 @@ async function requestJson<T>(
   // The proxy answered, but Relay behind it did not.
   const serverDown = GATEWAY_FAILURES.has(response.status);
   if (serverDown) reportConnectionFailure('down');
-  checkAccount();
+  checkAnswer();
   if (!serverDown) reportServerReached();
   if (ifNoneMatch && response.status === 304) {
     onHeaders?.(response.headers);
@@ -376,9 +392,9 @@ async function requestJson<T>(
   }
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
-      error?: { code?: string; message?: string; member?: unknown };
+      error?: { code?: string; message?: string; member?: unknown; awards?: WorkoutBorderImpact };
     } | null;
-    checkAccount();
+    checkAnswer();
     if (isClientOutdated(response.status, body?.error?.code)) reportClientOutdated();
     if (
       signalExpiredSession &&
@@ -403,10 +419,11 @@ async function requestJson<T>(
       body?.error?.code,
       response.status,
       member,
+      body?.error?.awards,
     );
   }
   const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
-  checkAccount();
+  checkAnswer();
   onHeaders?.(response.headers);
   if (changes) keepSave(method, path, value, sentAt);
   return value;
@@ -978,13 +995,7 @@ export const api = {
     request<{ revision: number; draft: ActiveWorkoutDraft | null }>('/api/active-workout', {
       signal: AbortSignal.timeout(10_000),
     }),
-  syncActiveWorkout: (change: {
-    revision: number;
-    base: ActiveWorkoutDraft | null;
-    draft: ActiveWorkoutDraft | null;
-    replace?: boolean;
-    autoSave?: WorkoutInput;
-  }) =>
+  syncActiveWorkout: (change: SharedWorkoutChange & { autoSave?: WorkoutInput }) =>
     request<{ revision: number; draft: ActiveWorkoutDraft | null; conflict: boolean }>(
       '/api/active-workout',
       {
@@ -1044,15 +1055,26 @@ export const api = {
         { method: 'POST', headers: jsonHeaders, body: JSON.stringify(payload) },
         { signalExpiredSession: false },
       ),
+    /** Asks about the invite code and names before registering. Reserves and creates nothing. */
+    signupCheck: (payload: SignupCheckInput, signal?: AbortSignal) =>
+      request<SignupCheck>(
+        '/api/auth/signup-check',
+        { method: 'POST', headers: jsonHeaders, body: JSON.stringify(payload), signal },
+        { signalExpiredSession: false },
+      ),
     /** Ends every session the account has, on all devices. */
     logout: () =>
-      request<void>('/api/auth/logout', { method: 'POST' }, { signalExpiredSession: false }),
+      request<void>(
+        '/api/auth/logout',
+        { method: 'POST' },
+        { signalExpiredSession: false, endsSession: true },
+      ),
     /** Ends this device's session only. */
     logoutSession: () =>
       request<void>(
         '/api/auth/logout-session',
         { method: 'POST' },
-        { signalExpiredSession: false },
+        { signalExpiredSession: false, endsSession: true },
       ),
     requestPasswordReset: (username: string) =>
       request<void>(
@@ -1330,12 +1352,14 @@ export const api = {
     ),
   /** Borders and badges earned since they were last celebrated. */
   profileUnlocks: () => request<ProfileUnlocks>('/api/profile/unlocks'),
-  /** Marks unlocks celebrated, so they are not shown again. */
-  markUnlocksSeen: (seen: { borders: string[]; badges: string[] }) =>
+  /** Marks unlocks celebrated, so they are not shown again; refused if `account` is not signed in. */
+  markUnlocksSeen: (seen: SeenUnlocks & { account: string }) =>
     request<void>('/api/profile/unlocks/seen', {
       method: 'POST',
       headers: jsonHeaders,
       body: JSON.stringify(seen),
+      // Sent as the app is hidden or closed too.
+      keepalive: true,
     }),
   /** Pins up to four earned badges under the name, in this order. */
   pinProfileBadges: (badges: string[]) =>
@@ -1359,11 +1383,11 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   deleteAccount: (password: string) =>
-    request<void>('/api/profile', {
-      method: 'DELETE',
-      headers: jsonHeaders,
-      body: JSON.stringify({ password }),
-    }),
+    request<void>(
+      '/api/profile',
+      { method: 'DELETE', headers: jsonHeaders, body: JSON.stringify({ password }) },
+      { endsSession: true },
+    ),
   health: () => request<Health>('/api/health'),
   pushConfig: () => request<PushConfig>('/api/notifications/push/config'),
   savePushSubscription: (payload: { endpoint: string; p256dh: string; auth: string }) =>
@@ -1413,6 +1437,9 @@ export const api = {
     }),
   listSessions: () => request<WorkoutSession[]>('/api/sessions'),
   listExercises: () => accountRead<Exercise[]>(EXERCISES_PATH),
+  /** The exercises the server has now, never this device's saved copy. */
+  listServerExercises: () =>
+    request<Exercise[]>(EXERCISES_PATH, { signal: AbortSignal.timeout(15000) }),
   /**
    * This device's copies of the settings Home is built from. Each is shown until the read of the
    * same name answers; nothing is saved from them.
@@ -1523,6 +1550,11 @@ export const api = {
   listAllMachinePhotos: () => accountRead<MachinePhotoUsage[]>('/api/machine-photos'),
   machinePhotoWorkouts: (photoId: string) =>
     request<TrackedWorkout[]>(`/api/machine-photos/${photoId}/workouts`),
+  searchWorkouts: (query: string, page: number, signal: AbortSignal) =>
+    request<SessionSearchAnswer>(
+      `/api/workout-search?${new URLSearchParams({ q: query, page: String(page) })}`,
+      { signal },
+    ),
   lastUsedMachinePhotos: (exerciseId: string) =>
     accountRead<MachinePhoto[]>(`/api/exercises/${exerciseId}/machine-photos/last-used`),
   uploadMachinePhoto: (
@@ -1562,7 +1594,12 @@ export const api = {
   // Offline, the last dashboard answers whichever day and calendar window it was saved for.
   dashboard: (calendarStart?: string) =>
     accountRead<DashboardData>(dashboardPath(calendarStart), DASHBOARD_CACHE_KEY),
-  getAppNotices: () => accountRead<AppNotices>('/api/app-notices'),
+  /** A copy says so: another device may have shown something since it was saved. */
+  getAppNotices: () =>
+    accountRead<AppNotices & { saved?: boolean }>('/api/app-notices', undefined, (copy) => ({
+      ...copy,
+      saved: true,
+    })),
   saveAppNotices: (notices: Partial<AppNotices>) =>
     request<AppNotices>('/api/app-notices', {
       method: 'PUT',
@@ -1643,7 +1680,7 @@ export const api = {
   listOlderHistory,
   exerciseHistoryBaselines: (before: string) =>
     accountRead<ExerciseHistoryBaseline[]>(
-      `/api/exercise-history-baselines?${new URLSearchParams({ before })}`,
+      `/api/exercise-history-baselines?${new URLSearchParams({ before, normalised: 'true' })}`,
     ),
   listBodySizes: () => accountRead<BodySizeLog[]>('/api/body-sizes'),
   saveBodySizes: (payload: BodySizeLog) =>
@@ -1866,6 +1903,16 @@ export const api = {
   updateWorkout: (id: string, payload: WorkoutInput, signal?: AbortSignal) =>
     saveWorkoutRequest(`/api/workouts/${id}`, {
       signal,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  /**
+   * Saves an edit unless it would take away a border or badge: then nothing is saved and the error
+   * lists them (see editAwardLoss). An older server saves it without looking.
+   */
+  updateWorkoutUnlessAwardsLost: (id: string, payload: WorkoutInput) =>
+    saveWorkoutRequest(`/api/workouts/${id}?check_awards=true`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

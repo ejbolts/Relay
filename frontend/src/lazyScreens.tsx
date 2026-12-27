@@ -8,10 +8,9 @@
  */
 import type { ComponentProps } from 'react';
 import { CardioWeekStripCard } from './CardioWeekStripCard';
-import { readFriendConnectionsAhead } from './friendConnections';
 import { lazyComponent, type LazyOptions } from './lazyComponent';
 import { DialogLoadFailed, LoadFailed, ScreenSkeleton } from './lazyFallbacks';
-import { readTimelineAhead } from './timeline';
+import { readFriendConnectionsAhead, readTimelineAhead } from './socialReadAhead';
 
 /** A tab or full screen: its outline while it downloads. */
 const screen = { placeholder: () => <ScreenSkeleton />, failed: () => <LoadFailed /> };
@@ -68,6 +67,10 @@ export const WorkoutLogger = lazyComponent(
   () => import('./WorkoutLoggerScreen').then((module) => module.WorkoutLogger),
   { ...screen, soon: true },
 );
+export const WorkoutRecovery = lazyComponent(
+  () => import('./WorkoutRecovery').then((module) => module.WorkoutRecovery),
+  screen,
+);
 export const ProgressScreen = lazyComponent(
   () => import('./ProgressScreen').then((module) => module.ProgressScreen),
   { ...screen, soon: true },
@@ -79,6 +82,10 @@ export const SettingsScreen = lazyComponent(
 export const HistoryScreen = lazyComponent(
   () => import('./HistoryScreen').then((module) => module.HistoryScreen),
   { ...screen, placeholder: () => <ScreenSkeleton screen="training" />, soon: true },
+);
+export const SessionSearch = lazyComponent(
+  () => import('./SessionSearch').then((module) => module.SessionSearch),
+  dialog(),
 );
 export const SharedWorkoutHistory = lazyComponent(
   () => import('./HistoryScreen').then((module) => module.SharedWorkoutHistory),
@@ -181,6 +188,12 @@ export const TrainTogetherPartnerView = lazyComponent(
   panel,
 );
 
+// Asked when saving changes to a workout would cost a border or badge.
+export const BorderLossDialog = lazyComponent(
+  () => import('./BorderLossDialog').then((module) => module.BorderLossDialog),
+  { failed: (props) => <DialogLoadFailed onClose={props.onCancel} /> },
+);
+
 // Exercises, training blocks and settings.
 export const ExerciseEditDialog = lazyComponent(
   () => import('./ExerciseEditDialog').then((module) => module.ExerciseEditDialog),
@@ -240,13 +253,15 @@ export const UnlockCelebrations = lazyComponent(
   () => import('./UnlockSpotlight').then((module) => module.UnlockCelebrations),
   { needed: ({ ready }) => ready, soon: true },
 );
-// What's new brings the earlier releases' notes with it.
+// What's new brings its text with it: this release's notes and the earlier ones.
 export const ReleaseAnnouncement = lazyComponent(
   () =>
     Promise.all([import('./ReleaseAnnouncement'), import('./bundledReleaseHistory')]).then(
-      ([{ ReleaseAnnouncement: Announcement }, { bundledHistory }]) =>
-        function ReleaseAnnouncementWithHistory(props: ComponentProps<typeof Announcement>) {
-          return <Announcement history={bundledHistory} {...props} />;
+      ([{ ReleaseAnnouncement: Announcement }, { bundledRelease, bundledHistory }]) =>
+        function BundledReleaseAnnouncement(
+          props: Omit<ComponentProps<typeof Announcement>, 'release' | 'history'>,
+        ) {
+          return <Announcement release={bundledRelease} history={bundledHistory} {...props} />;
         },
     ),
   dialog(),

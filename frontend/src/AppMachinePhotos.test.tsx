@@ -1060,9 +1060,18 @@ describe('filtering History by machine', () => {
     expect(
       container.querySelector('.history-screen .overlay-header-copy strong')?.textContent,
     ).toBe('Leg Press');
+    // The line under it breaks between two facts only, never inside one.
+    expect(
+      container.querySelector('.history-screen .overlay-header-copy > span')?.textContent,
+    ).toBe('Quads\u00a0· Machine\u00a0· 0\u00a0sessions');
     expect(container.querySelector('[aria-label="Training sections"]')).toBeNull();
     expect(container.querySelector('.training-back')).toBeNull();
+    // The arrow is the browser's Back, which arrives a moment later.
+    const wentBack = new Promise((resolve) =>
+      window.addEventListener('popstate', resolve, { once: true }),
+    );
     await click(container.querySelector<HTMLButtonElement>('[aria-label="Back to exercises"]')!);
+    await act(async () => void (await wentBack));
     expect(container.querySelector('[aria-label="Training sections"]')).not.toBeNull();
     expect(
       container.querySelector<HTMLInputElement>('[aria-label="Search exercises"]')?.value,

@@ -1,0 +1,455 @@
+{
+  "about": "Splits that follow workouts, shared by frontend/src/upNextDone.test.ts and backend/tests/test_split_follow_cases.py. `split` has the types of each day from 2026-10-26, a rest day none. The server had the `counted` workouts ([date, type, start time]) on the day `seen` and named day `next`, after a skip to `skipTo` on 2026-10-26 if there is one. With those `waiting` on the device as well it names day `then` on `today`. `done` is the date Home shows for the day it named, or null while that day is still to do. From `anyOrderFrom`, which the server sends with the split, a day's workouts can count in another order.",
+  "anyOrderFrom": "2026-11-09",
+  "cases": [
+    {
+      "name": "the other half of today's mixed day leaves the next cardio day",
+      "split": [["upper", "cardio"], ["cardio"], ["lower"]],
+      "counted": [["2026-10-26", "upper", "17:00"]],
+      "seen": "2026-10-26",
+      "next": 1,
+      "waiting": [["2026-10-26", "cardio", "18:00"]],
+      "today": "2026-10-26",
+      "then": 1,
+      "done": null
+    },
+    {
+      "name": "so does one without a start time, which counts first",
+      "split": [["upper", "cardio"], ["cardio"], ["lower"]],
+      "counted": [["2026-10-26", "upper", "17:00"]],
+      "seen": "2026-10-26",
+      "next": 1,
+      "waiting": [["2026-10-26", "cardio", null]],
+      "today": "2026-10-26",
+      "then": 1,
+      "done": null
+    },
+    {
+      "name": "both halves waiting do the mixed day once",
+      "split": [["upper", "cardio"], ["cardio"], ["lower"]],
+      "counted": [],
+      "seen": "2026-10-26",
+      "next": 0,
+      "waiting": [
+        ["2026-10-26", "upper", "17:00"],
+        ["2026-10-26", "cardio", "18:00"]
+      ],
+      "today": "2026-10-26",
+      "then": 1,
+      "done": "2026-10-26"
+    },
+    {
+      "name": "one half does the mixed day",
+      "split": [["upper", "cardio"], ["cardio"], ["lower"]],
+      "counted": [],
+      "seen": "2026-10-26",
+      "next": 0,
+      "waiting": [["2026-10-26", "cardio", null]],
+      "today": "2026-10-26",
+      "then": 1,
+      "done": "2026-10-26"
+    },
+    {
+      "name": "a second cardio the same day does the next day",
+      "split": [["upper", "cardio"], ["cardio"], ["lower"]],
+      "counted": [["2026-10-26", "upper", "17:00"]],
+      "seen": "2026-10-26",
+      "next": 1,
+      "waiting": [
+        ["2026-10-26", "cardio", "18:00"],
+        ["2026-10-26", "cardio", "20:00"]
+      ],
+      "today": "2026-10-26",
+      "then": 2,
+      "done": "2026-10-26"
+    },
+    {
+      "name": "cardio the day after a mixed day does the next day",
+      "split": [["upper", "cardio"], ["cardio"], ["lower"]],
+      "counted": [["2026-10-26", "upper", "17:00"]],
+      "seen": "2026-10-27",
+      "next": 1,
+      "waiting": [["2026-10-27", "cardio", null]],
+      "today": "2026-10-27",
+      "then": 2,
+      "done": "2026-10-27"
+    },
+    {
+      "name": "the other half stays part of yesterday's mixed day after midnight",
+      "split": [["upper", "cardio"], ["cardio"], ["lower"]],
+      "counted": [["2026-10-26", "upper", "17:00"]],
+      "seen": "2026-10-26",
+      "next": 1,
+      "waiting": [["2026-10-26", "cardio", "23:00"]],
+      "today": "2026-10-27",
+      "then": 1,
+      "done": null
+    },
+    {
+      "name": "a new round's mixed day takes the cardio of the same day",
+      "split": [["upper", "cardio"], ["cardio"]],
+      "counted": [["2026-10-26", "upper", null]],
+      "seen": "2026-10-27",
+      "next": 1,
+      "waiting": [
+        ["2026-10-27", "upper", "07:00"],
+        ["2026-10-27", "cardio", "08:00"]
+      ],
+      "today": "2026-10-27",
+      "then": 1,
+      "done": null
+    },
+    {
+      "name": "two separate workouts on one day do two days",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2026-10-26", "upper", "17:00"]],
+      "seen": "2026-10-26",
+      "next": 1,
+      "waiting": [["2026-10-26", "cardio", "18:00"]],
+      "today": "2026-10-26",
+      "then": 2,
+      "done": "2026-10-26"
+    },
+    {
+      "name": "before 2026-11-09 one without a start time always counts first, so the split comes round again",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2026-10-26", "upper", "17:00"]],
+      "seen": "2026-10-26",
+      "next": 1,
+      "waiting": [["2026-10-26", "cardio", null]],
+      "today": "2026-10-26",
+      "then": 1,
+      "done": null
+    },
+    {
+      "name": "two waiting workouts do two days",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [],
+      "seen": "2026-10-26",
+      "next": 0,
+      "waiting": [
+        ["2026-10-26", "upper", "17:00"],
+        ["2026-10-26", "cardio", "18:00"]
+      ],
+      "today": "2026-10-26",
+      "then": 2,
+      "done": "2026-10-26"
+    },
+    {
+      "name": "yesterday's workout is still done after midnight",
+      "split": [["upper"], ["lower"], []],
+      "counted": [],
+      "seen": "2026-10-26",
+      "next": 0,
+      "waiting": [["2026-10-26", "upper", "22:30"]],
+      "today": "2026-10-27",
+      "then": 1,
+      "done": "2026-10-26"
+    },
+    {
+      "name": "the same day is next again once its rest day has passed",
+      "split": [["upper"], []],
+      "counted": [],
+      "seen": "2026-10-26",
+      "next": 0,
+      "waiting": [["2026-10-26", "upper", null]],
+      "today": "2026-10-28",
+      "then": 0,
+      "done": null
+    },
+    {
+      "name": "on a rest day the next training day can be done early",
+      "split": [["upper"], [], ["lower"]],
+      "counted": [["2026-10-26", "upper", "07:00"]],
+      "seen": "2026-10-26",
+      "next": 1,
+      "waiting": [["2026-10-26", "lower", "18:00"]],
+      "today": "2026-10-26",
+      "then": 0,
+      "done": "2026-10-26"
+    },
+    {
+      "name": "another day's workout moves past the day without doing it",
+      "split": [["upper"], ["lower"], []],
+      "counted": [],
+      "seen": "2026-10-26",
+      "next": 0,
+      "waiting": [["2026-10-26", "lower", null]],
+      "today": "2026-10-26",
+      "then": 2,
+      "done": null
+    },
+    {
+      "name": "a type outside the split does nothing",
+      "split": [["upper"], ["lower"], []],
+      "counted": [],
+      "seen": "2026-10-26",
+      "next": 0,
+      "waiting": [["2026-10-26", "push", null]],
+      "today": "2026-10-26",
+      "then": 0,
+      "done": null
+    },
+    {
+      "name": "the day skipped to waits for tomorrow",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2026-10-26", "upper", "17:00"]],
+      "skipTo": 2,
+      "seen": "2026-10-26",
+      "next": 2,
+      "waiting": [["2026-10-26", "lower", "18:00"]],
+      "today": "2026-10-26",
+      "then": 2,
+      "done": null
+    },
+    {
+      "name": "the day skipped to is done tomorrow",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2026-10-26", "upper", "17:00"]],
+      "skipTo": 2,
+      "seen": "2026-10-27",
+      "next": 2,
+      "waiting": [["2026-10-27", "lower", null]],
+      "today": "2026-10-27",
+      "then": 0,
+      "done": "2026-10-27"
+    },
+    {
+      "name": "an earlier day's workout counts before a later one",
+      "split": [["upper"], ["cardio"], ["upper"], ["lower"]],
+      "counted": [["2026-10-27", "upper", null]],
+      "seen": "2026-10-27",
+      "next": 1,
+      "waiting": [["2026-10-26", "cardio", null]],
+      "today": "2026-10-27",
+      "then": 3,
+      "done": "2026-10-26"
+    },
+    {
+      "name": "an earlier day's workout can change nothing",
+      "split": [["upper"], ["lower"]],
+      "counted": [["2026-10-27", "lower", null]],
+      "seen": "2026-10-27",
+      "next": 0,
+      "waiting": [["2026-10-26", "upper", null]],
+      "today": "2026-10-27",
+      "then": 0,
+      "done": null
+    },
+    {
+      "name": "a run without a start time after Upper does the cardio day",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2026-11-09", "upper", "17:00"]],
+      "seen": "2026-11-09",
+      "next": 1,
+      "waiting": [["2026-11-09", "cardio", null]],
+      "today": "2026-11-09",
+      "then": 2,
+      "done": "2026-11-09"
+    },
+    {
+      "name": "on the day before it still counts first",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2026-11-08", "upper", "17:00"]],
+      "seen": "2026-11-08",
+      "next": 1,
+      "waiting": [["2026-11-08", "cardio", null]],
+      "today": "2026-11-08",
+      "then": 1,
+      "done": null
+    },
+    {
+      "name": "Upper after a run without a start time leaves the day after both",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2026-11-09", "cardio", null]],
+      "seen": "2026-11-09",
+      "next": 2,
+      "waiting": [["2026-11-09", "upper", "17:00"]],
+      "today": "2026-11-09",
+      "then": 2,
+      "done": null
+    },
+    {
+      "name": "a run without a start time still counts first where the split has cardio first",
+      "split": [["cardio"], ["upper"], ["lower"]],
+      "counted": [["2026-11-09", "upper", "18:00"]],
+      "seen": "2026-11-09",
+      "next": 2,
+      "waiting": [["2026-11-09", "cardio", null]],
+      "today": "2026-11-09",
+      "then": 2,
+      "done": null
+    },
+    {
+      "name": "so the two do two days",
+      "split": [["cardio"], ["upper"], ["lower"]],
+      "counted": [],
+      "seen": "2026-11-09",
+      "next": 0,
+      "waiting": [
+        ["2026-11-09", "upper", "18:00"],
+        ["2026-11-09", "cardio", null]
+      ],
+      "today": "2026-11-09",
+      "then": 2,
+      "done": "2026-11-09"
+    },
+    {
+      "name": "with only two days the split comes round to the first",
+      "split": [["upper"], ["cardio"]],
+      "counted": [["2026-11-09", "upper", "17:00"]],
+      "seen": "2026-11-09",
+      "next": 1,
+      "waiting": [["2026-11-09", "cardio", null]],
+      "today": "2026-11-09",
+      "then": 0,
+      "done": "2026-11-09"
+    },
+    {
+      "name": "a second Upper day is still to do after the first",
+      "split": [["upper"], ["cardio"], ["upper"], ["lower"]],
+      "counted": [["2026-11-09", "cardio", "18:00"]],
+      "seen": "2026-11-09",
+      "next": 2,
+      "waiting": [["2026-11-09", "upper", null]],
+      "today": "2026-11-09",
+      "then": 2,
+      "done": null
+    },
+    {
+      "name": "counting it last must not pass over more days",
+      "split": [["cardio"], ["lower"], ["push"]],
+      "counted": [["2026-11-09", "push", "07:00"]],
+      "seen": "2026-11-09",
+      "next": 0,
+      "waiting": [["2026-11-09", "cardio", null]],
+      "today": "2026-11-09",
+      "then": 0,
+      "done": null
+    },
+    {
+      "name": "the other half of a mixed day needs no start time either",
+      "split": [["upper", "cardio"], ["cardio"], ["lower"]],
+      "counted": [["2026-11-09", "upper", "17:00"]],
+      "seen": "2026-11-09",
+      "next": 1,
+      "waiting": [["2026-11-09", "cardio", null]],
+      "today": "2026-11-09",
+      "then": 1,
+      "done": null
+    },
+    {
+      "name": "two without a start time do the two days after Upper",
+      "split": [["upper"], ["cardio"], ["lower"], ["push"]],
+      "counted": [["2026-11-09", "upper", "17:00"]],
+      "seen": "2026-11-09",
+      "next": 1,
+      "waiting": [
+        ["2026-11-09", "cardio", null],
+        ["2026-11-09", "lower", null]
+      ],
+      "today": "2026-11-09",
+      "then": 3,
+      "done": "2026-11-09"
+    },
+    {
+      "name": "a rest day after them is next",
+      "split": [["upper"], ["cardio"], []],
+      "counted": [["2026-11-09", "upper", "17:00"]],
+      "seen": "2026-11-09",
+      "next": 1,
+      "waiting": [["2026-11-09", "cardio", null]],
+      "today": "2026-11-09",
+      "then": 2,
+      "done": "2026-11-09"
+    },
+    {
+      "name": "so it does where the split has the same days twice",
+      "split": [["upper"], ["cardio"], ["lower"], [], ["upper"], ["cardio"], ["lower"]],
+      "counted": [["2026-11-09", "upper", "17:00"]],
+      "seen": "2026-11-09",
+      "next": 1,
+      "waiting": [["2026-11-09", "cardio", null]],
+      "today": "2026-11-09",
+      "then": 2,
+      "done": "2026-11-09"
+    },
+    {
+      "name": "a run at 07:00 does too, so giving the run its time later moves nothing",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2026-11-09", "upper", "17:00"]],
+      "seen": "2026-11-09",
+      "next": 1,
+      "waiting": [["2026-11-09", "cardio", "07:00"]],
+      "today": "2026-11-09",
+      "then": 2,
+      "done": "2026-11-09"
+    },
+    {
+      "name": "and Upper without a time after a run without one",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [["2026-11-09", "cardio", null]],
+      "seen": "2026-11-09",
+      "next": 2,
+      "waiting": [["2026-11-09", "upper", null]],
+      "today": "2026-11-09",
+      "then": 2,
+      "done": null
+    },
+    {
+      "name": "the two without a time do two days, the run entered first",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [],
+      "seen": "2026-11-09",
+      "next": 0,
+      "waiting": [
+        ["2026-11-09", "cardio", null],
+        ["2026-11-09", "upper", null]
+      ],
+      "today": "2026-11-09",
+      "then": 2,
+      "done": "2026-11-09"
+    },
+    {
+      "name": "a run after Upper passes over no day still to do",
+      "split": [["upper"], ["lower"], ["cardio"], []],
+      "counted": [["2026-11-09", "upper", "17:00"]],
+      "seen": "2026-11-09",
+      "next": 1,
+      "waiting": [["2026-11-09", "cardio", null]],
+      "today": "2026-11-09",
+      "then": 1,
+      "done": null
+    },
+    {
+      "name": "a day still to do comes before a nearer one just done",
+      "split": [["cardio"], ["lower"], ["upper"]],
+      "counted": [
+        ["2026-11-09", "upper", null],
+        ["2026-11-09", "lower", "17:00"]
+      ],
+      "seen": "2026-11-09",
+      "next": 0,
+      "waiting": [["2026-11-09", "lower", "18:00"]],
+      "today": "2026-11-09",
+      "then": 0,
+      "done": null
+    },
+    {
+      "name": "more than four workouts on one day count by start time",
+      "split": [["upper"], ["cardio"], ["lower"]],
+      "counted": [
+        ["2026-11-09", "upper", "17:00"],
+        ["2026-11-09", "push", "18:00"],
+        ["2026-11-09", "push", "19:00"],
+        ["2026-11-09", "push", "20:00"]
+      ],
+      "seen": "2026-11-09",
+      "next": 1,
+      "waiting": [["2026-11-09", "cardio", null]],
+      "today": "2026-11-09",
+      "then": 1,
+      "done": null
+    }
+  ]
+}

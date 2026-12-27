@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date, datetime, time
 from typing import Annotated, Literal
 from uuid import UUID
@@ -18,6 +19,7 @@ from pydantic import (
 from .cardio_zones import CardioGoalWeek, CardioPreferences
 from .exercise_aliases import alternative_exercise_names
 from .machine_settings import MachineSetting, NumericMachineSetting
+from .member_day import member_today
 from .models import (
     ExerciseKind,
     MuscleRole,
@@ -115,7 +117,7 @@ class ExerciseRead(BaseModel):
     @computed_field
     @property
     def partial_sets_enabled(self) -> bool:
-        return partial_sets_enabled_on(self, date.today())
+        return partial_sets_enabled_on(self, member_today())
 
     @computed_field
     @property
@@ -138,6 +140,14 @@ class ExerciseRead(BaseModel):
             MuscleSetCreditRead(muscle_name=name, sets=sets)
             for name, sets in muscle_credits(self, include_partial=True)
         ]
+
+
+class ListedExerciseRead(ExerciseRead):
+    """An exercise of the list, also as the answer to a change to it."""
+
+    # Each machine's multiplier to the exercise's reference machine while its weights are
+    # normalised, by machine photo id; null while they are not. Apps check live records with it.
+    machine_factors: dict[str, float] | None = None
 
 
 class ExercisePartialSetsUpdate(BaseModel):
@@ -355,6 +365,8 @@ class TrainingWorkoutCreate(BaseModel):
     client_session_id: UUID | None = None
     active_workout_revision: int | None = Field(default=None, ge=1)
     active_workout_session_id: UUID | None = None
+    # Set when no save of this live workout was ever answered, so there is no revision to name.
+    active_workout_unanswered: bool = False
     name: str = Field(min_length=1, max_length=200)
     workout_date: date
     category: WorkoutCategory
@@ -374,6 +386,19 @@ class TrainingWorkoutCreate(BaseModel):
         return value.strip() or None if isinstance(value, str) else value
 
     @model_validator(mode="after")
+    def end_lone_supersets(self) -> TrainingWorkoutCreate:
+        """Ungroup an exercise whose superset partners were removed.
+
+        Installed apps still send such a group. It ends here, before the workout is compared or
+        stored, so sending the same save again after a lost answer matches what was saved.
+        """
+        sizes = Counter(movement.superset_key for movement in self.movements)
+        for movement in self.movements:
+            if movement.superset_key is not None and sizes[movement.superset_key] < 2:
+                movement.superset_key = None
+        return self
+
+    @model_validator(mode="after")
     def require_completed_set(self) -> TrainingWorkoutCreate:
         if (self.start_time is None) != (self.end_time is None):
             raise ValueError("Workout start and end times must be provided together.")
@@ -390,9 +415,6 @@ class TrainingWorkoutCreate(BaseModel):
             self.duration_minutes = round(elapsed_seconds / 60)
         if not any(item.completed for movement in self.movements for item in movement.sets):
             raise ValueError("A workout must contain at least one completed set.")
-        exercise_ids = [movement.exercise_id for movement in self.movements]
-        if len(exercise_ids) != len(set(exercise_ids)):
-            raise ValueError("An exercise can only be added once per workout.")
         return self
 
 
@@ -529,6 +551,8 @@ class BlockStatsRead(BaseModel):
     start_date: date
     deload: bool = False
     workout_count: int
+    # Without cardio-only workouts, as every count shown as "Workouts".
+    strength_workout_count: int | None = None
     set_count: int
     volume_kg: float
     # Weight and volume PRs dated inside the block, as listed when browsing it.
@@ -565,6 +589,9 @@ class StrengthBestRead(BaseModel):
     reps: int
     bodyweight_kg: float | None = None
     workout_date: date
+    # What the set's weight was multiplied by to compare it, for a normalised machine. Always 1
+    # unless the read asked for normalised bests.
+    machine_factor: float = 1.0
 
 
 class HistoryBestRead(CardioBestsRead):
@@ -600,12 +627,22 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
     estimate_best: StrengthBestRead | None = None
     exercise_id: str
     best_weight_kg: float | None
+    # The most weight lifted for at least one repetition, as logged, whatever kind of set it was.
+    # best_weight_kg leaves out the sets that earn no record: warm-ups, drop sets, missed targets.
+    heaviest_weight_kg: float | None = None
     reps_by_weight: list[WeightRepsRead]
+    # Its last workout, with every set of it: two of that workout's exercises can have been merged.
     latest: ExerciseLatestSessionRead | None
+    # The last one with a working set, when ``latest`` only has warm-ups.
+    latest_working: ExerciseLatestSessionRead | None = None
+    # How many working sets the workout before that one had, when it had more.
+    working_sets_before: int | None = None
 
 
 class CalendarExerciseRead(BaseModel):
     exercise_name: str
+    # Cardio entries are in set_count too, for older apps; newer ones name cardio instead.
+    kind: ExerciseKind | None = None
     set_count: int
     bodyweight_kg: float | None
 
@@ -1078,6 +1115,8 @@ class SplitMissedDay(BaseModel):
     workout_type_id: str
     # Every type the missed day planned, ``workout_type_id`` first.
     workout_type_ids: list[str] = Field(default_factory=list)
+    # The split day it was, so an app can offer that day's own exercises. Added in 1.5.0.
+    step: int | None = None
 
 
 class SplitShift(BaseModel):
@@ -1105,6 +1144,9 @@ class TrainingSplitRead(TrainingSplit):
     missed_days: list[SplitMissedDay] = Field(default_factory=list)
     # The latest skip, which calendar previews count from instead of the start.
     shift: SplitShift | None = None
+    # For a workout-following split, the first day whose workouts can count in another order than
+    # by start time, so the app counts waiting ones alike. Older servers don't send it.
+    any_order_from: date | None = None
 
 
 class TrainingPreferencesUpdate(BaseModel):
@@ -1186,12 +1228,17 @@ class WeekStreakRead(BaseModel):
 class DashboardRead(BaseModel):
     cardio_goals: list[CardioGoalWeek]
     workouts_this_week: int
+    # Without cardio-only workouts, whose sessions are counted as cardio.
+    strength_workouts_this_week: int | None = None
     sets_this_week: int
     volume_this_week_kg: float
     # Days in a row, for apps from before ``week_streak``.
     current_streak: int
     week_streak: WeekStreakRead | None = None
     total_cardio_sessions: int
+    # Days of sessions older apps saved without a workout. Apps count a week's cardio from its
+    # workouts and add these.
+    cardio_dates_without_workout: list[date] = []
     cardio_minutes_this_week: int
     cardio_energy_periods: list[CardioEnergyPeriodRead]
     heatmap: list[HeatmapDay]
@@ -1286,7 +1333,12 @@ class CsvImportSessionRead(BaseModel):
     name: str
     exercises: list[str]
     sets: int
+    # Skipped: the account has it already, the member deleted it after an earlier import, or it
+    # looks like one the account has and the member leaves it out.
     duplicate: bool
+    deleted: bool = False
+    # Same day and sets as an imported workout, under another exercise. Added unless left out.
+    similar: bool = False
 
 
 class ImportExerciseMatch(BaseModel):
@@ -1323,6 +1375,10 @@ class CsvImportPreviewRead(BaseModel):
     sessions: list[CsvImportSessionRead]
     workouts_to_create: int
     workouts_to_skip: int
+    # Sessions the member deleted since an earlier import, whether or not they are brought back.
+    workouts_deleted: int = 0
+    # Sessions that look like ones the account has, whether or not they are left out.
+    workouts_similar: int = 0
     sets_to_import: int
     new_exercises: list[str]
     warnings: list[str]

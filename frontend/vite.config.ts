@@ -5,12 +5,22 @@ import { homeStylesPlugin } from './homeStyles';
 import { VitePWA } from 'vite-plugin-pwa';
 import releaseHistory from './release-history.json';
 import releaseMetadata from './release.json';
-import { announcedVersion, parseRelease, parseReleaseHistory } from './src/releaseMetadata';
+import {
+  announcedVersion,
+  parseRelease,
+  parseReleaseHistory,
+  releaseHead,
+} from './src/releaseMetadata';
 import { startupShellPlugin } from './startupShell';
 
 export function releaseNotesPlugin(): Plugin {
   return {
     name: 'validate-release-notes',
+    // What the app needs of its release before anyone opens the notes. Their text is a module of
+    // its own (`release.json?notes`), so it downloads with What's new.
+    load(id) {
+      if (id.endsWith('/release.json?head')) return JSON.stringify(releaseHead(releaseMetadata));
+    },
     buildStart() {
       const release = parseRelease(releaseMetadata);
       if (!release || !releaseMetadata.date) {
@@ -118,6 +128,7 @@ export default defineConfig({
       // Registration is managed in appUpdates.ts without interrupting open forms.
       injectRegister: false,
       registerType: 'prompt',
+      includeManifestIcons: false,
       workbox: {
         skipWaiting: false,
         clientsClaim: true,
@@ -127,11 +138,14 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
         importScripts: ['push-notifications.js'],
         // Everything the app shows must be precached so the installed PWA works offline: the
-        // bundled Inter font, exercise icons and in-app images (manifest icons are added
-        // automatically). Release videos stay online-only.
+        // bundled Inter font, exercise icons and in-app images, with the logo that shared
+        // workout cards draw and the icon that notifications show. The larger launcher icons are
+        // shown nowhere in the app: the browser downloads them when it installs it. Release
+        // videos stay online-only.
         globPatterns: [
           '**/*.{js,css,html,woff2,webp}',
           'relay-logo.png',
+          'icon-192.png',
           'favicon.png',
           'import-apps/*.png',
         ],

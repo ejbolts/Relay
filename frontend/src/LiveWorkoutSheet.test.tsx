@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, createRef, Profiler } from 'react';
+import { act, createRef, Profiler, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LiveWorkoutSheet } from './LiveWorkoutSheet';
 import { LiveWorkoutHeader } from './LiveWorkoutHeader';
+import { useBackLayer } from './overlayBack';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -105,7 +106,10 @@ it('moves the whole sheet with the finger and completes dismissal after the slid
   expect(sheet().style.transform).toBe('translate3d(0, 80px, 0)');
   expect(header().style.transform).toBe('');
   expect(sheet().classList.contains('is-dragging')).toBe(true);
+  // Home shows above the sheet, so its rings and dots run until it is let go.
+  expect(document.body.classList.contains('live-workout-sheet-dragging')).toBe(true);
   await pointer('pointerup', 103, 220);
+  expect(document.body.classList.contains('live-workout-sheet-dragging')).toBe(false);
   expect(sheet().style.transform).toBe(`translate3d(0, ${window.innerHeight}px, 0)`);
   expect(minimise).not.toHaveBeenCalled();
   await act(async () => vi.advanceTimersByTime(320));
@@ -197,6 +201,13 @@ it('preserves its scroll container and restores body scrolling when minimised', 
   expect(scroll.scrollTop).toBe(240);
 });
 
+it('leaves nothing on the page when it goes away in the middle of a drag', async () => {
+  await pointer('pointerdown', 100, 10);
+  await pointer('pointermove', 100, 90);
+  await render(false);
+  expect(document.body.classList.contains('live-workout-sheet-dragging')).toBe(false);
+});
+
 it('traps keyboard focus inside the sheet', async () => {
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
   cancel().focus();
@@ -231,6 +242,36 @@ it('leaves Escape in a nested portal dialog to that dialog', async () => {
   );
   await act(async () => vi.advanceTimersByTime(400));
   expect(minimise).not.toHaveBeenCalled();
+});
+
+it('closes an open menu on Escape before it minimises', async () => {
+  function Fold() {
+    const [open, setOpen] = useState(true);
+    const button = useRef<HTMLButtonElement>(null);
+    useBackLayer(open, () => setOpen(false), button);
+    return <button ref={button} data-test="fold" aria-expanded={open} />;
+  }
+  await act(async () =>
+    root.render(
+      <LiveWorkoutSheet active enabled onMinimise={minimise}>
+        <Fold />
+      </LiveWorkoutSheet>,
+    ),
+  );
+  const fold = container.querySelector('[data-test="fold"]')!;
+  const escape = async () => {
+    await act(async () =>
+      fold.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      ),
+    );
+    await act(async () => vi.advanceTimersByTime(400));
+  };
+  await escape();
+  expect(fold.getAttribute('aria-expanded')).toBe('false');
+  expect(minimise).not.toHaveBeenCalled();
+  await escape();
+  expect(minimise).toHaveBeenCalledOnce();
 });
 
 it('slides up when it opens after the app has loaded, then settles', async () => {

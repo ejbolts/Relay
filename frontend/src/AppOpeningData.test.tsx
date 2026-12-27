@@ -4,9 +4,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { publishTrainingRevision } from './presence';
+import { reportSavedDataUsed } from './connectionStatus';
 import { api, type OpeningRead, type OpeningReads, type SavedStartupData } from './api';
+import { browserBack, browserForward } from './historyTestUtils';
 import { defaultHomeLayout } from './homeLayout';
+import { createWorkoutSet } from './workoutSets';
+import { createToastRoot, toastButton, toastText } from './toastTestUtils';
+import { openTipTarget } from './tipActions';
 import { localDate } from './utils';
+import { readActiveWorkoutDraft } from './workoutDraft';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 import {
   readDashboardCache,
@@ -22,9 +28,11 @@ import type {
   PersonalRecord,
   TrackedWorkout,
   User,
+  WorkoutRecommendation,
 } from './types';
 import { ToastProvider } from './Toast';
 import { UserContext, type UserSession } from './userContext';
+import { ApiError } from './api';
 
 const socket = vi.hoisted(() => ({ open: false }));
 vi.mock('./presence', async (original) => ({
@@ -428,6 +436,422 @@ it('holds a start that follows Home until yesterday\u2019s saved figures have be
   expect(waitingNotice()).not.toContain('Getting your latest training');
 });
 
+it('asks before phone Back, or a start that was waiting, drops an unsaved split', async () => {
+  const records = held<PersonalRecord[]>();
+  vi.mocked(api.listPersonalRecords).mockReturnValue(records.promise);
+  vi.mocked(api.savedStartupData).mockResolvedValue(saved('Saved press', '2026-01-01'));
+  vi.spyOn(api, 'getTrainingSplit').mockResolvedValue(null);
+  vi.spyOn(api.routines, 'list').mockResolvedValue([]);
+  await open(await signedIn('rev-1'));
+  await chooseStart('Cardio');
+  await act(async () => openTipTarget({ target: 'split' }));
+  await vi.waitFor(() => expect(host.querySelector('.split-library-heading')).not.toBeNull());
+  await click(host.querySelector('.split-library-heading button')!);
+  await setValue(document.querySelector<HTMLInputElement>('.routine-name-input')!, 'Mine');
+
+  const question = () => document.querySelector('.discard-changes-dialog');
+  await browserBack();
+  expect(question()?.textContent).toContain('Your changes to this split will be lost.');
+  expect(window.location.hash).toBe('#split');
+  await click(question()!.querySelector('.workout-finish-actions button')!);
+  expect(question()).toBeNull();
+
+  // The held start is ready: the split stays until its changes are thrown away.
+  await act(async () => records.answer([]));
+  expect(question()).not.toBeNull();
+  expect(window.location.hash).toBe('#split');
+  await click(question()!.querySelector('.popup-primary-action')!);
+  expect(window.location.hash).toBe('#log');
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+});
+
+it('keeps the screens in order when Forward finds an unsaved split', async () => {
+  vi.mocked(api.savedStartupData).mockResolvedValue(saved('Saved press'));
+  vi.spyOn(api, 'getTrainingSplit').mockResolvedValue(null);
+  vi.spyOn(api.routines, 'list').mockResolvedValue([]);
+  await open(await signedIn('rev-1'));
+  await act(async () => openTipTarget({ target: 'split' }));
+  await act(async () => openTipTarget({ target: 'appearance' }));
+  // What's new may lie over Settings. Back then only closes it.
+  if (document.querySelector('.release-announcement')) await browserBack();
+  expect(window.location.hash).toBe('#settings');
+  const entries = window.history.length;
+  const question = () => document.querySelector('.discard-changes-dialog');
+  /** From Settings back to the split, with a change made there and Forward pressed. */
+  const forwardWithChanges = async () => {
+    await browserBack();
+    await vi.waitFor(() => expect(host.querySelector('.split-library-heading')).not.toBeNull());
+    await click(host.querySelector('.split-library-heading button')!);
+    await setValue(document.querySelector<HTMLInputElement>('.routine-name-input')!, 'Mine');
+    await browserForward();
+    expect(question()).not.toBeNull();
+    await vi.waitFor(() => expect(window.location.hash).toBe('#split'));
+    expect(window.history.length).toBe(entries);
+  };
+
+  // Discard goes on to where Forward led.
+  await forwardWithChanges();
+  await click(question()!.querySelector('.popup-primary-action')!);
+  await vi.waitFor(() => expect(window.location.hash).toBe('#settings'));
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+
+  // After Keep editing, Back leads to the screen before the split, not to Settings.
+  await forwardWithChanges();
+  await click(question()!.querySelector('.workout-finish-actions button')!);
+  await browserBack();
+  await click(question()!.querySelector('.popup-primary-action')!);
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+  await browserBack();
+  expect(window.location.hash).toBe('#dashboard');
+});
+
+const splitName = () => document.querySelector<HTMLInputElement>('.routine-name-input');
+const dayTypes = () =>
+  [...document.querySelectorAll<HTMLSelectElement>('select.routine-day-type')].map(
+    ({ value }) => value,
+  );
+const splitStart = () =>
+  document.querySelector<HTMLInputElement>('form.routine-editor input[type="date"]');
+
+async function submitSplit() {
+  await act(async () => {
+    document
+      .querySelector('form.routine-editor')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+}
+
+/** A cardio start waits for Home while a split is changed and its save is under way. */
+async function saveSplitWithStartWaiting() {
+  const records = held<PersonalRecord[]>();
+  vi.mocked(api.listPersonalRecords).mockReturnValue(records.promise);
+  vi.mocked(api.savedStartupData).mockResolvedValue(saved('Saved press', '2026-01-01'));
+  vi.spyOn(api, 'getTrainingSplit').mockResolvedValue(null);
+  vi.spyOn(api.routines, 'list').mockResolvedValue([]);
+  // Its messages show too, as in the real app.
+  await act(async () => root.unmount());
+  root = createToastRoot(host);
+  const answer = held<Error | null>();
+  vi.spyOn(api.routines, 'create').mockImplementation(async (split) => {
+    const failure = await answer.promise;
+    if (failure) throw failure;
+    return { ...split, id: 'new' };
+  });
+  await open(await signedIn('rev-1'));
+  await chooseStart('Cardio');
+  await act(async () => openTipTarget({ target: 'split' }));
+  await vi.waitFor(() => expect(host.querySelector('.split-template')).not.toBeNull());
+  await click(host.querySelector('.split-template')!);
+  await setValue(splitName()!, 'My revised split');
+  await setValue(document.querySelector<HTMLSelectElement>('select.routine-day-type')!, 'cardio');
+  await setValue(splitStart()!, '2026-12-28');
+  await submitSplit();
+  expect(api.routines.create).toHaveBeenCalledOnce();
+  return { homeAnswers: () => act(async () => records.answer([])), answer };
+}
+
+it('keeps a split if its save fails while a delayed workout start is released', async () => {
+  const { homeAnswers, answer } = await saveSplitWithStartWaiting();
+  const days = dayTypes();
+  await homeAnswers();
+  expect(window.location.hash).toBe('#split');
+  await act(async () => answer.answer(new Error('Offline')));
+  expect(splitName()?.value).toBe('My revised split');
+  expect(days[0]).toBe('cardio');
+  expect(dayTypes()).toEqual(days);
+  expect(splitStart()?.value).toBe('2026-12-28');
+  expect(document.querySelector('.routine-editor [role="alert"]')?.textContent).toContain(
+    'Offline',
+  );
+  expect(document.querySelector('.discard-changes-dialog')).toBeNull();
+  expect(window.location.hash).toBe('#split');
+
+  // Once a second try works, the workout opens in one step.
+  const entries = window.history.length;
+  vi.mocked(api.routines.create).mockImplementation(async (split) => ({ ...split, id: 'new' }));
+  await submitSplit();
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+  await vi.waitFor(() => expect(window.location.hash).toBe('#log'));
+  expect(window.history.length).toBe(entries + 1);
+}, 35_000);
+
+it('opens a delayed workout start once the split being saved is stored', async () => {
+  const { homeAnswers, answer } = await saveSplitWithStartWaiting();
+  const entries = window.history.length;
+  await homeAnswers();
+  expect(window.location.hash).toBe('#split');
+  expect(document.querySelector('.discard-changes-dialog')).toBeNull();
+  await act(async () => answer.answer(null));
+  expect(window.location.hash).toBe('#log');
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+  expect(window.history.length).toBe(entries + 1);
+  // Nothing else follows: Back leads to the splits, and stays there.
+  await browserBack();
+  expect(window.location.hash).toBe('#split');
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(window.location.hash).toBe('#split');
+}, 35_000);
+
+/** The person's own tap on a button of the page's header. */
+const tapSettings = () =>
+  click(host.querySelector('.overlay-screen-header [aria-label="Settings"]')!);
+const settled = () => act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+const liveWorkout = () => host.querySelector('.live-workout-header');
+
+it('gives a split back as it was typed when its save fails after a tap elsewhere', async () => {
+  const { answer } = await saveSplitWithStartWaiting();
+  const days = dayTypes();
+  await tapSettings();
+  expect(window.location.hash).toBe('#settings');
+  await act(async () => answer.answer(new Error('Offline')));
+  expect(window.location.hash).toBe('#settings');
+  expect(toastText()).toContain("Your split wasn't saved.");
+
+  await click(toastButton('Edit split')!);
+  await vi.waitFor(() => expect(splitName()).not.toBeNull());
+  expect(window.location.hash).toBe('#split');
+  expect(splitName()!.value).toBe('My revised split');
+  expect(dayTypes()).toEqual(days);
+  expect(splitStart()?.value).toBe('2026-12-28');
+  // It still counts as unsaved.
+  await browserBack();
+  expect(document.querySelector('.discard-changes-dialog')).not.toBeNull();
+  await click(document.querySelector('.discard-changes-dialog .workout-finish-actions button')!);
+
+  vi.mocked(api.routines.create).mockImplementation(async (split) => ({ ...split, id: 'new' }));
+  await submitSplit();
+  expect(vi.mocked(api.routines.create).mock.calls[1]).toEqual(
+    vi.mocked(api.routines.create).mock.calls[0],
+  );
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+  // What was saved is not offered again.
+  await tapSettings();
+  // What's new may lie over Settings. Back then only closes it.
+  if (document.querySelector('.release-announcement')) await browserBack();
+  await browserBack();
+  await vi.waitFor(() => expect(host.querySelector('.split-manager')).not.toBeNull());
+  await settled();
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+}, 35_000);
+
+it('keeps the way back to a split that was not saved until it is answered', async () => {
+  const { answer } = await saveSplitWithStartWaiting();
+  await tapSettings();
+  await act(async () => answer.answer(new Error('Offline')));
+  // Looking at another app does not end it, and a newer message only takes its place.
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  visibility.mockRestore();
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  expect(toastText()).toContain("Your split wasn't saved.");
+  const updates = [...host.querySelectorAll('button')].find(
+    ({ textContent }) => textContent === 'Check for updates',
+  );
+  await click(updates!);
+  await vi.waitFor(() => expect(toastText()).toContain('Could not check for updates.'));
+  await click(toastButton('Dismiss notification')!);
+  expect(toastText()).toContain("Your split wasn't saved.");
+  await click(toastButton('Edit split')!);
+  await vi.waitFor(() => expect(splitName()?.value).toBe('My revised split'));
+  expect(toastText()).toBeNull();
+
+  // Closing the message gives the draft up.
+  vi.mocked(api.routines.create).mockImplementation(async (split) => ({ ...split, id: 'new' }));
+  await submitSplit();
+  await settled();
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+}, 35_000);
+
+it('does not claim that a split was not saved when the answer never arrived', async () => {
+  const { answer } = await saveSplitWithStartWaiting();
+  await tapSettings();
+  await act(async () => answer.answer(new ApiError('Relay is not reachable.')));
+  expect(toastText()).toContain('Your split may not have been saved.');
+  await click(toastButton("Dismiss and discard the split's changes")!);
+  expect(toastText()).toBeNull();
+}, 35_000);
+
+it.each([
+  ['stored', null],
+  ['refused', new Error('Offline')],
+])('stays where a tap led while a split was being saved, once it is %s', async (_, result) => {
+  const { answer } = await saveSplitWithStartWaiting();
+  await tapSettings();
+  const entries = window.history.length;
+  await act(async () => answer.answer(result));
+  await settled();
+  expect(window.location.hash).toBe('#settings');
+  expect(window.history.length).toBe(entries);
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+});
+
+it.each([
+  ['before', true],
+  ['after', false],
+])(
+  'lets a tap elsewhere win over a delayed start that is ready %s it, while a split is being saved',
+  async (_, startFirst) => {
+    const { homeAnswers, answer } = await saveSplitWithStartWaiting();
+    if (startFirst) await homeAnswers();
+    await tapSettings();
+    if (!startFirst) await homeAnswers();
+    expect(window.location.hash).toBe('#settings');
+    await act(async () => answer.answer(null));
+    await settled();
+    expect(window.location.hash).toBe('#settings');
+    expect(liveWorkout()).toBeNull();
+    expect(waitingNotice()).not.toContain('Getting your latest training');
+    // A start chosen now opens as always.
+    await chooseStart('Cardio');
+    expect(window.location.hash).toBe('#log');
+  },
+  35_000,
+);
+
+const correctable: TrackedWorkout = {
+  id: 'earlier',
+  name: 'Earlier push',
+  workout_date: '2026-11-20',
+  category: 'push',
+  notes: null,
+  duration_minutes: 45,
+  start_time: null,
+  end_time: null,
+  is_sample: true,
+  revision: 3,
+  created_at: '2026-11-20T10:00:00Z',
+  updated_at: '2026-11-20T10:00:00Z',
+  movements: [
+    {
+      id: 'movement',
+      order_index: 0,
+      exercise: exercise('Saved press'),
+      notes: null,
+      machine_photos: [],
+      superset_group_id: null,
+      superset_name: null,
+      sets: [
+        {
+          ...createWorkoutSet('strength'),
+          id: 'set',
+          order_index: 0,
+          reps: 8,
+          weight_kg: 80,
+          incline_percent: null,
+          speed_kph: null,
+          bodyweight_kg: null,
+          percentile: null,
+          warmup: false,
+          set_type: 'normal',
+          failed: false,
+          target_reps: null,
+          completed: true,
+        },
+      ],
+    },
+  ],
+};
+
+const editorSave = () => host.querySelector<HTMLButtonElement>('.finish-workout-bottom');
+const editorNotes = () => host.querySelector<HTMLTextAreaElement>('.workout-notes textarea');
+
+/** A cardio start waits for Home while an earlier workout is open in its editor. */
+async function editWithStartWaiting() {
+  const records = held<PersonalRecord[]>();
+  vi.mocked(api.listPersonalRecords).mockReturnValue(records.promise);
+  vi.mocked(api.listWorkouts).mockResolvedValue([correctable]);
+  vi.mocked(api.savedStartupData).mockResolvedValue({
+    ...saved('Saved press', '2026-01-01'),
+    workouts: [correctable],
+  });
+  await open(await signedIn('rev-1'));
+  await chooseStart('Cardio');
+  await click(
+    [...host.querySelectorAll('.app-tab')].find((item) => item.textContent === 'Training')!,
+  );
+  await click(host.querySelector('.history-card-summary')!);
+  await click(
+    [...host.querySelectorAll('.workout-actions button')].find(
+      (item) => item.textContent === 'Edit',
+    )!,
+  );
+  expect(editorSave()).not.toBeNull();
+  return () => act(async () => records.answer([]));
+}
+
+async function writeNotes(text: string) {
+  await act(async () => {
+    const field = editorNotes()!;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+it('asks before a delayed workout start closes an earlier workout with changes', async () => {
+  const homeAnswers = await editWithStartWaiting();
+  await writeNotes('Corrected');
+  await homeAnswers();
+  const question = () => document.querySelector('.discard-changes-dialog');
+  expect(question()).not.toBeNull();
+  expect(editorNotes()?.value).toBe('Corrected');
+  await click(question()!.querySelector('.popup-primary-action')!);
+  expect(question()).toBeNull();
+  expect(editorSave()).toBeNull();
+  expect(window.location.hash).toBe('#log');
+}, 35_000);
+
+it('opens a delayed workout start once the earlier workout being saved is stored', async () => {
+  const homeAnswers = await editWithStartWaiting();
+  await writeNotes('Corrected');
+  const save = held<TrackedWorkout>();
+  vi.spyOn(api, 'updateWorkout').mockReturnValue(save.promise);
+  await click(editorSave()!);
+  await homeAnswers();
+  expect(editorNotes()?.value).toBe('Corrected');
+  await act(async () => save.answer({ ...correctable, notes: 'Corrected', revision: 4 }));
+  expect(editorSave()).toBeNull();
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(window.location.hash).toBe('#log');
+  expect(host.querySelector('.live-workout-header')).not.toBeNull();
+}, 35_000);
+
+it.each([
+  ['before', true],
+  ['after', false],
+])(
+  'lets a tap elsewhere win over a delayed start that is ready %s it, while an earlier workout is being saved',
+  async (_, startFirst) => {
+    const homeAnswers = await editWithStartWaiting();
+    await writeNotes('Corrected');
+    const save = held<TrackedWorkout>();
+    vi.spyOn(api, 'updateWorkout').mockReturnValue(save.promise);
+    await click(editorSave()!);
+    if (startFirst) await homeAnswers();
+    await act(async () => openTipTarget({ target: 'appearance' }));
+    expect(window.location.hash).toBe('#settings');
+    if (!startFirst) await homeAnswers();
+    await act(async () => save.answer({ ...correctable, notes: 'Corrected', revision: 4 }));
+    await settled();
+    expect(window.location.hash).toBe('#settings');
+    expect(liveWorkout()).toBeNull();
+  },
+  35_000,
+);
+
+it('keeps a name being typed for an earlier workout when a delayed start is ready', async () => {
+  const homeAnswers = await editWithStartWaiting();
+  await click(document.querySelector('[aria-label="Edit workout name"]')!);
+  const name = () => document.querySelector<HTMLInputElement>('.workout-name-dialog input');
+  await setValue(name()!, 'Corrected push');
+  await homeAnswers();
+  expect(name()?.value).toBe('Corrected push');
+  await click(
+    document.querySelector('.workout-name-dialog button[type="button"]:not([aria-label])')!,
+  );
+  await vi.waitFor(() => expect(host.querySelector('.live-workout-header')).not.toBeNull());
+  expect(name()).toBeNull();
+}, 35_000);
+
 it('starts straight away from saved figures the server confirmed for today', async () => {
   const records = held<PersonalRecord[]>();
   vi.mocked(api.listPersonalRecords).mockReturnValue(records.promise);
@@ -448,6 +872,158 @@ it('starts an empty workout without waiting, because it does not follow Home', a
   await chooseStart('Empty');
   expect(window.location.hash).toBe('#log');
 });
+
+/** A split day of 8 to 12 reps on Server press, and a session of it logged on another device. */
+function plannedPress(weight_kg = 80, workout_date = '2026-10-28') {
+  const press = exercise('Server press');
+  const push = DEFAULT_WORKOUT_TYPES.find((type) => type.id === 'push')!;
+  const set = {
+    set_type: 'normal' as const,
+    reps: null,
+    weight_kg: null,
+    duration_seconds: null,
+    distance_km: null,
+    rest_seconds: null,
+  };
+  const recommendation: WorkoutRecommendation = {
+    category: 'push',
+    session_name: 'Push day',
+    rotation_next: 'push',
+    reason: '',
+    muscle_frequency: [],
+    split_name: 'Push only',
+    workout_type: push,
+    routine_day: {
+      workout_type_id: 'push',
+      workout_type: push,
+      movements: [
+        {
+          exercise_id: press.id,
+          exercise: press,
+          sets: [set, set],
+          rep_range: { min: 8, max: 12 },
+        },
+      ],
+    },
+  };
+  const elsewhere = {
+    id: `elsewhere-${workout_date}`,
+    name: 'Push day',
+    workout_date,
+    category: 'push',
+    movements: [
+      {
+        id: 'logged',
+        order_index: 0,
+        exercise: press,
+        machine_photos: [],
+        sets: [10, 9].map((reps, order_index) => ({
+          id: `logged-${order_index}`,
+          order_index,
+          weight_kg,
+          reps,
+          set_type: 'normal',
+          completed: true,
+        })),
+      },
+    ],
+  } as unknown as TrackedWorkout;
+  vi.mocked(api.dashboard).mockResolvedValue({ ...dashboard, recommendation });
+  return elsewhere;
+}
+
+const loggedSets = () =>
+  readActiveWorkoutDraft()?.movements[0].sets.map((set) => `${set.weight_kg ?? '-'}x${set.reps}`);
+const repTarget = () => host.querySelector('.movement-rep-target')?.textContent;
+
+it('fills in a workout started before a slow server had sent the newest history', async () => {
+  const elsewhere = plannedPress();
+  // The server took too long, so this device's older copy, with no workout, answered the read.
+  const older: TrackedWorkout[] = [];
+  reportSavedDataUsed(older);
+  vi.mocked(api.listWorkouts).mockResolvedValueOnce(older);
+  await open(await signedIn('rev-1'));
+  await chooseStart('Push day');
+  expect(repTarget()).toBe('Target 8\u201312 reps');
+  expect(loggedSets()).toEqual(['-xnull', '-xnull']);
+
+  // The next check brings the workout that another device logged.
+  vi.mocked(api.listWorkouts).mockResolvedValue([elsewhere]);
+  vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'rev-1' });
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(repTarget()).toBe('Target 8\u201312 reps \u00b7 stay at 80 kg');
+  expect(loggedSets()).toEqual(['80x10', '80x9']);
+});
+
+const setField = (name: 'weight' | 'reps') =>
+  host.querySelector<HTMLInputElement>(`[data-set-field="${name}"]`)!;
+/** Moves the focus, and waits as long as an exercise does before it is let go. */
+const focusOn = (element: HTMLElement | null) =>
+  act(async () => {
+    if (element) element.focus();
+    else (document.activeElement as HTMLElement).blur();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  });
+
+/** Push day started from this device's older copy, with a field of its first set tapped. */
+async function tapFieldBeforeTheAnswer(field: 'weight' | 'reps', older: TrackedWorkout[]) {
+  const newest = [plannedPress(), ...older];
+  reportSavedDataUsed(older);
+  vi.mocked(api.listWorkouts).mockResolvedValueOnce(older);
+  await open(await signedIn('rev-1'));
+  await chooseStart('Push day');
+  // A set's row is folded until one of its values is tapped.
+  await click(host.querySelector(`.completed-set-${field}[aria-label$="for set 1"]`)!);
+  await focusOn(setField(field));
+  return async () => {
+    vi.mocked(api.listWorkouts).mockResolvedValue(newest);
+    vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'rev-1' });
+    await act(async () => window.dispatchEvent(new Event('focus')));
+  };
+}
+const olderPress = () => [plannedPress(60, '2026-10-21')];
+
+it.each([
+  ['weight', 'empty', () => []],
+  ['weight', 'filled in', olderPress],
+  ['reps', 'empty', () => []],
+  ['reps', 'filled in', olderPress],
+] as const)(
+  'keeps a tapped %s field that is %s as it is until the exercise is left',
+  async (field, _, older) => {
+    const newestArrives = await tapFieldBeforeTheAnswer(field, older());
+    const shown = () => [loggedSets(), repTarget(), setField(field).value];
+    const before = shown();
+    await newestArrives();
+    expect(document.activeElement).toBe(setField(field));
+    expect(shown()).toEqual(before);
+
+    // On to the exercise's other field: still in hand.
+    await focusOn(setField(field === 'weight' ? 'reps' : 'weight'));
+    expect(shown()).toEqual(before);
+
+    // Left without typing, the rows and the line above them follow together.
+    await focusOn(null);
+    expect(loggedSets()).toEqual(['80x10', '80x9']);
+    expect(repTarget()).toBe('Target 8\u201312 reps \u00b7 stay at 80 kg');
+  },
+);
+
+it.each([
+  ['weight', '70', () => [], ['70xnull', '-xnull']],
+  ['weight', '70', olderPress, ['70x10', '60x9']],
+  ['reps', '12', () => [], ['-x12', '-xnull']],
+  ['reps', '12', olderPress, ['60x12', '60x9']],
+] as const)(
+  'keeps %s %s typed around the arrival of the newest history',
+  async (field, typed, older, rows) => {
+    const newestArrives = await tapFieldBeforeTheAnswer(field, older());
+    await newestArrives();
+    await setValue(setField(field), typed);
+    await focusOn(null);
+    expect(loggedSets()).toEqual(rows);
+  },
+);
 
 it('keeps an exercise added here when an older read of the list answers afterwards', async () => {
   const exercises = held<Exercise[]>();
@@ -793,6 +1369,23 @@ it('tells an account that never trained what to do before its empty lists arrive
   vi.mocked(api.listWorkouts).mockReturnValue(held<TrackedWorkout[]>().promise);
   await open(await signedIn('rev-1'));
   expect(host.textContent).toContain('No previous session of this type yet.');
+});
+
+it('holds the place of "No previous session" on Home while the workouts are on their way', async () => {
+  vi.mocked(api.dashboard).mockResolvedValue({
+    ...trained,
+    recommendation: { ...trained.recommendation, split_name: null },
+  } as unknown as DashboardData);
+  const workouts = held<TrackedWorkout[]>();
+  vi.mocked(api.listWorkouts).mockReturnValue(workouts.promise);
+  await open(await signedIn('rev-1'));
+  const line = () => host.querySelector('.next-session-meta');
+  expect(line()?.textContent).toContain('No previous session of this type yet.');
+  expect(line()?.classList.contains('is-pending')).toBe(true);
+  expect(line()?.getAttribute('aria-hidden')).toBe('true');
+  await act(async () => workouts.answer([]));
+  expect(line()?.classList.contains('is-pending')).toBe(false);
+  expect(line()?.hasAttribute('aria-hidden')).toBe(false);
 });
 
 it.each([

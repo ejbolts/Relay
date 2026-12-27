@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { overlaysChanged } from './overlayBack';
 import { backdropDismissHandlers, outsideDialogBox } from './backdropDismiss';
 import {
   dialogOpener,
@@ -19,6 +20,7 @@ import {
 } from './dialogFocus';
 import { Icon } from './Icon';
 import { motionReduced } from './motion';
+import { popupShown } from './screenUse';
 import { useSheetDismiss } from './useSheetDismiss';
 
 // Listen from the start, so the very first dialog knows how it was opened.
@@ -40,6 +42,7 @@ export const SHEET_CLOSE_MS = 240;
 export function PopupDialog({
   variant = 'dialog',
   size,
+  titleLead,
   title,
   titleBadge,
   kicker,
@@ -59,6 +62,8 @@ export function PopupDialog({
 }: {
   variant?: PopupVariant;
   size?: PopupSize;
+  /** The title's opening words, such as "React to": a title too long for one line breaks after them. */
+  titleLead?: string;
   title: string;
   /** Decoration shown beside the title, outside its accessible name. */
   titleBadge?: ReactNode;
@@ -132,9 +137,12 @@ export function PopupDialog({
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (!dialog.open) dialog.showModal();
+    popupShown();
     focusDialogStart(dialog);
+    overlaysChanged();
     return () => {
       if (dialog.open) dialog.close();
+      overlaysChanged();
       restoreDialogOpener(latest.current.returnFocus?.current ?? opener, dialog);
     };
   }, [opener]);
@@ -151,6 +159,18 @@ export function PopupDialog({
   ]
     .filter(Boolean)
     .join(' ');
+
+  const heading = (
+    <h2 id={titleId}>
+      {titleLead ? (
+        <>
+          {titleLead} <span className="whole-part">{title}</span>
+        </>
+      ) : (
+        title
+      )}
+    </h2>
+  );
 
   return createPortal(
     <dialog
@@ -191,11 +211,11 @@ export function PopupDialog({
           {kicker && <p className="section-kicker">{kicker}</p>}
           {titleBadge ? (
             <div className="popup-dialog-title-row">
-              <h2 id={titleId}>{title}</h2>
+              {heading}
               {titleBadge}
             </div>
           ) : (
-            <h2 id={titleId}>{title}</h2>
+            heading
           )}
         </div>
         {headerActions}
@@ -203,7 +223,7 @@ export function PopupDialog({
           <button
             type="button"
             className="popup-dialog-close"
-            aria-label={`Close ${title}`}
+            aria-label={`Close ${titleLead ? `${titleLead} ` : ''}${title}`}
             disabled={busy}
             onClick={dismiss}
           >

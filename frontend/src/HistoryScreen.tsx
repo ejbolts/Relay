@@ -33,6 +33,10 @@ import {
 } from './MachineHistoryFilter';
 import { CreateExerciseDialog } from './lazyScreens';
 import { CachedTabPanel } from './CachedTabPanel';
+import { cloneElement, type ComponentProps } from 'react';
+import { SessionSearch } from './lazyScreens';
+import { usePanelShown } from './panelShown';
+import { useSessionSearch } from './useSessionSearch';
 import { ExerciseOptionsMenu } from './ExerciseOptionsMenu';
 import { type ExerciseLibraryState } from './useExerciseLibrary';
 import { useSlidingIndicator } from './motionHooks';
@@ -45,11 +49,14 @@ import { PageHeader } from './TodayScreen';
 import {
   dayMonth,
   groupWorkoutsByWeek,
+  loggedTotals,
   mostTrainedExerciseId,
   recordCountsByWorkout,
+  sessionTemplateFromWorkout,
   weekGroupLabel,
   weekGroupSummary,
   workoutDisplayName,
+  type SessionTemplate,
 } from './trainingSummary';
 import { localDate } from './utils';
 import type { SharedWorkoutListProps } from './SharedProfiles';
@@ -74,12 +81,16 @@ import { type ExerciseDetailHeader } from './ProgressScreen';
 import { type SavedExerciseChange } from './savedExercise';
 import { HistoryWorkoutCard } from './HistoryWorkoutCard';
 import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
+import type { ShowExerciseRef } from './ProgressScreen';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 import { EmptyState } from './EmptyState';
 import { HOME_READS_SHOWN, missingRead, SCREEN_READS } from './homePendingReads';
 import { HomeReadProblem, type HomeReadsView } from './HomeReadProblem';
 import { LoadingState } from './LoadingState';
 import { ProgressScreen } from './lazyScreens';
+
+/** A fact that never breaks inside, so a line of them breaks between two. */
+const wholeFact = (fact: string) => fact.replaceAll(' ', '\u00a0');
 
 const categoryNames: Record<WorkoutCategory, string> = {
   upper: 'Upper body',
@@ -91,17 +102,22 @@ const categoryNames: Record<WorkoutCategory, string> = {
   other: 'Other',
 };
 
+type HistoryWorkoutCardProps = ComponentProps<typeof HistoryWorkoutCard>;
+
 export function HistoryScreen({
   exerciseLibrary,
   dataRevision,
   workouts,
   homeReads,
   syncingWorkoutIds = [],
+  deletingWorkoutId = null,
   categoryColors,
   measurements,
   exercises,
   onEdit,
   onResume,
+  onRepeat,
+  startingWorkoutId = null,
   onDelete,
   personalRecords,
   onDataChange,
@@ -113,6 +129,11 @@ export function HistoryScreen({
   section,
   onSectionChange,
   onOpenExercise,
+  onExerciseOpened,
+  onExerciseShown,
+  showExercise,
+  onLeaveExercise,
+  exerciseBackLabel = 'Back to exercises',
   onOpenMember,
   onOpenWorkout,
   initialExerciseId,
@@ -123,6 +144,8 @@ export function HistoryScreen({
   heatmap,
   trainingSplit,
   historySummary,
+  cardioTotal,
+  cardioDates,
   olderHistory,
   activeWorkout,
   activeWorkoutDate,
@@ -143,11 +166,17 @@ export function HistoryScreen({
   homeReads?: HomeReadsView;
   /** Finished workouts still syncing, shown from this device's copy without their actions. */
   syncingWorkoutIds?: string[];
+  /** The workout that goes once its Undo has passed; `workouts` leaves it out already. */
+  deletingWorkoutId?: string | null;
   categoryColors: WorkoutTypeColors;
   measurements: BodyMeasurement[];
   exercises: Exercise[];
   onEdit: (workout: TrackedWorkout) => void;
   onResume: (workout: TrackedWorkout) => void;
+  /** Starts a new workout, today, with a saved one's exercises. */
+  onRepeat: (template: SessionTemplate) => void;
+  /** The workout whose repeat waits for the latest training. */
+  startingWorkoutId?: string | null;
   onDelete: (workout: TrackedWorkout) => void;
   personalRecords: PersonalRecord[];
   onDataChange: () => Promise<void>;
@@ -159,8 +188,18 @@ export function HistoryScreen({
   onCreateExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
   initialOpenId: string | null;
   section: HistorySection;
-  onSectionChange: (section: HistorySection) => void;
+  /** `opened` when something on this screen led there, rather than its tab. */
+  onSectionChange: (section: HistorySection, opened?: boolean) => void;
   onOpenExercise: (exerciseId: string) => void;
+  /** An exercise was opened from the list of exercises. */
+  onExerciseOpened?: (exerciseId: string) => void;
+  /** The exercise whose page is open, whichever way it was opened, or null. */
+  onExerciseShown?: (exerciseId: string | null) => void;
+  /** Lets Back and Forward open and close an exercise's page. */
+  showExercise?: ShowExerciseRef;
+  /** The arrow over an exercise's page, and where it leads. */
+  onLeaveExercise?: () => void;
+  exerciseBackLabel?: string;
   onOpenMember?: (member: Pick<SharedProfileSummary, 'id' | 'display_name'>) => void;
   onOpenWorkout: (workoutId: string, exerciseId: string | null) => void;
   initialExerciseId: string | null;
@@ -171,16 +210,20 @@ export function HistoryScreen({
   heatmap: DashboardData['heatmap'];
   trainingSplit: TrainingSplit | null;
   historySummary: WorkoutHistorySummary | null;
+  /** Every cardio session logged, as Home counts them. */
+  cardioTotal: number | null;
+  /** Days of cardio saved without a workout, which count in their week. */
+  cardioDates?: string[];
   olderHistory: OlderHistoryProps;
   activeWorkout: boolean;
   activeWorkoutDate: string | null;
   onResumeWorkout: () => void;
   onStartWorkout: (workoutDate?: string, start?: PlannedStart) => void;
-  onReplaceActiveWorkout: (workoutDate: string) => void;
+  onReplaceActiveWorkout: (workoutDate: string, start?: PlannedStart) => void;
   onEditSplit?: () => void;
   onOpenSettings: () => void;
   accountActions?: ReactNode;
-  /** Each increase returns from an exercise's detail to the list (the tab bar's re-tap). */
+  /** Each increase closes cardio's pages (the tab bar's re-tap). */
   rootRequest?: number;
   /** The account has logged cardio, so Sessions keeps the place of its cardio week. */
   hasCardio?: boolean;
@@ -228,12 +271,10 @@ export function HistoryScreen({
     () => (cardioSessions ? cardioLibrary(exercises, cardioSessions) : null),
     [cardioSessions, exercises],
   );
-  const exerciseHeaderRef = useRef(exerciseHeader);
-  exerciseHeaderRef.current = exerciseHeader;
+  const openExerciseId = exerciseHeader?.exercise.id ?? null;
+  useEffect(() => onExerciseShown?.(openExerciseId), [onExerciseShown, openExerciseId]);
   useEffect(() => {
-    if (!rootRequest) return;
-    exerciseHeaderRef.current?.onBack();
-    setCardioPage(null);
+    if (rootRequest) setCardioPage(null);
   }, [rootRequest]);
   const [createExerciseOpen, setCreateExerciseOpen] = useState(false);
   const [createdExercise, setCreatedExercise] = useState<Exercise | null>(null);
@@ -307,10 +348,15 @@ export function HistoryScreen({
             !hiddenTypes.has(effectiveWorkoutType(workout, types).id),
         ),
         weekStartDay,
+        hiddenTypes.has('cardio') ? [] : cardioDates,
       ),
-    [hiddenTypes, pageWindow.end, pageWindow.start, types, weekStartDay, workouts],
+    [cardioDates, hiddenTypes, pageWindow.end, pageWindow.start, types, weekStartDay, workouts],
   );
   const recordCounts = useMemo(() => recordCountsByWorkout(personalRecords), [personalRecords]);
+  const search = useSessionSearch(
+    usePanelShown() && section === 'history' && !cardioPage && !machineFilter,
+  );
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
   const sectionIndicatorRef = useSlidingIndicator<HTMLDivElement>(section);
   // Each section stays mounted once opened, so switching back only reveals it instead of
   // rebuilding the calendar and charts.
@@ -340,7 +386,6 @@ export function HistoryScreen({
   // The dashboard has the calendar's days and the total; the sessions are the workouts.
   const dashboardMissing = missingRead(reads, 'dashboard');
   const workoutsMissing = missingRead(reads, 'workouts');
-  const totalWorkouts = Math.max(historySummary?.total_workouts ?? 0, workouts.length);
 
   // Jumping to an older page reads earlier months, one chunk per loaded start, until that page's
   // weeks are loaded.
@@ -453,6 +498,9 @@ export function HistoryScreen({
         }}
         onOpenExercise={onOpenExercise}
         {...(!syncingWorkoutIds.includes(workout.id) && {
+          onRepeat: () => onRepeat(sessionTemplateFromWorkout(workout, weightUnit)),
+          repeatStarting: startingWorkoutId === workout.id,
+          onOpenCurrentWorkout: onResumeWorkout,
           onResume: () => onResume(workout),
           onEdit: () => onEdit(workout),
           onDelete: () => onDelete(workout),
@@ -460,6 +508,17 @@ export function HistoryScreen({
         })}
       />
     );
+  }
+
+  /** The same card in the session search, which keeps its own open one. */
+  function renderFoundCard(workout: TrackedWorkout, found: Partial<HistoryWorkoutCardProps>) {
+    return cloneElement<HistoryWorkoutCardProps>(renderWorkoutCard(workout), {
+      ...found,
+      onFilterMachine: (photo, exerciseName) => {
+        search.close();
+        filterByMachine({ photo, exerciseName });
+      },
+    });
   }
 
   useEffect(() => {
@@ -519,17 +578,17 @@ export function HistoryScreen({
           subtitle={[
             exerciseHeader.exercise.kind === 'cardio'
               ? 'Cardio'
-              : exerciseHeader.exercise.muscle_group,
+              : wholeFact(exerciseHeader.exercise.muscle_group),
             // A block-scoped count names its block; the equipment makes room for it.
-            exerciseHeader.blockName ? null : exerciseHeader.exercise.equipment,
+            exerciseHeader.blockName ? null : wholeFact(exerciseHeader.exercise.equipment ?? ''),
             exerciseHeader.sessionCount === null
               ? null
-              : `${exerciseHeader.sessionCount} ${exerciseHeader.sessionCount === 1 ? 'session' : 'sessions'}${exerciseHeader.blockName ? ` in ${exerciseHeader.blockName}` : ''}`,
+              : `${wholeFact(`${exerciseHeader.sessionCount} ${exerciseHeader.sessionCount === 1 ? 'session' : 'sessions'}`)}${exerciseHeader.blockName ? ` in ${exerciseHeader.blockName}` : ''}`,
           ]
             .filter(Boolean)
-            .join(' \u00b7 ')}
+            .join('\u00a0\u00b7 ')}
           onBack={exerciseHeader.onBack}
-          backLabel="Back to exercises"
+          backLabel={exerciseBackLabel}
           actions={
             <>
               {exerciseHeader.exercise.kind !== 'cardio' && (
@@ -553,7 +612,7 @@ export function HistoryScreen({
             eyebrow={
               dashboardMissing
                 ? 'Your workouts'
-                : `${totalWorkouts} ${totalWorkouts === 1 ? 'workout' : 'workouts'} logged`
+                : loggedTotals(historySummary, cardioTotal, workouts)
             }
             title="Training"
             onOpenSettings={onOpenSettings}
@@ -671,13 +730,16 @@ export function HistoryScreen({
             embedded
             browseFirst
             onDetailChange={setExerciseHeader}
+            onDetailOpened={onExerciseOpened}
+            onLeaveDetail={onLeaveExercise}
+            showDetail={showExercise}
             onCreateExercise={openExerciseCreation}
             onExercisesMerged={onDataChange}
             onExerciseSaved={onExerciseSaved}
             onRecordsChange={onDataChange}
             onShowMachineHistory={(machine) => {
               filterByMachine(machine);
-              onSectionChange('history');
+              onSectionChange('history', true);
             }}
             onOpenMember={onOpenMember}
             initialExerciseId={initialExerciseId}
@@ -807,6 +869,17 @@ export function HistoryScreen({
               )}
               {(workouts.length > 0 || (hasOlder && !workoutsMissing)) && (
                 <div className="history-session-pages" ref={sessionListRef}>
+                  <button
+                    ref={searchButtonRef}
+                    type="button"
+                    className="session-search-open"
+                    aria-label="Search sessions"
+                    title="Search sessions"
+                    aria-haspopup="dialog"
+                    onClick={search.open}
+                  >
+                    <Icon name="search" />
+                  </button>
                   {pageNeedsOlder ? (
                     <div className="history-page-status" role={olderError ? 'alert' : 'status'}>
                       {olderError ? (
@@ -865,6 +938,22 @@ export function HistoryScreen({
               today={today}
               onSelect={filterByMachine}
               onClose={() => setMachinePickerOpen(false)}
+            />
+          )}
+          {search.view && (
+            <SessionSearch
+              view={search.view}
+              onChange={search.onChange}
+              workouts={workouts}
+              exercises={exercises}
+              loadedFrom={hasOlder ? historyStart : null}
+              deletingWorkoutId={deletingWorkoutId}
+              categoryColors={categoryColors}
+              weekStartDay={weekStartDay}
+              today={today}
+              renderCard={renderFoundCard}
+              returnFocus={searchButtonRef}
+              onClose={search.close}
             />
           )}
         </CachedTabPanel>

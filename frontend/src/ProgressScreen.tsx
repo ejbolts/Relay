@@ -1,5 +1,13 @@
 import { MachineWeightTip } from './FeatureDiscoveryTips';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { captureAccountCacheScope } from './accountCacheScope';
 import { isCardioActivityRow, libraryRowSummaries, type CardioLibrary } from './cardioLibrary';
 import type { ExerciseAddAction } from './ExerciseAddMenu';
@@ -33,16 +41,24 @@ import { ExerciseEditDialog } from './lazyScreens';
 import { type ExerciseLibraryState } from './useExerciseLibrary';
 import { ExerciseSessionSheet } from './ExerciseSessionSheet';
 import { ProgressExerciseSearch } from './ProgressExerciseSearch';
-import { PROGRESS_METRICS, progressPointsForChart, type ProgressMetric } from './progressChart';
+import {
+  bestSetLabel,
+  hasProgressValue,
+  lowerIsBetter,
+  PROGRESS_METRICS,
+  progressPointsForChart,
+  weeklyProgressPoints,
+  type ProgressMetric,
+} from './progressChart';
 import { useSlidingIndicator } from './motionHooks';
 import { PaginationControls } from './PaginationControls';
 import { Icon } from './Icon';
 import { machineButtonLabel, machineButtonShown } from './exerciseMachines';
 import type { MachineFilter } from './MachineHistoryFilter';
 import { SavedMachineSheet } from './MachineSheet';
-import { TrendChart, type TrendPoint } from './PulseCharts';
+import { TrendChart, type TrendPoint } from './TrendChart';
 import { PageHeader } from './TodayScreen';
-import { dayMonth, groupByYear, shortDate, weeklyBestPoints } from './trainingSummary';
+import { dayMonth, groupByYear, shortDate } from './trainingSummary';
 import { localDate } from './utils';
 import { LiftLeaderboardCard } from './lazyScreens';
 import { savedExerciseChange, type SavedExerciseChange } from './savedExercise';
@@ -86,6 +102,10 @@ export interface ExerciseDetailHeader {
   onMachines?: () => void;
 }
 
+/** Shows an exercise's page, or the list; `onScreen` is whether either of them is showing now. */
+type ShowExercise = (exerciseId: string | null, onScreen: boolean) => void;
+export type ShowExerciseRef = RefObject<ShowExercise | null>;
+
 export function ProgressScreen({
   exerciseLibrary,
   dataRevision = null,
@@ -101,6 +121,9 @@ export function ProgressScreen({
   browseFirst = false,
   onOpenSettings,
   onDetailChange,
+  onDetailOpened,
+  onLeaveDetail,
+  showDetail,
   onCreateExercise,
   onExercisesMerged,
   onExerciseSaved,
@@ -130,6 +153,12 @@ export function ProgressScreen({
   browseFirst?: boolean;
   onOpenSettings?: () => void;
   onDetailChange?: (header: ExerciseDetailHeader | null) => void;
+  /** Called when an exercise is opened from the list. */
+  onDetailOpened?: (exerciseId: string) => void;
+  /** The page's back arrow; without it, the arrow shows the list. */
+  onLeaveDetail?: () => void;
+  /** Lets Back and Forward open and close an exercise's page. */
+  showDetail?: ShowExerciseRef;
   onCreateExercise?: () => void;
   onExercisesMerged?: () => Promise<void>;
   /** Puts an exercise the server saved into the lists on screen, before they are read again. */
@@ -170,8 +199,10 @@ export function ProgressScreen({
   const [cardioId, setCardioId] = useState<string | null>(() =>
     browseFirst && isCardioRow(initialExerciseId) ? initialExerciseId : null,
   );
+  const isExercise = (id: string | null): id is string =>
+    strengthExercises.some((exercise) => exercise.id === id) || isCardioRow(id);
   const [fullProgress, setFullProgress] = useState(
-    !browseFirst || (Boolean(initialExerciseId) && !isCardioRow(initialExerciseId)),
+    !browseFirst || (isExercise(initialExerciseId) && !isCardioRow(initialExerciseId)),
   );
   // Lift progress loads only while a lift's page is open.
   const libraryMode = browseFirst && !fullProgress;
@@ -275,6 +306,44 @@ export function ProgressScreen({
       button?.focus({ preventScroll: true });
     });
   }, [exerciseId]);
+  // After a reload, an exercise's page can be asked for before the exercises have loaded.
+  const awaitedId = useRef(
+    browseFirst && !isExercise(initialExerciseId) ? initialExerciseId : null,
+  );
+  function openDetail(id: string, fromList: boolean) {
+    awaitedId.current = null;
+    if (fromList) libraryScroll.current = window.scrollY;
+    openedId.current = id;
+    if (isCardioRow(id)) setCardioId(id);
+    else {
+      setCardioId(null);
+      setExerciseId(id);
+      setFullProgress(true);
+    }
+  }
+  const openId = cardioId ?? (fullProgress ? exerciseId : null);
+  useEffect(() => {
+    if (!browseFirst || !showDetail) return;
+    showDetail.current = (id, onScreen) => {
+      if (id !== null && isExercise(id)) {
+        if (id === openId) return;
+        openDetail(id, onScreen && openId === null);
+        if (onScreen) requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      } else if (openId !== null) {
+        if (onScreen) return backToExercises();
+        setFullProgress(false);
+        setCardioId(null);
+      }
+    };
+    return () => {
+      showDetail.current = null;
+    };
+  });
+  useEffect(() => {
+    if (isExercise(awaitedId.current)) openDetail(awaitedId.current, false);
+    // Only the exercises can tell.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exercises]);
   const cardioRow = cardioId ? (cardio?.rows.find((row) => row.id === cardioId) ?? null) : null;
   const cardioSessionCount = cardioId ? (cardio?.sessions.get(cardioId)?.length ?? 0) : null;
   // Logged activities that are not library exercises cannot be hidden or merged.
@@ -293,7 +362,7 @@ export function ProgressScreen({
         ? {
             exercise: cardioRow,
             sessionCount: cardioSessionCount,
-            onBack: backToExercises,
+            onBack: onLeaveDetail ?? backToExercises,
             onMerge: cardioExercise?.is_custom && onExercisesMerged ? openCardioMerge : undefined,
             onToggleHidden: cardioExercise && onExercisesMerged ? toggleCardioHidden : undefined,
           }
@@ -302,7 +371,7 @@ export function ProgressScreen({
               exercise: selectedExercise,
               sessionCount: progressSessionCount,
               blockName: block?.name ?? null,
-              onBack: backToExercises,
+              onBack: onLeaveDetail ?? backToExercises,
               onMerge: canMergeSelected ? openSelectedMerge : undefined,
               onEdit: canEditSelected && selectedExercise.is_custom ? openSelectedEdit : undefined,
               onToggleHidden: canEditSelected ? toggleSelectedHidden : undefined,
@@ -318,6 +387,7 @@ export function ProgressScreen({
     progressSessionCount,
     block?.name,
     backToExercises,
+    onLeaveDetail,
     canMergeSelected,
     canEditSelected,
     openSelectedMerge,
@@ -456,6 +526,7 @@ export function ProgressScreen({
     points: viewPoints,
     defaultView,
     approx,
+    leastHelp,
     heaviest: heaviestSetPoint,
     bestEstimate: estimatedOneRepMaxPoint,
     bestVolume: volumePoint,
@@ -490,7 +561,10 @@ export function ProgressScreen({
     },
     [zoomKey, blockId, chooseRange, viewDates],
   );
-  const metricInfo = PROGRESS_METRICS.find((item) => item.value === metric)!;
+  const chosenMetric = PROGRESS_METRICS.find((item) => item.value === metric)!;
+  // On a lift that logs help, less weight is the better set.
+  const lowest = progress !== null && lowerIsBetter(progress.exercise, metric);
+  const metricInfo = lowest ? { ...chosenMetric, series: 'Least help' } : chosenMetric;
   // Until a range is chosen, the graph opens at the latest fresh start when that is more recent;
   // a chosen training block shows its own dates.
   const rangeStart = dateRangeForDates(viewDates, chartRange).start_date;
@@ -511,8 +585,8 @@ export function ProgressScreen({
   const freshStartLine = freshStartMarker(freshStart, undefined, block);
   const weekly = !browseFirst && metric !== 'volume_kg' && chartRange !== '1m';
   const charted = useMemo(
-    () => (weekly ? weeklyBestPoints(allSessions, (point) => point[metric]) : allSessions),
-    [weekly, allSessions, metric],
+    () => (weekly ? weeklyProgressPoints(allSessions, metric, lowest) : allSessions),
+    [weekly, allSessions, metric, lowest],
   );
   const latestPoint = inRange.at(-1) ?? null;
   const firstPoint = inRange[0] ?? null;
@@ -520,6 +594,7 @@ export function ProgressScreen({
     latestPoint && firstPoint && latestPoint !== firstPoint
       ? latestPoint[metric] - firstPoint[metric]
       : null;
+  const improvement = lowest && change !== null ? -change : change;
   const changePercent =
     change !== null && firstPoint && firstPoint[metric] > 0
       ? (change / firstPoint[metric]) * 100
@@ -621,13 +696,8 @@ export function ProgressScreen({
                 : undefined
             }
             onOpen={(id) => {
-              libraryScroll.current = window.scrollY;
-              openedId.current = id;
-              if (isCardioRow(id)) setCardioId(id);
-              else {
-                setExerciseId(id);
-                setFullProgress(true);
-              }
+              openDetail(id, true);
+              onDetailOpened?.(id);
               requestAnimationFrame(() => {
                 if (onDetailChange) window.scrollTo({ top: 0, behavior: 'instant' });
                 else libraryRoot.current?.parentElement?.scrollIntoView?.({ block: 'start' });
@@ -881,11 +951,13 @@ export function ProgressScreen({
                       <p className="progress-hero-caption">
                         {latestPoint
                           ? `${metricInfo.series}${referenceMachine ? ` in ${referenceMachine.caption} weights` : ''} · latest session ${shortDate(latestPoint.workout_date)}`
-                          : 'No sessions in this range'}
+                          : leastHelp && metric === 'estimated_1rm' && !allSessions.length
+                            ? 'Needs a bodyweight check-in on Body'
+                            : 'No sessions in this range'}
                       </p>
                       {change !== null && firstPoint && (
                         <p
-                          className={`progress-delta ${change > 0 ? 'up' : change < 0 ? 'down' : ''}`}
+                          className={`progress-delta ${improvement! > 0 ? 'up' : improvement! < 0 ? 'down' : ''}`}
                         >
                           <Icon name={change >= 0 ? 'up' : 'down'} />
                           {change >= 0 ? '+' : '−'}
@@ -912,13 +984,14 @@ export function ProgressScreen({
                         label={`${progress.exercise.name} ${metricInfo.series}${weekly ? ', best per week' : ''}`}
                         seriesLabel={
                           weekly
-                            ? `Best ${metric === 'estimated_1rm' ? 'est. 1RM' : 'top weight'} that week`
+                            ? `${lowest ? 'Least help' : `Best ${metric === 'estimated_1rm' ? 'est. 1RM' : 'top weight'}`} that week`
                             : metricInfo.series
                         }
                         unit={weightUnit}
                         height={200}
                         fillHeight={expanded}
                         markRecords={metric !== 'volume_kg'}
+                        recordDirection={lowest ? 'down' : 'up'}
                         formatValue={formatMetric}
                         viewStart={shownFrom}
                         zoom={chartZoom}
@@ -939,12 +1012,16 @@ export function ProgressScreen({
                   </LandscapeChartFrame>
                 </section>
                 <div>
-                  <section className="stat-grid" aria-label="Personal bests">
+                  {block && <p className="stat-grid-scope">In this block</p>}
+                  <section
+                    className="stat-grid"
+                    aria-label={block ? 'Personal bests in this block' : 'Personal bests'}
+                  >
                     <div>
-                      <span>Heaviest set</span>
+                      <span>{leastHelp ? 'Least help' : 'Heaviest set'}</span>
                       <b className="num">
                         {heaviestSetPoint
-                          ? `${approx}${formatWeight(heaviestSetPoint.best_weight_kg, weightUnit)} × ${heaviestSetPoint.best_reps}`
+                          ? bestSetLabel(heaviestSetPoint, leastHelp, approx, weightUnit)
                           : '–'}
                       </b>
                       <small>
@@ -956,8 +1033,9 @@ export function ProgressScreen({
                     <div>
                       <span>Best est. 1RM</span>
                       <b className="num">
-                        {approx}
-                        {formatWeight(bestEstimatedOneRepMax, weightUnit, 1)}
+                        {leastHelp && !bestEstimatedOneRepMax
+                          ? '–'
+                          : `${approx}${formatWeight(bestEstimatedOneRepMax, weightUnit, 1)}`}
                       </b>
                       <small>
                         {estimatedOneRepMaxPoint
@@ -984,9 +1062,16 @@ export function ProgressScreen({
                           : '–'}
                       </b>
                       <small>
-                        {relativeBest?.bodyweight_kg != null
-                          ? `at ${formatWeight(relativeBest.bodyweight_kg, weightUnit)} BW · ${shortDate(relativeBest.workout_date)}`
-                          : 'No bodyweight recorded'}
+                        {relativeBest?.bodyweight_kg != null ? (
+                          <>
+                            {`at ${formatWeight(relativeBest.bodyweight_kg, weightUnit)} BW · `}
+                            <time dateTime={relativeBest.workout_date}>
+                              {shortDate(relativeBest.workout_date)}
+                            </time>
+                          </>
+                        ) : (
+                          'No bodyweight recorded'
+                        )}
                       </small>
                     </div>
                   </section>
@@ -1057,8 +1142,9 @@ export function ProgressScreen({
                                   {point.best_rpe !== null && <small> @{point.best_rpe}</small>}
                                 </span>
                                 <b className="num">
-                                  {approx}
-                                  {formatMetricKg(point[metric])}
+                                  {leastHelp && !hasProgressValue(point, metric)
+                                    ? '–'
+                                    : `${approx}${formatMetricKg(point[metric])}`}
                                 </b>
                                 <Icon name="chevron-right" />
                               </button>
