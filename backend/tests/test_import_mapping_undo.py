@@ -1,10 +1,29 @@
 import json
 
 import pytest
+from sqlalchemy import func, select, text
 from test_csv_import_safety import csv_file, row, snapshot
+from test_friend_activity import announced  # noqa: F401
+from test_performance_optimizations import SqlCounter
+from test_sharing import befriend, share
+from test_tracker import upload_machine_photo
+from test_workout_app_import import HEVY, hevy_row
+from test_workout_app_import import csv_file as app_csv
+from test_workout_photos import add_photo, photo_files
 
+from app import friend_activity
 from app.database import SessionLocal
-from app.models import BodyMeasurement, Exercise
+from app.models import (
+    Base,
+    BodyMeasurement,
+    Exercise,
+    ImportBatch,
+    SupersetGroup,
+    TrainTogetherMember,
+    TrainTogetherSession,
+    movement_machine_photos,
+    utc_now,
+)
 
 
 def upload(client, content, mappings=None, *, preview=False):
@@ -220,9 +239,6 @@ def test_undo_failure_rolls_back_batch_and_all_entries(client, monkeypatch):
 
 
 def test_undo_removes_linked_cardio_but_keeps_standalone_cardio(client):
-    from test_workout_app_import import HEVY, hevy_row
-    from test_workout_app_import import csv_file as app_csv
-
     raw = app_csv(
         HEVY,
         hevy_row(
@@ -249,3 +265,149 @@ def test_undo_removes_linked_cardio_but_keeps_standalone_cardio(client):
     assert [item["id"] for item in client.get("/api/cardio").json()["sessions"]] == [
         standalone.json()["id"]
     ]
+
+
+def everything() -> dict[str, int]:
+    """How many rows each table holds, sign-ins and the like included."""
+    with SessionLocal() as db:
+        return {
+            table.name: db.scalar(select(func.count()).select_from(table))
+            for table in Base.metadata.sorted_tables
+        }
+
+
+def tables_of_a_workout() -> set[str]:
+    """Every table whose rows are deleted with a workout, as the foreign keys tell."""
+    found = {"training_workouts"}
+    while (
+        more := {
+            table.name
+            for table in Base.metadata.sorted_tables
+            for key in table.foreign_keys
+            if key.column.table.name in found and key.ondelete == "CASCADE"
+        }
+        - found
+    ):
+        found |= more
+    return found
+
+
+def import_days(client, days: int, *, month: str) -> dict:
+    """One workout a day, each with a record and a cardio session."""
+    rows = []
+    for day in range(1, days + 1):
+        date = f"{day} {month} 2026"
+        times = {"start_time": f"{date}, 18:00", "end_time": f"{date}, 19:00"}
+        cardio = {"reps": "", "weight_kg": "", "duration_seconds": "1800", "distance_km": "12.5"}
+        rows.append(hevy_row(**times, weight_kg=str(40 + day)))
+        rows.append(hevy_row(**times, exercise_title="Cycling", **cardio))
+    result = client.post(
+        "/api/workouts/import",
+        files={"file": ("history.csv", app_csv(HEVY, *rows), "text/csv")},
+        data={"source": "hevy"},
+    )
+    assert result.status_code == 201, result.text
+    return result.json()
+
+
+def test_undo_takes_everything_that_belongs_to_its_workouts(
+    client,
+    other_client,
+    announced,  # noqa: F811
+):
+    share(client)
+    share(other_client)
+    befriend(client, other_client)
+    bench = exercise(client)
+    machine = upload_machine_photo(client, bench["id"], "Sample machine", "blue")
+    kept = import_days(client, 1, month="Jan")
+    kept_workout = client.get("/api/workouts").json()[0]["id"]
+    before, files = everything(), photo_files()
+
+    batch = import_days(client, 3, month="Feb")["batch_id"]
+    imported = [item for item in client.get("/api/workouts").json() if item["id"] != kept_workout]
+    for workout in imported:
+        assert add_photo(client, workout["id"]).status_code == 201
+        url = f"/api/sharing/workouts/{workout['id']}"
+        assert other_client.put(f"{url}/reaction", json={"reaction": "fire"}).status_code == 200
+        comment = other_client.post(f"{url}/comments", json={"body": "Great session!"}).json()
+        reply = {"body": "Thanks", "parent_id": comment["id"]}
+        assert client.post(f"{url}/comments", json=reply).status_code == 201
+        reaction = client.put(
+            f"/api/sharing/comments/{comment['id']}/reaction", json={"reaction": "fire"}
+        )
+        assert reaction.status_code == 200, reaction.text
+    with SessionLocal() as db:
+        # Added when a workout is edited.
+        for workout in imported:
+            db.add(SupersetGroup(workout_id=workout["id"], order_index=0))
+            db.execute(
+                movement_machine_photos.insert().values(
+                    movement_id=workout["movements"][0]["id"], machine_photo_id=machine["id"]
+                )
+            )
+        db.commit()
+    filled, theirs = everything(), tables_of_a_workout()
+    # A new table that belongs to a workout has to be filled above, too.
+    assert {name for name in theirs if filled[name] <= before[name]} == set()
+    assert len(photo_files()) > len(files)
+
+    announced.clear()
+    revision = client.get("/api/workouts/revision").json()
+    assert undo(client, batch).json()["workouts_removed"] == 3
+
+    after = everything()
+    assert {name: after[name] for name in theirs} == {name: before[name] for name in theirs}
+    assert photo_files() == files
+    assert [item["id"] for item in client.get("/api/workouts").json()] == [kept_workout]
+    assert client.get("/api/workouts/revision").json() != revision
+    # Friends' open windows drop the workouts at once.
+    assert announced == [{client.user["id"]: friend_activity.FRIENDS}]
+    with SessionLocal() as db:
+        assert db.execute(text("PRAGMA foreign_key_check")).all() == []
+    assert undo(client, kept["batch_id"]).json()["workouts_removed"] == 1
+
+
+def test_a_partner_keeps_the_session_when_a_shared_workout_is_undone(client, other_client):
+    batch = import_days(client, 1, month="Feb")["batch_id"]
+    workout = client.get("/api/workouts").json()[0]["id"]
+    with SessionLocal() as db:
+        session = TrainTogetherSession(created_by=client.user["id"], expires_at=utc_now())
+        db.add(session)
+        db.flush()
+        for user_id, workout_id in ((client.user["id"], workout), (other_client.user["id"], None)):
+            db.add(
+                TrainTogetherMember(session_id=session.id, user_id=user_id, workout_id=workout_id)
+            )
+        db.commit()
+    assert undo(client, batch).status_code == 200
+    with SessionLocal() as db:
+        members = db.scalars(select(TrainTogetherMember)).all()
+        assert [member.workout_id for member in members] == [None, None]
+
+
+def test_undo_never_reaches_another_members_workouts(client, other_client):
+    batch = import_days(client, 1, month="Feb")["batch_id"]
+    import_days(other_client, 1, month="Feb")
+    theirs = snapshot(other_client)
+    with SessionLocal() as db:
+        # An import only ever lists its own workouts.
+        stored = db.get(ImportBatch, batch)
+        stored.workout_ids = [
+            *stored.workout_ids,
+            *(item["id"] for item in theirs["workouts/snapshot"]["workouts"]),
+        ]
+        db.commit()
+    assert undo(client, batch).json()["workouts_removed"] == 1
+    assert snapshot(other_client) == theirs
+
+
+def test_undoing_many_workouts_takes_no_more_queries_than_undoing_a_few(client):
+    counts = []
+    for month, days in (("Jan", 2), ("Feb", 25)):
+        batch = import_days(client, days, month=month)["batch_id"]
+        with SqlCounter() as counter:
+            assert undo(client, batch).json()["workouts_removed"] == days
+        counts.append(counter.count)
+    # One by one, each workout took more than ten.
+    assert counts[1] - counts[0] <= 2, counts
