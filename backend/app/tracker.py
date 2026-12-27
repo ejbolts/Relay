@@ -4247,9 +4247,10 @@ def delete_workout(
 ) -> None:
     lock_before_reading(db)
     workout = load_workout(db, user.id, workout_id)
-    photo_files = workout_photo_files(db, WorkoutPhoto.workout_id == workout.id)
     exercise_ids = exercise_ids_in(workout)
     db.execute(delete(CardioSession).where(CardioSession.source_workout_id == workout.id))
+    # Read after the first delete: from then on nobody else can add a photo to this workout.
+    photo_files = workout_photo_files(db, WorkoutPhoto.workout_id == workout.id)
     db.delete(workout)
     db.flush()
     rebuild_personal_records(db, user.id, exercise_ids)
@@ -4261,6 +4262,8 @@ def delete_workout(
 
 @router.delete("/sample-data", status_code=204)
 def delete_sample_data(db: DbSession, user: CurrentUser, settings: SettingsDependency) -> None:
+    # From here on nobody else can add a photo, whose files would stay behind.
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
     samples = list(
         db.scalars(
             select(TrainingWorkout).where(
