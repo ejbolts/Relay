@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { MachineSettingsSummary } from './MachineSettingsEditor';
 import { useWeightUnit } from './trainingPreferencesContext';
@@ -103,6 +103,17 @@ export function HistoryWorkoutCard({
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLElement>(null);
+  const tapped = useRef(false);
+  useLayoutEffect(() => {
+    if (!tapped.current) return;
+    tapped.current = false;
+    // Closing this session, or a longer one above that closes as this one opens, can leave the
+    // summary you tapped above the screen.
+    const summary = card.current?.querySelector('.history-card-summary');
+    if (summary && summary.getBoundingClientRect().top < 0)
+      summary.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [open]);
   const {
     loss,
     pending: checkingLoss,
@@ -260,13 +271,19 @@ export function HistoryWorkoutCard({
     : null;
 
   return (
-    <article className={`history-card ${open ? 'open' : ''}${linked ? ' is-linked' : ''}`}>
+    <article
+      ref={card}
+      className={`history-card ${open ? 'open' : ''}${linked ? ' is-linked' : ''}`}
+    >
       {!detailsOnly && (
         <button
           ref={summaryRef}
           className="history-card-summary"
           aria-expanded={open}
-          onClick={onToggle}
+          onClick={() => {
+            tapped.current = true;
+            onToggle();
+          }}
         >
           <i style={{ background: categoryColor }} aria-hidden="true" />
           <span className="history-card-copy">

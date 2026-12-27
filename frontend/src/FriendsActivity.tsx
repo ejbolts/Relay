@@ -24,6 +24,7 @@ import {
 } from './presence';
 import type { FriendFeed, FriendFeedItem, WorkoutReactions } from './types';
 import { localDate } from './utils';
+import { WholeParts } from './WholeParts';
 
 type ActivityState =
   | { kind: 'loading' }
@@ -335,13 +336,15 @@ export function FriendsActivityCard({
                           {session.cardio ? 'Cardio' : 'Strength'}
                         </span>
                         <span>
-                          {[
-                            relativeDay(item.workout.workout_date, today),
-                            loggedTime(item.workout.created_at),
-                            session.detail,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
+                          <WholeParts
+                            text={[
+                              relativeDay(item.workout.workout_date, today),
+                              loggedTime(item.workout.created_at),
+                              session.detail,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          />
                         </span>
                       </div>
                     </div>

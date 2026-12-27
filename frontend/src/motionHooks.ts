@@ -348,3 +348,27 @@ export function useCollapseAnimation(ref: RefObject<HTMLElement | null>, expande
     };
   });
 }
+
+/**
+ * Calls `then` once any height glide of the elements around `element` has ended, so that it finds
+ * everything where it will stay. Returns a function that calls it off.
+ */
+export function afterHeightGlide(element: HTMLElement, then: () => void): () => void {
+  let cancelled = false;
+  // A change made in the same update starts its glide by the next frame.
+  const frame = window.requestAnimationFrame(() => {
+    const glides: Promise<unknown>[] = [];
+    for (let around: HTMLElement | null = element; around; around = around.parentElement) {
+      for (const animation of around.getAnimations?.() ?? []) {
+        if (animation.id === HEIGHT_ANIMATION_ID) glides.push(animation.finished);
+      }
+    }
+    void Promise.allSettled(glides).then(() => {
+      if (!cancelled) then();
+    });
+  });
+  return () => {
+    cancelled = true;
+    window.cancelAnimationFrame(frame);
+  };
+}
