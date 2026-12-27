@@ -688,6 +688,11 @@ def reconcile_profile_awards(db: Session, user: User) -> None:
     db.flush()
     today = date.today()
     history = load_border_history(db, user, today)
+    reconcile_awards_with(db, user, history, today)
+
+
+def reconcile_awards_with(db: Session, user: User, history: BorderHistory, today: date) -> None:
+    """Keep public awards current, given the account's history to `today` after the change."""
     reconcile_worn_border(db, user, history)
     if user.profile_badges:
         sync_badges(db, user, today, history, commit=False)
