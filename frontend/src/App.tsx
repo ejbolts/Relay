@@ -3501,6 +3501,7 @@ function AppContent() {
                 workouts={shownWorkouts}
                 homeReads={homeReadsView}
                 syncingWorkoutIds={syncingWorkoutIds}
+                deletingWorkoutId={deletingWorkoutId}
                 categoryColors={workoutTypeColors}
                 measurements={measurements}
                 exercises={exercises}
