@@ -612,7 +612,7 @@ export function PeopleSearch({
           value={input}
           maxLength={100}
           autoComplete="off"
-          placeholder="Account name or UUID"
+          placeholder="Name or UUID"
           onChange={(event) => {
             const next = event.target.value;
             setInput(next);
