@@ -2842,7 +2842,6 @@ button.metric-card:focus-visible {
 
 .exercise-option-select b {
   color: var(--accent);
-  font-size: 1.15rem;
 }
 
 .muted-empty {
@@ -4340,22 +4339,6 @@ html.edge-swipe-active .edge-swipe-indicator {
   overflow-wrap: anywhere;
 }
 
-.exercise-option-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.38rem;
-}
-
-.exercise-option-tags em {
-  border-radius: 4px;
-  padding: 0.25rem 0.45rem;
-  background: #202326;
-  color: #ccc9c5;
-  font-size: 0.73rem;
-  font-style: normal;
-}
-
 .exercise-option-selected {
   width: 1.35rem;
   height: 1.35rem;
@@ -4398,10 +4381,6 @@ html.edge-swipe-active .edge-swipe-indicator {
 .exercise-picker-actions {
   border-top: 1px solid #42484b;
   background: #1c1f21;
-}
-
-.exercise-picker-actions:has(.add-selected-button:disabled) {
-  display: none;
 }
 
 /* Bodyweight reference. */
@@ -5180,10 +5159,6 @@ html[data-reduce-motion] .pr-chip.is-all-time::after {
   background: var(--accent);
   font-weight: 900;
 }
-.add-selected-button:disabled {
-  opacity: 0.38;
-}
-
 .exercise-picker-actions {
   z-index: 1;
   align-self: end;
