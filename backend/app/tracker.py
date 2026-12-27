@@ -216,6 +216,7 @@ from .training_metrics import (
     ReplayWorkout,
     SummaryMovement,
     SummaryWorkout,
+    charted_lifts,
     estimated_one_rep_max,
     get_setting,
     is_pr_eligible,
@@ -234,6 +235,7 @@ from .training_metrics import (
     start_of_week,
     summary_workouts,
     top_set_candidates,
+    working_set_rows,
     working_sets,
     workout_query,
 )
@@ -4666,7 +4668,20 @@ def exercise_library_progress(
         conditions.append(TrainingWorkout.workout_date >= block.start_date)
         if block.end_date is not None:
             conditions.append(TrainingWorkout.workout_date < block.end_date)
-    rows = db.execute(
+    # The database counts each lift's sessions and hands over, set by set, only the days that its
+    # sparkline covers. Whether an assisted set has an estimate depends on the bodyweight that day,
+    # which the statement doesn't know, so assisted lifts are read whole.
+    assisted_lifts = [
+        lift.id
+        for lift in db.execute(
+            select(Exercise.id, Exercise.name, Exercise.equipment).where(
+                Exercise.user_id == user.id
+            )
+        )
+        if body_load(lift.name, lift.equipment).assisted
+    ]
+    lifts = charted_lifts(user.id, *conditions, read_whole=assisted_lifts)
+    rows = db.connection().execute(
         select(
             WorkoutSet.weight_kg,
             WorkoutSet.reps,
@@ -4677,26 +4692,36 @@ def exercise_library_progress(
             WorkoutSet.target_reps,
             WorkoutSet.machine_photo_id,
             WorkoutSet.bodyweight_kg,
-            WorkoutMovement.exercise_id,
+            lifts.c.exercise_id,
+            lifts.c.session_count,
+            lifts.c.first_trained,
             Exercise.name.label("exercise_name"),
             Exercise.equipment,
             TrainingWorkout.workout_date,
             TrainingWorkout.id.label("workout_id"),
         )
-        .join(WorkoutMovement, WorkoutSet.movement_id == WorkoutMovement.id)
-        .join(TrainingWorkout, WorkoutMovement.workout_id == TrainingWorkout.id)
-        .join(Exercise, WorkoutMovement.exercise_id == Exercise.id)
-        .where(*conditions)
+        .select_from(lifts)
+        .join(TrainingWorkout, TrainingWorkout.user_id == lifts.c.user_id)
+        .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
+        .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
+        .join(Exercise, Exercise.id == lifts.c.exercise_id)
+        .where(
+            TrainingWorkout.workout_date.between(lifts.c.shown_from, lifts.c.last_date),
+            WorkoutMovement.exercise_id == lifts.c.exercise_id,
+            working_set_rows(),
+        )
     )
     # Exercises with machine weights normalised report every machine in the reference machine's
     # weights, as the progress chart's "All machines" view does.
     factors = normalising_factors(db, user.id)
     bodyweights = BodyweightHistory(db, user.id)
     sessions: dict[str, dict[tuple[date, str], float]] = defaultdict(dict)
-    for row in rows:
-        if not is_working_set(row):
-            continue
+    session_counts: dict[str, int] = {}
+    # Oldest lift first: Home follows the first of the lifts trained equally often. Asking the
+    # database for the order makes it choose a slower way through the workouts.
+    for row in sorted(rows, key=lambda row: row.first_trained):
         exercise_id = row.exercise_id
+        session_counts[exercise_id] = row.session_count
         key = (row.workout_date, row.workout_id)
         assisted = body_load(row.exercise_name, row.equipment).assisted
         lifted = (
@@ -4732,7 +4757,7 @@ def exercise_library_progress(
         summaries.append(
             ExerciseLibrarySummaryRead(
                 exercise_id=exercise_id,
-                session_count=len(points),
+                session_count=session_counts[exercise_id],
                 last_date=last_date,
                 latest_estimated_1rm=latest,
                 change_kg=change,

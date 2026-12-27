@@ -105,6 +105,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
 - **Gym Buddies:** Your Trained Together and Gym Buddies badges, and your count towards the next one, stay when a friend deletes their account.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
+- **Estimates and trends:** The numbers beside your lifts update sooner after a save when you have years of training.
 
 ## 1.4.0
 

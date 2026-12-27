@@ -28,7 +28,20 @@ from datetime import date, datetime, timedelta
 from typing import NamedTuple
 from uuid import uuid4
 
-from sqlalchemy import Row, and_, delete, func, or_, select
+from sqlalchemy import (
+    CTE,
+    Row,
+    String,
+    and_,
+    case,
+    cast,
+    delete,
+    func,
+    literal,
+    or_,
+    select,
+    type_coerce,
+)
 from sqlalchemy.orm import Session, selectinload
 
 from .cardio_records import (
@@ -467,6 +480,53 @@ def is_pr_eligible(item: WorkoutSet) -> bool:
     if item.failed:
         return item.target_reps is not None and (item.reps or 0) >= item.target_reps
     return True
+
+
+def has_estimate_rows():
+    """Working ``WorkoutSet`` rows (``working_set_rows``) whose estimated 1RM is above 0: those
+    ``is_pr_eligible`` accepts, with a weight and 1 to 30 reps."""
+    return and_(
+        WorkoutSet.weight_kg > 0,
+        WorkoutSet.reps.between(1, 30),
+        WorkoutSet.set_type != SetType.DROP,
+        or_(WorkoutSet.failed.is_(False), WorkoutSet.reps >= WorkoutSet.target_reps),
+    )
+
+
+def charted_lifts(user_id: str, *conditions, read_whole: Collection[str] = ()) -> CTE:
+    """Each lift with a working set under ``conditions``: its sessions, counted, and the days its
+    sparkline covers. Those are the eight weeks up to its latest estimate, or the last day
+    trained when no set has one, and every day for the lifts to ``read_whole``."""
+    first_date = func.min(TrainingWorkout.workout_date)
+    last_date = func.max(TrainingWorkout.workout_date)
+    last_estimate = func.max(case((has_estimate_rows(), TrainingWorkout.workout_date)))
+    # Of two values, SQLite's max is the later one: never a day before the ones asked for.
+    eight_weeks = func.max(func.date(last_estimate, "-56 days"), first_date)
+    return (
+        select(
+            literal(user_id).label("user_id"),
+            WorkoutMovement.exercise_id,
+            func.count(TrainingWorkout.id.distinct()).label("session_count"),
+            case(
+                (WorkoutMovement.exercise_id.in_(read_whole), first_date),
+                else_=func.coalesce(eight_weeks, last_date),
+            ).label("shown_from"),
+            last_date.label("last_date"),
+            # The lift's place among all, by the first time it was trained.
+            func.min(
+                type_coerce(TrainingWorkout.workout_date, String)
+                + type_coerce(TrainingWorkout.created_at, String)
+                + cast(1000 + WorkoutMovement.order_index, String)
+            ).label("first_trained"),
+        )
+        .select_from(WorkoutSet)
+        .join(WorkoutMovement, WorkoutSet.movement_id == WorkoutMovement.id)
+        .join(TrainingWorkout, WorkoutMovement.workout_id == TrainingWorkout.id)
+        .join(Exercise, WorkoutMovement.exercise_id == Exercise.id)
+        .where(*conditions, working_set_rows())
+        .group_by(WorkoutMovement.exercise_id)
+        .cte("lifts")
+    )
 
 
 def top_set_candidates(sets: list[WorkoutSet]) -> list[WorkoutSet]:
