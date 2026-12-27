@@ -44,6 +44,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.
 - **Lighter sets:** Back-off sets, drop sets and the steps up to your top set start at the weight and reps you did last time, and ticking a heavier set no longer overwrites them.
 - **Splits:** Edit split opens the split you use, and a new split can be saved and started together.
+- **Unsaved changes:** Leaving the split editor, an exercise's note or a workout's name asks before your changes are lost, and a new choice of who can see your profile says that it waits for you to confirm.
 - **Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.
 - **Removing an exercise:** Undo brings back an exercise you removed by mistake, sets included, even when the connection drops while you log on two devices, and a workout saves after you take an exercise out of a superset.
 - **Signing out:** Relay asks first when your latest sets or a comment may not have been saved yet, and keeps them for when you sign back in.

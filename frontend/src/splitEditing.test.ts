@@ -15,6 +15,7 @@ import {
   routineFromTemplate,
   routineSaveError,
   scheduledSplit,
+  splitChanged,
   splitDayContribution,
   splitDayExtraChoices,
   splitDayName,
@@ -150,6 +151,40 @@ describe('saving a split', () => {
       'Choose an active workout type for every workout day.',
     );
     expect(routineSaveError(routine(), types)).toBeNull();
+  });
+
+  it('counts only what would be saved as a change', () => {
+    const before = routine();
+    const edit = (change: (day: RoutineDay) => RoutineDay) =>
+      splitChanged(before, { ...before, days: [change(before.days[0]), before.days[1]] });
+    const planned = before.days[0].movements[0];
+    expect(splitChanged(before, structuredClone(before))).toBe(false);
+    expect(splitChanged(before, { ...before, name: 'Mine' })).toBe(true);
+    // Saving trims the name, so spaces around it change nothing.
+    expect(splitChanged(before, { ...before, name: ` ${before.name}  ` })).toBe(false);
+    expect(splitChanged(before, { ...before, days: moveSplitDay(before.days, 0, 1) })).toBe(true);
+    expect(edit((item) => ({ ...item, movements: [planMore(planned)] }))).toBe(true);
+    expect(edit((item) => ({ ...item, movements: [] }))).toBe(true);
+    expect(
+      edit((item) => ({
+        ...item,
+        movements: [{ ...planned, rep_range: { min: 8, max: 12 } }],
+      })),
+    ).toBe(true);
+    expect(edit((item) => withSplitDayType(item, type('pull')))).toBe(true);
+    expect(edit((item) => withSplitDayExtraType(item, 0, type('cardio')))).toBe(true);
+    // Doing something and undoing it leaves the split as it was, whatever else came along.
+    expect(edit((item) => ({ ...item, movements: [planFewer(planMore(planned))!] }))).toBe(false);
+    expect(
+      edit((item) =>
+        withSplitDayExtraType(withSplitDayExtraType(item, 0, type('cardio')), 0, null),
+      ),
+    ).toBe(false);
+    expect(
+      edit((item) =>
+        withSplitDayType(withSplitDayType(item, type('pull')), { ...type('push'), color: '#000' }),
+      ),
+    ).toBe(false);
   });
 
   it('refuses a new type name that is already used, removed types included', () => {
