@@ -10,6 +10,7 @@ from test_tracker import upload_machine_photo
 
 from app.database import SessionLocal
 from app.models import Exercise, TrainingWorkout
+from app.relative_strength import KG_TO_LB
 
 BENCH, SQUAT, ROW = "Barbell Bench Press", "Back Squat", "Barbell Row"
 PULLDOWN = "Lat Pulldown"
@@ -95,6 +96,7 @@ def test_head_to_head_compares_the_best_estimate_of_each_lift(client, other_clie
         "estimated_1rm": 116.7,
         "achieved_date": "2026-01-01",
         "normalised": False,
+        "assisted": False,
     }
     assert bench["theirs"] == {
         "exercise_id": named(other_client, BENCH)["id"],
@@ -103,6 +105,7 @@ def test_head_to_head_compares_the_best_estimate_of_each_lift(client, other_clie
         "estimated_1rm": 121,
         "achieved_date": "2026-01-10",
         "normalised": False,
+        "assisted": False,
     }
     squat = lifts[SQUAT]
     assert (squat["yours"]["estimated_1rm"], squat["theirs"]["estimated_1rm"]) == (154, 140)
@@ -228,6 +231,7 @@ def test_each_member_is_compared_in_their_own_normalised_machine_weights(client,
         "estimated_1rm": 80,
         "achieved_date": "2026-01-01",
         "normalised": True,
+        "assisted": False,
     }
     # Your own lift has no normalising, so it stays as logged.
     assert (compared["yours"]["weight_kg"], compared["yours"]["normalised"]) == (80, False)
@@ -246,6 +250,139 @@ def test_each_member_is_compared_in_their_own_normalised_machine_weights(client,
     assert (best["weight_kg"], best["estimated_1rm"], best["normalised"]) == (70, 93.3, True)
     assert other_client.put(path, json={**mapping, "enabled": False}).status_code == 200
     assert pulldown(client, other_client)["theirs"]["weight_kg"] == 140
+
+
+ASSISTED = "Assisted Pull-up"
+
+
+def help_logged(member: TestClient, *sets: tuple[float, int], equipment="Machine", **log_on):
+    """Logs help x reps on the member's own assisted pull-up."""
+    if not any(item["name"] == ASSISTED for item in member.get("/api/exercises").json()):
+        custom(member, ASSISTED, equipment=equipment)
+    return lift(member, ASSISTED, [{"weight_kg": kg, "reps": reps} for kg, reps in sets], **log_on)
+
+
+def test_on_an_assisted_lift_the_least_help_is_the_best(client, other_client, third_client):
+    members = (client, other_client, third_client)
+    for member in members:
+        share(member)
+    for friend in members[1:]:
+        befriend(client, friend)
+    # Everybody needs less help over time. The number falls, and so does its estimated one-rep max.
+    help_logged(client, (45, 8))
+    help_logged(client, (30, 8), (35, 12), day="2026-02-01")
+    help_logged(other_client, (35, 8), equipment="Bodyweight")
+    help_logged(other_client, (20, 6), (20, 8), equipment="Bodyweight", day="2026-02-01")
+    help_logged(third_client, (55, 10), equipment=None)
+    help_logged(third_client, (40, 8), equipment=None, day="2026-02-01")
+
+    entries = leaderboard(client, ASSISTED).json()["entries"]
+    assert [
+        (entry["member"]["id"], entry["best"]["weight_kg"], entry["best"]["reps"])
+        for entry in entries
+    ] == [
+        (other_client.user["id"], 20, 8),
+        (client.user["id"], 30, 8),
+        (third_client.user["id"], 40, 8),
+    ]
+    # The estimate stays filled for apps from before the rule.
+    assert [(entry["best"]["assisted"], entry["best"]["estimated_1rm"]) for entry in entries] == [
+        (True, 25.3),
+        (True, 38),
+        (True, 50.7),
+    ]
+    (row,) = logged(client, other_client)
+    assert (row["yours"], row["theirs"]) == (entries[1]["best"], entries[0]["best"])
+
+
+def test_equal_help_is_decided_by_reps_then_by_who_was_first(client, other_client, third_client):
+    members = (client, other_client, third_client)
+    for member in members:
+        share(member)
+    for friend in members[1:]:
+        befriend(client, friend)
+    # 44 lb typed and 44 lb imported are the same help, though the import rounds it to less.
+    help_logged(client, (44 / KG_TO_LB, 9), day="2026-01-01")
+    help_logged(other_client, (19.958, 9), day="2026-01-02")
+    help_logged(other_client, (19.958, 9), day="2026-02-01")
+    help_logged(third_client, (19.958, 10), day="2026-01-04")
+    assert [
+        (entry["member"]["id"], entry["best"]["achieved_date"])
+        for entry in leaderboard(client, ASSISTED).json()["entries"]
+    ] == [
+        (third_client.user["id"], "2026-01-04"),
+        (client.user["id"], "2026-01-01"),
+        (other_client.user["id"], "2026-01-02"),
+    ]
+
+
+def test_needing_no_help_any_more_leads(client, other_client):
+    share(client)
+    share(other_client)
+    befriend(client, other_client)
+    help_logged(client, (10, 12))
+    help_logged(other_client, (20, 8))
+    help_logged(other_client, (0, 5), day="2026-02-01")
+    entries = leaderboard(client, ASSISTED).json()["entries"]
+    assert [(entry["is_you"], entry["best"]["weight_kg"]) for entry in entries] == [
+        (False, 0),
+        (True, 10),
+    ]
+    # A lift that is not assisted still says nothing at 0 kg, also with the word in its name.
+    lift(client, BENCH, [{"weight_kg": 0, "reps": 8}])
+    band = custom(client, "Band-assisted Bench Press", equipment="Barbell")
+    log(client, band["id"], [{"weight_kg": 0, "reps": 8}])
+    lifts = {item["name"]: item for item in comparison(client, other_client).json()["lifts"]}
+    assert lifts[BENCH]["yours"] is None and lifts[band["name"]]["yours"] is None
+
+
+def test_each_member_s_own_exercise_says_whether_the_weight_is_help(client, other_client):
+    share(client)
+    share(other_client)
+    befriend(client, other_client)
+    # On a barbell the logged weight is lifted, whatever helped.
+    name = "Band-assisted Bench Press"
+    barbell = custom(client, name, equipment="Barbell")
+    log(client, barbell["id"], [{"weight_kg": 60, "reps": 5}, {"weight_kg": 80, "reps": 5}])
+    machine = custom(other_client, name, equipment="Machine")
+    log(other_client, machine["id"], [{"weight_kg": 60, "reps": 5}, {"weight_kg": 80, "reps": 5}])
+    for viewer, owner in ((client, other_client), (other_client, client)):
+        (row,) = logged(viewer, owner)
+        own = {viewer.user["id"]: row["yours"], owner.user["id"]: row["theirs"]}
+        lifted, helped = own[client.user["id"]], own[other_client.user["id"]]
+        assert (lifted["weight_kg"], lifted["assisted"]) == (80, False)
+        assert (helped["weight_kg"], helped["assisted"]) == (60, True)
+        # Lifting a weight ranks above needing help, whoever looks.
+        entries = leaderboard(viewer, name).json()["entries"]
+        assert [entry["member"]["id"] for entry in entries] == [
+            client.user["id"],
+            other_client.user["id"],
+        ]
+
+
+def test_help_is_compared_in_normalised_machine_weights(client, other_client):
+    share(client)
+    share(other_client)
+    befriend(client, other_client)
+    help_logged(other_client, (30, 8))
+    exercise = custom(client, ASSISTED, equipment="Machine")["id"]
+    home = upload_machine_photo(client, exercise, "Home", "#e86f35")
+    travel = upload_machine_photo(client, exercise, "Travel", "#293d6b")
+    lift_on(client, ASSISTED, home, 35, 8)
+    lift_on(client, ASSISTED, travel, 50, 8)
+    mapping = {
+        "enabled": True,
+        "reference_machine_id": home["id"],
+        "machines": [{"id": travel["id"], "machine_kg": 100, "reference_kg": 50}],
+    }
+    path = f"/api/exercises/{exercise}/weight-mapping"
+    assert client.put(path, json=mapping).status_code == 200
+    # The travel machine's 50 kg of help is 25 kg on the home one: the least anybody had.
+    entries = leaderboard(client, ASSISTED).json()["entries"]
+    assert [
+        (entry["is_you"], entry["best"]["weight_kg"], entry["best"]["normalised"])
+        for entry in entries
+    ] == [(True, 25, True), (False, 30, False)]
 
 
 def test_chosen_lifts_are_saved_once_and_shown_for_every_member(client, other_client, third_client):
