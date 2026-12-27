@@ -9136,12 +9136,6 @@ html {
   }
 }
 
-/* Shared calendars keep empty dates readable without offering workout creation. */
-.calendar-day:disabled {
-  opacity: 1;
-  cursor: default;
-}
-
 .set-entry-warning-preference {
   display: flex;
   align-items: center;
