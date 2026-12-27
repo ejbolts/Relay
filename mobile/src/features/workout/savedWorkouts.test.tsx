@@ -3,11 +3,14 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { useEffect, type ReactNode } from 'react';
 import { Alert, Platform, type AlertButton } from 'react-native';
 import type { TrackedWorkout, WorkoutInput } from '../../../../frontend/src/types';
-import { readActiveWorkoutDraft } from '../../../../frontend/src/workoutDraft';
+import {
+  readActiveWorkoutDraft,
+  type ActiveWorkoutDraft,
+} from '../../../../frontend/src/workoutDraft';
 import { ApiError, apiGet, apiSend, currentUser } from '../../data/api';
 import { deviceStorage } from '../../data/deviceStorage';
 import { useUpNext } from '../../data/queries';
-import { SessionProvider } from '../../session/SessionProvider';
+import { SessionProvider, useSession } from '../../session/SessionProvider';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { showToast } from '../../ui/Toast';
 import { EditWorkoutScreen } from './EditWorkoutScreen';
@@ -108,6 +111,8 @@ jest.mock('../../data/queries', () => {
 const user = { id: 'u1', username: 'preview' } as Awaited<ReturnType<typeof currentUser>>;
 let client: QueryClient;
 let puts: { path: string; body: WorkoutInput }[];
+/** The server's copy of the workout in progress, which it keeps as each device sends it. */
+let shared: { revision: number; draft: ActiveWorkoutDraft | null };
 let alerts: { title: string; message?: string | null; buttons: AlertButton[] }[];
 
 /** Last week's push day, saved at revision 4 with a machine, an RPE and notes to keep. */
@@ -153,6 +158,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   memoryKv.clear();
   puts = [];
+  shared = { revision: 0, draft: null };
   alerts = [];
   jest.replaceProperty(Platform, 'OS', 'android');
   jest.mocked(currentUser).mockResolvedValue(user);
@@ -170,14 +176,21 @@ beforeEach(() => {
         : path === '/api/workouts/w1'
           ? saved
           : path === '/api/active-workout'
-            ? { revision: 0, draft: null }
+            ? shared
             : [],
     );
   jest.mocked(apiSend).mockImplementation(async (path, method, body) => {
-    // The shared copy accepts each change as it is.
-    if (path === '/api/active-workout')
-      return { revision: 1, draft: (body as { draft: unknown }).draft, conflict: false };
-    if (method === 'PUT') puts.push({ path, body: body as WorkoutInput });
+    // The shared copy accepts each change as it is, and a save ends the workout it finishes.
+    if (path === '/api/active-workout') {
+      shared = { revision: shared.revision + 1, draft: (body as typeof shared).draft };
+      return { ...shared, conflict: false };
+    }
+    if (method === 'PUT') {
+      const input = body as WorkoutInput;
+      puts.push({ path, body: input });
+      if (shared.draft && input.active_workout_session_id === shared.draft.clientSessionId)
+        shared = { revision: shared.revision + 1, draft: null };
+    }
     return { ...saved, revision: 5 };
   });
   jest.spyOn(Alert, 'alert').mockImplementation((title, message, buttons) => {
@@ -197,11 +210,13 @@ const press = async (title: string, button: string) =>
 
 async function renderApp(children: ReactNode) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  const captured: { workout?: ReturnType<typeof useWorkout> } = {};
+  const captured: { workout?: ReturnType<typeof useWorkout>; signedIn?: boolean } = {};
   function Probe() {
     const workout = useWorkout();
+    const signedIn = useSession().status.kind === 'signed-in';
     useEffect(() => {
       captured.workout = workout;
+      captured.signedIn = signedIn;
     });
     return null;
   }
@@ -215,8 +230,8 @@ async function renderApp(children: ReactNode) {
       </SessionProvider>
     </QueryClientProvider>,
   );
-  await waitFor(() => expect(currentUser).toHaveBeenCalled());
-  await waitFor(() => expect(captured.workout).toBeDefined());
+  // Until the account is known there is no workout to resume, and Resume does nothing.
+  await waitFor(() => expect(captured.signedIn).toBe(true), { timeout: 5000 });
   return captured;
 }
 
@@ -293,7 +308,7 @@ test('a resumed save refused because another device changed it can keep this ver
       path === '/api/workouts/w1'
         ? { ...saved, revision: 7 }
         : path === '/api/active-workout'
-          ? { revision: 0, draft: null }
+          ? shared
           : [],
     );
   const captured = await renderApp(
@@ -305,8 +320,10 @@ test('a resumed save refused because another device changed it can keep this ver
   await act(async () => captured.workout!.resume(saved));
   await fireEvent.press((await screen.findAllByRole('button', { name: 'Finish workout' }))[0]);
   await press('Finish workout?', 'Finish workout');
-  await waitFor(() =>
-    expect(captured.workout!.refused).toEqual([expect.objectContaining({ conflict: true })]),
+  // As above, the finish syncs before it saves.
+  await waitFor(
+    () => expect(captured.workout!.refused).toEqual([expect.objectContaining({ conflict: true })]),
+    { timeout: 5000 },
   );
   await fireEvent.press(
     screen.getAllByRole('button', { name: 'Keep my version of Push workout' })[0],
@@ -328,7 +345,7 @@ test('an edit sends the whole workout with its revision, and asks on a conflict'
           ? { ...saved, revision: 6 }
           : saved
         : path === '/api/active-workout'
-          ? { revision: 0, draft: null }
+          ? shared
           : [],
     );
   await renderApp(<EditWorkoutScreen workoutId="w1" />);
