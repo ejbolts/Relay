@@ -155,6 +155,23 @@ function changeStatus(
 }
 
 /**
+ * Whether a change of weight went towards the goal. Losing or gaining more after a loss or gain
+ * goal has been reached no longer does.
+ */
+export function movedTowardsGoal(
+  goal: BodyHistoryGoal | null,
+  previousKg: number,
+  currentKg: number,
+): boolean {
+  const direction = weightDirection(currentKg, previousKg);
+  return (
+    direction !== null &&
+    !weightGoalReached(goal, previousKg) &&
+    changeStatus(goal, direction, currentKg, previousKg) === 'favorable'
+  );
+}
+
+/**
  * Compare newest-first history before pagination, using stored kg rather than display units.
  * Each change is judged against the goal in force on the newer row's date, and `goal_change`
  * marks the oldest row under a goal that differs from the row below it.

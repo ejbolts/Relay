@@ -69,7 +69,7 @@ export function SampleProfileDialog({
         </ul>
         <dl className="sample-profile-key">
           <div>
-            <dt className="is-name">Name</dt>
+            <dt className="is-name">Profile name</dt>
             <dd>Shown on your profile and to friends.</dd>
           </div>
           <div>

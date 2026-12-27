@@ -4,6 +4,7 @@ import {
   estimatedMax,
   strengthForSize,
   heaviestLoggedSetKey,
+  heaviestSetLine,
   savedWorkoutBodyweight,
   bodyweightContext,
   bodyweightLookup,
@@ -65,6 +66,40 @@ describe('sharedBodyweight', () => {
     expect(sharedBodyweight([at(82.5), at(83)])).toBeNull();
     expect(sharedBodyweight([at(null), at(null)])).toBeNull();
     expect(sharedBodyweight([])).toBeNull();
+  });
+});
+
+describe('heaviestSetLine', () => {
+  const set = (
+    key: string,
+    weight_kg: number | null,
+    completed = true,
+    bodyweight_kg?: number,
+  ) => ({
+    key,
+    weight_kg,
+    completed,
+    bodyweight_kg,
+  });
+
+  it('names the heaviest logged set beside its ratio, in either unit', () => {
+    const sets = [set('a', 80), set('b', 82.5), set('c', 90, false)];
+    expect(heaviestSetLine(sets, 83.3, 'kg')).toBe('Heaviest 82.5 kg · 0.99× BW (83.3 kg)');
+    expect(heaviestSetLine(sets, 83.3, 'lb')).toBe('Heaviest 181.9 lb · 0.99× BW (183.6 lb)');
+  });
+  it('goes by the bodyweight the set was logged at, before the current one', () => {
+    expect(heaviestSetLine([set('a', 80, true, 80)], 100, 'kg')).toBe(
+      'Heaviest 80 kg · 1.00× BW (80 kg)',
+    );
+  });
+  it('says the bodyweight alone when the set has no weight', () => {
+    expect(heaviestSetLine([set('a', null)], 83.3, 'kg')).toBe('At 83.3 kg BW');
+    expect(heaviestSetLine([set('a', 0)], 83.3, 'kg')).toBe('At 83.3 kg BW');
+  });
+  it('is absent before a set is logged and without a bodyweight', () => {
+    expect(heaviestSetLine([set('a', 80, false)], 83.3, 'kg')).toBeNull();
+    expect(heaviestSetLine([set('a', 80)], null, 'kg')).toBeNull();
+    expect(heaviestSetLine([set('a', 80)], 0, 'kg')).toBeNull();
   });
 });
 

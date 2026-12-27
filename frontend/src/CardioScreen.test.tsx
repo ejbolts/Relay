@@ -346,6 +346,22 @@ describe('cardio this week, in Sessions', () => {
     expect(goal.textContent).toContain('– / 150 min');
     expect(goal.querySelector('[role="meter"]')).toBeNull();
   });
+  it('keeps its place for an account with cardio while the figures load, or could not be', async () => {
+    let fail!: (reason: Error) => void;
+    vi.mocked(api.cardioOverview).mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    const onLog = vi.fn();
+    await act(async () => root.unmount());
+    root = createToastRoot(container);
+    await show({ view: 'week', dataRevision: 'slow', hasCardio: true, onLog });
+    const value = () => container.querySelector('.cardio-week-strip-value')!;
+    expect(value().querySelector('.pending-value')).not.toBeNull();
+    expect(value().textContent).not.toContain('0 min');
+    await click(named('Log cardio'));
+    expect(onLog).toHaveBeenCalledOnce();
+
+    await act(async () => fail(new Error('Failed')));
+    expect(value().textContent).toBe('– min');
+  });
   it('stays hidden for an account with no cardio and no zones', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({ ...overview, sessions: [] });
     await show({ view: 'week', dataRevision: 'none' });
@@ -362,6 +378,45 @@ describe('cardio this week, in Sessions', () => {
     expect(container.querySelector('.cardio-week-strip-value')!.textContent).toBe(
       '0 min · 0 sessions',
     );
+  });
+});
+
+describe('cardio that cannot be loaded', () => {
+  it('says so instead of loading for ever, and Retry reads it again', async () => {
+    await act(async () => root.unmount());
+    root = createToastRoot(container);
+    const read = vi.mocked(api.cardioOverview);
+    read.mockReset();
+    read.mockRejectedValueOnce(new Error('Could not load cardio.'));
+    await show({ view: 'trend' });
+    const problem = () => container.querySelector('[role="alert"]');
+    expect(problem()!.textContent).toContain('Could not load cardio.');
+    // It fails once more: the button waits in place, asks only once and keeps the keyboard focus.
+    let fail!: (reason: Error) => void;
+    read.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    const retry = named('Retry');
+    retry.focus();
+    await click(retry);
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    await click(retry);
+    expect(read).toHaveBeenCalledTimes(2);
+    await act(async () => fail(new Error('Still not.')));
+    expect(problem()!.textContent).toContain('Still not.');
+    expect(document.activeElement).toBe(retry);
+    read.mockResolvedValueOnce(structuredClone(overview));
+    await click(retry);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(problem()).toBeNull();
+    expect(container.querySelector('.cardio-week-value')!.textContent).toContain('50 min');
+  });
+
+  it('offers no Retry beside a session that could not be saved: its form is still there', async () => {
+    await show({ view: 'log' });
+    vi.spyOn(api, 'createCardio').mockRejectedValue(new Error('Could not save.'));
+    await click(named('Add cardio session'));
+    const problem = container.querySelector('[role="alert"]')!;
+    expect(problem.textContent).toBe('Could not save.');
+    expect(problem.querySelector('button')).toBeNull();
   });
 });
 

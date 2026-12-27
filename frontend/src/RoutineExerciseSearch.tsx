@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { progressExerciseMatches } from './exerciseSearch';
 import { FuzzyHighlightedText } from './FuzzyHighlightedText';
 import { Icon } from './Icon';
+import { useBackLayer } from './overlayBack';
 import type { Exercise } from './types';
 import './routineExerciseSearch.css';
 
@@ -76,6 +77,8 @@ export function RoutineExerciseSearch({
     setActiveIndex(0);
     if (restoreFocus) window.requestAnimationFrame(() => openerRef.current?.focus());
   }
+
+  useBackLayer(open, () => close(true), fieldRef);
 
   function choose(exercise: Exercise) {
     onAdd(exercise);

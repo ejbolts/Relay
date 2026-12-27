@@ -1,10 +1,12 @@
 /* Partial and assisted reps: the line under a folded set, and their two fields in an open one. */
 .logger-screen .set-details > .completed-set-extra-reps {
+  width: calc(100% - 44px);
+  min-height: 44px;
   display: block;
-  margin: -0.25rem 0 0.25rem 2.5rem;
+  margin: 0 0 0 44px;
   border: 0;
   border-radius: 8px;
-  padding: 0.125rem 0.5rem 0.25rem;
+  padding: 0 0.5rem 0 0;
   background: transparent;
   color: var(--p-ink-2);
   font: inherit;

@@ -111,7 +111,8 @@ test('logging a set starts its rest and carries what was lifted to the next sugg
   expect(result.restSeconds).toBe(120);
   const sets = result.state.movements[0].sets;
   expect(sets[0]).toMatchObject({ completed: true, weight_kg: 85, reps: 8, fromPrevious: false });
-  expect(sets[1]).toMatchObject({ weight_kg: 85, reps: 8, completed: false, fromPrevious: true });
+  // The weight carries on between equal sets; the 7 reps it was suggested are its own.
+  expect(sets[1]).toMatchObject({ weight_kg: 85, reps: 7, completed: false, fromPrevious: true });
   expect(setCounts(result.state)).toEqual({ ticked: 1, unticked: 1 });
 });
 
@@ -222,8 +223,8 @@ test('finishing sends the web WorkoutInput, leaving paused time out', () => {
   });
   expect(input.movements[0].sets.map((set) => [set.weight_kg, set.reps, set.completed])).toEqual([
     [80, 8, true],
-    // The untouched suggestion after it now repeats what was lifted.
-    [80, 8, false],
+    // The untouched suggestion after it keeps the 7 reps it was suggested.
+    [80, 7, false],
   ]);
 });
 

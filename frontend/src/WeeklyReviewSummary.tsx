@@ -4,27 +4,29 @@ import { recordDisplayValue, weightFromKg, type WeightUnit } from './weightUnits
 import { reviewHasActivity, type WeeklyReview } from './weeklyReview';
 import {
   cardioReviewEmptyText,
+  reviewBodyDelta,
+  reviewDeloadText,
   reviewDelta,
   reviewEmptyText,
   reviewNumber as trim,
   reviewRecordDetail,
   reviewZoneShare,
+  type ReviewDelta,
 } from './weeklyReviewDisplay';
 import './weeklyReview.css';
 
-/** A change against the week before. `better` marks which direction is good, if either is. */
+/** A change against the week before: more is good, and less is only a change. */
 function Delta({
   change,
   format = trim,
-  unit = '',
-  better = 'up',
 }: {
   change: number | null;
   format?: (value: number) => string;
-  unit?: string;
-  better?: 'up' | 'down' | null;
 }) {
-  const delta = reviewDelta(change, { format, unit, better });
+  return <DeltaText delta={reviewDelta(change, { format })} />;
+}
+
+function DeltaText({ delta }: { delta: ReviewDelta | null }) {
   if (!delta) return null;
   return (
     <small className={`weekly-delta is-${delta.tone}`} aria-label={delta.label}>
@@ -50,10 +52,7 @@ export function WeeklyReviewSummary({
   onOpenBody: () => void;
 }) {
   const { training, previousTraining, muscles, cardio, body } = review;
-  const bodyChange =
-    body.averageKg !== null && body.previousAverageKg !== null
-      ? body.averageKg - body.previousAverageKg
-      : null;
+  const deloadText = reviewDeloadText(review);
 
   return (
     <>
@@ -61,6 +60,7 @@ export function WeeklyReviewSummary({
         {dayMonth(review.weekStart)} – {dayMonth(review.weekEnd)}
         {!review.complete && ' · so far'}
       </p>
+      {deloadText && <p className="weekly-review-deload">{deloadText}</p>}
 
       <dl className="weekly-review-stats">
         <div>
@@ -111,14 +111,13 @@ export function WeeklyReviewSummary({
                     <Icon name="trophy" />
                     <span>
                       <b>{record.exercise_name ?? 'Exercise'}</b>
-                      <small>
-                        {detail.kind} · {detail.date}
-                        {detail.bodyweight && (
-                          <span className="record-bodyweight">{detail.bodyweight}</span>
-                        )}
-                      </small>
+                      <small>{detail.kind}</small>
+                      <small>{detail.date}</small>
                     </span>
-                    <strong className="num">{recordDisplayValue(record, weightUnit)}</strong>
+                    <span className="weekly-review-record-value num">
+                      <strong>{recordDisplayValue(record, weightUnit)}</strong>
+                      {detail.bodyweight && <small>{detail.bodyweight}</small>}
+                    </span>
                   </button>
                 </li>
               );
@@ -133,7 +132,7 @@ export function WeeklyReviewSummary({
             className="pulse-button link small"
             onClick={() => onOpenProgress()}
           >
-            All {review.recordCount} in Progress
+            All {review.recordCount} in Exercises
           </button>
         )}
       </div>
@@ -220,12 +219,7 @@ export function WeeklyReviewSummary({
           {body.averageKg !== null && (
             <span className="num">
               {weightFromKg(body.averageKg, weightUnit).toFixed(1)} {weightUnit}
-              <Delta
-                change={bodyChange === null ? null : weightFromKg(bodyChange, weightUnit)}
-                format={(value) => value.toFixed(1)}
-                unit={` ${weightUnit}`}
-                better={null}
-              />
+              <DeltaText delta={reviewBodyDelta(body, weightUnit)} />
             </span>
           )}
         </h3>

@@ -49,7 +49,7 @@ export const TIP_DEFINITIONS = {
   },
   plates: {
     title: 'Let Relay count the plates',
-    body: 'Tap the plates beside the exercise to see what goes on each side.',
+    body: 'Tap the plates on an exercise to see what goes on each side.',
     surface: 'hint',
   },
   swap: {

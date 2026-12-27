@@ -152,6 +152,12 @@ function carrySet(
     failed: false,
     weight_kg: suggestion?.weight_kg ?? null,
   };
+  if (replacement.kind === 'strength') {
+    carried.suggested = {
+      weight_kg: carried.weight_kg,
+      reps: set.suggested ? set.suggested.reps : set.reps,
+    };
+  }
   if (replacement.kind === 'cardio') {
     carried.distance_km = suggestion?.distance_km ?? null;
     carried.steps_per_minute = suggestion?.steps_per_minute ?? null;
