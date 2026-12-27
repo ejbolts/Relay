@@ -59,6 +59,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Back and menus:** Back and Escape close the open menu first, instead of putting your workout away or leaving the screen.
 - **Animations:** Reduce animations is gone from Settings. Relay follows your device's own setting.
 - **Backups:** Restoring an older backup never shares more of your profile than you share now.
+- **Comments:** You see every comment on your own workouts, get a notice for it and can delete it, whoever wrote it.
 - **Neck exercises:** Neck curls, side curls and extensions have their own icons, and every exercise icon is centred.
 - **Exercise picker:** Add exercise opens sooner and keeps up as you type, a tap while the list changes no longer picks another exercise, and its filters, buttons and exercise names fit on small phones.
 - **Battery and data:** Relay checks for updates less often while it sits open; changes still arrive at once.

@@ -123,6 +123,16 @@ adds this persistent relationship; run `alembic upgrade head` before serving thi
 Blocks are excluded from account snapshots because they refer to other accounts, and account
 deletion removes blocks in both directions.
 
+**Who sees a comment:** on your own workout you see, are told about and can delete every comment;
+everyone else sees only those by members whose profile they can see. A disabled member's comments,
+and those of a member blocked by or blocking the workout's owner, are hidden from everyone (and
+come back when that ends), so nobody ever sees a comment on your workout that you don't. A reply
+shows only with the comments it answers, and a reaction to a comment by a member blocked by or
+blocking the workout's owner isn't counted. A comment comes with its author's name; their photo and
+border come along only when the viewer can find their profile (`member_cards`). The rule is in one
+place, `CommentAudience` in `backend/app/comments.py`, for the discussion, its count, notices and
+deletion; `backend/tests/test_comment_visibility.py` covers each kind of member.
+
 A reaction to a workout or comment is any single emoji, chosen from a searchable emoji sheet or
 typed into its search from the keyboard. The seven original reactions keep their stored names
 (`like`, `love`, `strong`, `fire`, `clap`, `trophy`, `run`) so older releases still show them;
