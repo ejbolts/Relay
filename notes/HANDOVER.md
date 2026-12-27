@@ -425,3 +425,9 @@ All planned changes have PRs (#676-#754). #753/#754 merged into the preview tree
 27 Dec 07:20 UTC: the owner said "ok im happy, merge them all in that order" -> merging all 86 into develop (NOT a deploy). m/merged.txt = merged so far, m/merge2.sh = resumable script (log m/merge2.log, heads m/heads-now.txt, expected trees m/trees.txt). GitHub calls PRs with several merge bases dirty; the script merges develop into those branches, checks the tree, waits for checks. After the last: compare develop's tree with aa1bb182, watch the Checks run on develop.
 Skip question (owner, 27 Dec): skip waits for PUT position, then a full refreshData (13 reads), then shows the change: 0.9 s on 4G, 1.1-1.4 s heavy, 4.1 s poor line, 0.3-0.6 s fast (skip/skip.mjs). Plan offered: move Up next locally at once (upNextToday.ts already builds a day; splitSkipMove knows the target), save in the background, no full reload; server answers with the new recommendation. Not built, waiting for the owner.
 27 Dec 08:52 UTC: ALL 86 MERGED into develop, head 44ebefb3, tree aa1bb182 = the tested one. main untouched (50ee4198), nothing deployed. Waiting for the Checks run on develop. #712 shares #713's merge commit. Open question to the owner: build the instant skip?
+
+## 27 Dec, instant skip (user: "Build instant skip")
+- PR 762 into develop, branch feature/stoic-hamilton-f897y8, head e2f0481f. Not merged: needs the user's word.
+- Server: split_routine_days on the dashboard, recommendation in the answer of PUT training-split/position. Shared: upNextToday.ts, splitSkip.ts (splitPlaceOn), splitMoves.ts (queue), splitPlaceCases.json. Web: useSplitMoves.ts. Native: homeData.ts useSplitMoves, queries.ts showSplitPlace.
+- Checked in the running web app with /tmp/relay-review/instant/check.mjs (20 checks); media in pr-media/instant-skip.
+- Not done on purpose: keeping an offline skip to send later.
