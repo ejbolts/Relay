@@ -24,7 +24,7 @@ beforeEach(async () => {
         <div className="set-details">
           <span>60 kg</span>
           <SetDragHandle
-            setNumber={2}
+            setName="set 2"
             disabled={false}
             onStart={(handle, pointerId) => {
               onStart();

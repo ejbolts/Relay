@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { EDGE_SWIPE_START_PX } from './edgeSwipe';
-import { chartDateTicks, chartPointerX, goalLabelPlacement } from './chartLayout';
+import { chartDateTicks, chartLabelWidth, chartPointerX, goalLabelPlacement } from './chartLayout';
 import {
   CHART_DAY_MS,
   chartAreaPath,
@@ -124,6 +124,11 @@ export interface GoalPath {
 }
 
 const defaultFormat = (value: number) => Number(value.toFixed(1)).toLocaleString('en-GB');
+/** A value beside the grid lines. Millions are shortened ("3.1M"): the axis has room for six digits. */
+const axisLabel = (value: number) =>
+  Math.abs(value) < 1_000_000
+    ? value.toLocaleString('en-GB')
+    : `${(value / 1_000_000).toLocaleString('en-GB', { maximumFractionDigits: 3 })}M`;
 /** Room above the plot for the year pills. */
 const YEAR_PILL_SPACE = 40;
 const PAD = { left: 40, right: 12, top: 12, bottom: 26 };
@@ -965,21 +970,25 @@ const TrendBase = memo(function TrendBase({
             y2={tick.y}
           />
           <text className="pulse-chart-tick" x={PAD.left - 7} y={tick.y + 3.5} textAnchor="end">
-            {tick.value.toLocaleString('en-GB')}
+            {axisLabel(tick.value)}
           </text>
         </g>
       ))}
-      {xTicks.map((tick) => (
-        <text
-          className="pulse-chart-tick"
-          key={`${tick.label}-${tick.x}`}
-          x={tick.x}
-          y={height - 7}
-          textAnchor="middle"
-        >
-          {tick.label}
-        </text>
-      ))}
+      {xTicks.map((tick) => {
+        // The last date ends at the chart's edge where it would run past it.
+        const past = tick.x + chartLabelWidth(tick.label) / 2 > width - 2;
+        return (
+          <text
+            className="pulse-chart-tick"
+            key={`${tick.label}-${tick.x}`}
+            x={past ? width - 2 : tick.x}
+            y={height - 7}
+            textAnchor={past ? 'end' : 'middle'}
+          >
+            {tick.label}
+          </text>
+        );
+      })}
       <g clipPath={`url(#${clipId})`}>
         {picked && (
           <rect

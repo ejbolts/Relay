@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
+import { OutlineRipple } from './OutlineRipple';
 import { restOvertimeLabel, type RestNextSet } from './restComplete';
 import { restTimerProgress } from './restProgress';
 import { useRestSecondsShown } from './restTimer';
@@ -50,6 +51,7 @@ export function WorkoutHeaderMeta({
   onTogglePause,
   onEditTime,
 }: {
+  /** A fixed time. Without it or a live clock, a time can still be added. */
   durationLabel?: string;
   liveClock?: LiveWorkoutClock;
   paused?: boolean;
@@ -62,15 +64,19 @@ export function WorkoutHeaderMeta({
     ? paused
       ? formatSeconds(liveSeconds)
       : `Live ${formatSeconds(liveSeconds)}`
-    : (durationLabel ?? '');
+    : (durationLabel ?? (onEditTime ? 'Add time' : ''));
   const label = `${paused ? 'Resume' : 'Pause'} workout`;
   return (
-    <span className={`workout-header-meta${paused ? ' is-paused' : ''}`}>
+    <span
+      className={`workout-header-meta${paused ? ' is-paused' : liveClock ? '' : ' is-untimed'}`}
+    >
       {onEditTime ? (
         <button
           type="button"
           className="workout-header-duration workout-header-time-button"
-          aria-label={`Correct workout time, ${resolvedLabel}`}
+          aria-label={
+            liveClock || durationLabel ? `Correct workout time, ${resolvedLabel}` : undefined
+          }
           onClick={onEditTime}
         >
           {resolvedLabel}
@@ -267,12 +273,18 @@ export function WorkoutTimerDock({
   );
 }
 
-/** The bell icon, ringing in short bursts (still when motion is reduced). */
+/**
+ * The bell icon, ringing in short bursts, and a pulse from the edge of the button that holds it
+ * (both still when motion is reduced).
+ */
 export function RingingBell() {
   return (
-    <span className="ringing-bell" aria-hidden="true">
-      <Icon name="bell" />
-    </span>
+    <>
+      <OutlineRipple />
+      <span className="ringing-bell" aria-hidden="true">
+        <Icon name="bell" />
+      </span>
+    </>
   );
 }
 

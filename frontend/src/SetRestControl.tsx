@@ -4,13 +4,14 @@ import './setRestControl.css';
 
 export function SetRestControl({
   seconds,
-  setIndex,
+  setName,
   suggested,
   onChange,
   leading,
 }: {
   seconds: number;
-  setIndex: number;
+  /** What the set above is called, such as "set 2" or "warm-up". */
+  setName: string;
   /** Still a suggestion (`restIsSuggestion`): shown dim, like a suggested weight. */
   suggested: boolean;
   onChange: (seconds: number) => void;
@@ -21,16 +22,11 @@ export function SetRestControl({
     <div className={`rest-between${suggested ? ' rest-is-suggested' : ''}`}>
       {leading}
       <i aria-hidden="true" />
-      <div className="rest-between-controls">
-        <label>
-          <RestTimeSelect
-            seconds={seconds}
-            label={`Rest after set ${setIndex + 1}`}
-            onChange={onChange}
-          />
-        </label>
-        <span>rest</span>
-      </div>
+      {/* The menu lies over the pill and the word, so a tap on either opens it. */}
+      <label className="rest-between-controls">
+        <RestTimeSelect seconds={seconds} label={`Rest after ${setName}`} onChange={onChange} />
+        <span aria-hidden="true">rest</span>
+      </label>
       <i aria-hidden="true" />
     </div>
   );

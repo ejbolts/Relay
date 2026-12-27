@@ -190,9 +190,10 @@ def preserve_day_types(days, stored, client: str | None) -> None:
 def preserve_unknown_workout_fields(payload, workout, client: str | None):
     """Keep workout, exercise and set fields the saving app predates.
 
-    Exercises are matched by position and exercise; sets by position within a matched
-    exercise. A new row, or one moved to another exercise, keeps the payload values.
+    Exercises are matched wherever they were moved to (``entries_before``); sets by position
+    within a matched exercise. A new row keeps the payload values.
     """
+    from .repeated_exercises import entries_before
     from .tracker_schemas import TrainingWorkoutCreate
 
     unknown = {level: fields_unknown_to(client, level) for level in ("workout", "movement", "set")}
@@ -201,11 +202,11 @@ def preserve_unknown_workout_fields(payload, workout, client: str | None):
     # Defaults must stay omitted so downstream compatibility rules can distinguish
     # an absent field from an explicit null, including on newly added sets.
     data = preserve_fields(payload.model_dump(exclude_unset=True), workout, unknown["workout"])
-    stored_movements = list(workout.movements)
+    before = entries_before(workout.movements, payload.movements)
     movements = []
     for index, movement in enumerate(data["movements"]):
-        stored = stored_movements[index] if index < len(stored_movements) else None
-        if stored is None or stored.exercise_id != movement["exercise_id"]:
+        stored = before.get(index)
+        if stored is None:
             movements.append(movement)
             continue
         kept = preserve_fields(movement, stored, unknown["movement"])

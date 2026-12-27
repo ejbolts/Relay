@@ -1,5 +1,9 @@
 import { inactiveWorkoutFinishAt } from './activeWorkoutTimeout';
-import { addFinishedWorkout, type FinishedWorkout } from './finishedWorkoutQueue';
+import {
+  addFinishedWorkout,
+  storedFinishedWorkout,
+  type FinishedWorkout,
+} from './finishedWorkoutQueue';
 import type { WorkoutInput } from './types';
 import {
   clearActiveWorkoutDraft,
@@ -41,7 +45,10 @@ export function moveDraftToFinishedQueue(
   };
   const finished = { ...draft, pendingSave: completion };
   // An entry the queue would not read back must never replace the open workout.
-  if (!isActiveWorkoutDraft(finished) || !addFinishedWorkout(finished, storage)) {
+  if (
+    !isActiveWorkoutDraft(storedFinishedWorkout(finished)) ||
+    !addFinishedWorkout(finished, storage)
+  ) {
     throw new Error(
       'Your workout could not be stored on this device. Keep it open and free some storage before trying again.',
     );

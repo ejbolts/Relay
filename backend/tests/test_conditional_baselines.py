@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
+from test_one_moment_reads import Between
 from test_read_cache import assert_not_modified, bench_id, fresh_etag, log_bench
 
 from app import read_cache
@@ -73,3 +75,38 @@ def bench_workout(client, weight: float, day: str) -> dict:
             {"exercise_id": bench_id(client), "sets": [{"weight_kg": weight, "reps": 5}]}
         ],
     }
+
+
+@pytest.mark.parametrize("changed", ["workout", "block", "fresh start", "bodyweight"])
+def test_a_save_between_any_two_queries_gives_the_answer_before_or_after_it(client, changed):
+    workout = log_bench(client, 100)
+    device = TestClient(client.app)
+    device.cookies = client.cookies
+
+    def save(number: int):
+        day = f"2025-12-{number:02}"  # Each one takes the workout over from the one before.
+        if changed == "workout":
+            url = f"/api/workouts/{workout['id']}"
+            return device.put(url, json=bench_workout(device, 100 + number, "2026-01-05"))
+        if changed == "block":
+            json = {"name": f"Block {number}", "start_date": day}
+            return device.post("/api/training-blocks", json=json)
+        if changed == "fresh start":
+            return device.post("/api/training-blocks/fresh-starts", json={"start_date": day})
+        json = {"measurement_date": "2026-01-01", "weight_kg": 80 + number}
+        return device.post("/api/body-measurements", json=json)
+
+    before = client.get(BASELINES).json()
+    for place in range(1, 20):
+        gap = Between(lambda number=place: save(number), place=place)
+        read = gap.get(client, BASELINES)
+        if gap.answer is None:
+            break
+        # The save neither waited for the read nor was refused.
+        assert gap.answer.status_code < 300, gap.answer.text
+        after = client.get(BASELINES).json()
+        assert after != before
+        assert read.json() in (before, after), f"query {place}"
+        before = after
+    assert gap.answer is None and place > 4
+    device.close()
