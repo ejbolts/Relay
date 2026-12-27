@@ -4,8 +4,9 @@ import { authErrorMessage } from './authForm';
 import { reactionChoice, reactionEmoji } from './friendFeedData';
 import { Icon } from './Icon';
 import { motionReduced } from './motion';
-import { useHeightAnimation } from './motionHooks';
+import { afterHeightGlide, useHeightAnimation } from './motionHooks';
 import { ProfileAvatar } from './ProfileAvatar';
+import { focusIfLost } from './dialogFocus';
 import { PopupDialog } from './PopupDialog';
 import { ShowMoreButton } from './ShowMoreButton';
 import type { CommentPage, WorkoutComment, WorkoutReactionKind, WorkoutReactions } from './types';
@@ -41,6 +42,7 @@ export function WorkoutComments({
   onCountChange,
   active = true,
   focusComment,
+  revealWhenOpened = false,
   onLayoutChange,
 }: {
   workoutId: string;
@@ -50,6 +52,8 @@ export function WorkoutComments({
   onOpenMember?: (person: WorkoutComment['author']) => void;
   onCountChange: (count: number, summary?: WorkoutReactions) => void;
   active?: boolean;
+  /** Brings the comments and the field into view once open, from the first one, without taking focus. */
+  revealWhenOpened?: boolean;
   /** Let an enclosing card own the height glide, including asynchronous comment loads. */
   onLayoutChange?: (key: string) => void;
 }) {
@@ -85,6 +89,7 @@ export function WorkoutComments({
   const input = useRef<HTMLTextAreaElement>(null);
   const focused = useRef<HTMLElement>(null);
   const section = useRef<HTMLElement>(null);
+  const scrolledAway = useRef(false);
   const layoutKey = JSON.stringify([
     active,
     loading,
@@ -170,6 +175,36 @@ export function WorkoutComments({
     return () => cancelAnimationFrame(frame);
   }, [loading, focusComment]);
 
+  const revealing = revealWhenOpened && active && !focusComment;
+  useEffect(() => {
+    if (!revealing) return;
+    // Someone who scrolls while the comments load has chosen what to look at.
+    scrolledAway.current = false;
+    const note = () => {
+      scrolledAway.current = true;
+    };
+    document.addEventListener('touchmove', note, { passive: true });
+    document.addEventListener('wheel', note, { passive: true });
+    return () => {
+      document.removeEventListener('touchmove', note);
+      document.removeEventListener('wheel', note);
+    };
+  }, [revealing]);
+  useEffect(() => {
+    const thread = section.current;
+    if (!revealing || loading || !thread) return;
+    // The field may have opened below the screen. Only as far as needed, and never focused: that
+    // would open the keyboard. "nearest" shows the end of a thread that fits on the screen and the
+    // start of a longer one, whose first comment is where reading begins.
+    return afterHeightGlide(thread, () => {
+      if (scrolledAway.current) return;
+      thread.scrollIntoView?.({
+        block: thread.getBoundingClientRect().top < 0 ? 'start' : 'nearest',
+        behavior: motionReduced() ? 'auto' : 'smooth',
+      });
+    });
+  }, [revealing, loading]);
+
   async function refresh() {
     // Retain all loaded roots after mutations.
     let offset: number | null = 0;
@@ -216,6 +251,8 @@ export function WorkoutComments({
       </button>
     );
   }
+  /** Send turns off with an empty field, so focus goes back there, ready for the next comment. */
+  const focusField = () => void requestAnimationFrame(() => focusIfLost(input.current));
   /** Keeps the comment being written to send later; false if this device couldn't store it. */
   function keepToSend(tried: boolean, writtenAt = Date.now()) {
     const storage = commentStorage();
@@ -242,6 +279,7 @@ export function WorkoutComments({
       >
         <ProfileAvatar
           className="shared-profile-avatar small"
+          size={2.4}
           user={{ ...item.author, username: '' }}
         />
         <div className="comment-content">
@@ -330,7 +368,7 @@ export function WorkoutComments({
           {picker === item.id && (
             <Suspense fallback={null}>
               <EmojiReactionSheet
-                title={`React to ${item.author.display_name}'s comment`}
+                subject={`${item.author.display_name}'s comment`}
                 yours={item.reactions.yours}
                 busy={busy}
                 error={error}
@@ -349,6 +387,7 @@ export function WorkoutComments({
       <article key={item.id} className="workout-comment is-waiting">
         <ProfileAvatar
           className="shared-profile-avatar small"
+          size={2.4}
           user={{ ...item.author, username: '' }}
         />
         <div className="comment-content">
@@ -473,7 +512,7 @@ export function WorkoutComments({
           event.preventDefault();
           if (!canSendComment(body)) return;
           // Offline, a new comment or reply waits on this device and sends once Relay answers.
-          if (!editing && navigator.onLine === false && keepToSend(false)) return;
+          if (!editing && navigator.onLine === false && keepToSend(false)) return focusField();
           // A send can hang while the phone sleeps: a posted copy is dated from when it was sent.
           const sentAt = Date.now();
           void run(async () => {
@@ -489,7 +528,7 @@ export function WorkoutComments({
             setReply(null);
             setEditing(null);
             await refresh();
-          });
+          }).then(focusField);
         }}
       >
         <textarea

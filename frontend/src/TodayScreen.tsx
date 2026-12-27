@@ -43,7 +43,6 @@ import { ActivityCardSettingsForm } from './ActivityCardSettings';
 import { SparkBars, Sparkline } from './PulseCharts';
 import {
   latestTopSets,
-  parseLocalDate,
   prSetCount,
   recentRecords,
   shortDate,
@@ -99,7 +98,9 @@ import {
   FriendsWeekCard,
   MuscleFreshnessCard,
 } from './HomeInsightCards';
+import { homeDateLine } from './homeDateLine';
 import { exerciseNameMap, muscleFreshness, spotlightOptions } from './homeInsights';
+import { WholeParts } from './WholeParts';
 import {
   BODY_FAT_RANGE_ERROR,
   activityAverageLabel,
@@ -133,7 +134,7 @@ export function PageHeader({
   onOpenSettings,
   headingLevel = 1,
 }: {
-  eyebrow?: string;
+  eyebrow?: ReactNode;
   /** Leads the eyebrow line, before the eyebrow text. */
   eyebrowLead?: ReactNode;
   /** Sits beside the eyebrow; the row keeps its height whether or not it renders. */
@@ -216,6 +217,15 @@ function RecordListPlaceholder({ withBodyweight }: { withBodyweight: boolean }) 
         </li>
       ))}
     </ul>
+  );
+}
+
+/** "Start workout", or "Start" on a card a third of the row wide; give the button both words. */
+function StartWorkoutLabel() {
+  return (
+    <span>
+      Start<span className="next-session-start-rest"> workout</span>
+    </span>
   );
 }
 
@@ -394,9 +404,10 @@ export function TodayScreen({
   const layout = home.editing ? home.draft : home.layout;
   const workoutWeeks = activityCardSettings(layout, 'workouts').weeks;
   const cardioWeeks = activityCardSettings(layout, 'cardio_sessions').weeks;
+  const cardioDates = data?.cardio_dates_without_workout;
   const weeks = useMemo(
-    () => weeklyTrainingTotals(workouts, today, weekStartDay, 12),
-    [today, weekStartDay, workouts],
+    () => weeklyTrainingTotals(workouts, today, weekStartDay, 12, cardioDates),
+    [cardioDates, today, weekStartDay, workouts],
   );
   const grid = useMemo(
     () => trainingDayGrid(workouts, today, weekStartDay, 12),
@@ -466,6 +477,8 @@ export function TodayScreen({
   const checkInsMissing = missingRead(reads, 'checkIns');
   /** Known from the dashboard alone, so a new account need not wait for its (empty) lists. */
   const neverTrained = data?.history?.total_workouts === 0;
+  /** Whether there is an earlier session of the suggested type shows once the workouts are here. */
+  const lastSessionUnknown = Boolean(recommendation && workoutsMissing && !neverTrained);
   // Without the dashboard, whether there is a split is unknown, so neither is claimed.
   const splitLabel = recommendation?.split_name
     ? 'Edit split'
@@ -500,8 +513,9 @@ export function TodayScreen({
             <SexMark sex={profile.sex} />
           </h2>
           <p>
-            @{profile.username}
-            {memberSince && ` · since ${memberSince}`}
+            <WholeParts
+              text={`@${profile.username}${memberSince ? ` · since ${memberSince}` : ''}`}
+            />
           </p>
           <dl className="today-profile-stats">
             <div>
@@ -638,8 +652,12 @@ export function TodayScreen({
           ) : !isRestDay &&
             !recommendation?.split_name &&
             !dashboardMissing &&
-            !(recommendation && workoutsMissing && !neverTrained) ? (
-            <p className="next-session-meta">
+            !(lastSessionUnknown && workoutsMissing === 'failed') ? (
+            // While the workouts are on their way it only holds its place, so the page stays put.
+            <p
+              className={`next-session-meta${lastSessionUnknown ? ' is-pending' : ''}`}
+              aria-hidden={lastSessionUnknown || undefined}
+            >
               {recommendation
                 ? 'No previous session of this type yet. Start empty and add exercises.'
                 : 'Log your first session to get a suggested next workout.'}
@@ -667,7 +685,7 @@ export function TodayScreen({
                 disabled={workoutSaving}
               >
                 <Icon name="play" filled />
-                Start workout
+                <StartWorkoutLabel />
               </button>
             ) : (
               <button
@@ -678,10 +696,11 @@ export function TodayScreen({
                     ? onStartEmpty
                     : (onStartRecommended ?? onStartEmpty)
                 }
+                aria-label="Start workout"
                 disabled={workoutSaving}
               >
                 <Icon name="plus" />
-                Start workout
+                <StartWorkoutLabel />
               </button>
             )}
             {/* On a rest day, or while the split needs updating, Start workout already starts
@@ -950,7 +969,9 @@ export function TodayScreen({
                   <span className="record-copy">
                     <b>{record.exercise_name ?? 'Exercise'}</b>
                     <small>
-                      {recordKindLabel(record, weightUnit)} · {shortDate(record.achieved_date)}
+                      <WholeParts
+                        text={`${recordKindLabel(record, weightUnit)} · ${shortDate(record.achieved_date)}`}
+                      />
                       {record.bodyweight_kg != null && (
                         <span className="record-bodyweight">
                           at {formatWeight(record.bodyweight_kg, weightUnit)} BW
@@ -1018,11 +1039,12 @@ export function TodayScreen({
   return (
     <section className="today-screen content-page">
       <PageHeader
-        eyebrow={parseLocalDate(today).toLocaleDateString('en-GB', {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-        })}
+        eyebrow={
+          <>
+            <span className="home-date-long">{homeDateLine(today)}</span>
+            <span className="home-date-short">{shortDate(today)}</span>
+          </>
+        }
         eyebrowLead={<AppEditionBadge />}
         eyebrowAction={
           <HomeTips

@@ -9,6 +9,7 @@ import { blockEndedLabel, blockWeekLabel } from './trainingBlockHome';
 import { blockProgress, daysLeftLabel } from './trainingBlocks';
 import { BlockTimeline } from './TrainingBlockTimeline';
 import type { TrainingBlock, TrainingBlocks } from './types';
+import { WholeParts } from './WholeParts';
 
 /** Home's training block card before the first block, so starting one is a tap away. */
 export function TrainingBlockStartCard({
@@ -72,7 +73,9 @@ export function TrainingBlockHomeCard({
         </span>
         <strong>{block.name}</strong>
         <span className="training-block-home-week">
-          {blockEndedLabel({ ...block, planned_end_date: block.planned_end_date }, today)}
+          <WholeParts
+            text={blockEndedLabel({ ...block, planned_end_date: block.planned_end_date }, today)}
+          />
         </span>
         <span className="training-block-home-cta">
           See your summary <Icon name="chevron-right" />
@@ -97,7 +100,9 @@ export function TrainingBlockHomeCard({
         )}
       </span>
       <strong>{block.name}</strong>
-      <span className="training-block-home-week">{weekLabel}</span>
+      <span className="training-block-home-week">
+        <WholeParts text={weekLabel} />
+      </span>
       {style !== 'timeline' && progress !== null && (
         <span
           className={`training-block-home-bar${daysLeft! < 0 ? ' past' : ''}`}

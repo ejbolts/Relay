@@ -8,6 +8,7 @@ import {
   MAX_SPLIT_DAYS,
   SPLIT_TEMPLATES,
   splitDayTypeIds,
+  withExplicitDayTypes,
 } from './trainingSplit';
 import type {
   Exercise,
@@ -167,6 +168,36 @@ export function routineFromTemplate(id: string, types: WorkoutType[]): Routine {
   };
 }
 
+/**
+ * What a split saves, spelled out so that equal plans read the same wherever they came from. The
+ * server trims the name.
+ */
+function savedContent({ name, days }: Routine): string {
+  return JSON.stringify([
+    name.trim(),
+    withExplicitDayTypes(days).map((day) => [
+      day.workout_type_id,
+      day.extra_workout_type_ids,
+      day.movements.map(({ exercise_id, rep_range, sets }) => [
+        exercise_id,
+        rep_range ? [rep_range.min, rep_range.max] : null,
+        sets.map((set) => [
+          set.set_type,
+          set.reps,
+          set.weight_kg,
+          set.duration_seconds,
+          set.distance_km,
+          set.rest_seconds,
+        ]),
+      ]),
+    ]),
+  ]);
+}
+
+/** Whether saving would change a split. Adding something and taking it out again does not. */
+export const splitChanged = (before: Routine, after: Routine): boolean =>
+  savedContent(before) !== savedContent(after);
+
 /** The first reason an edited split can't be saved, or null. */
 export function routineSaveError(routine: Routine, types: WorkoutType[]): string | null {
   if (!routine.name.trim()) return 'Enter a split name.';
@@ -189,6 +220,34 @@ export function routineSaveError(routine: Routine, types: WorkoutType[]): string
     return 'Choose an active workout type for every workout day.';
   return null;
 }
+
+/** Where a plan has exercises that are no longer in the library; none while it isn't loaded. */
+const lostExercises = (movements: RoutineMovement[], library: Exercise[]) =>
+  movements.flatMap(({ exercise_id: id }, index) =>
+    !library.length || library.some((e) => e.id === id || e.merged_from_ids?.includes(id))
+      ? []
+      : [`exercise ${index + 1}`],
+  );
+
+const lostExercisesError = (places: string[]) =>
+  places.length
+    ? `No longer in your library: ${places.join('; ')}. Choose another exercise there or remove it.`
+    : null;
+
+/**
+ * The server's refusal of a split with exercises that another device removed, worked out from the
+ * days as they are now: its numbers move along while you correct it. Null once none is left.
+ */
+export const splitLostExercisesError = (days: RoutineDay[], library: Exercise[]) =>
+  lostExercisesError(
+    days.flatMap((day, index) =>
+      lostExercises(day.movements, library).map((place) => `day ${index + 1}, ${place}`),
+    ),
+  );
+
+/** The same for the exercises of a workout type. */
+export const typeLostExercisesError = (movements: RoutineMovement[], library: Exercise[]) =>
+  lostExercisesError(lostExercises(movements, library));
 
 /** Why a workout type made from the split editor can't use this name, or null. */
 export function splitTypeNameError(name: string, types: WorkoutType[]): string | null {

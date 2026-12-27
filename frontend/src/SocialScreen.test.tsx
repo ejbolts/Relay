@@ -320,8 +320,11 @@ it('shows friend requests on Friends with a count, and keeps the search between 
     connections = { ...connections, requests: [] };
     return { status: 'friends' };
   });
+  labelled('Accept Jamie Sample').focus();
   await click(labelled('Accept Jamie Sample'));
   expect(accept).toHaveBeenCalledWith('jamie');
+  await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  expect(document.activeElement).toBe(host.querySelector('[aria-label="Find friends"]'));
   expect(host.textContent).not.toContain('Friend requests');
   expect(tab('Friends').querySelector('.segmented-badge')).toBeNull();
   const input = host.querySelector<HTMLInputElement>('input[type="search"]')!;

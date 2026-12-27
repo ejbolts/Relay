@@ -11,8 +11,10 @@
 import { waitForFirstHome } from './firstHome';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
+import { useBackLayer } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { useToast } from './Toast';
+import { screenStillMs } from './screenUse';
 import { openTipTarget } from './tipActions';
 import {
   hintMayShow,
@@ -21,6 +23,7 @@ import {
   shownTipEnds,
   tipEventRequest,
   TIP_QUIET_MS,
+  TIP_STILL_MS,
   waitingNudge,
   type ShownNudge,
   type TipEnvironment,
@@ -371,6 +374,8 @@ export function TipsProvider({
         api.close();
       }
       if (now - quietSince.current < TIP_QUIET_MS) return;
+      // Nor under a finger or in the middle of a scroll; one that shows already stays.
+      if (screenStillMs() < TIP_STILL_MS) return;
       const nudge = waitingNudge(
         pending.current,
         stateRef.current,
@@ -538,6 +543,7 @@ export function TipSlot({
   const key = useId();
   const popId = useId();
   const [open, setOpen] = useState(false);
+  const dot = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLElement>(null);
   const [position, setPosition] = useState({ left: 12, top: 0 });
   const home = TIP_DEFINITIONS[id].surface === 'home';
@@ -589,6 +595,7 @@ export function TipSlot({
       document.removeEventListener('pointerdown', outside);
     };
   }, [open, active]);
+  useBackLayer(open && active, () => setOpen(false), dot);
   return (
     <span ref={ref} className={home ? 'relay-tip-home-slot' : 'relay-tip-anchor'}>
       {children}
@@ -617,6 +624,7 @@ export function TipSlot({
         ) : (
           <>
             <button
+              ref={dot}
               type="button"
               className="relay-tip-dot"
               aria-label={`Tip: ${tip.title}`}

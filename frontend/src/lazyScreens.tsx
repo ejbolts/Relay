@@ -8,10 +8,9 @@
  */
 import type { ComponentProps } from 'react';
 import { CardioWeekStripCard } from './CardioWeekStripCard';
-import { readFriendConnectionsAhead } from './friendConnections';
 import { lazyComponent, type LazyOptions } from './lazyComponent';
 import { DialogLoadFailed, LoadFailed, ScreenSkeleton } from './lazyFallbacks';
-import { readTimelineAhead } from './timeline';
+import { readFriendConnectionsAhead, readTimelineAhead } from './socialReadAhead';
 
 /** A tab or full screen: its outline while it downloads. */
 const screen = { placeholder: () => <ScreenSkeleton />, failed: () => <LoadFailed /> };
@@ -79,6 +78,10 @@ export const SettingsScreen = lazyComponent(
 export const HistoryScreen = lazyComponent(
   () => import('./HistoryScreen').then((module) => module.HistoryScreen),
   { ...screen, placeholder: () => <ScreenSkeleton screen="training" />, soon: true },
+);
+export const SessionSearch = lazyComponent(
+  () => import('./SessionSearch').then((module) => module.SessionSearch),
+  dialog(),
 );
 export const SharedWorkoutHistory = lazyComponent(
   () => import('./HistoryScreen').then((module) => module.SharedWorkoutHistory),
@@ -246,13 +249,15 @@ export const UnlockCelebrations = lazyComponent(
   () => import('./UnlockSpotlight').then((module) => module.UnlockCelebrations),
   { needed: ({ ready }) => ready, soon: true },
 );
-// What's new brings the earlier releases' notes with it.
+// What's new brings its text with it: this release's notes and the earlier ones.
 export const ReleaseAnnouncement = lazyComponent(
   () =>
     Promise.all([import('./ReleaseAnnouncement'), import('./bundledReleaseHistory')]).then(
-      ([{ ReleaseAnnouncement: Announcement }, { bundledHistory }]) =>
-        function ReleaseAnnouncementWithHistory(props: ComponentProps<typeof Announcement>) {
-          return <Announcement history={bundledHistory} {...props} />;
+      ([{ ReleaseAnnouncement: Announcement }, { bundledRelease, bundledHistory }]) =>
+        function BundledReleaseAnnouncement(
+          props: Omit<ComponentProps<typeof Announcement>, 'release' | 'history'>,
+        ) {
+          return <Announcement release={bundledRelease} history={bundledHistory} {...props} />;
         },
     ),
   dialog(),

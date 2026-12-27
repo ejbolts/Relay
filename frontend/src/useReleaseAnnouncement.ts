@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import releaseMetadata from '../release.json';
+import bundledRelease from '../release.json?head';
 import type { AppNoticesState } from './appNotices';
 import { releaseNoticeState } from './appNoticeRules';
 import {
@@ -8,10 +8,6 @@ import {
   rememberRelease,
   rememberReleaseNoticeRead,
 } from './releaseAnnouncements';
-import { announcedRelease, parseRelease } from './releaseMetadata';
-
-// A silent patch keeps announcing the notes of the release it follows, so nothing reopens.
-const bundledRelease = announcedRelease(parseRelease(releaseMetadata)!);
 
 const ALWAYS_READY: Pick<AppNoticesState, 'ready' | 'notices' | 'record'> = {
   ready: true,
@@ -21,7 +17,8 @@ const ALWAYS_READY: Pick<AppNoticesState, 'ready' | 'notices' | 'record'> = {
 
 /**
  * Announces the release actually running, once per account (see `releaseNoticeState`); a silent
- * patch announces the release it follows instead.
+ * patch announces the release it follows instead, so nothing reopens. The notes themselves are not
+ * needed to decide: they download with the dialog (`lazyScreens.tsx`).
  */
 export function useReleaseAnnouncement(
   userId: string | null,
@@ -58,6 +55,8 @@ export function useReleaseAnnouncement(
   return {
     release: bundledRelease,
     open: userId !== null && (chosen ?? automatic),
+    /** Asked for from Settings or the version badge, so it opens whatever else has shown. */
+    requested: userId !== null && chosen === true,
     /** False until the account has said what it has already seen, so nothing opens too early. */
     checked: notices.ready,
     noticeUnread: userId !== null && state.noticeUnread,

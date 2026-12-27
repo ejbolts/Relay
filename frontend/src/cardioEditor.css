@@ -1,0 +1,161 @@
+/* A cardio session in the workout editor: its measurements as labelled fields, the largest first. */
+.logger-screen .cardio-entry-row {
+  padding: 0.25rem 0.75rem 0.75rem;
+}
+
+.logger-screen .cardio-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+}
+
+/* The room for the fields decides, in rem, so it follows the text size as well as the screen. */
+.logger-screen :is(.cardio-entry, .set-grid-cardio .set-editor-extras) {
+  container: cardio-fields / inline-size;
+}
+
+/* Two in a row where it is narrow, one with large text. */
+.logger-screen .cardio-set-fields {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+  gap: 0.625rem 0.5rem;
+}
+
+@container cardio-fields (max-width: 16.99rem) {
+  .logger-screen .cardio-set-fields > label:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Neither screenshot button has room for its words beside the other. */
+@container cardio-fields (max-width: 14.99rem) {
+  .logger-screen .cardio-set-screenshot-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Otherwise three. One field alone in the last row would leave a hole, so seven stand as 3 + 2 + 2
+   and eight as 3 + 3 + 2. */
+@container cardio-fields (min-width: 17rem) {
+  .logger-screen .cardio-set-fields {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .logger-screen .cardio-set-fields > label {
+    grid-column: span 2;
+  }
+
+  .logger-screen .cardio-set-fields > label:nth-child(4):nth-last-child(4),
+  .logger-screen .cardio-set-fields > label:nth-child(4):nth-last-child(4) ~ label,
+  .logger-screen .cardio-set-fields > label:nth-child(7):nth-last-child(2),
+  .logger-screen .cardio-set-fields > label:nth-child(8):last-child {
+    grid-column: span 3;
+  }
+}
+
+.logger-screen .cardio-set-fields label,
+.logger-screen .cardio-entry-set-note {
+  min-width: 0;
+  display: grid;
+  align-content: end;
+  gap: 0.25rem;
+  color: var(--p-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.logger-screen .cardio-set-fields input,
+.logger-screen .cardio-set-fields select {
+  width: 100%;
+  min-width: 0;
+  height: max(48px, 2.25rem);
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid var(--p-line-strong);
+  border-radius: 10px;
+  padding: 0 0.375rem;
+  background: var(--p-surface-2);
+  color: var(--p-ink);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-align-last: center;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.logger-screen .cardio-set-fields select.is-empty {
+  color: var(--p-muted);
+}
+
+.logger-screen .cardio-set-fields input:focus,
+.logger-screen .cardio-set-fields select:focus {
+  border-color: var(--p-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-accent) 28%, transparent);
+}
+
+.logger-screen .cardio-set-fields input[aria-invalid='true'] {
+  border-color: var(--p-danger);
+  box-shadow: 0 0 0 1px var(--p-danger);
+}
+
+/* The session's totals, above exercises or sets that each show their own part. */
+.logger-screen .cardio-session-totals .workout-summary-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(5.5rem, 100%), 1fr));
+  margin: 0;
+}
+
+.logger-screen .cardio-session-totals .workout-summary-metrics strong {
+  overflow: visible;
+  white-space: normal;
+}
+
+.logger-screen .set-grid-cardio .set-grid-head > .cardio-result-head {
+  grid-column: 2 / 4;
+  text-align: left;
+}
+
+/* An open set shows its measurements as fields below, so its row repeats them in words. */
+.logger-screen .set-grid .set-editor > .cardio-set-result {
+  grid-column: 2 / 5;
+  align-self: center;
+  color: var(--p-ink-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* Two measurements stay together and each one stays whole; what doesn't fit goes to a second line
+   instead of running under the RPE and tick. A dot stands before each one; at the start of a line it
+   falls outside and is cut off. */
+.logger-screen .cardio-facts,
+.logger-screen .cardio-facts > span {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.logger-screen .cardio-facts {
+  flex: 1 1 auto;
+  margin: 0.25rem 0 0.25rem -0.8em;
+  clip-path: inset(0 0 0 0.8em);
+  line-height: 1.4;
+  white-space: normal;
+}
+
+/* A measurement too wide for its row, in large text, breaks before its unit. */
+.logger-screen .cardio-facts > span > span {
+  padding-left: 0.8em;
+  text-indent: -0.8em;
+}
+
+.logger-screen .cardio-facts > span > span::before {
+  content: '·';
+  width: 0.8em;
+  display: inline-block;
+  text-align: center;
+  text-indent: 0;
+}

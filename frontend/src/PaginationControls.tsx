@@ -87,7 +87,7 @@ export function PaginationControls({
       <span className="pagination-pages">
         {pageSlots(current, last, hasMore).map((slot, index) =>
           slot === null ? (
-            <span key={`gap-${index}`} className="pagination-gap" aria-hidden="true">
+            <span key={`gap:${index}`} className="pagination-gap" aria-hidden="true">
               …
             </span>
           ) : (

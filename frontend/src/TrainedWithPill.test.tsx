@@ -53,6 +53,16 @@ describe('TrainedWithPill', () => {
     expect(container.textContent).toBe('');
   });
 
+  it('loads the small copy of a partner photo, at the width it is drawn', async () => {
+    await act(async () =>
+      root.render(<TrainedWithPill trainedWith={[SAM]} trainedWithCount={1} viewerId="u-viewer" />),
+    );
+    const photo = container.querySelector('img')!;
+    expect(photo.getAttribute('src')).toBe('/api/photos/sam.jpg');
+    expect(photo.srcset).toBe('/api/photos/sam.jpg?variant=small 192w, /api/photos/sam.jpg 512w');
+    expect(photo.sizes).toBe('1.125rem');
+  });
+
   it('renders partner photo, overlapping avatars, and exact shared wording', async () => {
     await act(async () =>
       root.render(

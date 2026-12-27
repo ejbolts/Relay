@@ -1,5 +1,6 @@
 import type { Exercise, TrackedWorkout, WorkoutSetInput } from './types';
 import { localDateOf, workoutDurationMinutes } from './utils';
+import type { WorkoutPause } from './workoutPause';
 
 /** Only logged cardio contributes; suggested and unticked sets remain planned time. */
 export function completedCardioDurationSeconds(
@@ -74,6 +75,32 @@ export function completedWorkoutDurationMinutes(
 
 /** How long after midnight a late session can still be resumed. */
 export const RESUME_LATE_WORKOUT_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Whether the live clock timed the workout. One started after its day is only being logged, and
+ * the time spent typing it in says nothing about how long it took. A few hours past midnight
+ * still belong to the evening before.
+ */
+export function clockTimedWorkout(startedAt: number, workoutDate: string): boolean {
+  return workoutDate >= localDateOf(new Date(startedAt - RESUME_LATE_WORKOUT_MS).toISOString());
+}
+
+/**
+ * Whether a live workout's running clock counts towards its duration. In a workout logged after
+ * its day it doesn't, until the person sets the time.
+ */
+export function usesLiveClock(workout: {
+  startedAt: number;
+  workoutDate: string;
+  durationOverrideMinutes: number | null;
+  pause: WorkoutPause;
+}): boolean {
+  return (
+    workout.durationOverrideMinutes !== null ||
+    workout.pause.adjustedMs !== undefined ||
+    clockTimedWorkout(workout.startedAt, workout.workoutDate)
+  );
+}
 
 /**
  * Resume continues a session, so it is offered for workouts from today, and for a few hours

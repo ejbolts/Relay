@@ -72,6 +72,7 @@ def test_relative_strength_uses_dated_bodyweight_and_survives_unit_changes(clien
         "reps": 8,
         "bodyweight_kg": 80,
         "workout_date": "2026-01-15",
+        "machine_factor": 1,
     }
     assert bench_baseline["estimate_best"]["value"] == 126.6667
     # Older apps still compare lift / bodyweight against this one.
@@ -273,6 +274,7 @@ def test_sets_without_a_bodyweight_compare_estimated_1rm(client):
         "reps": 9,
         "bodyweight_kg": None,
         "workout_date": "2026-01-08",
+        "machine_factor": 1,
     }
     assert bench_baseline["strength_best"] is None
     # The first set with a bodyweight starts the relative strength baseline: no record, however

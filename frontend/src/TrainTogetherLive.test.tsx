@@ -18,6 +18,7 @@ import { TrainTogetherPaceStrip } from './TrainTogetherPaceStrip';
 import { TrainTogetherPartnerView } from './TrainTogetherPartnerView';
 import { partnerPalettes } from './trainTogetherTheme';
 import { isPartnerWriteRefusal, useTrainTogether } from './useTrainTogether';
+import { localDate } from './utils';
 import type { ActiveWorkoutDraft } from './workoutDraft';
 
 function makePartnerDraft(done = true): ActiveWorkoutDraft {
@@ -27,7 +28,7 @@ function makePartnerDraft(done = true): ActiveWorkoutDraft {
     updatedAt: Date.now() - 5_000,
     lastActiveAt: Date.now() - 5_000,
     name: 'Push day',
-    workoutDate: '2026-11-28',
+    workoutDate: localDate(),
     category: 'push',
     notes: '',
     movements: [
@@ -180,7 +181,8 @@ describe('Live Deck', () => {
       ),
     );
     expect(container.querySelector('.tt-deck-name')?.textContent).toBe('Sam Rivera');
-    expect(container.textContent).toContain('2 sets');
+    // A bench set and a run: cardio is not a set, as in Sam's own logger.
+    expect(container.querySelector('.tt-deck-sets-pill')?.textContent).toBe('1 set');
     expect(container.querySelector('.tt-deck-log-btn')?.textContent).toContain('Log for Sam');
     expect(container.querySelector('.tt-deck-log-btn')?.textContent).not.toContain('Rivera');
     const logBtn = [...container.querySelectorAll('button')].find((b) =>
@@ -606,6 +608,36 @@ describe('TrainTogetherPartnerView', () => {
     expect(container.textContent).toContain('+ Add exercise for Sam');
   });
 
+  it('counts a partner’s working sets on the exercise as in the header, without warm-ups', async () => {
+    const draft = makePartnerDraft(true);
+    const [first] = draft.movements[0].sets;
+    draft.movements[0].sets.unshift({ ...first, key: 'warm', set_type: 'warmup', warmup: true });
+    await act(async () =>
+      root.render(
+        <TrainTogetherPartnerView
+          partner={makePartner('u-sam', 'Sam', true)}
+          palette={partnerPalettes('blue', 1, false)[0]}
+          syncState={{
+            revision: 4,
+            draft,
+            status: 'synced',
+            notApplied: false,
+            error: null,
+            exercises: null,
+          }}
+          acknowledgedDraft={draft}
+          weightUnit="kg"
+          onEdit={vi.fn().mockResolvedValue(undefined)}
+          onRetry={vi.fn().mockResolvedValue(undefined)}
+          onRegisterExercises={vi.fn()}
+          onBackToMine={vi.fn()}
+        />,
+      ),
+    );
+    expect(container.querySelector('.tt-partner-meta')?.textContent).toContain('1 set');
+    expect(container.textContent).toContain('Sam’s sets · 1 done');
+  });
+
   it('uses acknowledged draft for saved counts and marks numeric edits on done rows as pending (finding 11)', async () => {
     const sam = makePartner('u-sam', 'Sam', true);
     // Case A: local ticked set 1, server has NOT acknowledged it yet.
@@ -633,9 +665,9 @@ describe('TrainTogetherPartnerView', () => {
         />,
       ),
     );
-    // Bench Press has 0 acknowledged done sets (cardio movement still has 1 acknowledged done set).
+    // Bench Press has 0 acknowledged done sets (the run still has 1).
     expect(container.textContent).toContain('0 done');
-    expect(container.querySelector('.tt-partner-meta')?.textContent).toContain('1 set');
+    expect(container.querySelector('.tt-partner-meta')?.textContent).toContain('1 cardio');
 
     // Case B: set 1 is already acknowledged done at 80 kg, locally edited to 85 kg (not yet acked).
     const ackDone = makePartnerDraft(true);
@@ -939,6 +971,43 @@ describe('TrainTogetherPartnerView', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('shows no running clock for a missed day until its time is set', async () => {
+    const sam = makePartner('u-sam', 'Sam', true);
+    const header = async (fields: Partial<ActiveWorkoutDraft>) => {
+      const draft: ActiveWorkoutDraft = { ...makePartnerDraft(true), ...fields };
+      const syncState: PartnerSyncState = {
+        revision: 1,
+        draft,
+        status: 'synced',
+        notApplied: false,
+        error: null,
+        exercises: null,
+      };
+      await act(async () =>
+        root.render(
+          <TrainTogetherPartnerView
+            partner={sam}
+            palette={partnerPalettes('blue', 1, false)[0]}
+            syncState={syncState}
+            acknowledgedDraft={draft}
+            viewerAddedMovementKeys={new Set()}
+            weightUnit="kg"
+            onEdit={vi.fn()}
+            onRetry={vi.fn()}
+            onRegisterExercises={vi.fn()}
+            onBackToMine={vi.fn()}
+          />,
+        ),
+      );
+      return container.querySelector('.tt-partner-meta')!.textContent;
+    };
+    const missed = { workoutDate: '2026-12-01' };
+    expect(await header(missed)).toBe('Tue 1 Dec·1 set');
+    expect(container.querySelector('.tt-partner-live')).toBeNull();
+    expect(await header({ ...missed, durationOverrideMinutes: 45 })).toBe('Live 45:00·1 set');
+    expect(await header({})).toMatch(/^Live 1[45]:\d\d·1 set$/);
   });
 
   it('honours reduced motion when scrolling to an existing exercise from the picker (finding 22)', async () => {

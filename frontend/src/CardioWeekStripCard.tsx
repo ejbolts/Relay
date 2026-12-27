@@ -1,4 +1,5 @@
 import type { CardioWeekStrip } from './cardioLibrary';
+import { zoneMinutes } from './cardioZones';
 import { Icon } from './Icon';
 import { PendingValue } from './PendingValue';
 
@@ -11,12 +12,15 @@ export function CardioWeekStripCard({
   failed = false,
   onLog,
   onTrend,
+  onSetZones,
 }: {
   /** Null while the figures load, or when they could not be. */
   strip: CardioWeekStrip | null;
   failed?: boolean;
   onLog?: () => void;
   onTrend?: () => void;
+  /** Opens the zones that decide how many minutes count. */
+  onSetZones?: () => void;
 }) {
   const goal = strip?.zone2;
   return (
@@ -30,7 +34,14 @@ export function CardioWeekStripCard({
             </strong>{' '}
             <small>
               min
-              {strip && ` · ${strip.sessions} ${strip.sessions === 1 ? 'session' : 'sessions'}`}
+              {strip && (
+                <>
+                  {' · '}
+                  <span>
+                    {strip.sessions} {strip.sessions === 1 ? 'session' : 'sessions'}
+                  </span>
+                </>
+              )}
             </small>
           </p>
         </div>
@@ -44,7 +55,7 @@ export function CardioWeekStripCard({
           <span>Zone 2</span>
           <b className="num">
             {goal ? (
-              `${strip.zonesSet ? goal.completed_minutes : '–'} / ${goal.goal_minutes} min`
+              `${zoneMinutes({ ...goal, zones_set: strip.zonesSet })} / ${goal.goal_minutes} min`
             ) : (
               <PendingValue wide failed={failed} />
             )}
@@ -64,6 +75,16 @@ export function CardioWeekStripCard({
                 }}
               />
             </span>
+          )}
+          {goal && !strip.zonesSet && (
+            <button
+              type="button"
+              className="pulse-button link small"
+              aria-label="Set heart-rate zones"
+              onClick={onSetZones}
+            >
+              Set zones
+            </button>
           )}
         </div>
       )}

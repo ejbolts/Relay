@@ -11,7 +11,9 @@ import { Icon, type IconName } from './Icon';
 import { WorkoutHeaderMeta, type LiveWorkoutClock } from './WorkoutRestTimer';
 import { useLiveWorkoutSheet } from './liveWorkoutSheetContext';
 import { leavesMenu } from './menuDismiss';
+import { useBackLayer } from './overlayBack';
 import { inviteCountdownLabel, trainEntryLabel } from './trainTogether';
+import { loggedSetsLabel } from './workoutSetCounts';
 import './liveWorkout.css';
 
 /** A workout type offered in the menu, with the colour its days are drawn in. */
@@ -29,6 +31,7 @@ export function LiveWorkoutHeader({
   durationLabel,
   liveClock,
   loggedSets,
+  loggedCardio,
   paused,
   menuButtonRef,
   onMinimise,
@@ -57,7 +60,10 @@ export function LiveWorkoutHeader({
   dateLabel?: string | null;
   durationLabel?: string;
   liveClock?: LiveWorkoutClock;
+  /** Ticked working sets, as the finish popup counts them. */
   loggedSets: number;
+  /** Ticked cardio entries, shown instead while there are no sets. */
+  loggedCardio?: number;
   paused: boolean;
   menuButtonRef: RefObject<HTMLButtonElement | null>;
   onMinimise: () => void;
@@ -73,7 +79,8 @@ export function LiveWorkoutHeader({
   onEditSplit?: () => void;
   /** Set up split while there isn't one, as on Home. */
   splitLabel?: string;
-  onTogglePause: () => void;
+  /** Left out while no clock runs, as in a workout logged after its day. */
+  onTogglePause?: () => void;
   /** Throwing the workout away sits last in the menu, away from the everyday actions. */
   onDiscard: () => void;
   discardLabel?: string;
@@ -150,6 +157,7 @@ export function LiveWorkoutHeader({
       document.removeEventListener('focusin', outside);
     };
   }, [open]);
+  useBackLayer(open, () => setView(null), menuButtonRef);
 
   const selectedType = workoutTypes.find((type) => type.id === selectedTypeId);
   const actions: Array<{
@@ -182,11 +190,15 @@ export function LiveWorkoutHeader({
       : []),
     ...(onEditSplit ? [{ label: splitLabel, icon: 'calendar' as const, run: onEditSplit }] : []),
     { label: 'Add note', icon: 'comment', run: onAddNote },
-    {
-      label: paused ? 'Resume workout' : 'Pause workout',
-      icon: paused ? 'play' : 'pause',
-      run: onTogglePause,
-    },
+    ...(onTogglePause
+      ? [
+          {
+            label: paused ? 'Resume workout' : 'Pause workout',
+            icon: paused ? ('play' as const) : ('pause' as const),
+            run: onTogglePause,
+          },
+        ]
+      : []),
     ...(onLeaveTrainTogether
       ? [
           {
@@ -250,9 +262,7 @@ export function LiveWorkoutHeader({
               onEditTime={onAdjustTime}
             />
             <span aria-hidden="true">·</span>
-            <span>
-              {loggedSets} {loggedSets === 1 ? 'set' : 'sets'}
-            </span>
+            <span>{loggedSetsLabel(loggedSets, loggedCardio)}</span>
           </div>
         </div>
         <button
@@ -294,7 +304,7 @@ export function LiveWorkoutHeader({
         <div
           ref={menu}
           id={menuId}
-          className="live-workout-menu"
+          className="app-menu live-workout-menu"
           role="menu"
           aria-label={view === 'types' ? 'Workout type' : 'Workout options'}
           onKeyDown={(event) => {
@@ -364,7 +374,11 @@ export function LiveWorkoutHeader({
                   (action.value ? `${action.label}: ${action.value}` : action.label)
                 }
                 className={
-                  action.danger ? 'danger' : action.opensList ? 'live-workout-menu-type' : undefined
+                  action.danger
+                    ? 'is-danger'
+                    : action.opensList
+                      ? 'live-workout-menu-type'
+                      : undefined
                 }
                 disabled={action.disabled}
                 onClick={() => {
