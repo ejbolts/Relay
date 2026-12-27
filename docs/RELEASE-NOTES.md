@@ -47,6 +47,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Easier to read:** Errors say what went wrong in plain words with a clear Retry, coming days in the calendar stand out in both themes, and a photo that can't load says so.
 - **Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.
 - **Lighter sets:** Back-off sets, drop sets and the steps up to your top set start at the weight and reps you did last time, and ticking a heavier set no longer overwrites them.
+- **Slow starts:** When a workout starts before your latest one has loaded, the exercises you haven't touched fill in soon after it arrives, instead of staying empty or out of date.
 - **Splits:** Edit split opens the split you use, and a new split can be saved and started together.
 - **Split editor and Settings:** A long workout type no longer pushes the set and move buttons off the screen, exercise names and their muscles show in full, and button labels in Settings stay on one line.
 - **Unsaved changes:** Leaving the split editor, an exercise's note or a workout's name asks before your changes are lost, and a new choice of who can see your profile says that it waits for you to confirm.
