@@ -354,6 +354,84 @@ def test_a_workout_with_remembered_saves_can_be_finished(client):
     assert client.get(PATH).json() == {"revision": 2, "draft": None}
 
 
+def finish_of(client, live: dict, **fields) -> dict:
+    """What the app sends for ``live`` when no save of it was ever answered."""
+    return {
+        **payload_for(client, live["clientSessionId"]),
+        "active_workout_session_id": live["clientSessionId"],
+        "active_workout_unanswered": True,
+        **fields,
+    }
+
+
+def first_save(client, *, arrives: bool) -> dict:
+    """A workout just started on a phone, whose first save never got an answer."""
+    live = workout(SQUAT, clientSessionId=str(uuid4()))
+    phone = Phone(client)
+    phone.local = live
+    phone.save(arrives=arrives, answered=False)
+    return live
+
+
+def test_a_finish_whose_first_save_never_arrived_is_saved_and_can_be_repeated(client):
+    body = finish_of(client, first_save(client, arrives=False))
+    saved = client.post("/api/workouts", json=body)
+    assert saved.status_code == 201
+    again = client.post("/api/workouts", json=body)
+    assert again.status_code == 201 and again.json()["id"] == saved.json()["id"]
+
+
+def test_a_finish_leaves_another_devices_sets_in_the_live_workout(client):
+    live = first_save(client, arrives=True)
+    logs_a_plank(client)
+    stored = client.get(PATH).json()
+    refused = client.post("/api/workouts", json=finish_of(client, live))
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "active_workout_changed"
+    assert client.get(PATH).json() == stored and PLANK in stored["draft"]["movements"]
+    assert client.get("/api/workouts").json() == []
+    # An installed app that doesn't say so is answered as before.
+    older = finish_of(client, live)
+    del older["active_workout_unanswered"]
+    assert client.post("/api/workouts", json=older).status_code == 201
+
+
+def test_a_finish_after_only_its_own_save_arrived_names_the_revision_it_found(client):
+    body = finish_of(client, first_save(client, arrives=True))
+    assert client.post("/api/workouts", json=body).status_code == 409
+    body["active_workout_revision"] = client.get(PATH).json()["revision"]
+    assert client.post("/api/workouts", json=body).status_code == 201
+    assert client.get(PATH).json()["draft"] is None
+
+
+def test_a_finish_is_not_taken_for_the_different_one_another_device_saved(client):
+    live = first_save(client, arrives=True)
+    session = live["clientSessionId"]
+    theirs = {**payload_for(client, session), "notes": "Finished on the other device"}
+    assert client.post("/api/workouts", json=theirs).status_code == 201
+    refused = client.post("/api/workouts", json=finish_of(client, live))
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "active_workout_changed"
+    assert [item["notes"] for item in client.get("/api/workouts").json()] == [theirs["notes"]]
+
+
+def test_a_resumed_workout_keeps_another_devices_sets_too(client):
+    saved = client.post("/api/workouts", json=payload_for(client)).json()
+    path = f"/api/workouts/{saved['id']}"
+    before = client.get(path).json()
+    live = workout(SQUAT, clientSessionId=str(uuid4()), resumingWorkoutId=saved["id"])
+    phone = Phone(client)
+    phone.local = live
+    phone.save(answered=False)
+    logs_a_plank(client)
+    stored = client.get(PATH).json()
+    body = finish_of(client, live, base_revision=saved["revision"], notes="Extra sets")
+    assert client.put(path, json=body).status_code == 409
+    assert client.get(path).json() == before and client.get(PATH).json() == stored
+    body["active_workout_revision"] = stored["revision"]
+    assert client.put(path, json=body).json()["notes"] == "Extra sets"
+
+
 def test_the_migration_keeps_drafts_and_can_be_undone():
     def load(name: str):
         path = Path(__file__).resolve().parents[1] / f"migrations/versions/{name}.py"

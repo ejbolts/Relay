@@ -120,6 +120,7 @@ function renderToday(
             sets_this_week: 25,
             volume_this_week_kg: 23057.5,
             current_streak: 4,
+            week_streak: { weeks: 9, best: 9, this_week: true },
             cardio_minutes_this_week: 30,
             zone2: {
               week_start: '2026-10-05',
@@ -301,7 +302,7 @@ describe('App startup', () => {
     });
 
     expect(markup).toContain('id="today-profile-title">Sample Lifter</h2>');
-    expect(markup).toContain('@sample · since Mar 2025');
+    expect(markup.replace(/<[^>]+>/g, '')).toContain('@sample · since Mar 2025');
     expect(markup).toMatch(/Workouts<\/dt><dd class="num">1,260<\/dd>/);
     expect(markup).toMatch(/Cardio<\/dt><dd class="num">38<\/dd>/);
     expect(markup).toMatch(/PRs<\/dt><dd class="num">3<\/dd>/);
@@ -350,7 +351,10 @@ describe('App startup', () => {
     expect(markup).toContain('1 muscles not trained yet');
     expect(markup).toContain('120 min to go');
     // The week's counts have their own cards here, so This week adds only the streak.
-    expect(markup).toContain('<span>4-day streak</span>');
+    expect(markup).toContain('<b>9-week streak</b>');
+    expect(markup).not.toContain('4-day');
+    // Without the dashboard there is no streak to state, and none is made up.
+    expect(renderToday({ data: null })).not.toMatch(/streak/i);
     expect(markup).toContain('Bodyweight in kilograms');
     expect(markup).toContain('aria-label="Video logger"');
     expect(markup).toContain('aria-label="Settings"');

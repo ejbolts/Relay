@@ -105,6 +105,13 @@ def test_every_builtin_strength_exercise_has_distinct_canonical_credits():
         ("Machine Neck Extension", {"Neck extensors": 1}),
         ("Plate Neck Extension", {"Neck extensors": 1}),
         ("Band Neck Extension", {"Neck extensors": 1}),
+        ("Step-up", {"Quadriceps": 1, "Glutes": 1, "Adductors": 0.5}),
+        ("Pallof Press", {"Core": 1}),
+        ("Barbell Shrug", {"Upper traps": 1, "Forearms": 0.5}),
+        ("Farmer's Carry", {"Forearms": 1, "Upper traps": 0.5, "Core": 0.5}),
+        ("Hip Adduction Machine", {"Adductors": 1}),
+        ("Close-Grip Bench Press", {"Triceps": 1, "Pectorals": 0.5, "Front delts": 0.5}),
+        ("Kettlebell Swing", {"Hamstrings": 1, "Glutes": 1, "Spinal erectors": 0.5}),
     ],
 )
 def test_reviewed_direct_and_indirect_credits(name, expected):
@@ -209,6 +216,7 @@ def test_default_resync_invalidates_only_changed_account_and_preserves_custom(cl
         assert db.get(Exercise, custom_id).muscle_contributions[0].contribution_factor == 0.3
         seed_muscle_mappings(db, client.user["id"])
         assert workout_cache_revision(db, client.user["id"]) == after
+        db.commit()
     own = {item["name"]: item for item in client.get("/api/exercises").json()}
     other = {item["name"]: item for item in other_client.get("/api/exercises").json()}
     for account, expected in [(own, 0.5), (other, 1)]:

@@ -5,6 +5,44 @@ export const DEFAULT_CARDIO_PREFERENCES: CardioPreferences = {
   goals: [{ zone: 2, minutes: 150 }],
 };
 
+/** The zone a heart rate falls in, or null without one or outside the personal ranges. */
+export function zoneForHeartRate(
+  bpm: number | null | undefined,
+  preferences: CardioPreferences | null | undefined,
+): number | null {
+  if (bpm == null) return null;
+  return (
+    preferences?.heart_rate_zones.find((range) => range.min_bpm <= bpm && bpm <= range.max_bpm)
+      ?.zone ?? null
+  );
+}
+
+/** A week's goal for `zone` with the minutes of `sessions` in that zone added. */
+export function withCardioGoalMinutes<
+  Goal extends Omit<CardioGoalWeek, 'zone'> & { percentage?: number },
+>(
+  goal: Goal,
+  zone: number,
+  sessions: readonly Pick<CardioSession, 'zone' | 'duration_minutes'>[],
+): Goal {
+  const added = sessions
+    .filter((session) => session.zone === `Zone ${zone}`)
+    .reduce((minutes, session) => minutes + session.duration_minutes, 0);
+  if (!added) return goal;
+  const completed = goal.completed_minutes + added;
+  return {
+    ...goal,
+    completed_minutes: completed,
+    remaining_minutes: Math.max(0, goal.goal_minutes - completed),
+    complete: completed >= goal.goal_minutes,
+    ...(goal.percentage !== undefined && {
+      percentage: goal.goal_minutes
+        ? Math.round(Math.min((completed / goal.goal_minutes) * 100, 100) * 10) / 10
+        : 0,
+    }),
+  };
+}
+
 export function cardioZoneNotice(
   session: Pick<CardioSession, 'zone' | 'average_heart_rate_bpm' | 'duration_minutes'>,
   preferences: CardioPreferences,
@@ -38,9 +76,24 @@ export function trackedCardioGoals<Settings extends { zone: number | null }>(
   return chosen.length ? chosen : goals;
 }
 
+/**
+ * Whether a goal's minutes are unknown rather than none: without heart-rate zones no session gets
+ * a zone by itself, so only minutes from zones picked by hand can count.
+ */
+export function zoneMinutesUnknown(
+  goal: Pick<CardioGoalWeek, 'completed_minutes' | 'zones_set'>,
+): boolean {
+  return goal.zones_set === false && !goal.completed_minutes;
+}
+
+/** A goal's minutes this week, or "–" while they are unknown. */
+export const zoneMinutes = (goal: Pick<CardioGoalWeek, 'completed_minutes' | 'zones_set'>) =>
+  zoneMinutesUnknown(goal) ? '–' : String(goal.completed_minutes);
+
 /** The line under Home's cardio goal card. */
 export function cardioGoalStatus(goals: CardioGoalWeek[], daysLeft: number | null): string {
   if (!goals.length) return 'Set a weekly goal in Cardio';
+  if (goals.every(zoneMinutesUnknown)) return 'Set heart-rate zones';
   if (goals.every((goal) => goal.complete))
     return goals.length === 1 ? 'Weekly goal reached' : 'All goals reached';
   if (goals.length > 1)

@@ -9,6 +9,56 @@
   --warmup-soft: rgb(240 140 40 / 14%);
 }
 
+.warmup-only-message {
+  padding: 1rem 1rem 0;
+  color: var(--p-ink-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.warmup-only-message p {
+  margin: 0;
+}
+
+.warmup-only-message p + p {
+  margin-top: 0.25rem;
+}
+
+/* Measured by its own width, so that larger text counts as less room. */
+.warmup-only-finish-dialog {
+  container: warmup-only-finish / inline-size;
+}
+
+/* Three long labels don't fit one line on a wide screen either, so they stack as on a phone. */
+.warmup-only-finish-dialog .popup-dialog-footer {
+  flex-flow: column-reverse nowrap;
+  align-items: stretch;
+}
+
+/* With larger text a label takes a second line: its last words are the difference between them. */
+.warmup-only-finish-dialog .popup-dialog-footer > button {
+  padding: 0.5rem;
+  white-space: normal;
+}
+
+/* Three tall buttons would cover the message, so there they come after it instead of staying put. */
+@container warmup-only-finish (width < 17.5rem) {
+  .warmup-only-finish-dialog .popup-dialog-footer {
+    position: static;
+  }
+}
+
+@media (max-height: 30rem) {
+  .warmup-only-finish-dialog .popup-dialog-footer {
+    position: static;
+  }
+}
+
+.warmup-only-finish-dialog .popup-dialog-footer > .popup-tertiary-action {
+  margin-right: 0;
+}
+
 .warmup-only-movements {
   display: grid;
   gap: 1rem;

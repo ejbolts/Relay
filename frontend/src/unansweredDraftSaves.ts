@@ -1,5 +1,11 @@
 import { draftSignature, type SharedWorkoutSnapshot } from './activeWorkoutSynchronizer';
-import { addFinishedWorkout, type FinishedWorkout } from './finishedWorkoutQueue';
+import {
+  addFinishedWorkout,
+  finishedWorkoutKey,
+  readFinishedWorkouts,
+  type FinishedWorkout,
+} from './finishedWorkoutQueue';
+import { finishedSaveFailure, finishedSaveRetryDelayMs } from './finishedWorkoutSend';
 import type { ActiveWorkoutDraft, DraftStorage } from './workoutDraft';
 
 // A live-workout save whose answer never arrived may still have reached the server. A workout
@@ -41,6 +47,8 @@ export interface UnansweredDraftSaves {
   revision: number;
   /** What each one sent, as a draft signature, oldest first. */
   signatures: string[];
+  /** The server's copy has been read since the last of them, so what it holds is known. */
+  copyRead?: true;
   /**
    * Every save since the last answer, oldest first, whatever revision it was sent against. Left
    * out of a note made by a release from before saves had a number.
@@ -132,10 +140,37 @@ export function noteUnansweredDraftSave(
   }
 }
 
+/** Notes that the server's copy was read, so signing out needn't wait for the lost answers. */
+export function noteServerCopyRead(storage?: DraftStorage | null): void {
+  const saves = readUnansweredDraftSaves(storage);
+  if (!saves || saves.copyRead) return;
+  try {
+    target(storage)?.setItem(
+      UNANSWERED_DRAFT_SAVES_KEY,
+      JSON.stringify({ ...saves, copyRead: true } satisfies UnansweredDraftSaves),
+    );
+  } catch {
+    // Without the note signing out asks once more than it has to.
+  }
+}
+
+/**
+ * True while the server may hold an older version of `draft` than this device: a save of this
+ * workout got no answer and the server's copy hasn't been read since. The draft can then equal
+ * the last agreed copy, after an Undo for example, and still be the only one of its kind.
+ */
+export function savedCopyInDoubt(
+  draft: Pick<ActiveWorkoutDraft, 'clientSessionId'>,
+  saves: UnansweredDraftSaves | null,
+): boolean {
+  return saves !== null && !saves.copyRead && saves.sessionId === draft.clientSessionId;
+}
+
 /**
  * The revision a refused finish can use instead: the server's, when its live copy of this workout
- * is exactly a save this device sent against the finish's revision and never heard back about, so
- * nothing changed anywhere else. Null otherwise, and the finish waits for review as before.
+ * is exactly a save this device sent against the finish's revision (or, without one, before it
+ * agreed any) and never heard back about, so nothing changed anywhere else. Null otherwise, and the
+ * finish waits for review as before.
  */
 export function ownLostSaveRevision(
   item: FinishedWorkout,
@@ -144,28 +179,33 @@ export function ownLostSaveRevision(
 ): number | null {
   const { active_workout_revision: revision, active_workout_session_id: sessionId } =
     item.pendingSave.payload;
-  if (!mayBeOwnLostSave(item, saves) || revision == null) return null;
-  if (remote.revision <= revision || remote.draft?.clientSessionId !== sessionId) return null;
+  if (!mayBeOwnLostSave(item, saves)) return null;
+  if (remote.revision <= (revision ?? 0) || remote.draft?.clientSessionId !== sessionId)
+    return null;
   return saves!.signatures.includes(draftSignature(remote.draft)) ? remote.revision : null;
 }
 
 function mayBeOwnLostSave(item: FinishedWorkout, saves: UnansweredDraftSaves | null) {
-  const { active_workout_revision: revision, active_workout_session_id: sessionId } =
-    item.pendingSave.payload;
+  const {
+    active_workout_revision: revision,
+    active_workout_session_id: sessionId,
+    active_workout_unanswered: unanswered,
+  } = item.pendingSave.payload;
   return Boolean(
     saves &&
-    revision != null &&
     sessionId &&
     saves.userId === item.pendingSave.userId &&
     saves.sessionId === sessionId &&
-    saves.revision === revision,
+    (revision == null ? unanswered : saves.revision === revision),
   );
 }
 
 /**
  * After a finish was refused as changed elsewhere: when the change was this device's own lost
  * save, stores the finish against the server's revision and returns it, to send again at once.
- * Null when it was a real change elsewhere (or the check couldn't be made).
+ * Null when it was a real change elsewhere. A look at the server that gets no answer says neither,
+ * so it is repeated until one does, or until the finish has left the queue (it is then returned as
+ * it was: nothing is left to review).
  */
 export async function finishAfterOwnLostSave(
   item: FinishedWorkout,
@@ -174,20 +214,31 @@ export async function finishAfterOwnLostSave(
 ): Promise<FinishedWorkout | null> {
   const saves = readUnansweredDraftSaves(storage);
   if (!mayBeOwnLostSave(item, saves)) return null;
-  let remote: SharedWorkoutSnapshot;
-  try {
-    remote = await read();
-  } catch {
-    return null;
+  const key = finishedWorkoutKey(item);
+  for (let failures = 0; ; failures += 1) {
+    let remote: SharedWorkoutSnapshot | null = null;
+    try {
+      remote = await read();
+    } catch (reason) {
+      const status = (reason as { status?: unknown } | null)?.status;
+      if (finishedSaveFailure(typeof status === 'number' ? status : undefined, false) !== 'retry')
+        return null;
+    }
+    if (!readFinishedWorkouts(storage).some((other) => finishedWorkoutKey(other) === key))
+      return item;
+    if (!remote) {
+      await new Promise((resolve) => setTimeout(resolve, finishedSaveRetryDelayMs(failures)));
+      continue;
+    }
+    const revision = ownLostSaveRevision(item, saves, remote);
+    if (revision === null) return null;
+    const rebased: FinishedWorkout = {
+      ...item,
+      pendingSave: {
+        ...item.pendingSave,
+        payload: { ...item.pendingSave.payload, active_workout_revision: revision },
+      },
+    };
+    return addFinishedWorkout(rebased, storage) ? rebased : null;
   }
-  const revision = ownLostSaveRevision(item, saves, remote);
-  if (revision === null) return null;
-  const rebased: FinishedWorkout = {
-    ...item,
-    pendingSave: {
-      ...item.pendingSave,
-      payload: { ...item.pendingSave.payload, active_workout_revision: revision },
-    },
-  };
-  return addFinishedWorkout(rebased, storage) ? rebased : null;
 }

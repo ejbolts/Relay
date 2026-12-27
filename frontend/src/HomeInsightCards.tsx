@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
 import { api, ApiError } from './api';
 import { cardioDistanceGroups } from './cardioTrend';
+import { cardioNotIn } from './cardioWorkout';
 import {
   bodyGoalChip,
   bodyGoalProgress,
@@ -16,6 +17,7 @@ import {
   type MuscleFreshness,
 } from './homeInsights';
 import type { CardioDistanceSettings, ExerciseSpotlightSettings } from './homeLayout';
+import { missingFigures, type MissingRead } from './homePendingReads';
 import { PresenceAvatar } from './PresenceAvatar';
 import { presenceStatus } from './presence';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -74,12 +76,15 @@ const loadCardioOverview = () => api.cardioOverview();
 
 export function BodyGoalCard({
   measurements,
+  missing = null,
   today,
   weightUnit,
   revision,
   onOpenBody,
 }: {
   measurements: BodyMeasurement[];
+  /** Set while the check-ins are still on their way, or could not be loaded. */
+  missing?: MissingRead | null;
   today: string;
   weightUnit: WeightUnit;
   revision?: unknown;
@@ -108,7 +113,9 @@ export function BodyGoalCard({
       ) : !goal ? (
         <p className="pulse-empty-line">Set a body-weight goal on Body to follow it here.</p>
       ) : !progress ? (
-        <p className="pulse-empty-line">Log your weight to see your progress.</p>
+        <p className="pulse-empty-line">
+          {missing ? missingFigures(missing, 'check-ins') : 'Log your weight to see your progress.'}
+        </p>
       ) : (
         <>
           <div className="insight-headline">
@@ -293,7 +300,14 @@ export function ExerciseSpotlightSettingsForm({
 const FULL_FRESHNESS = 10;
 const COMPACT_FRESHNESS = 3;
 
-export function MuscleFreshnessCard({ muscles }: { muscles: MuscleFreshness[] }) {
+export function MuscleFreshnessCard({
+  muscles,
+  missing = null,
+}: {
+  muscles: MuscleFreshness[];
+  /** Set while the sets they come from are still on their way, or could not be loaded. */
+  missing?: MissingRead | null;
+}) {
   const titleId = useId();
   const listId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -303,7 +317,11 @@ export function MuscleFreshnessCard({ muscles }: { muscles: MuscleFreshness[] })
         <h2 id={titleId}>Muscle freshness</h2>
       </header>
       {muscles.length === 0 ? (
-        <p className="pulse-empty-line">Log a workout to see which muscles are fresh.</p>
+        <p className="pulse-empty-line">
+          {missing
+            ? missingFigures(missing, 'sets')
+            : 'Log a workout to see which muscles are fresh.'}
+        </p>
       ) : (
         <>
           {/* Most rested first; collapsed cards show ten muscles, or three at compact width. */}
@@ -351,12 +369,15 @@ export function CardioDistanceCard({
   today,
   weekStartDay,
   revision,
+  workouts = [],
   onOpenCardio,
 }: {
   settings: CardioDistanceSettings;
   today: string;
   weekStartDay: number;
   revision?: unknown;
+  /** Loaded workouts, with the ones this device has not sent yet: their cardio counts at once. */
+  workouts?: TrackedWorkout[];
   onOpenCardio: () => void;
 }) {
   const titleId = useId();
@@ -369,9 +390,11 @@ export function CardioDistanceCard({
   const start = distancePeriodStart(settings.period, today, weekStartDay);
   const groups =
     overview.kind === 'ready'
-      ? cardioDistanceGroups(overview.value.sessions, start, today).filter(
-          (group) => group.distance > 0,
-        )
+      ? cardioDistanceGroups(
+          [...cardioNotIn(overview.value.sessions, workouts), ...overview.value.sessions],
+          start,
+          today,
+        ).filter((group) => group.distance > 0)
       : [];
   const period = distancePeriodName(settings.period, today);
   const longest = Math.max(...groups.map((group) => group.distance), 0.1);
@@ -475,6 +498,7 @@ export function FriendsWeekCard({
   active,
   you,
   workouts,
+  missing = null,
   today,
   weekStartDay,
   revision,
@@ -485,6 +509,8 @@ export function FriendsWeekCard({
   active: boolean;
   you: Pick<User, 'display_name' | 'username' | 'profile_photo_url' | 'profile_border'>;
   workouts: TrackedWorkout[];
+  /** Set while your own workouts are still on their way, or could not be loaded. */
+  missing?: MissingRead | null;
   today: string;
   weekStartDay: number;
   revision?: unknown;
@@ -534,6 +560,8 @@ export function FriendsWeekCard({
         <p className="pulse-empty-line">Share your profile to compare weeks with friends.</p>
       ) : rows.length < 2 ? (
         <p className="pulse-empty-line">Add friends to compare your weeks.</p>
+      ) : missing ? (
+        <p className="pulse-empty-line">{missingFigures(missing, 'workouts')}</p>
       ) : (
         <>
           <p className="week-board-summary insight-compact-only">
@@ -552,11 +580,12 @@ export function FriendsWeekCard({
                   {row.friend ? (
                     <PresenceAvatar
                       user={{ ...row, username: row.display_name }}
+                      size={2}
                       status={presenceStatus(row.friend.presence)}
                     />
                   ) : (
                     <span className="presence-avatar">
-                      <ProfileAvatar className="shared-profile-avatar small" user={you} />
+                      <ProfileAvatar className="shared-profile-avatar small" size={2} user={you} />
                     </span>
                   )}
                   <span className="week-board-name">{row.is_you ? 'You' : row.display_name}</span>

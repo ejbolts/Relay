@@ -21,6 +21,7 @@ import { api } from './api';
 import { SetDragHandle } from './SetDragHandle';
 import { hasUnassignedMachineSets, movementWithMachines } from './setMachines';
 import { WorkoutNavigationArrows, type WorkoutNavigation } from './WorkoutBrowser';
+import { missingFigures, type MissingRead } from './homePendingReads';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { effectiveWorkoutType } from './workoutTypes';
 import {
@@ -51,6 +52,7 @@ import type {
 import { workoutTypeColor } from './dayColors';
 import { BorderLossDialog } from './BorderLossDialog';
 import { hasLoss } from './borderImpact';
+import { WorkoutEditKeptOpen } from './editAwardLoss';
 import { useBorderImpact } from './useBorderImpact';
 import { PopupDialog } from './PopupDialog';
 import { RemoveExerciseDialog } from './RemoveExerciseDialog';
@@ -60,7 +62,11 @@ import { ExerciseIcon } from './ExerciseIcon';
 import { ExercisePicker } from './ExercisePicker';
 import { SupersetPicker } from './SupersetPicker';
 import { WarmupOnlyFinishDialog, type WarmupOnlyMovement } from './WarmupOnlyFinishDialog';
-import { loggedOnlyWarmups, warmupOnlyMovements as warmupOnly } from './workingSetCheck';
+import {
+  countWarmupsAsWorking,
+  loggedOnlyWarmups,
+  warmupOnlyMovements as warmupOnly,
+} from './workingSetCheck';
 import { footerCollapseFinishes, foldedMovementSummary, workingSetsDone } from './movementFold';
 import {
   machineTipEligible,
@@ -113,7 +119,9 @@ import { MachineChooser } from './MachineChooser';
 import { WorkoutTypeSwapDialog } from './WorkoutTypeSwapDialog';
 import { applyWorkoutTypeSwap, workoutTypeChange, type WorkoutTypeOffer } from './workoutTypeSwap';
 import { loadSplitRoutine } from './splitRoutineRequest';
+import { useDetailsMenu } from './menuDismiss';
 import { motionReduced } from './motion';
+import { showWholeMenu } from './menuInView';
 import {
   RPE_OPTIONS,
   SET_KINDS,
@@ -129,7 +137,11 @@ import { markSetAdded } from './setRowEntrance';
 import { selectInputValue } from './selectInputValue';
 import { matchingLastSessionSet } from './lastSessionSet';
 import { readStoredRestTimer, restoreRestTimer, writeStoredRestTimer } from './liveRestTimer';
-import { unusualSetEntryWarning, type SetEntryWarning } from './setEntryConfirmation';
+import {
+  unusualSetEntryWarning,
+  usualExerciseReps,
+  type SetEntryWarning,
+} from './setEntryConfirmation';
 import { Icon } from './Icon';
 import { shortDate, type SessionTemplate } from './trainingSummary';
 import {
@@ -146,7 +158,9 @@ import { exerciseLastDoneDates } from './exerciseLastDone';
 import { typeSessionTemplate } from './routines';
 import { progressionHint, progressionTarget } from './repProgression';
 import { exerciseIconFor } from './exerciseIcons';
+import { usesLiveClock } from './workoutResume';
 import {
+  formatMinutesDuration,
   formatSeconds,
   formatWorkoutTimeRange,
   localDate,
@@ -171,7 +185,7 @@ import type { LiveWorkoutSummary } from './liveWorkoutSummary';
 import { WorkoutTimeEditor } from './lazyScreens';
 import { correctedSessionSeconds, workoutTimeSoFarSeconds } from './workoutTimeCorrection';
 import { useDiscardChangesGuard, type LeaveGuard } from './WorkoutEditGuard';
-import { useUnsavedWorkoutChanges } from './workoutEditChanges';
+import { useTellUnsaved, useUnsavedWorkoutChanges } from './workoutEditChanges';
 import { WeeklySetsShelf, type WeeklySetsUpdate } from './WeeklySetsShelf';
 import { shelfAfterExerciseComplete, shelfAfterSetUpdate } from './weeklySetsUpdate';
 import {
@@ -197,7 +211,10 @@ import {
   type WorkoutFinishCheck,
   type WorkoutFinishState,
 } from './workoutFinish';
+import { finishReward } from './nextReward';
 import { movementAfterSetUpdate, setUpdateEffects } from './workoutSetUpdate';
+import { refillStart, rememberStart, type StartedRows } from './startRefill';
+import { useHeldWhileTyping, useStartRefill } from './useExerciseInHand';
 import { suggestedSetsForPickedExercise, templateDraftMovements } from './workoutStartMovements';
 import { workoutNameForCategory } from './workoutCategory';
 import {
@@ -215,6 +232,7 @@ import {
   isSupersetUpNext,
   nextInSupersetRound,
   supersetGroupName,
+  withTemplateSupersets,
 } from './workoutSupersets';
 import { PrDetailDialog } from './lazyScreens';
 import {
@@ -227,17 +245,19 @@ import {
   prToastLines,
   type PrToastEntry,
 } from './workoutPr';
-import { bodyweightOn, heaviestSetLine } from './relativeStrength';
+import { bodyweightOn, heaviestSetLine, loadKind } from './relativeStrength';
 import './relativeStrength.css';
 import './extraReps.css';
 import { useTrainingBlocks } from './trainingBlocksContext';
 import { loggedSetCount as loggedSetCountRule } from './workoutAutoSave';
+import { finishQuestion, unfinishedSetsLabel, workoutSetCounts } from './workoutSetCounts';
 import { numberOrNull, prettyDate, wholeNumberOrNull } from './appShared';
 import type { PartnerPalette } from './trainTogetherTheme';
 import { type TrainTogetherController } from './useTrainTogether';
 import { TrainTogetherDeck } from './TrainTogetherDeck';
 import { TrainTogetherPaceStrip } from './TrainTogetherPaceStrip';
 import { HistoryWorkoutCard, HistorySetFlow, MovementNotes } from './HistoryWorkoutCard';
+import { useBackLayer } from './overlayBack';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 
 type SetField = 'weight' | 'reps' | ExtraRepField | 'duration' | 'distance' | 'rpe' | 'notes';
@@ -334,6 +354,7 @@ export function WorkoutLogger({
   currentBodyweight,
   measurements = [],
   historicalWorkouts,
+  historyMissing = null,
   historyBaselines = null,
   restTimerEnabled,
   showRestTimes,
@@ -348,6 +369,8 @@ export function WorkoutLogger({
   activeStartedAt,
   onClose,
   workoutEditGuard,
+  unsavedEdit,
+  saveNote,
   onDelete,
   onRestTimerChange,
   onRestDoneChange,
@@ -380,6 +403,8 @@ export function WorkoutLogger({
   measurements?: BodyMeasurement[];
   /** Loaded recent workouts; `historyBaselines` condenses everything older. */
   historicalWorkouts: TrackedWorkout[];
+  /** Set while those workouts are still on their way, or could not be loaded. */
+  historyMissing?: MissingRead | null;
   historyBaselines?: HistoryBaselines | null;
   restTimerEnabled: boolean;
   showRestTimes: boolean;
@@ -392,13 +417,21 @@ export function WorkoutLogger({
   onEditSplit?: () => void;
   onExerciseFavorite: (exerciseId: string, isFavorite: boolean) => Promise<void>;
   onCreateExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
-  onSave: (payload: WorkoutInput) => Promise<void>;
+  /**
+   * `rewardFor` names the next reward for the pop-up after it, or is null when a set is shown as a
+   * PR. It comes from here because it arrives with the logger, so opening Home does not wait for it.
+   */
+  onSave: (payload: WorkoutInput, rewardFor: typeof finishReward | null) => Promise<void>;
   /** Opens the workout screen from wherever the app is. */
   onShow: () => void;
   activeStartedAt: number | null;
   onClose: () => void;
   /** Given to the editor of a saved workout, so Back can ask before discarding its changes. */
   workoutEditGuard?: RefObject<LeaveGuard | null>;
+  /** Kept true while a saved workout's editor holds changes, also while they are being saved. */
+  unsavedEdit?: RefObject<boolean>;
+  /** Said beside Save: what is waiting for this edit. */
+  saveNote?: string;
   onDelete: () => void;
   /** When the rest ends, or null without one, for the countdown on the tab bar. */
   onRestTimerChange?: (endsAt: number | null) => void;
@@ -487,7 +520,7 @@ export function WorkoutLogger({
     const saved = workoutTypes.savedExercises[type.id];
     if (!readOnly && saved?.length && movements.length === 0)
       setMovements(
-        templateMovements(
+        startMovements(
           typeSessionTemplate(type, saved, type.name, workoutDate, weightUnit).exercises,
         ),
       );
@@ -575,6 +608,12 @@ export function WorkoutLogger({
     workoutTimeInputValue(initialWorkout?.start_time ?? null),
   );
   const [endTime, setEndTime] = useState(workoutTimeInputValue(initialWorkout?.end_time ?? null));
+  const [started] = useState<StartedRows>(() => new WeakMap());
+  function startMovements(items: SessionTemplate['exercises']): DraftMovement[] {
+    const drafts = templateMovements(items);
+    rememberStart(started, items, drafts);
+    return drafts;
+  }
   const sourceWorkout = initialWorkout ?? (restoredDraft ? null : resumingWorkout);
   const tips = useTips();
   const recentRemoval = useRef<TipRemoval | null>(null);
@@ -583,7 +622,7 @@ export function WorkoutLogger({
       ? savedWorkoutMovements(sourceWorkout, () => crypto.randomUUID())
       : restoredDraft
         ? restoredDraftMovements
-        : templateMovements(template?.exercises ?? []),
+        : startMovements(template?.exercises ?? []),
   );
   // The exercises as they are now. What is drawn can be a moment older, when another device's
   // edit or a suggestion has just arrived, so a tap works from these.
@@ -597,14 +636,17 @@ export function WorkoutLogger({
   const [typeSwap, setTypeSwap] = useState<WorkoutTypeOffer | null>(null);
   /** Draft rows for planned or last-session exercises, with sets suggested from history. */
   function templateMovements(items: SessionTemplate['exercises']): DraftMovement[] {
-    return templateDraftMovements(items, {
+    const newKey = () => crypto.randomUUID();
+    const drafts = templateDraftMovements(items, {
       workouts: historicalWorkouts,
       historyBaselines,
       date: initialDate,
       weightUnit,
       defaultRest,
-      newKey: () => crypto.randomUUID(),
+      newKey,
     });
+    const archivedIds = new Set(exercises.filter((item) => item.hidden).map((item) => item.id));
+    return withTemplateSupersets(drafts, items, archivedIds, newKey);
   }
   const [pickerOpen, setPickerOpen] = useState(false);
   const movementStackRef = useRef<HTMLDivElement>(null);
@@ -654,6 +696,7 @@ export function WorkoutLogger({
     endTime,
     movements,
   });
+  useTellUnsaved(unsavedChanges, unsavedEdit);
   const discardChangesDialog = useDiscardChangesGuard({
     guard: workoutEditGuard,
     unsaved: unsavedChanges && !saving,
@@ -666,10 +709,18 @@ export function WorkoutLogger({
   const detailsRef = useRef<HTMLElement>(null);
   const detailsBodyId = useId();
   useCollapseAnimation(detailsRef, detailsOpen);
+  // In the editor for a saved workout they start open and are part of the page.
+  useBackLayer(detailsOpen && !initialWorkout, () => setDetailsOpen(false), detailsRef);
   const startedAt = useState(() => restoredDraft?.startedAt ?? activeStartedAt ?? Date.now())[0];
   // Paused time is left out of the live time and the saved duration; the real start is kept.
   const [pause, setPause] = useState<WorkoutPause>(() => draftPause(restoredDraft));
-  const workoutPaused = !initialWorkout && pause.pausedAt !== null;
+  // Logged after its day: the time spent typing it in is not how long it took.
+  const loggedLater =
+    !initialWorkout &&
+    !usesLiveClock({ startedAt, workoutDate, durationOverrideMinutes: null, pause });
+  // Until a time is set nothing runs there: no rest counts down and there is nothing to pause.
+  const timersRun = !loggedLater || durationOverrideMinutes !== null;
+  const workoutPaused = !initialWorkout && timersRun && pause.pausedAt !== null;
   const [timeEditorOpen, setTimeEditorOpen] = useState(false);
   const clientSessionId = useState(() => restoredDraft?.clientSessionId ?? crypto.randomUUID())[0];
   const draftPersistedRef = useRef(Boolean(restoredDraft));
@@ -828,6 +879,7 @@ export function WorkoutLogger({
           supersetKey: movement.supersetKey,
           isComplete: movement.isComplete,
           ...(movement.repRange && { repRange: movement.repRange }),
+          ...(movement.cardioMetrics && { cardioMetrics: movement.cardioMetrics }),
           sets: movement.sets,
         })),
       };
@@ -1096,6 +1148,12 @@ export function WorkoutLogger({
     [historicalWorkouts, historyBaselines, initialWorkout?.id, resumedWorkoutId],
   );
 
+  // A start on a slow connection fills its rows from an older saved copy of the history. When the
+  // newer history arrives, the rows nobody has changed follow it, like the line above them.
+  const holdExercise = useStartRefill(historicalWorkouts, historyBaselines, (inHand) =>
+    setMovements((current) => refillStart(current, started, templateMovements, inHand)),
+  );
+
   /** Suggestions from the chosen machine's last session, else the exercise's last session. */
   function suggestedSetsForExercise(exercise: Exercise, machineId?: string): DraftSet[] {
     return suggestedSetsForPickedExercise(
@@ -1303,7 +1361,7 @@ export function WorkoutLogger({
   }
 
   function startRestTimer(seconds: number) {
-    if (!restTimerEnabled) return;
+    if (!restTimerEnabled || !timersRun) return;
     const timer = {
       id: crypto.randomUUID(),
       endsAt: Date.now() + seconds * 1000,
@@ -1407,9 +1465,9 @@ export function WorkoutLogger({
   }
 
   useEffect(() => {
-    if (restTimerEnabled) return;
+    if (restTimerEnabled && timersRun) return;
     cancelRestTimer();
-  }, [restTimerEnabled, cancelRestTimer]);
+  }, [restTimerEnabled, timersRun, cancelRestTimer]);
 
   // A closed workout leaves no rest countdown on the tab bar.
   useEffect(() => () => onRestTimerChange?.(null), [onRestTimerChange]);
@@ -1544,19 +1602,11 @@ export function WorkoutLogger({
     sets: movement.sets,
   }));
 
-  const tickedSetCount = movements.reduce(
-    (total, movement) => total + movement.sets.filter((item) => item.completed).length,
-    0,
-  );
-  // Rows left empty are not sets; only entered ones left unticked need a decision at Finish.
-  const untickedSetCount = movements.reduce(
-    (total, movement) =>
-      total +
-      movement.sets.filter(
-        (item) => !item.completed && hasRecordedPerformance(movement.exercise.kind, item),
-      ).length,
-    0,
-  );
+  const setCounts = workoutSetCounts(movements);
+  // Only entered sets left unticked need a decision at Finish.
+  const untickedSetCount =
+    setCounts.working.unticked + setCounts.warmups.unticked + setCounts.cardio.unticked;
+  const finishSummary = finishQuestion(setCounts);
 
   function toggleSet(movement: DraftMovement, item: DraftSet) {
     updateSet(movement.key, item.key, { completed: !item.completed });
@@ -1689,19 +1739,42 @@ export function WorkoutLogger({
       setError(check.message);
       return false;
     }
+    const opener = document.activeElement;
     savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
       cancelRestTimer();
-      await onSave({ ...sharedFields, ...finishedWorkoutInput(check) });
+      await onSave(
+        { ...sharedFields, ...finishedWorkoutInput(check) },
+        [...prBadges.values()].some((badges) => badges.size > 0) ? null : finishReward,
+      );
       return true;
     } catch (saveError) {
       savingRef.current = false;
+      if (saveError instanceof WorkoutEditKeptOpen) {
+        // Save was off while the question was up, so focus could not go back to it by itself.
+        flushSync(() => setSaving(false));
+        if (opener instanceof HTMLButtonElement) opener.focus({ preventScroll: true });
+        return false;
+      }
       setError(saveError instanceof Error ? saveError.message : 'Could not save the workout.');
       setSaving(false);
       return false;
     }
+  }
+
+  const finishWorkoutRef = useRef(finishWorkout);
+  finishWorkoutRef.current = finishWorkout;
+
+  /** Turns the warm-ups named in the finish reminder into working sets, then finishes. */
+  function finishAsWorkingSets() {
+    // Rendered first, so the save, and the draft kept if it fails, hold the working sets.
+    flushSync(() => {
+      setWarmupReviewOpen(false);
+      setMovements(countWarmupsAsWorking);
+    });
+    void finishWorkoutRef.current();
   }
 
   /** The workout a ready check saves, without the shared-draft fields added when finishing. */
@@ -1780,13 +1853,10 @@ export function WorkoutLogger({
     const duration = workoutDurationMinutes(nextStart, nextEnd);
     if (duration !== null) setEditedDurationMinutes(duration);
   };
-  const completedSets = movements.flatMap((movement) =>
-    movement.sets.filter((item) => item.completed),
-  );
-  const completedReps = completedSets.reduce((total, item) => total + (item.reps ?? 0), 0);
+  const loggedLaterMinutes = durationOverrideMinutes ?? (previousDurationMinutes || null);
   const liveClock = useMemo<LiveWorkoutClock | undefined>(
     () =>
-      initialWorkout
+      initialWorkout || loggedLater
         ? undefined
         : {
             startedAt,
@@ -1794,7 +1864,14 @@ export function WorkoutLogger({
             previousDurationMinutes,
             durationOverrideMinutes,
           },
-    [initialWorkout, startedAt, pause, previousDurationMinutes, durationOverrideMinutes],
+    [
+      initialWorkout,
+      loggedLater,
+      startedAt,
+      pause,
+      previousDurationMinutes,
+      durationOverrideMinutes,
+    ],
   );
   const priorHistoricalWorkouts = useMemo(
     () => historicalWorkouts.filter((workout) => workout.workout_date <= workoutDate),
@@ -1819,7 +1896,7 @@ export function WorkoutLogger({
     if (initialWorkout) return;
     onLiveSummaryChange({
       name: liveIdentity.name,
-      loggedSets: completedSets.length,
+      loggedSets: setCounts.working.ticked,
       previousDurationMinutes,
       durationOverrideMinutes,
       paused: workoutPaused,
@@ -1828,7 +1905,7 @@ export function WorkoutLogger({
     initialWorkout,
     onLiveSummaryChange,
     liveIdentity.name,
-    completedSets.length,
+    setCounts.working.ticked,
     previousDurationMinutes,
     durationOverrideMinutes,
     workoutPaused,
@@ -1982,8 +2059,14 @@ export function WorkoutLogger({
         <LiveWorkoutHeader
           name={liveIdentity.name}
           dateLabel={workoutDate < localDate() ? shortDate(workoutDate) : null}
+          durationLabel={
+            loggedLater && loggedLaterMinutes !== null
+              ? formatMinutesDuration(loggedLaterMinutes)
+              : undefined
+          }
           liveClock={liveClock}
-          loggedSets={completedSets.length}
+          loggedSets={setCounts.working.ticked}
+          loggedCardio={setCounts.cardio.ticked}
           paused={workoutPaused}
           menuButtonRef={deleteButtonRef}
           onMinimise={onClose}
@@ -2000,7 +2083,7 @@ export function WorkoutLogger({
           onChooseType={readOnly ? undefined : chooseWorkoutType}
           onEditSplit={onEditSplit}
           splitLabel={recommendation?.split_name ? 'Edit split' : 'Set up split'}
-          onTogglePause={toggleWorkoutPause}
+          onTogglePause={timersRun ? toggleWorkoutPause : undefined}
           onDiscard={() => setDeleteConfirmationOpen(true)}
           discardLabel={resumedWorkoutId ? 'Discard session' : 'Discard workout'}
           saving={saving}
@@ -2275,6 +2358,8 @@ export function WorkoutLogger({
                 <strong>
                   {liveClock ? (
                     <LiveWorkoutDuration clock={liveClock} />
+                  ) : loggedLater ? (
+                    formatMinutesDuration(loggedLaterMinutes)
                   ) : (
                     formatSeconds(editedDurationMinutes * 60)
                   )}
@@ -2288,11 +2373,11 @@ export function WorkoutLogger({
               )}
               <span>
                 <small>Sets</small>
-                <strong>{completedSets.length}</strong>
+                <strong>{setCounts.working.ticked}</strong>
               </span>
               <span>
                 <small>Reps</small>
-                <strong>{completedReps}</strong>
+                <strong>{setCounts.reps}</strong>
               </span>
             </div>
             <label className="workout-notes">
@@ -2348,7 +2433,8 @@ export function WorkoutLogger({
                 movement.exercise.id,
                 initialWorkout?.id ?? resumedWorkoutId ?? undefined,
                 Number.POSITIVE_INFINITY,
-                olderHistory?.get(movement.exercise.id)?.latest ?? null,
+                olderHistory?.get(movement.exercise.id)?.latest,
+                olderHistory?.get(movement.exercise.id)?.latest_working,
               )}
               onExerciseHistory={() => onExerciseHistory(movement.exercise.id)}
               onNotesChange={
@@ -2367,6 +2453,7 @@ export function WorkoutLogger({
               onAddSet={() => addSet(movement)}
               onInsertSet={(position) => addSet(movement, position)}
               onSwitch={() => setSwapSheetMovementKey(movement.key)}
+              historyMissing={historyMissing}
               machineTipEligible={machineTipEligible(movement.exercise, historicalWorkouts)}
               onRemove={() =>
                 movement.sets.some((item) => item.completed)
@@ -2379,6 +2466,7 @@ export function WorkoutLogger({
               onDeleteSet={(index) => deleteSet(movement, index)}
               onRemoveRestTime={(item) => removeRestTime(movement, item)}
               onSuperset={() => openSupersetPicker(movement.key)}
+              onHold={(held) => holdExercise(movement.key, held)}
               onMachinePhotos={(machinePhotoIds, machineSettings, chosen) =>
                 setMovements((current) =>
                   current.map((item) =>
@@ -2496,9 +2584,15 @@ export function WorkoutLogger({
           >
             ＋ Add exercise
           </button>
+          {saveNote && (
+            <p className="workout-save-note" id="workout-save-note">
+              {saveNote}
+            </p>
+          )}
           {initialWorkout ? (
             <button
               className="primary-action finish-workout-bottom"
+              aria-describedby={saveNote ? 'workout-save-note' : undefined}
               disabled={saving}
               onClick={() => void finishWorkout()}
             >
@@ -2522,9 +2616,10 @@ export function WorkoutLogger({
       {inForeground && inactivePromptOpen && !initialWorkout && !deleteConfirmationOpen && (
         <InactiveWorkoutDialog
           name={liveIdentity.name}
+          dateLabel={loggedLater ? shortDate(workoutDate) : undefined}
           startedAt={startedAt}
           endedAt={inactiveEndAt()}
-          loggedSets={loggedSetCount}
+          logged={unfinishedSetsLabel(setCounts)}
           resuming={Boolean(resumedWorkoutId)}
           saving={saving}
           onSave={() => {
@@ -2608,25 +2703,37 @@ export function WorkoutLogger({
       {inForeground && warmupReviewOpen && warmupOnlyMovements.length > 0 && (
         <WarmupOnlyFinishDialog
           movements={warmupOnlyMovements}
+          untickedSets={untickedSetCount}
           weightUnit={weightUnit}
           saving={saving}
           onKeepWorkingOut={() => setWarmupReviewOpen(false)}
-          onFinishAnyway={() => {
+          onFinishAsWarmups={() => {
             setWarmupReviewOpen(false);
             void finishWorkout();
           }}
+          onFinishAsWorkingSets={finishAsWorkingSets}
         />
       )}
 
       {inForeground && timeEditorOpen && (
         <WorkoutTimeEditor
-          elapsedSeconds={workoutTimeSoFarSeconds(
-            activeElapsedSeconds(startedAt, pause),
-            previousDurationMinutes,
-          )}
+          title={loggedLater ? 'Workout time' : undefined}
+          elapsedSeconds={
+            loggedLater
+              ? (loggedLaterMinutes ?? 0) * 60
+              : workoutTimeSoFarSeconds(
+                  activeElapsedSeconds(startedAt, pause),
+                  previousDurationMinutes,
+                )
+          }
           savedMinutes={previousDurationMinutes}
           onClose={() => setTimeEditorOpen(false)}
           onSave={(seconds) => {
+            if (loggedLater) {
+              setDurationOverrideMinutes(Math.round(seconds / 60) || null);
+              setTimeEditorOpen(false);
+              return;
+            }
             // A corrected clock replaces a fixed total kept from an earlier finish attempt. It is
             // the whole workout's time: a resumed workout's saved minutes are already in it.
             setDurationOverrideMinutes(null);
@@ -2676,11 +2783,12 @@ export function WorkoutLogger({
               {finishBlocker}
             </p>
           ) : (
-            <p className="workout-finish-summary">
-              <strong>
-                {tickedSetCount} of {tickedSetCount + untickedSetCount} sets ticked
-              </strong>
-            </p>
+            <>
+              <p className="workout-finish-summary">
+                <strong>{finishSummary.headline}</strong>
+              </p>
+              <p>{finishSummary.note}</p>
+            </>
           )}
         </PopupDialog>
       )}
@@ -2890,6 +2998,7 @@ function MovementCard({
   showRestTimes,
   number,
   history: exerciseHistory,
+  historyMissing,
   onExerciseHistory,
   onNotesChange,
   onExerciseComplete,
@@ -2908,6 +3017,7 @@ function MovementCard({
   onShowPr,
   supersetLabel,
   supersetUpNext = false,
+  onHold,
   onReorder,
   canReorder,
   onMoveSet,
@@ -2923,6 +3033,7 @@ function MovementCard({
   showRestTimes: boolean;
   number: number;
   history: ExerciseHistoryEntry[];
+  historyMissing: MissingRead | null;
   onExerciseHistory: () => void;
   /** Saves the exercise's note for this workout; absent while read-only. */
   onNotesChange?: (notes: string) => void;
@@ -2947,6 +3058,8 @@ function MovementCard({
   supersetLabel: string | null;
   /** The next exercise to do in its superset or tri-set round. */
   supersetUpNext?: boolean;
+  /** A field of this exercise took the focus, or the focus left the exercise. */
+  onHold: (held: boolean) => void;
   onReorder: () => void;
   canReorder: boolean;
   onMoveSet: (fromIndex: number, toIndex: number) => void;
@@ -2992,10 +3105,19 @@ function MovementCard({
   const duplicateMachines = hasLikelyDuplicateMachines(
     savedMachinePhotos.map((photo) => photo.caption),
   );
+  const [pendingSetCompletion, setPendingSetCompletion] = useState<{
+    item: DraftSet;
+    warning: SetEntryWarning;
+  } | null>(null);
+  const { value: heldHistory, focus: holdWhileTyping } = useHeldWhileTyping(
+    exerciseHistory,
+    onHold,
+    pendingSetCompletion !== null,
+  );
   // With a machine pinned, its own sessions supply the last date, history and rests.
   const history = useMemo(
-    () => movementHistory(exerciseHistory, pinnedMachinePhotoId, savedMachineAliases),
-    [exerciseHistory, pinnedMachinePhotoId, savedMachineAliases],
+    () => movementHistory(heldHistory, pinnedMachinePhotoId, savedMachineAliases),
+    [heldHistory, pinnedMachinePhotoId, savedMachineAliases],
   );
   const lastSessionSets = useMemo(() => lastWorkingSessionSets(history), [history]);
   const machineSettingsUnloaded = movement.machineSettings === undefined;
@@ -3024,10 +3146,6 @@ function MovementCard({
   const [typeMenuSetKey, setTypeMenuSetKey] = useState<string | null>(null);
   const [draggingSetKey, setDraggingSetKey] = useState<string | null>(null);
   const [dragTargetSetKey, setDragTargetSetKey] = useState<string | null>(null);
-  const [pendingSetCompletion, setPendingSetCompletion] = useState<{
-    item: DraftSet;
-    warning: SetEntryWarning;
-  } | null>(null);
   // A set whose tick was pressed before anything was entered; cleared once it has a value.
   const [emptySetKey, setEmptySetKey] = useState<string | null>(null);
   const barType = cardio ? null : barTypeForExercise(movement.exercise);
@@ -3044,7 +3162,9 @@ function MovementCard({
   const names = setNames(movement.sets);
   // The bodyweight ratio is said once per exercise, under its sets. Its line is there from the start,
   // so ticking never moves a row, here or in the next exercise.
-  const heaviestLine = cardio ? null : heaviestSetLine(movement.sets, bodyweight, weightUnit);
+  const heaviestLine = cardio
+    ? null
+    : heaviestSetLine(movement.sets, bodyweight, weightUnit, loadKind(movement.exercise));
 
   useEffect(() => {
     if (!movement.isComplete) setExpanded(true);
@@ -3082,6 +3202,7 @@ function MovementCard({
       if (event.key === 'Escape') closeMenus();
     };
 
+    showWholeMenu(setGridRef.current?.querySelector('.set-type-menu'));
     document.addEventListener('pointerdown', closeOutside);
     document.addEventListener('keydown', closeOnEscape);
     return () => {
@@ -3089,6 +3210,8 @@ function MovementCard({
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [typeMenuSetKey]);
+  useBackLayer(typeMenuSetKey !== null, () => setTypeMenuSetKey(null), setGridRef);
+  useDetailsMenu(movementMenuRef);
 
   function closeMovementMenu() {
     if (movementMenuRef.current) movementMenuRef.current.open = false;
@@ -3196,7 +3319,13 @@ function MovementCard({
       otherSets.find((candidate) => candidate.weight_kg !== null)?.weight_kg ??
       null;
     const warning = unusualSetEntryWarning(
-      { reps: item.reps, weightKg: item.weight_kg, referenceWeightKg, skipHighRepWarning },
+      {
+        reps: item.reps,
+        weightKg: item.weight_kg,
+        referenceWeightKg,
+        skipHighRepWarning,
+        usualReps: usualExerciseReps(movement.sets, exerciseHistory),
+      },
       weightUnit,
     );
     if (warning) {
@@ -3328,7 +3457,11 @@ function MovementCard({
           {setNumbers[index]}
         </button>
         {menuOpen && (
-          <span className="set-type-menu" role="menu" aria-label={`Type for ${names[index]}`}>
+          <span
+            className="app-menu set-type-menu"
+            role="menu"
+            aria-label={`Type for ${names[index]}`}
+          >
             {SET_KINDS.map((option) => (
               <button
                 key={option.kind}
@@ -3720,6 +3853,7 @@ function MovementCard({
 
   return (
     <article
+      {...holdWhileTyping}
       ref={cardRef}
       className={`movement-card panel ${expanded ? '' : 'is-collapsed'} ${supersetLabel ? 'superset-card' : ''}`}
       data-flip-key={movement.key}
@@ -3803,7 +3937,7 @@ function MovementCard({
           </button>
           <details className="movement-overflow" ref={movementMenuRef}>
             <summary aria-label={`Actions for ${movement.exercise.name}`}>⋮</summary>
-            <div className="movement-overflow-menu">
+            <div className="app-menu movement-overflow-menu">
               <button
                 type="button"
                 onClick={() => {
@@ -3899,7 +4033,7 @@ function MovementCard({
               </button>
               <button
                 type="button"
-                className="movement-menu-danger"
+                className="is-danger"
                 onClick={() => {
                   // The question that may follow gives focus back to the menu's button.
                   movementMenuRef.current?.querySelector('summary')?.focus({ preventScroll: true });
@@ -3908,7 +4042,7 @@ function MovementCard({
                 }}
               >
                 <span aria-hidden="true">
-                  <i className="trash-can-icon" />
+                  <Icon name="trash" />
                 </span>
                 Remove exercise
               </button>
@@ -3949,7 +4083,7 @@ function MovementCard({
         <p className="movement-rep-target">
           {progressionHint(
             movement.repRange,
-            progressionTarget(movement.repRange, lastSessionSets, weightUnit),
+            progressionTarget(movement.repRange, lastSessionSets, weightUnit, movement.exercise),
             weightUnit,
           )}
         </p>
@@ -3977,6 +4111,7 @@ function MovementCard({
                     activity={movement.exercise.name}
                     sets={entry.sets}
                     personalRecords={[]}
+                    loadKind={loadKind(movement.exercise)}
                   />
                 )}
                 {entry.sets
@@ -3990,7 +4125,11 @@ function MovementCard({
               </article>
             ))
           ) : (
-            <p className="movement-history-empty">No previous entries for this exercise yet.</p>
+            <p className="movement-history-empty">
+              {historyMissing
+                ? missingFigures(historyMissing, 'previous entries')
+                : 'No previous entries for this exercise yet.'}
+            </p>
           )}
         </section>
       )}

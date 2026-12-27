@@ -1755,6 +1755,10 @@ test('celebrations group tiers and acknowledge all the awards shown', async () =
   expect(apiSend).toHaveBeenCalledWith('/api/profile/unlocks/seen', 'POST', {
     borders: ['first-steps', 'regular'],
     badges: [],
+    unlocks: [
+      { kind: 'border', key: 'first-steps', unlocked_on: firstBorder.unlocked_on },
+      { kind: 'border', key: 'regular', unlocked_on: firstBorder.unlocked_on },
+    ],
   });
   await fireEvent.press(screen.getByText('Done'));
   expect(screen.queryByText('Regular')).toBeNull();

@@ -42,9 +42,6 @@
   font-size: 1rem;
   outline: none;
 }
-.exercise-swap-search input::placeholder {
-  color: var(--p-muted);
-}
 .exercise-swap-filters {
   display: flex;
   gap: 0.375rem;

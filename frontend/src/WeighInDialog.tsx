@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { PopupDialog } from './PopupDialog';
 import { useWeightUnit } from './trainingPreferencesContext';
 import type { BodyMeasurement } from './types';
@@ -7,6 +7,7 @@ import { WeightInput } from './WeightInput';
 import { weightInputValue } from './weightUnits';
 import type { BodyCheckInPayload } from './bodyCheckInUndo';
 import { IMPORTED_BODYWEIGHT_NOTE, weighInDraft, weighInPayload } from './bodyCheckInForm';
+import { useWeighInQuestion } from './useWeighInQuestion';
 
 export { IMPORTED_BODYWEIGHT_NOTE };
 export type WeighInPayload = BodyCheckInPayload;
@@ -31,6 +32,8 @@ export function WeighInDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const formId = useId();
+  const weightField = useRef<HTMLInputElement>(null);
+  const weighInQuestion = useWeighInQuestion(measurements);
   const existing = entryOn(date);
 
   function chooseDate(next: string) {
@@ -40,16 +43,18 @@ export function WeighInDialog({
     setDate(next);
   }
 
-  async function submit() {
+  function submit() {
     const checked = weighInPayload(date, draft, weightUnit);
-    if (checked.error !== null) {
-      setError(checked.error);
-      return;
-    }
+    setError(checked.error);
+    if (checked.error !== null) return;
+    const { payload } = checked;
+    weighInQuestion.askThenSave(payload, weightField, () => void save(payload));
+  }
+
+  async function save(payload: WeighInPayload) {
     setSaving(true);
-    setError(null);
     try {
-      await onSave(checked.payload);
+      await onSave(payload);
       onClose();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save this measurement.');
@@ -79,7 +84,7 @@ export function WeighInDialog({
         className="body-entry-form"
         onSubmit={(event) => {
           event.preventDefault();
-          void submit();
+          submit();
         }}
       >
         <div className="body-entry-fields">
@@ -90,6 +95,7 @@ export function WeighInDialog({
           <label>
             Weight ({weightUnit})
             <WeightInput
+              ref={weightField}
               autoFocus
               weightKg={draft.weight}
               onWeightChange={(weight) => setDraft((current) => ({ ...current, weight }))}
@@ -120,6 +126,7 @@ export function WeighInDialog({
         />
         {error && <p className="inline-error">{error}</p>}
       </form>
+      {weighInQuestion.dialog}
     </PopupDialog>
   );
 }

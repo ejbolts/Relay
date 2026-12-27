@@ -77,6 +77,20 @@ export function blockFinished(block: TrainingBlock, today: string) {
   return !!block.planned_end_date && today > block.planned_end_date;
 }
 
+/**
+ * Whether most of the week starting on `weekStart` was planned as a deload. A block runs on until
+ * the next one starts, so a deload's days only count up to its planned end; one without a planned
+ * end could be any length and never counts.
+ */
+export function deloadWeek(blocks: TrainingBlock[], weekStart: string): boolean {
+  const days = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
+  const planned = days.filter((day) => {
+    const block = blockOn(blocks, day);
+    return !!block?.deload && !!block.planned_end_date && !blockFinished(block, day);
+  });
+  return planned.length > days.length / 2;
+}
+
 /** How a block's total compares with the previous block, for the summary tiles. */
 export function blockChange(current: number, previous: number | undefined, percent = false) {
   if (previous === undefined) return null;
