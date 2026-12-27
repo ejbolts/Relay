@@ -15,7 +15,9 @@ export function TrainingBlocksProvider({ children }: { children: ReactNode }) {
   const known = useRef(false);
   const retry = useCallback(() => {
     const request = ++generation.current;
-    setLoading(true);
+    // Once known, the blocks stay on screen while they are read again. Going back to "loading"
+    // took Home's "Start a block" card away for a moment after every refresh.
+    if (!known.current) setLoading(true);
     void api.trainingBlocks
       .get()
       .then((next) => {
