@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
+import { OutlineRipple } from './OutlineRipple';
 import { restOvertimeLabel, type RestNextSet } from './restComplete';
 import { restTimerProgress } from './restProgress';
 import { useRestSecondsShown } from './restTimer';
@@ -267,12 +268,18 @@ export function WorkoutTimerDock({
   );
 }
 
-/** The bell icon, ringing in short bursts (still when motion is reduced). */
+/**
+ * The bell icon, ringing in short bursts, and a pulse from the edge of the button that holds it
+ * (both still when motion is reduced).
+ */
 export function RingingBell() {
   return (
-    <span className="ringing-bell" aria-hidden="true">
-      <Icon name="bell" />
-    </span>
+    <>
+      <OutlineRipple />
+      <span className="ringing-bell" aria-hidden="true">
+        <Icon name="bell" />
+      </span>
+    </>
   );
 }
 
