@@ -514,6 +514,10 @@ describe('limited editions', () => {
     expect(borderTimeLabel(border({ key: 'regular', name: 'Regular' }))).toBeNull();
     expect(borderTimeBadge({ ...christmas, status: 'active', days_left: 12 })).toBe('12d');
     expect(borderTimeBadge(christmas)).toBe('Soon');
+    // Earned, it stays: nothing is running out.
+    const earned = { ...christmas, status: 'active' as const, days_left: 9, unlocked: true };
+    expect(borderTimeLabel(earned)).toBeNull();
+    expect(borderTimeBadge(earned)).toBeNull();
   });
 
   it('badges a coming event and shows its countdown in the preview', async () => {

@@ -6,6 +6,7 @@ import { Icon } from './Icon';
 import { motionReduced } from './motion';
 import { afterHeightGlide, useHeightAnimation } from './motionHooks';
 import { ProfileAvatar } from './ProfileAvatar';
+import { focusIfLost } from './dialogFocus';
 import { PopupDialog } from './PopupDialog';
 import { ShowMoreButton } from './ShowMoreButton';
 import type { CommentPage, WorkoutComment, WorkoutReactionKind, WorkoutReactions } from './types';
@@ -250,6 +251,8 @@ export function WorkoutComments({
       </button>
     );
   }
+  /** Send turns off with an empty field, so focus goes back there, ready for the next comment. */
+  const focusField = () => void requestAnimationFrame(() => focusIfLost(input.current));
   /** Keeps the comment being written to send later; false if this device couldn't store it. */
   function keepToSend(tried: boolean, writtenAt = Date.now()) {
     const storage = commentStorage();
@@ -509,7 +512,7 @@ export function WorkoutComments({
           event.preventDefault();
           if (!canSendComment(body)) return;
           // Offline, a new comment or reply waits on this device and sends once Relay answers.
-          if (!editing && navigator.onLine === false && keepToSend(false)) return;
+          if (!editing && navigator.onLine === false && keepToSend(false)) return focusField();
           // A send can hang while the phone sleeps: a posted copy is dated from when it was sent.
           const sentAt = Date.now();
           void run(async () => {
@@ -525,7 +528,7 @@ export function WorkoutComments({
             setReply(null);
             setEditing(null);
             await refresh();
-          });
+          }).then(focusField);
         }}
       >
         <textarea

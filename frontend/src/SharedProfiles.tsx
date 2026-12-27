@@ -79,6 +79,7 @@ import {
   type InviteResult,
   type SharedHistoryTab as HistoryTab,
 } from './sharedProfileDisplay';
+import { focusIfLost } from './dialogFocus';
 import { byLiveActivity, useNow } from './presence';
 import { dayMonth } from './trainingSummary';
 import { useGoalRemoval } from './useGoalRemoval';
@@ -293,6 +294,8 @@ function ProfileFriendControl({
       setError(authErrorMessage(reason));
     } finally {
       setBusy(false);
+      // Accept, Decline and Add friend go once answered; the button beside them stays.
+      window.requestAnimationFrame(() => focusIfLost(trigger.current));
     }
   }
 
@@ -825,6 +828,7 @@ export function FindPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [searchVersion, setSearchVersion] = useState(0);
+  const panel = useRef<HTMLElement>(null);
   const now = useNow(connections?.friends.some((friend) => friend.presence) ?? false);
 
   function blockedGroup(blocked: SharingConnection[]) {
@@ -865,6 +869,8 @@ export function FindPanel({
     } catch (reason) {
       setActionError(authErrorMessage(reason));
     } finally {
+      // The person's row goes once the list is read again, and the button just used with it.
+      focusIfLost(panel.current);
       setBusyId(null);
     }
   }
@@ -902,8 +908,10 @@ export function FindPanel({
   ];
   return (
     <section
+      ref={panel}
       className="settings-panel panel sharing-connections find-panel"
       aria-label="Find friends"
+      tabIndex={-1}
     >
       {actionError && (
         <p className="inline-error" role="alert">

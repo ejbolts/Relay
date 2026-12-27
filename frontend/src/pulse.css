@@ -688,6 +688,10 @@ button.pulse-card:hover {
   font-size: 0.8125rem;
 }
 
+.next-session-meta.is-pending {
+  visibility: hidden;
+}
+
 /* One exercise per row, so its name stays whole beside last time's top set. */
 .next-session-exercises {
   display: grid;

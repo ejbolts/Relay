@@ -22,6 +22,15 @@ export function warmupOnlyMovements<
 }
 
 /**
+ * That reminder's title. "No working sets" is only said of a workout that really has none. The
+ * word joiner keeps "warm-ups" from breaking at its hyphen on a narrow phone.
+ */
+export function warmupReminderTitle(exercises: number, workingSets: number): string {
+  if (!workingSets) return 'No working sets';
+  return `Only warm-\u2060ups in ${exercises} ${exercises === 1 ? 'exercise' : 'exercises'}`;
+}
+
+/**
  * That reminder's "Finish as working sets": the logged warm-ups of those exercises as working sets.
  * Sets that aren't ticked, and every other exercise, stay as they are.
  */
@@ -48,6 +57,10 @@ export function untickedSetsNote(count: number): string | null {
     ? "1 set isn't ticked and won't count."
     : `${count} sets aren't ticked and won't count.`;
 }
+
+/** The line for them when a workout left running is saved, which ticks what was filled in. */
+export const savedUntickedNote = (count: number) =>
+  `Save also ticks ${count} ${count === 1 ? 'set' : 'sets'} you filled in.`;
 
 /** A logged warm-up in that reminder: "60 kg × 10", "10 reps", "60 kg", or "Set 2". */
 export function warmupSetLabel(

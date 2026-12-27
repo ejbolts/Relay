@@ -69,6 +69,7 @@ from .training_metrics import (
     preferred_weight_unit,
     start_of_week,
 )
+from .training_time import is_cardio_only_workout
 
 Rarity = Literal["common", "rare", "epic", "legendary", "mythic"]
 Status = Literal["active", "upcoming", "ended"]
@@ -77,6 +78,10 @@ Status = Literal["active", "upcoming", "ended"]
 EARLY_FROM, EARLY_UNTIL, LATE_FROM = time(4), time(7), time(21)
 # The seasons family counts months with at least this many training days.
 DAYS_IN_A_TRAINED_MONTH = 4
+# Said of "Log 50 workouts" where a cardio-only session is one of them, so the count does not seem
+# to contradict the number of "Workouts" beside it. The progress says "48 / 50 incl. cardio", which
+# fits on one line of a phone and doesn't read as a sum of workouts and cardio sessions.
+INCL_CARDIO, CARDIO_INCLUDED = "incl. cardio", ", cardio included"
 # The Specialist counts workouts of at least this many exercises ("three or more").
 SPECIALIST_EXERCISES = 3
 # Old Rival counts a PR that beats a best this many days old.
@@ -1018,6 +1023,9 @@ class BorderHistory:
     # Every non-sample workout's (day, duration_minutes, id) with logged time, imported and
     # backdated ones included: what counts towards training_hours.
     workout_durations: list[tuple[date, int, str]] = field(default_factory=list)
+    # Whether a counted workout holds nothing but cardio. "Log 50 workouts" counts it, while every
+    # number called "Workouts" leaves it to the cardio count.
+    counts_cardio_only: bool = False
 
     # Stats already worked out, by day: one request can read the same day more than once.
     _stats: dict[date, Stats] = field(default_factory=dict, repr=False)
@@ -1205,6 +1213,21 @@ def load_border_history(
             for day in old_rival_days(movement_rows, former_strength, skipped_workouts)
             if day not in rival_days
         ]
+    cardio_only = set(
+        db.scalars(
+            select(TrainingWorkout.id).where(
+                TrainingWorkout.user_id == user.id,
+                TrainingWorkout.is_sample.is_(False),
+                TrainingWorkout.workout_date <= today,
+                is_cardio_only_workout(),
+            )
+        )
+    )
+    counted_workouts = [
+        (row.workout_date, row.created_at, row.id)
+        for row in workout_rows
+        if row.id not in skipped_workouts
+    ]
     return BorderHistory(
         week_of,
         workouts,
@@ -1233,15 +1256,12 @@ def load_border_history(
         lifting.set_body_weights,
         lifting.region_days,
         five_k_times(efforts),
-        [
-            (row.workout_date, row.created_at, row.id)
-            for row in workout_rows
-            if row.id not in skipped_workouts
-        ],
+        counted_workouts,
         efforts,
         [(day, wid) for day, wid in pr_sources if wid not in skipped_workouts],
         lifting.lifts,
         workout_durations,
+        any(workout_id in cardio_only for *_, workout_id in counted_workouts),
     )
 
 
@@ -1922,6 +1942,20 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
     return read
 
 
+def says_cardio_counts(border: Border, history: BorderHistory) -> bool:
+    """Whether this border's count takes in cardio that no number called "Workouts" does."""
+    return border.metric == "workouts" and history.counts_cardio_only
+
+
+def _say_cardio_counts(read: BorderRead) -> None:
+    """Said once, where the number is: beside the progress, or in the challenge once it is earned,
+    as the unlock pop-up shows it."""
+    if read.unlocked:
+        read.requirement += CARDIO_INCLUDED
+    elif read.progress:
+        read.progress.unit = INCL_CARDIO
+
+
 def border_attempt(
     border: Border, history: BorderHistory, today: date, unit: str
 ) -> BorderAttempt | None:
@@ -2115,6 +2149,8 @@ def borders_for(
             )
         elif not read.unlocked:
             read.attempt = border_attempt(border, history, today, unit)
+        if says_cardio_counts(border, history):
+            _say_cardio_counts(read)
         if border.window is None:
             permanent.append(read)
         elif read.status == "ended":

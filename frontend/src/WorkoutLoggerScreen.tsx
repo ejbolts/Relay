@@ -55,6 +55,7 @@ import { BorderLossDialog } from './BorderLossDialog';
 import { hasLoss } from './borderImpact';
 import { WorkoutEditKeptOpen } from './editAwardLoss';
 import { useBorderImpact } from './useBorderImpact';
+import { focusIfLost } from './dialogFocus';
 import { PopupDialog } from './PopupDialog';
 import { RemoveExerciseDialog } from './RemoveExerciseDialog';
 import { SetEntryConfirmationDialog } from './SetEntryConfirmationDialog';
@@ -139,6 +140,7 @@ import { selectInputValue } from './selectInputValue';
 import { matchingLastSessionSet } from './lastSessionSet';
 import { readStoredRestTimer, restoreRestTimer, writeStoredRestTimer } from './liveRestTimer';
 import {
+  referenceSetWeight,
   unusualSetEntryWarning,
   usualExerciseReps,
   type SetEntryWarning,
@@ -209,6 +211,7 @@ import {
   checkWorkoutFinish,
   finishedWorkoutInput as finishedWorkoutInputRule,
   liveWorkoutIdentity,
+  setsTickedOnSave,
   type WorkoutFinishCheck,
   type WorkoutFinishState,
 } from './workoutFinish';
@@ -711,6 +714,7 @@ export function WorkoutLogger({
   const discardChangesDialog = useDiscardChangesGuard({
     guard: workoutEditGuard,
     unsaved: unsavedChanges && !saving,
+    message: 'Your changes to this workout will be lost.',
     onDiscard: onClose,
   });
   const [error, setError] = useState<string | null>(null);
@@ -813,7 +817,12 @@ export function WorkoutLogger({
   const persistDraftRef = useRef<() => boolean>(() => false);
   // A rest running when the app reloaded carries on from where it was.
   const restoredRest = useState(() =>
-    restoreRestTimer(initialWorkout ? null : readStoredRestTimer(), clientSessionId),
+    restoreRestTimer(
+      initialWorkout ? null : readStoredRestTimer(),
+      clientSessionId,
+      Date.now(),
+      startedAt,
+    ),
   )[0];
   const [restLeft, setRestLeft] = useState(restoredRest.secondsLeft);
   // When a running rest ends: the rest pill counts the seconds down itself, so the logger only
@@ -1046,6 +1055,7 @@ export function WorkoutLogger({
       timer || restDone
         ? {
             sessionId: clientSessionId,
+            startedAt,
             movementKey: restMovementKeyRef.current,
             totalSeconds: restTotal,
             timer: timer && { id: timer.id, endsAt: timer.endsAt, pausedLeft: timer.pausedLeft },
@@ -1056,7 +1066,7 @@ export function WorkoutLogger({
     if (serialized === storedRestRef.current) return;
     storedRestRef.current = serialized;
     writeStoredRestTimer(value);
-  }, [clientSessionId, initialWorkout, restLeft, restTotal, restDone, pause]);
+  }, [clientSessionId, startedAt, initialWorkout, restLeft, restTotal, restDone, pause]);
 
   const [undoDeletion, setUndoDeletion] = useState<{
     kind: 'set' | 'rest';
@@ -1262,12 +1272,29 @@ export function WorkoutLogger({
     closeExercisePicker();
   }
 
+  /**
+   * After an Undo, whose button goes with its toast: focus moves to what came back, or to the
+   * button that opens the minimised workout, which it is in.
+   */
+  function focusExercise(movementKey: string | undefined) {
+    window.requestAnimationFrame(() =>
+      focusIfLost(
+        screenVisible
+          ? [...(movementStackRef.current?.querySelectorAll<HTMLElement>('[data-flip-key]') ?? [])]
+              .find((card) => card.dataset.flipKey === movementKey)
+              ?.querySelector('.movement-overflow > summary')
+          : document.querySelector('.app-tab-start'),
+      ),
+    );
+  }
+
   function undoChange() {
     const change = changeToast?.change;
     if (!change) return;
     recentRemoval.current = null;
     setMovements((current) => undoMovementChange(current, change));
     setChangeToast(null);
+    focusExercise(change.before.find((movement) => !change.after.includes(movement))?.key);
   }
 
   function moveSet(movementKey: string, fromIndex: number, toIndex: number) {
@@ -1329,6 +1356,7 @@ export function WorkoutLogger({
       }),
     );
     setUndoDeletion(null);
+    focusExercise(undoDeletion.movementKey);
   }
 
   function openSupersetPicker(movementKey: string) {
@@ -1998,8 +2026,9 @@ export function WorkoutLogger({
   // The workout's toasts belong to its screen; leaving it ends them, as their countdown would.
   useEffect(() => {
     if (screenVisible) return;
-    setUndoDeletion(null);
-    setChangeToast(null);
+    // An exercise or set just taken out can still be put back: its Undo stays, over Home.
+    setChangeToast((current) => (current?.change ? current : null));
+    setUndoDeletion((current) => (current?.kind === 'set' ? current : null));
     setLoggerNotice(null);
     setPrToastEntries([]);
   }, [screenVisible]);
@@ -2570,7 +2599,7 @@ export function WorkoutLogger({
           onDismiss={() => setLoggerNotice(null)}
         />
       )}
-      {visibleInForeground && changeToast && (
+      {inForeground && changeToast && (
         <Toast
           id={changeToast.id}
           message={changeToast.message}
@@ -2580,7 +2609,7 @@ export function WorkoutLogger({
           onDismiss={() => setChangeToast(null)}
         />
       )}
-      {visibleInForeground && undoDeletion && (
+      {inForeground && undoDeletion && (
         <Toast
           id={`${undoDeletion.kind}:${undoDeletion.set.key}`}
           message={undoDeletion.kind === 'rest' ? 'Rest time removed' : 'Set deleted'}
@@ -2665,6 +2694,7 @@ export function WorkoutLogger({
           startedAt={startedAt}
           endedAt={inactiveEndAt()}
           logged={unfinishedSetsLabel(setCounts)}
+          tickedOnSave={setsTickedOnSave(movements)}
           resuming={Boolean(resumedWorkoutId)}
           saving={saving}
           onSave={() => {
@@ -2748,6 +2778,7 @@ export function WorkoutLogger({
       {inForeground && warmupReviewOpen && warmupOnlyMovements.length > 0 && (
         <WarmupOnlyFinishDialog
           movements={warmupOnlyMovements}
+          workingSets={setCounts.working.ticked}
           untickedSets={untickedSetCount}
           weightUnit={weightUnit}
           saving={saving}
@@ -3349,25 +3380,11 @@ function MovementCard({
       return;
     }
 
-    const otherSets = [
-      ...movement.sets.slice(0, index).reverse(),
-      ...movement.sets.slice(index + 1),
-    ];
-    const sameTypeReference = otherSets.find(
-      (candidate) =>
-        candidate.weight_kg !== null &&
-        candidate.set_type === item.set_type &&
-        candidate.warmup === item.warmup,
-    );
-    const referenceWeightKg =
-      sameTypeReference?.weight_kg ??
-      otherSets.find((candidate) => candidate.weight_kg !== null)?.weight_kg ??
-      null;
     const warning = unusualSetEntryWarning(
       {
         reps: item.reps,
         weightKg: item.weight_kg,
-        referenceWeightKg,
+        referenceWeightKg: referenceSetWeight(movement.sets, index),
         skipHighRepWarning,
         usualReps: usualExerciseReps(movement.sets, exerciseHistory),
       },

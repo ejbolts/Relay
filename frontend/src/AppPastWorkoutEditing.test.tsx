@@ -212,6 +212,7 @@ describe('editing a past workout', () => {
     await act(async () => editorBack().click());
     await settle();
     expect(discardDialog()?.textContent).toContain('Discard changes?');
+    expect(discardDialog()?.textContent).toContain('Your changes to this workout will be lost.');
     expect(window.location.hash).toBe('#log');
 
     await act(async () => button('Keep editing', discardDialog()!).click());
@@ -234,6 +235,30 @@ describe('editing a past workout', () => {
     expect(window.location.hash).toBe('#log');
     expect(notes().value).toBe('Felt strong');
   });
+
+  it.each(['Edit', 'Resume'])(
+    'still questions a weight typed by mistake that was left unticked, after %s',
+    async (action) => {
+      const workout = savedWorkout({
+        workout_date: today(),
+        created_at: new Date().toISOString(),
+      });
+      const [set] = workout.movements[0].sets;
+      workout.movements[0].sets = [
+        { ...set, weight_kg: 60 },
+        { ...set, id: 'slip', order_index: 1, weight_kg: 600, completed: false },
+        { ...set, id: 'last', order_index: 2, weight_kg: 60 },
+      ];
+      await openCard([workout]);
+      await act(async () => button(action, container.querySelector('.workout-actions')!).click());
+      const ticks = () => container.querySelectorAll<HTMLButtonElement>('.row-complete-button');
+      await vi.waitFor(() => expect(ticks()).toHaveLength(3));
+      expect(ticks()[1].getAttribute('aria-pressed')).toBe('false');
+      await act(async () => ticks()[1].click());
+      expect(document.querySelector('dialog[open]')?.textContent).toContain('Is 600 kg intended?');
+      expect(ticks()[1].getAttribute('aria-pressed')).toBe('false');
+    },
+  );
 
   it('saves from the header, then returns to Training with a toast', async () => {
     vi.mocked(api.updateWorkout).mockResolvedValueOnce(

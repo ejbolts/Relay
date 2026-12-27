@@ -40,7 +40,7 @@ _Relay was called Gym Logger before version 1.0._
 - **This week:** One card switches between this week's days and your training calendar.
 - **Cardio without signal:** A cardio session you log without signal is saved on your phone, counts in your week and on Home straight away, and is sent once when you're back online.
 - **Up next:** A workout you have finished shows as done on Home, also without signal, instead of being offered again.
-- **Weekly streak:** On the web, your streak on Home and profiles now counts weeks instead of days. One workout or cardio session keeps a week, and a streak allows two weeks off in any eight.
+- **Weekly streak:** On the web, your streak on Home and profiles now counts weeks instead of days. One workout or cardio session keeps a week. Once a streak starts, you can miss up to two of the seven weeks before each one.
 - **Popups:** What's new, the weekly review and new rewards wait for Home, one per visit, and never open under your finger, while you scroll or during a workout. What you open yourself always opens.
 - **Machine:** Each exercise has one Machine option for its photos, seat and pin settings and normalised weights. Relay suggests how your machines compare.
 - **Search sessions:** Find a past session by its name, an exercise or a word in your notes, from the search button above the session list.
@@ -58,6 +58,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.
 - **Two devices:** Sets you log on one device while it's offline are kept when you finish the workout on another. Relay lists what only one of them has and asks which version to keep.
 - **Removing an exercise:** Undo brings back an exercise you removed by mistake, sets included, even when the connection drops while you log on two devices, and a workout saves after you take an exercise out of a superset.
+- **Undo and rest timer:** Undo for an exercise or set you removed stays when you minimise the workout, and a running rest goes on after you choose which device to keep.
 - **Signing out:** Relay asks first when your latest sets or a comment may not have been saved yet, and keeps them for when you sign back in.
 - **Weak signal:** Finishing on a poor connection no longer stops with a false "changed on another device" message, and a finished workout never comes back as a live one.
 - **Missed days:** Tap a missed day to log it with that day's own exercises. It is saved on that day, and no time is made up for it.
@@ -94,6 +95,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Quicker live workout:** Adding a set and tapping a weight answer sooner on slower phones.
 - **Set rows:** Every control in a set is bigger and easier to hit, and an accidental second tap no longer unticks a set or ticks another one.
 - **Sets that count:** On a new exercise, the sets you add after the warm-up are working sets, and the first cardio set of a workout can earn records. Finishing with only warm-ups offers to count them, and high reps you usually do are no longer questioned.
+- **Clearer words:** A reward says when cardio counts towards its workouts, an unfinished workout says how many sets saving ticks for you, and Relay no longer questions a weight it suggested itself.
 - **Same numbers everywhere:** Workouts, cardio, sets and Zone 2 minutes now match between Home, Training, Social, training blocks and the logger. A finished block shows the dates its totals cover, and the exercise list says when it only shows one block.
 - **Keyboard:** On a computer, the arrow keys, Page Up and Page Down now move through the training calendar, and Skip to content, the first stop of the Tab key, leads past the buttons at the top of a screen.
 - **Exports:** Export one day, one week or longer with a single tap from Settings > Data > Export.
