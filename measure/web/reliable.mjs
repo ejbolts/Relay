@@ -90,6 +90,9 @@ async function opened(phoneDevice) {
   // The offline worker must be in charge before the link goes.
   await phoneDevice.page.evaluate(() => navigator.serviceWorker.ready);
 }
+// A logged set's tick; builds up to 1.4 called it "Mark set 1 incomplete".
+const ticked = (number) =>
+  new RegExp(`^(Complete set ${number}|Mark set ${number} incomplete)$`);
 async function startWorkout(page, sets = 3) {
   await page
     .getByRole("button", { name: /^Start .*workout$/ })
@@ -350,7 +353,7 @@ const scenarios = {
     const seen = await until(
       async () =>
         await a.page
-          .getByRole("button", { name: "Mark set 3 incomplete" })
+          .getByRole("button", { name: ticked(3), pressed: true })
           .first()
           .isVisible(),
       15_000,
@@ -360,7 +363,7 @@ const scenarios = {
     await pause(2500);
     await a.offline(true);
     await b.page
-      .getByRole("button", { name: "Mark set 1 incomplete" })
+      .getByRole("button", { name: ticked(1), pressed: true })
       .first()
       .click();
     await pause(3000);

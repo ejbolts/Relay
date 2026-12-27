@@ -7,7 +7,7 @@ from app.database import SessionLocal
 from app.exercise_aliases import canonical_exercise_name
 from app.models import Exercise
 from app.tracker import DEFAULT_EXERCISES, seed_default_exercises
-from app.training_metrics import DEFAULT_MUSCLE_MAPPING
+from app.training_metrics import DEFAULT_MUSCLE_MAPPING, rebuild_personal_records
 
 
 @pytest.mark.parametrize(
@@ -48,6 +48,7 @@ def test_upgrade_fills_only_missing_equipment_on_recognised_custom_exercises(
     revision_before = client.get("/api/workouts/revision").json()
     with SessionLocal() as db:
         seed_default_exercises(db, client.user["id"])
+        db.commit()
     upgraded = client.get("/api/exercises").json()
     after = next(item for item in upgraded if item["id"] == exercise_id)
     assert after == {**before, "equipment": "Cable"}
@@ -69,6 +70,7 @@ def test_upgrade_fills_only_missing_equipment_on_recognised_custom_exercises(
     assert revision_after != revision_before
     with SessionLocal() as db:
         seed_default_exercises(db, client.user["id"])
+        db.commit()
     assert client.get("/api/workouts/revision").json() == revision_after
     # Re-imports and manual creation also recognise the retained custom alias.
     duplicate = client.post(
@@ -108,6 +110,7 @@ def test_upgrade_keeps_ambiguous_custom_names_without_assuming_their_equipment(c
     custom = response.json()
     with SessionLocal() as db:
         seed_default_exercises(db, client.user["id"])
+        db.commit()
     assert (
         next(item for item in client.get("/api/exercises").json() if item["id"] == custom["id"])
         == custom
@@ -117,7 +120,7 @@ def test_upgrade_keeps_ambiguous_custom_names_without_assuming_their_equipment(c
 def test_catalogue_has_distinct_equipment_variants_and_explicit_muscle_credits(client):
     exercises = client.get("/api/exercises").json()
     strength = [exercise for exercise in exercises if exercise["kind"] == "strength"]
-    assert len(strength) == len(DEFAULT_EXERCISES) == 93
+    assert len(strength) == len(DEFAULT_EXERCISES) == 153
     assert {exercise["equipment"] for exercise in strength} == {
         "Barbell",
         "Dumbbell",
@@ -130,6 +133,8 @@ def test_catalogue_has_distinct_equipment_variants_and_explicit_muscle_credits(c
         "Resistance band",
         "Weight plate",
         "Bodyweight",
+        "Sled",
+        "Medicine ball",
     }
     assert all(exercise["muscle_contributions"] for exercise in strength)
     assert {exercise[0] for exercise in DEFAULT_EXERCISES} <= DEFAULT_MUSCLE_MAPPING.keys()
@@ -146,6 +151,95 @@ def test_catalogue_has_distinct_equipment_variants_and_explicit_muscle_credits(c
         for item in ez_preacher["muscle_contributions"]
     } == {("Biceps", 1.0), ("Forearms", 0.5)}
     assert canonical_exercise_name("EZ-Bar Preacher Curl") == "EZ Bar Preacher Curl"
+
+
+def drop_default(db, client, name: str) -> None:
+    """Emulate an account from before the catalogue had the exercise."""
+    db.delete(
+        db.scalar(
+            select(Exercise).where(Exercise.user_id == client.user["id"], Exercise.name == name)
+        )
+    )
+    db.commit()
+
+
+def test_catalogue_covers_movements_people_could_only_log_as_custom_exercises(client):
+    exercises = {item["name"]: item for item in client.get("/api/exercises").json()}
+    for name, equipment in (
+        ("Step-up", "Bodyweight"),
+        ("Dumbbell Step-up", "Dumbbell"),
+        ("Pallof Press", "Cable"),
+        ("Barbell Shrug", "Barbell"),
+        ("Farmer's Carry", "Dumbbell"),
+        ("Hip Adduction Machine", "Machine"),
+        ("Kettlebell Swing", "Kettlebell"),
+        ("Sled Push", "Sled"),
+    ):
+        assert (exercises[name]["kind"], exercises[name]["equipment"]) == ("strength", equipment)
+    cardio = {name for name, item in exercises.items() if item["kind"] == "cardio"}
+    assert {"Running", "Running (Indoor)", "Elliptical", "Swimming", "Jump Rope"} <= cardio
+    assert exercises["Running (Indoor)"]["equipment"] == "Treadmill"
+
+
+def test_upgrade_keeps_a_logged_custom_exercise_in_place_of_the_new_default(client):
+    def records():
+        rows = client.get("/api/personal-records", params={"exercise_id": custom_id}).json()
+        return sorted((row["record_type"], row["value"]) for row in rows)
+
+    with SessionLocal() as db:
+        drop_default(db, client, "Step-up")
+    with SessionLocal() as db:
+        # Made before "Step Ups" became another name for a standard exercise.
+        custom = Exercise(
+            user_id=client.user["id"],
+            name="Step Ups",
+            category="lower",
+            muscle_group="Quads",
+            is_custom=True,
+        )
+        db.add(custom)
+        db.commit()
+        custom_id = custom.id
+    for weight, reps in ((20, 10), (24, 9)):
+        response = client.post(
+            "/api/workouts",
+            json={
+                "name": "Legs",
+                "workout_date": date.today().isoformat(),
+                "category": "lower",
+                "movements": [
+                    {
+                        "exercise_id": custom_id,
+                        "sets": [
+                            {
+                                "reps": reps,
+                                "weight_kg": weight,
+                                "bodyweight_kg": 80,
+                                "completed": True,
+                            }
+                        ],
+                    }
+                ],
+            },
+        )
+        assert response.status_code == 201, response.text
+    before = records()
+    assert before
+    with SessionLocal() as db:
+        seed_default_exercises(db, client.user["id"])
+        rebuild_personal_records(db, client.user["id"])
+        db.commit()
+    matching = [
+        item
+        for item in client.get("/api/exercises").json()
+        if canonical_exercise_name(item["name"]) == "Step-up"
+    ]
+    assert [(item["id"], item["name"], item["is_custom"]) for item in matching] == [
+        (custom_id, "Step Ups", True)
+    ]
+    # Bodyweight would add the body to each logged weight and rewrite the exercise's records.
+    assert matching[0]["equipment"] is None
+    assert records() == before
 
 
 def test_upgrade_makes_an_unlogged_custom_exercise_with_a_new_default_name_official(client):
@@ -178,6 +272,7 @@ def test_upgrade_makes_an_unlogged_custom_exercise_with_a_new_default_name_offic
     revision_before = client.get("/api/workouts/revision").json()
     with SessionLocal() as db:
         seed_default_exercises(db, client.user["id"])
+        db.commit()
     exercises = client.get("/api/exercises").json()
     matching = [item for item in exercises if item["name"].casefold() == "ez bar preacher curl"]
     assert len(matching) == 1
@@ -238,6 +333,7 @@ def test_catalogue_upgrade_is_idempotent_and_preserves_custom_exercises_and_hist
         db.commit()
         seed_default_exercises(db, client.user["id"])
         seed_default_exercises(db, client.user["id"])
+        db.commit()
     upgraded = client.get("/api/exercises").json()
     assert len(upgraded) == len(exercises)
     assert {exercise["id"] for exercise in upgraded if exercise["name"] != "Cable Biceps Curl"} == {

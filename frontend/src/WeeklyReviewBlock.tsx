@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
-import { api } from './api';
+import { useMemo, useState } from 'react';
 import { TrainingBlockDialog } from './lazyScreens';
 import {
   blockSuggestion,
@@ -11,8 +10,6 @@ import { useTrainingBlocks } from './trainingBlocksContext';
 import type { BodyWeightGoal, PersonalRecord, TrackedWorkout } from './types';
 import { blockProgressText } from './weeklyReviewDisplay';
 
-const NO_GOALS: BodyWeightGoal[] = [];
-
 /**
  * The weekly review's training block row: where the running block is up to, and an offer to start
  * one when there is a reason to today. It renders nothing when neither applies.
@@ -20,32 +17,19 @@ const NO_GOALS: BodyWeightGoal[] = [];
 export function WeeklyReviewBlock({
   workouts,
   records,
+  goals,
   today,
   weekStartDay = 1,
 }: {
   workouts: TrackedWorkout[];
   records: PersonalRecord[];
+  goals: BodyWeightGoal[];
   today: string;
   /** The first day of the account's week, in Date#getDay numbering. */
   weekStartDay?: number;
 }) {
   const { config, loading, error } = useTrainingBlocks();
-  const [goals, setGoals] = useState(NO_GOALS);
   const [starting, setStarting] = useState(false);
-
-  useEffect(() => {
-    let current = true;
-    api
-      .listBodyWeightGoals()
-      .then((loaded) => {
-        if (current) setGoals(loaded);
-      })
-      // Without the goals the other reasons still apply.
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, []);
 
   const ready = !loading && !error;
   const block = ready ? blockOn(config.blocks, today) : null;

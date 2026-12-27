@@ -56,10 +56,11 @@ const LIGHT_INK = '#ffffff';
 
 /**
  * Label colour for text drawn on a block colour: dark ink on light colours, white on deep ones.
- * Picks whichever contrasts more; theme colours (CSS variables) are light, so they keep dark ink.
+ * Picks whichever contrasts more. The theme's accent (a CSS variable) is pale in dark mode and deep
+ * in light mode, so its label takes the page's colour, which is always the opposite.
  */
 export function blockInk(color: string) {
-  if (!HEX.test(color)) return DARK_INK;
+  if (!HEX.test(color)) return 'var(--p-page-solid)';
   const [r, g, b] = [1, 3, 5].map((at) => {
     const c = parseInt(color.slice(at, at + 2), 16) / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;

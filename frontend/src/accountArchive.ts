@@ -66,3 +66,13 @@ export function archiveSkippedNote(skipped: number): string | null {
     ? '1 photo in this backup is missing and will be left out.'
     : `${skipped} photos in this backup are missing and will be left out.`;
 }
+
+/** How the restore changes, or doesn't change, what the account shares. */
+export function archiveSharingNote(preview: ArchivePreview): string | null {
+  const { sharing_kept: kept, sharing_reduced: reduced } = preview;
+  if (kept && reduced)
+    return 'What you keep private now stays private. What you kept private back then becomes private again.';
+  if (kept)
+    return 'This backup is from when you shared more. What you keep private now stays private.';
+  return reduced ? 'You shared less back then, so your profile will share less again.' : null;
+}

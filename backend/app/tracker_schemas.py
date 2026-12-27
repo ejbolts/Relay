@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date, datetime, time
 from typing import Annotated, Literal
 from uuid import UUID
@@ -362,6 +363,19 @@ class TrainingWorkoutCreate(BaseModel):
         return value.strip() or None if isinstance(value, str) else value
 
     @model_validator(mode="after")
+    def end_lone_supersets(self) -> TrainingWorkoutCreate:
+        """Ungroup an exercise whose superset partners were removed.
+
+        Installed apps still send such a group. It ends here, before the workout is compared or
+        stored, so sending the same save again after a lost answer matches what was saved.
+        """
+        sizes = Counter(movement.superset_key for movement in self.movements)
+        for movement in self.movements:
+            if movement.superset_key is not None and sizes[movement.superset_key] < 2:
+                movement.superset_key = None
+        return self
+
+    @model_validator(mode="after")
     def require_completed_set(self) -> TrainingWorkoutCreate:
         if (self.start_time is None) != (self.end_time is None):
             raise ValueError("Workout start and end times must be provided together.")
@@ -586,7 +600,12 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
     exercise_id: str
     best_weight_kg: float | None
     reps_by_weight: list[WeightRepsRead]
+    # Its last workout, with every set of it: two of that workout's exercises can have been merged.
     latest: ExerciseLatestSessionRead | None
+    # The last one with a working set, when ``latest`` only has warm-ups.
+    latest_working: ExerciseLatestSessionRead | None = None
+    # How many working sets the workout before that one had, when it had more.
+    working_sets_before: int | None = None
 
 
 class CalendarExerciseRead(BaseModel):
@@ -1157,12 +1176,25 @@ class CardioWeekRead(BaseModel):
     goals: list[CardioGoalWeek]
 
 
+class WeekStreakRead(BaseModel):
+    """Weeks trained in a row; ``week_streak.py`` says which weeks off a streak allows."""
+
+    # Trained weeks in the streak still open; 0 when none is.
+    weeks: int = 0
+    # Trained weeks in the longest streak so far.
+    best: int = 0
+    # Whether the current week is trained, so one more session can't add to ``weeks``.
+    this_week: bool = False
+
+
 class DashboardRead(BaseModel):
     cardio_goals: list[CardioGoalWeek]
     workouts_this_week: int
     sets_this_week: int
     volume_this_week_kg: float
+    # Days in a row, for apps from before ``week_streak``.
     current_streak: int
+    week_streak: WeekStreakRead | None = None
     total_cardio_sessions: int
     cardio_minutes_this_week: int
     cardio_energy_periods: list[CardioEnergyPeriodRead]

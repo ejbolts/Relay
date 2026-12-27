@@ -296,6 +296,101 @@ DEFAULT_MUSCLE_MAPPING["Machine Neck Extension"] = NECK_EXTENSION
 DEFAULT_MUSCLE_MAPPING["Plate Neck Extension"] = NECK_EXTENSION
 DEFAULT_MUSCLE_MAPPING["Band Neck Extension"] = NECK_EXTENSION
 
+
+def _credits(
+    direct: tuple[str, ...], assisting: tuple[str, ...] = ()
+) -> tuple[tuple[str, MuscleRole, float], ...]:
+    """Direct work earns a full set for each muscle, assisting work half a set."""
+    return (
+        *((muscle, MuscleRole.PRIMARY, 1.0) for muscle in direct),
+        *((muscle, MuscleRole.SECONDARY, 0.5) for muscle in assisting),
+    )
+
+
+DEFAULT_MUSCLE_MAPPING |= {
+    # The same working muscles as an exercise above.
+    "Decline Barbell Bench Press": DEFAULT_MUSCLE_MAPPING["Barbell Bench Press"],
+    "Arnold Press": DEFAULT_MUSCLE_MAPPING["Dumbbell Shoulder Press"],
+    "Push Press": DEFAULT_MUSCLE_MAPPING["Overhead Press"],
+    "Handstand Push-up": DEFAULT_MUSCLE_MAPPING["Overhead Press"],
+    "Dumbbell Triceps Kickback": DEFAULT_MUSCLE_MAPPING["Triceps Pushdown"],
+    "T-Bar Row": DEFAULT_MUSCLE_MAPPING["Barbell Row"],
+    "Inverted Row": DEFAULT_MUSCLE_MAPPING["Seated Cable Row"],
+    "Band Pull-Apart": DEFAULT_MUSCLE_MAPPING["Face Pull"],
+    "Concentration Curl": DEFAULT_MUSCLE_MAPPING["Barbell Curl"],
+    "Step-up": DEFAULT_MUSCLE_MAPPING["Bulgarian Split Squat"],
+    "Dumbbell Step-up": DEFAULT_MUSCLE_MAPPING["Bulgarian Split Squat"],
+    "Dumbbell Walking Lunge": DEFAULT_MUSCLE_MAPPING["Bulgarian Split Squat"],
+    "Dumbbell Lateral Lunge": DEFAULT_MUSCLE_MAPPING["Bulgarian Split Squat"],
+    "Pistol Squat": DEFAULT_MUSCLE_MAPPING["Back Squat"],
+    "Good Morning": DEFAULT_MUSCLE_MAPPING["Back Extension Machine"],
+    "Single-Leg Dumbbell Romanian Deadlift": DEFAULT_MUSCLE_MAPPING["Romanian Deadlift"],
+    "Cable Pull-Through": DEFAULT_MUSCLE_MAPPING["Romanian Deadlift"],
+    "Kettlebell Swing": DEFAULT_MUSCLE_MAPPING["Romanian Deadlift"],
+    "Nordic Hamstring Curl": DEFAULT_MUSCLE_MAPPING["Lying Leg Curl"],
+    "Glute Bridge": DEFAULT_MUSCLE_MAPPING["Hip Thrust"],
+    "Lying Leg Raise": DEFAULT_MUSCLE_MAPPING["Hanging Leg Raise"],
+    "Hanging Knee Raise": DEFAULT_MUSCLE_MAPPING["Hanging Leg Raise"],
+    # Upper body.
+    "Close-Grip Bench Press": _credits(("Triceps",), ("Pectorals", "Front delts")),
+    "Landmine Press": _credits(("Front delts",), ("Pectorals", "Triceps")),
+    "Dumbbell Front Raise": _credits(("Front delts",)),
+    "Barbell Upright Row": _credits(("Side delts", "Upper traps"), ("Front delts", "Biceps")),
+    "Bench Dip": _credits(("Triceps",), ("Pectorals", "Front delts")),
+    "Muscle-up": _credits(("Lats",), ("Pectorals", "Triceps", "Biceps", "Forearms")),
+    "Barbell Shrug": _credits(("Upper traps",), ("Forearms",)),
+    "Dumbbell Shrug": _credits(("Upper traps",), ("Forearms",)),
+    "Barbell Reverse Curl": _credits(("Forearms",), ("Biceps",)),
+    "Dumbbell Wrist Curl": _credits(("Forearms",)),
+    "Dumbbell Reverse Wrist Curl": _credits(("Forearms",)),
+    "Farmer's Carry": _credits(("Forearms",), ("Upper traps", "Core")),
+    "Dead Hang": _credits(("Forearms",)),
+    # Lower body.
+    "Sumo Deadlift": _credits(
+        ("Glutes", "Hamstrings", "Spinal erectors"),
+        ("Quadriceps", "Adductors", "Mid / Upper Back", "Forearms"),
+    ),
+    "Rack Pull": _credits(
+        ("Glutes", "Spinal erectors"),
+        ("Hamstrings", "Upper traps", "Mid / Upper Back", "Forearms"),
+    ),
+    "Wall Sit": _credits(("Quadriceps",)),
+    "Box Jump": _credits(("Quadriceps", "Glutes"), ("Calves",)),
+    "Sled Push": _credits(("Quadriceps", "Glutes"), ("Calves",)),
+    "Hip Adduction Machine": _credits(("Adductors",)),
+    "Superman": _credits(("Spinal erectors",), ("Glutes",)),
+    # Core.
+    "Pallof Press": _credits(("Core",)),
+    "Cable Woodchop": _credits(("Core",)),
+    "Side Plank": _credits(("Core",)),
+    "Russian Twist": _credits(("Core",)),
+    "Ab Wheel Rollout": _credits(("Core",)),
+    "Bicycle Crunch": _credits(("Core",)),
+    "Dumbbell Side Bend": _credits(("Core",)),
+    "Dead Bug": _credits(("Core",)),
+    "Bird Dog": _credits(("Core",)),
+    "Sit-up": _credits(("Core",), ("Hip flexors",)),
+    "Mountain Climber": _credits(("Core",), ("Hip flexors",)),
+    "Medicine Ball Slam": _credits(("Core",), ("Lats",)),
+    # Whole-body lifts.
+    "Power Clean": _credits(
+        ("Glutes", "Hamstrings"), ("Quadriceps", "Upper traps", "Spinal erectors")
+    ),
+    "Snatch": _credits(
+        ("Glutes", "Hamstrings"),
+        ("Quadriceps", "Upper traps", "Spinal erectors", "Front delts"),
+    ),
+    "Clean and Jerk": _credits(
+        ("Glutes", "Hamstrings"),
+        ("Quadriceps", "Upper traps", "Spinal erectors", "Front delts", "Triceps"),
+    ),
+    "Barbell Thruster": _credits(
+        ("Quadriceps", "Front delts"), ("Glutes", "Adductors", "Side delts", "Triceps")
+    ),
+    "Turkish Get-up": _credits(("Core",), ("Front delts", "Glutes")),
+    "Burpee": _credits(("Quadriceps",), ("Pectorals", "Triceps", "Core")),
+}
+
 MUSCLE_GROUP_ALIASES = {
     "Upper back": "Mid / Upper Back",
     "Upper pectorals": "Pectorals",
@@ -468,7 +563,7 @@ def seed_muscle_mappings(db: Session, user_id: str) -> None:
     if changed:
         # Workout snapshots contain these credits; invalidate old snapshots after a default update.
         set_setting(db, user_id, "workout_cache_revision", str(uuid4()))
-        db.commit()
+    db.flush()
 
 
 def workout_query(user_id: str):
@@ -717,8 +812,9 @@ def rebuild_personal_records(
 ) -> None:
     """Rebuild one user's derived milestone rows after any of their workout mutations.
 
-    A change to workouts alone passes ``exercise_ids``: every exercise in them, before and after.
-    An exercise's records follow from its own sets in order, so no other exercise's can change.
+    A change to workouts or machine photos alone passes ``exercise_ids``: every exercise in them,
+    before and after. An exercise's records follow from its own sets in order, so no other
+    exercise's can change.
 
     The history is replayed as rows (``replay_workouts``) and the records written in one
     statement: building an ORM object for every set and every record was most of the time a

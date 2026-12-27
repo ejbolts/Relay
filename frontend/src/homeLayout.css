@@ -24,6 +24,17 @@
 .home-section-half {
   grid-column: span 3;
 }
+/* A phone with very large text has no room for cards side by side. */
+@media (max-width: 17.5rem) {
+  .home-sections {
+    display: flex;
+    flex-direction: column;
+  }
+  /* Whatever a card's own alignment: a size container has no width of its own. */
+  .home-section {
+    width: 100%;
+  }
+}
 /* A compact Recent records card lists two records, so it does not tower over its neighbour. */
 .home-section[data-home-section='records']:not([data-home-span='6'])
   .record-list
@@ -53,6 +64,10 @@
 }
 .home-section-content > .pulse-card:has(> .pulse-card-header) > :last-child {
   margin-bottom: auto;
+}
+/* The days stay under their title. */
+.home-section-content > .week-card.pulse-card:has(> .pulse-card-header) > .week-card-panel {
+  margin-block: 0;
 }
 
 .home-section-content > .pulse-card.friends-activity > .friend-activity-list {
@@ -103,16 +118,37 @@
 }
 .week-card-actions {
   display: flex;
+  /* Beside the title while both lines fit there whole; below it at very large text sizes. */
+  flex: 1 1 auto;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.5rem;
   min-width: 0;
-  margin-left: auto;
 }
-.week-card-actions > span {
+/* The counts and the streak take a line each, so the title always keeps to one. Room for both
+   lines from the start: neither late counts nor the calendar's one line moves the days. */
+.week-card > .pulse-card-header {
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 2rem;
+}
+.week-card > .pulse-card-header h2 {
+  flex: none;
+}
+.week-card-note {
   min-width: 0;
+  margin: 0;
   color: var(--p-muted);
   font-size: 0.75rem;
+  line-height: 1.3;
   text-align: right;
+}
+.week-card-note > * {
+  display: block;
+}
+.week-card-note > b {
+  color: var(--p-ink-2);
+  font-weight: 600;
 }
 .week-card-switch {
   /* Above the days' own margin for today's ripple, which reaches up under the button. */
@@ -402,10 +438,22 @@
   margin: 0;
 }
 
-@container (max-width: 290px) {
+/* A full-width card on the narrowest phones: just enough for "Lower" and "Upper" under a date. */
+@container (max-width: 19rem) {
+  .home-section-content .week-strip {
+    gap: 0.375rem;
+  }
+  .home-section-content .week-strip-day {
+    padding-inline: 0;
+  }
+}
+/* Two cards in a row. The limits are in rem, so a full-width card takes this layout too when the
+   browser's text is large enough to leave it no more room than half a card. */
+@container (max-width: 18.125rem) {
   .home-section-content > .pulse-card {
     padding-inline: 0.75rem;
-    overflow-wrap: anywhere;
+    /* Not `anywhere`: that lets a column shrink until a short word is one letter per line. */
+    overflow-wrap: break-word;
   }
   .home-section-content .pulse-card-header {
     flex-wrap: wrap;
@@ -428,18 +476,42 @@
     grid-column: 1 / -1;
     min-width: 0;
   }
-  .home-section-content .next-session-exercises {
-    grid-template-columns: minmax(0, 1fr);
+  /* "Up next" has a line to itself, with its links on the next. */
+  .home-section-content .next-session-top {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .home-section-content .next-session-tag {
+    flex: 1 0 100%;
+  }
+  .home-section-content .next-session-links {
+    gap: 0.75rem;
+    margin-left: -0.125rem;
   }
   .home-section-content .next-session-head {
     flex-wrap: wrap;
   }
+  /* The set goes under the exercise, so the name has the whole width. */
+  .home-section-content .next-session-exercises li {
+    display: block;
+  }
+  .home-section-content .next-session-exercises li b {
+    display: block;
+    margin-top: 0.0625rem;
+  }
   .home-section-content .next-session-actions {
     flex-direction: column;
+  }
+  .home-section-content .next-session-actions .pulse-button {
+    padding-inline: 0.5rem;
   }
   .home-section-content .next-session-actions .next-session-empty {
     border-top: 1px solid rgb(255 255 255 / 22%);
     border-left: 0;
+  }
+  .home-section-content .live-session-row {
+    display: grid;
+    gap: 0.75rem;
   }
   .home-section-content .today-profile {
     flex-direction: column;
@@ -454,32 +526,60 @@
     height: 4.25rem;
     font-size: 1.75rem;
   }
+  .home-section-content .today-profile-stats dt {
+    gap: 0.375rem;
+  }
+  .home-section-content .today-profile-stats dd {
+    white-space: nowrap;
+  }
   .home-section-content .consistency-stats {
     flex-wrap: wrap;
     gap: 0.625rem;
   }
-  .home-section-content .calendar-weekdays,
-  .home-section-content .calendar-days {
-    grid-template-columns: repeat(7, minmax(0, 1fr)) 1.5rem;
-    gap: 0.0625rem;
+  .home-section-content .calendar-panel :is(.calendar-weekdays, .calendar-days) {
+    gap: 0.375rem 0.0625rem;
   }
-  .home-section-content .calendar-day {
+  .home-section-content .calendar-panel .calendar-day {
     font-size: 0.6875rem;
   }
-  .home-section-content .week-strip {
-    gap: 0.125rem;
+  /* A row for each day: seven side by side are too narrow to read a date or to tap. */
+  :where(.home-section:not([data-home-span='6'])) .home-section-content .week-strip {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.375rem;
   }
-  .home-section-content .week-strip-day {
-    border-radius: 8px;
-    padding-block: 0.375rem;
+  :where(.home-section:not([data-home-span='6'])) .home-section-content .week-strip-day {
+    flex-direction: row;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+    padding: 0 0.625rem;
   }
-  .home-section-content .week-strip-day .calendar-today-ring {
-    --today-ring-radius: 12px;
+  :where(.home-section:not([data-home-span='6']))
+    .home-section-content
+    .week-strip-day
+    .calendar-today-ring {
+    --today-ring-radius: 15px;
+    inset: -3px;
   }
-  .home-section-content .week-strip-date {
-    font-size: 0.75rem;
+  :where(.home-section:not([data-home-span='6'])) .home-section-content .week-strip-date {
+    white-space: nowrap;
   }
-  .home-section-content .week-strip-types {
+  :where(.home-section:not([data-home-span='6'])) .home-section-content .week-strip-types {
+    flex: 1;
+    align-items: flex-end;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+  }
+  :where(.home-section:not([data-home-span='6'])) .home-section-content .week-strip-type {
+    font-size: 0.6875rem;
+    line-height: 0.875rem;
+  }
+  /* A full-width card gets here with large text only. The week keeps its one row there, with the
+     workouts' colours but without their names, as seven rows would push the page down. */
+  :where(.home-section[data-home-span='6']) .home-section-content .week-strip {
+    gap: 0.25rem;
+  }
+  :where(.home-section[data-home-span='6']) .home-section-content .week-strip-types {
     display: none;
   }
   .home-section-content .muscle-bars li {
@@ -501,9 +601,64 @@
   .home-section-content .record-list strong {
     white-space: normal;
   }
+  .home-section-content .record-copy .whole-part {
+    display: block;
+  }
+  .home-section-content .record-copy .whole-part-dot {
+    display: none;
+  }
+  /* A last line of one short word is evened out. */
+  .home-section-content :is(h2, .insight-foot, .pulse-footnote, .record-copy b) {
+    text-wrap: balance;
+  }
+}
+/* Two cards in a row on a phone up to 370px wide: decoration makes room for the words. */
+@container (max-width: 10.5rem) {
+  .home-section-content .next-session-actions .pulse-button .pulse-icon,
+  .home-section-content .today-profile-icon {
+    display: none;
+  }
+  .home-section-content .distance-list li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* "24" stays inside its day's outline. */
+  .home-section-content .calendar-panel .calendar-day {
+    font-size: 0.625rem;
+    letter-spacing: -0.03em;
+  }
+}
+/* Three cards in a row. */
+@container (max-width: 8.5rem) {
+  .home-section-content > .pulse-card {
+    padding-inline: 0.625rem;
+  }
+  .home-section-content .today-profile-stats > div {
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+  }
+  .home-section-content .next-session-links {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  /* "Start"; the button's name keeps both words. */
+  .home-section-content .next-session-actions .next-session-start-rest {
+    display: none;
+  }
+  .home-section-content .week-strip-day {
+    justify-content: center;
+  }
+  .home-section-content .week-strip-types {
+    display: none;
+  }
+  .home-section-content .muscle-bars li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-section-content .muscle-bar-track {
+    grid-row: auto;
+  }
 }
 /* Three adjacent controls still fit cards in the original three-column stat row. */
-@container (max-width: 120px) {
+@container (max-width: 7.5rem) {
   .home-card-hide,
   .home-card-resize,
   .home-drag-handle {
@@ -518,11 +673,28 @@
   .home-card-resize {
     right: 2rem;
   }
+  .home-section-content > .pulse-card,
   .home-section-content .pulse-kpi {
     padding-inline: 0.5rem;
   }
   .home-section-content .pulse-kpi strong {
     font-size: 1.125rem;
+  }
+  .home-section-content .today-profile h2 {
+    font-size: 0.875rem;
+  }
+}
+/* Three stats in a row on a phone up to 344px wide: room for "Cardio sessions". */
+@container (max-width: 6.25rem) {
+  .home-section-content .today-profile h2 {
+    font-size: 0.75rem;
+  }
+  .home-section-content .pulse-kpi {
+    padding-inline: 0.4375rem;
+  }
+  .home-section-content .pulse-kpi > span {
+    font-size: 0.625rem;
+    letter-spacing: -0.01em;
   }
 }
 @keyframes home-card-wiggle {

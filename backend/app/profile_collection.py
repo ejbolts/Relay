@@ -173,16 +173,22 @@ def collection_progress(
     unit = preferred_weight_unit(db, user.id)
     day_before = start - timedelta(days=1)
     now, then = history.stats_on(through), history.stats_on(day_before)
+    reads = [
+        (border, _read(border, now, user.sex, unit, through))
+        for border in (*limited_borders(through), *BORDERS)
+        if _open_during(border, start, through)
+    ]
+    earned_tier = {border.family: border.tier for border, read in reads if read.unlocked}
     seen: set[str] = set()
     progressed: list[CollectionProgressItem] = []
-    for border in (*limited_borders(through), *BORDERS):
+    for border, current in reads:
         family = border.family or border.key
-        if family in seen or not _open_during(border, start, through):
+        if family in seen or current.unlocked:
             continue
-        current = _read(border, now, user.sex, unit, through)
-        if current.unlocked:
+        # A tier can be earned without the ones below it: Eight Seasons without Four.
+        if border.family and border.tier < earned_tier.get(family, 0):
             continue
-        # The family's lowest locked tier is the one to show, moved or not.
+        # The family's lowest locked tier above those is the one to show, moved or not.
         seen.add(family)
         progress = current.progress
         if progress is None or current.needs_sex:

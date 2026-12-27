@@ -75,6 +75,7 @@ describe('shared active workout synchronization', () => {
       revision: 1,
       base: base.draft,
       draft: draft('Offline edits'),
+      save: { device: expect.any(String), number: 1 },
     });
   });
 
