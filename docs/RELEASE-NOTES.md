@@ -87,6 +87,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Home and small screens:** Up next shows each exercise's whole name, half-width and narrower cards keep their words and buttons whole, This week lists its days one under the other on a narrow card, the calendar's workout types share their rows evenly, and opened comments come into view.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
+- **Gym Buddies:** Your Trained Together and Gym Buddies badges, and your count towards the next one, stay when a friend deletes their account.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
 
 ## 1.4.0
