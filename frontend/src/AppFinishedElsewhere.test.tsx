@@ -30,6 +30,7 @@ vi.mock('./workoutCache', () => ({
 }));
 
 const SESSION = '6b0e4a8c-3f1d-4e2a-9c5b-7d8e9f0a1b2c';
+const AGAIN = 'c1d2e3f4-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
 const user = { id: 'me', username: 'me', display_name: 'Me', is_admin: false } as User;
 const bench = {
   id: 'bench',
@@ -66,6 +67,7 @@ function workout(reps: number[]): ActiveWorkoutDraft {
         supersetKey: null,
         sets: reps.map((count, index) => ({
           ...createWorkoutSet('strength'),
+          ...{ set_type: 'normal' as const, warmup: false },
           key: `set-${index}`,
           reps: count,
           weight_kg: 80,
@@ -228,6 +230,12 @@ it('asks about sets logged offline when another device finished the workout, and
   await open();
   expect(api.listWorkouts).toHaveBeenCalled();
   expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
+  // The question names what the finished workout lacks, and only that.
+  const question = document.querySelector('.workout-sync-dialog')!.textContent!;
+  expect(question.replace(/\u00a0/g, ' ')).toMatch(
+    /Bench pressOnly on this deviceSet 2: 80 kg × 9 reps ✓.*\nSet 3: 80 kg × 10 reps ✓/,
+  );
+  expect(question).not.toContain('8 reps');
   await tap('Keep this device');
   expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
   expect(repsOf(server.read().draft)).toEqual([8, 9, 10]);
@@ -244,6 +252,36 @@ it('drops them when the person chooses the other device', async () => {
   expect(button('Keep this device')).toBeUndefined();
 });
 
+it('compares a workout opened again with the saved one it replaces', async () => {
+  const item = finishedElsewhere([8]);
+  const again = { ...workout([8]), clientSessionId: AGAIN, resumingWorkoutId: item.id };
+  const resumed = { ...again, resumingWorkoutRevision: 1 };
+  // The other device opened it too, added a set and finished: the server's copy is gone.
+  server = new SharedWorkoutServer({ revision: 9, draft: null });
+  localStorage.setItem(
+    ACTIVE_WORKOUT_SYNC_KEY,
+    JSON.stringify({ userId: user.id, base: { revision: 7, draft: resumed } }),
+  );
+  const sets = workout([8, 12]).movements[0].sets;
+  saved[0] = {
+    ...item,
+    revision: 2,
+    movements: [{ ...item.movements[0], sets }],
+  } as unknown as TrackedWorkout;
+  writeActiveWorkoutDraft({ ...resumed, movements: workout([8, 9]).movements });
+  await open();
+  const question = document
+    .querySelector('.workout-sync-dialog')!
+    .textContent!.replace(/\u00a0/g, ' ');
+  expect(question).toMatch(/This deviceSet 2: 80 kg × 9.*Saved workoutSet 2: 80 kg × 12/);
+  expect(question).toContain('replaces the saved workout and deletes what only that one has');
+  expect(question).not.toMatch(/separate|twice/);
+  await tap('Keep this device');
+  // It still belongs to the saved workout, so finishing it replaces that one.
+  expect(readActiveWorkoutDraft()).toMatchObject({ resumingWorkoutId: item.id });
+  expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9]);
+});
+
 it('ends the workout here without asking when the saved one holds everything', async () => {
   finishedElsewhere([8, 9]);
   writeActiveWorkoutDraft(workout([8, 9]));
@@ -251,6 +289,90 @@ it('ends the workout here without asking when the saved one holds everything', a
   await settle(60_000);
   expect(readActiveWorkoutDraft()).toBeNull();
   expect(button('Keep this device')).toBeUndefined();
+});
+
+/** The question comes up at any moment from now on, if only for one. */
+function watchForQuestion() {
+  const seen: string[] = [];
+  const observer = new MutationObserver(() => {
+    const text = document.querySelector('.workout-sync-dialog, .workout-sync-reopen')?.textContent;
+    if (text) seen.push(text);
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  return seen;
+}
+
+/** Holds back the list of workouts until `deliver`, as on a slow connection. */
+function slowWorkouts() {
+  let deliver = () => undefined as void;
+  const ready = new Promise<void>((resolve) => (deliver = resolve));
+  vi.mocked(api.listWorkouts).mockImplementation(async () => {
+    await ready;
+    return [...saved];
+  });
+  return () => deliver();
+}
+
+it('waits for the finished workout and never asks when it holds everything', async () => {
+  const seen = watchForQuestion();
+  writeActiveWorkoutDraft(workout([8, 9]));
+  const deliver = slowWorkouts();
+  finishedElsewhere([8, 9]);
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={{ user } as unknown as UserSession}>
+        <App />
+      </UserContext.Provider>,
+    ),
+  );
+  await settle(10_000);
+  expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9]);
+  deliver();
+  await settle(60_000);
+  expect(readActiveWorkoutDraft()).toBeNull();
+  expect(seen).toEqual([]);
+});
+
+it('asks no sooner when the other device finishes while the app is open', async () => {
+  const seen = watchForQuestion();
+  writeActiveWorkoutDraft(workout([8]));
+  await open();
+  await settle();
+  const offline = async () => Promise.reject(new TypeError('Failed to fetch'));
+  vi.mocked(api.activeWorkout).mockImplementation(offline);
+  vi.mocked(api.syncActiveWorkout).mockImplementation(offline);
+  writeActiveWorkoutDraft(workout([8, 9]));
+  await settle();
+  const deliver = slowWorkouts();
+  server.put({
+    ...{ revision: server.read().revision, base: server.read().draft, draft: workout([8, 9]) },
+    save: { device: 'other', number: 1 },
+  });
+  finishedElsewhere([8, 9]);
+  vi.mocked(api.activeWorkout).mockImplementation(async () => server.read());
+  vi.mocked(api.syncActiveWorkout).mockImplementation(async (change) => server.put(change));
+  await act(async () => window.dispatchEvent(new Event('online')));
+  await settle(3000);
+  expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9]);
+  deliver();
+  await settle(60_000);
+  expect(readActiveWorkoutDraft()).toBeNull();
+  expect(seen).toEqual([]);
+});
+
+it('asks without the finished workout when that takes too long', async () => {
+  writeActiveWorkoutDraft(workout([8, 9]));
+  const deliver = slowWorkouts();
+  finishedElsewhere([8]);
+  await open();
+  expect(document.querySelector('.workout-sync-dialog')).toBeNull();
+  await settle(15_000);
+  expect(document.querySelector('.workout-sync-dialog')?.textContent).toContain('ended elsewhere');
+  deliver();
+  await settle();
+  expect(document.querySelector('.workout-sync-dialog')?.textContent).toContain(
+    'finished elsewhere',
+  );
 });
 
 it('opens a different finished version for review with its own sets', async () => {
