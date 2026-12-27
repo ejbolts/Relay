@@ -2427,7 +2427,12 @@ describe('phantom workout prevention', () => {
     await confirmFinish();
 
     await vi.waitFor(() =>
-      expect(api.listWorkouts).toHaveBeenLastCalledWith(expect.any(String), 'after-save'),
+      expect(api.listWorkouts).toHaveBeenLastCalledWith(
+        expect.any(String),
+        'after-save',
+        expect.any(String),
+        expect.any(Function),
+      ),
     );
     expect(api.dashboard).toHaveBeenCalledTimes(2);
     expect(api.workoutRevision).toHaveBeenCalledTimes(revisionChecks);
@@ -4191,6 +4196,8 @@ describe('inactive workout suggestions', () => {
     draft.movements = [
       {
         ...draft.movements[0],
+        // On its own here: its superset partner is not part of this draft.
+        supersetKey: null,
         sets: [0, 1, 2].map((index) => ({
           ...draft.movements[0].sets[0],
           key: `set-${index}`,
@@ -4405,7 +4412,7 @@ describe('inactive workout suggestions', () => {
     const completed = sets.filter((set) => set.completed);
     expect(completed).toHaveLength(1);
     expect(completed.reduce((volume, set) => volume + set.reps! * set.weight_kg!, 0)).toBe(640);
-    expect(sets.filter(isStrengthPrEligible)).toHaveLength(1);
+    expect(sets.filter((item) => isStrengthPrEligible(item, 'plain'))).toHaveLength(1);
     expect(sets[1].weight_kg).toBe(160);
     expect(sets[2].weight_kg).toBe(160);
   });
@@ -4503,7 +4510,7 @@ describe('inactive workout suggestions', () => {
     expect(id).toBe(saved.id);
     const sets = payload.movements[0].sets;
     expect(sets.map((set) => set.completed)).toEqual([true, false, false]);
-    expect(sets.filter(isStrengthPrEligible)).toHaveLength(1);
+    expect(sets.filter((item) => isStrengthPrEligible(item, 'plain'))).toHaveLength(1);
     expect(
       sets
         .filter((set) => set.completed)

@@ -6,6 +6,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goalLabelY } from './chartLayout';
 import { TrendChart, type TrendPoint } from './PulseCharts';
 
+describe('TrendChart value axis', () => {
+  const axis = (values: number[]) =>
+    [
+      ...renderToStaticMarkup(
+        <TrendChart
+          points={values.map((value, index) => ({ date: `2026-11-0${index + 1}`, value }))}
+          label="Volume"
+          seriesLabel="Volume"
+          unit="lb"
+        />,
+      ).matchAll(/<text class="pulse-chart-tick" x="33"[^>]*>([^<]*)</g),
+    ].map((match) => match[1]);
+
+  it('writes values out up to a million and shortens larger ones, so they stay in the chart', () => {
+    expect(axis([98_000, 104_000])).toContain('100,000');
+    const millions = axis([3_120_000, 3_480_000]);
+    expect(millions).toContain('3.2M');
+    expect(millions.every((label) => /^3(\.\d+)?M$/.test(label))).toBe(true);
+    expect(new Set(millions).size).toBe(millions.length);
+  });
+});
+
 describe('TrendChart goal path', () => {
   it('shows both maintenance boundaries and a shaded band within the dated goal', () => {
     const markup = renderToStaticMarkup(
@@ -59,6 +81,25 @@ describe('TrendChart goal path', () => {
       /<g class="pulse-chart-goal pulse-chart-goal-path"><line x1="[\d.]+" y1="[\d.]+" x2="328"/,
     );
     expect(markup).toContain('Goal 85 kg');
+  });
+
+  it('ends the last date inside the chart instead of running past it', () => {
+    const markup = renderToStaticMarkup(
+      <TrendChart
+        points={[
+          { date: '2026-11-25', value: 80 },
+          { date: '2026-12-23', value: 79 },
+        ]}
+        label="Bodyweight"
+        seriesLabel="Bodyweight"
+        unit="kg"
+      />,
+    );
+    const width = Number(markup.match(/viewBox="0 0 (\d+)/)![1]);
+    const last = markup.match(/x="([\d.]+)"[^>]*text-anchor="(\w+)">23 Dec/)!;
+    expect(last[2]).toBe('end');
+    expect(Number(last[1])).toBeLessThanOrEqual(width);
+    expect(markup).toMatch(/text-anchor="middle">25 Nov/);
   });
 
   it('moves the goal label to the other side of its line when the trend runs through it', () => {

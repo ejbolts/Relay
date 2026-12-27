@@ -1,3 +1,4 @@
+import { syncQuestionReady } from './useWorkoutSyncQuestion';
 import { useEffect, useRef, useState } from 'react';
 import { api, isConnectionFailure } from './api';
 import {
@@ -17,7 +18,7 @@ import {
 import { pollIntervalMs } from './pollCadence';
 import { isPresenceConnected, onPresenceConnectionChange } from './presence';
 import type { WorkoutInput } from './types';
-import { noteUnansweredDraftSave } from './unansweredDraftSaves';
+import { noteServerCopyRead, noteUnansweredDraftSave } from './unansweredDraftSaves';
 import { workoutAutoSaveMinutes } from './workoutAutoSaveChoice';
 import {
   ACTIVE_WORKOUT_CHANGE_EVENT,
@@ -68,8 +69,15 @@ function withAutoSave<T extends { draft: ActiveWorkoutDraft | null }>(change: T)
 }
 
 let currentSync: ActiveWorkoutSynchronizer | null = null;
+let currentConflict: WorkoutSyncConflict | null = null;
 export async function sharedWorkoutFinishFields() {
-  return currentSync ? currentSync.finishFields() : {};
+  try {
+    return currentSync ? await currentSync.finishFields() : {};
+  } catch (reason) {
+    // It then points to the question which version to keep, so that comes first.
+    if (currentConflict) await syncQuestionReady(currentConflict);
+    throw reason;
+  }
 }
 
 export function useActiveWorkoutSync(userId: string | null) {
@@ -83,19 +91,21 @@ export function useActiveWorkoutSync(userId: string | null) {
     if (!userId) return;
     let applying = false;
     let timer: number | undefined;
-    let savedBase: SharedWorkoutSnapshot | null = null;
-    try {
-      const saved = JSON.parse(localStorage.getItem(ACTIVE_WORKOUT_SYNC_KEY) ?? 'null');
-      if (
-        saved?.userId === userId &&
-        Number.isInteger(saved.base?.revision) &&
-        saved.base.revision >= 0 &&
-        (saved.base.draft === null || isActiveWorkoutDraft(saved.base.draft))
-      )
-        savedBase = saved.base;
-    } catch {
-      /* A missing or invalid journal requires a fresh server read. */
-    }
+    const savedBase = (): SharedWorkoutSnapshot | null => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(ACTIVE_WORKOUT_SYNC_KEY) ?? 'null');
+        if (
+          saved?.userId === userId &&
+          Number.isInteger(saved.base?.revision) &&
+          saved.base.revision >= 0 &&
+          (saved.base.draft === null || isActiveWorkoutDraft(saved.base.draft))
+        )
+          return saved.base;
+      } catch {
+        /* A missing or invalid journal requires a fresh server read. */
+      }
+      return null;
+    };
     const sync = new ActiveWorkoutSynchronizer(
       {
         read: api.activeWorkout,
@@ -129,14 +139,19 @@ export function useActiveWorkoutSync(userId: string | null) {
         saveBase: (base) => {
           try {
             localStorage.setItem(ACTIVE_WORKOUT_SYNC_KEY, JSON.stringify({ userId, base }));
+            noteServerCopyRead();
           } catch {
             /* A subsequent reload compares with the server before replacing anything. */
           }
         },
-        changed: (status, conflict, error) => setState({ status, conflict, error }),
+        savedBase,
+        changed: (status, conflict, error) => {
+          currentConflict = conflict;
+          setState({ status, conflict, error });
+        },
         unanswered: (put) => noteUnansweredDraftSave(userId, put),
       },
-      savedBase,
+      savedBase(),
     );
     controller.current = currentSync = sync;
     const wake = () => {
@@ -185,7 +200,7 @@ export function useActiveWorkoutSync(userId: string | null) {
     document.addEventListener('visibilitychange', visible);
     return () => {
       sync.stop();
-      if (currentSync === sync) currentSync = null;
+      if (currentSync === sync) currentSync = currentConflict = null;
       controller.current = null;
       window.clearTimeout(timer);
       window.clearTimeout(fallback);

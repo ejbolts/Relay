@@ -10,7 +10,12 @@ import {
   MAX_INACTIVE_WORKOUT_MS,
 } from './activeWorkoutTimeout';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
+import type {
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+  RefObject,
+  SetStateAction,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { api } from './api';
 import { SetDragHandle } from './SetDragHandle';
@@ -47,8 +52,10 @@ import type {
 import { workoutTypeColor } from './dayColors';
 import { BorderLossDialog } from './BorderLossDialog';
 import { hasLoss } from './borderImpact';
+import { WorkoutEditKeptOpen } from './editAwardLoss';
 import { useBorderImpact } from './useBorderImpact';
 import { PopupDialog } from './PopupDialog';
+import { RemoveExerciseDialog } from './RemoveExerciseDialog';
 import { SetEntryConfirmationDialog } from './SetEntryConfirmationDialog';
 import { WorkoutNameDialog } from './WorkoutNameDialog';
 import { ExerciseIcon } from './ExerciseIcon';
@@ -89,6 +96,12 @@ import { ConfettiBurst } from './ConfettiBurst';
 import { ExerciseReorderSheet } from './lazyScreens';
 import { ExerciseSwapSheet } from './lazyScreens';
 import { swapMovementExercise } from './exerciseSwap';
+import {
+  movementRemovedMessage,
+  removeMovement,
+  undoMovementChange,
+  type MovementChange,
+} from './movementChanges';
 import { RestTimeSelect } from './RestTimeSelect';
 import { SetRestControl } from './SetRestControl';
 import { SetInsertButton, SetInsertRow } from './SetInsertButton';
@@ -106,6 +119,7 @@ import { MachineChooser } from './MachineChooser';
 import { WorkoutTypeSwapDialog } from './WorkoutTypeSwapDialog';
 import { applyWorkoutTypeSwap, workoutTypeChange, type WorkoutTypeOffer } from './workoutTypeSwap';
 import { loadSplitRoutine } from './splitRoutineRequest';
+import { useDetailsMenu } from './menuDismiss';
 import { motionReduced } from './motion';
 import {
   RPE_OPTIONS,
@@ -197,6 +211,8 @@ import {
   type WorkoutFinishState,
 } from './workoutFinish';
 import { movementAfterSetUpdate, setUpdateEffects } from './workoutSetUpdate';
+import { refillStart, rememberStart, type StartedRows } from './startRefill';
+import { useHeldWhileTyping, useStartRefill } from './useExerciseInHand';
 import { suggestedSetsForPickedExercise, templateDraftMovements } from './workoutStartMovements';
 import { workoutNameForCategory } from './workoutCategory';
 import {
@@ -214,6 +230,7 @@ import {
   isSupersetUpNext,
   nextInSupersetRound,
   supersetGroupName,
+  withTemplateSupersets,
 } from './workoutSupersets';
 import { PrDetailDialog } from './lazyScreens';
 import {
@@ -226,7 +243,7 @@ import {
   prToastLines,
   type PrToastEntry,
 } from './workoutPr';
-import { bodyweightOn, heaviestSetLine } from './relativeStrength';
+import { bodyweightOn, heaviestSetLine, loadKind } from './relativeStrength';
 import './relativeStrength.css';
 import './extraReps.css';
 import { useTrainingBlocks } from './trainingBlocksContext';
@@ -238,6 +255,7 @@ import { type TrainTogetherController } from './useTrainTogether';
 import { TrainTogetherDeck } from './TrainTogetherDeck';
 import { TrainTogetherPaceStrip } from './TrainTogetherPaceStrip';
 import { HistoryWorkoutCard, HistorySetFlow, MovementNotes } from './HistoryWorkoutCard';
+import { useBackLayer } from './overlayBack';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 
 type SetField = 'weight' | 'reps' | ExtraRepField | 'duration' | 'distance' | 'rpe' | 'notes';
@@ -490,7 +508,7 @@ export function WorkoutLogger({
     const saved = workoutTypes.savedExercises[type.id];
     if (!readOnly && saved?.length && movements.length === 0)
       setMovements(
-        templateMovements(
+        startMovements(
           typeSessionTemplate(type, saved, type.name, workoutDate, weightUnit).exercises,
         ),
       );
@@ -525,21 +543,19 @@ export function WorkoutLogger({
       weightUnit,
     });
     setTypeSwap(offer);
-    if (message) showTypeNotice(message);
-  }
-  function showTypeNotice(message: string) {
-    setSwapUndo((current) => ({ id: (current?.id ?? 0) + 1, movements: null, message }));
+    if (message) showChangeToast(message);
   }
   function swapTypeExercises() {
     if (!typeSwap) return;
-    const drafts = templateMovements(typeSwap.swap.added);
-    setSwapUndo((current) => ({
-      id: (current?.id ?? 0) + 1,
-      movements,
-      message: typeSwap.doneMessage,
-    }));
-    setMovements((current) => applyWorkoutTypeSwap(current, typeSwap.swap, drafts));
     setTypeSwap(null);
+    const drafts = templateMovements(typeSwap.swap.added);
+    const before = latestMovements.current;
+    const after = applyWorkoutTypeSwap(before, typeSwap.swap, drafts);
+    // Switched already, by a second tap or on another phone: the first Undo stands.
+    const rows = (items: DraftMovement[]) => items.map((movement) => movement.key).join();
+    if (rows(before) === rows(after)) return;
+    showChangeToast(typeSwap.doneMessage, { before, after });
+    setMovements(after);
   }
   useEffect(() => {
     if (
@@ -580,32 +596,45 @@ export function WorkoutLogger({
     workoutTimeInputValue(initialWorkout?.start_time ?? null),
   );
   const [endTime, setEndTime] = useState(workoutTimeInputValue(initialWorkout?.end_time ?? null));
+  const [started] = useState<StartedRows>(() => new WeakMap());
+  function startMovements(items: SessionTemplate['exercises']): DraftMovement[] {
+    const drafts = templateMovements(items);
+    rememberStart(started, items, drafts);
+    return drafts;
+  }
   const sourceWorkout = initialWorkout ?? (restoredDraft ? null : resumingWorkout);
   const tips = useTips();
   const recentRemoval = useRef<TipRemoval | null>(null);
-  const [movements, setMovements] = useState<DraftMovement[]>(() =>
+  const [movements, showMovements] = useState<DraftMovement[]>(() =>
     sourceWorkout
       ? savedWorkoutMovements(sourceWorkout, () => crypto.randomUUID())
       : restoredDraft
         ? restoredDraftMovements
-        : templateMovements(template?.exercises ?? []),
+        : startMovements(template?.exercises ?? []),
   );
+  // The exercises as they are now. What is drawn can be a moment older, when another device's
+  // edit or a suggestion has just arrived, so a tap works from these.
   const latestMovements = useRef(movements);
-  useEffect(() => {
-    latestMovements.current = movements;
-  }, [movements]);
+  const setMovements = useCallback((change: SetStateAction<DraftMovement[]>) => {
+    const next = typeof change === 'function' ? change(latestMovements.current) : change;
+    latestMovements.current = next;
+    showMovements(next);
+  }, []);
   const typeSwapRequest = useRef(0);
   const [typeSwap, setTypeSwap] = useState<WorkoutTypeOffer | null>(null);
   /** Draft rows for planned or last-session exercises, with sets suggested from history. */
   function templateMovements(items: SessionTemplate['exercises']): DraftMovement[] {
-    return templateDraftMovements(items, {
+    const newKey = () => crypto.randomUUID();
+    const drafts = templateDraftMovements(items, {
       workouts: historicalWorkouts,
       historyBaselines,
       date: initialDate,
       weightUnit,
       defaultRest,
-      newKey: () => crypto.randomUUID(),
+      newKey,
     });
+    const archivedIds = new Set(exercises.filter((item) => item.hidden).map((item) => item.id));
+    return withTemplateSupersets(drafts, items, archivedIds, newKey);
   }
   const [pickerOpen, setPickerOpen] = useState(false);
   const movementStackRef = useRef<HTMLDivElement>(null);
@@ -615,14 +644,23 @@ export function WorkoutLogger({
   );
   const [switchingMovementKey, setSwitchingMovementKey] = useState<string | null>(null);
   const [swapSheetMovementKey, setSwapSheetMovementKey] = useState<string | null>(null);
+  // The exercise with logged sets that Remove exercise asks about first.
+  const [removingMovementKey, setRemovingMovementKey] = useState<string | null>(null);
+  const removingMovement = movements.find((movement) => movement.key === removingMovementKey);
   // The exercise whose menu opened the reorder sheet, marked in its list.
   const [reorderFromKey, setReorderFromKey] = useState<string | null>(null);
-  const [swapUndo, setSwapUndo] = useState<{
+  /** The toast after exercises were swapped, removed or could not be, and what its Undo reverts. */
+  const [changeToast, setChangeToast] = useState<{
     id: number;
-    /** The exercises Undo puts back, or null when nothing was swapped. */
-    movements: DraftMovement[] | null;
     message: string;
+    change: MovementChange | null;
+    duration: 'quick' | 'important';
   } | null>(null);
+  const showChangeToast = (
+    message: string,
+    change: MovementChange | null = null,
+    duration: 'quick' | 'important' = 'quick',
+  ) => setChangeToast((current) => ({ id: (current?.id ?? 0) + 1, message, change, duration }));
   const swapSheetMovement = swapSheetMovementKey
     ? (movements.find((movement) => movement.key === swapSheetMovementKey) ?? null)
     : null;
@@ -658,6 +696,8 @@ export function WorkoutLogger({
   const detailsRef = useRef<HTMLElement>(null);
   const detailsBodyId = useId();
   useCollapseAnimation(detailsRef, detailsOpen);
+  // In the editor for a saved workout they start open and are part of the page.
+  useBackLayer(detailsOpen && !initialWorkout, () => setDetailsOpen(false), detailsRef);
   const startedAt = useState(() => restoredDraft?.startedAt ?? activeStartedAt ?? Date.now())[0];
   // Paused time is left out of the live time and the saved duration; the real start is kept.
   const [pause, setPause] = useState<WorkoutPause>(() => draftPause(restoredDraft));
@@ -715,7 +755,9 @@ export function WorkoutLogger({
   const autoSaveMinutes = useWorkoutAutoSaveMinutes();
   const autoSaveMinutesRef = useRef(autoSaveMinutes);
   const preparingFinishRef = useRef(false);
-  const skipRemotePersistRef = useRef(false);
+  // Another device's exercises are stored before they are shown; only a change on top of them needs
+  // storing again.
+  const storedRemotely = useRef<DraftMovement[] | null>(null);
   useEffect(() => {
     if (initialWorkout) return;
     const apply = (event: Event) => {
@@ -723,7 +765,7 @@ export function WorkoutLogger({
       if (!draft || draft.clientSessionId !== clientSessionId || savingRef.current) return;
       const restored = restoreWorkoutDraftMovements(draft.movements, exercises);
       if (!restored) return;
-      skipRemotePersistRef.current = true;
+      storedRemotely.current = restored;
       lastActiveAtRef.current = draft.lastActiveAt ?? draft.startedAt;
       inactiveFinishAtRef.current =
         draft.inactiveFinishAt ?? inactiveWorkoutFinishAt(draft.startedAt, lastActiveAtRef.current);
@@ -740,7 +782,7 @@ export function WorkoutLogger({
     };
     window.addEventListener(REMOTE_WORKOUT_APPLIED, apply);
     return () => window.removeEventListener(REMOTE_WORKOUT_APPLIED, apply);
-  }, [clientSessionId, exercises, initialWorkout]);
+  }, [clientSessionId, exercises, initialWorkout, setMovements]);
   // An inactive workout is never saved unasked: it waits for Save, Resume or Discard.
   const [inactivePromptOpen, setInactivePromptOpen] = useState(false);
   const hasLoggedSetRef = useRef(false);
@@ -869,8 +911,8 @@ export function WorkoutLogger({
         persistDraft();
       }
     };
-    if (skipRemotePersistRef.current) skipRemotePersistRef.current = false;
-    else persistDraft();
+    if (storedRemotely.current !== movements) persistDraft();
+    storedRemotely.current = null;
     persistDraftRef.current = persistDraft;
     const persistBeforeRefresh = (event: Event) => {
       if (savingRef.current || !persistDraft()) event.preventDefault();
@@ -1093,6 +1135,12 @@ export function WorkoutLogger({
     [historicalWorkouts, historyBaselines, initialWorkout?.id, resumedWorkoutId],
   );
 
+  // A start on a slow connection fills its rows from an older saved copy of the history. When the
+  // newer history arrives, the rows nobody has changed follow it, like the line above them.
+  const holdExercise = useStartRefill(historicalWorkouts, historyBaselines, (inHand) =>
+    setMovements((current) => refillStart(current, started, templateMovements, inHand)),
+  );
+
   /** Suggestions from the chosen machine's last session, else the exercise's last session. */
   function suggestedSetsForExercise(exercise: Exercise, machineId?: string): DraftSet[] {
     return suggestedSetsForPickedExercise(
@@ -1165,21 +1213,18 @@ export function WorkoutLogger({
     machineChoices: ExerciseMachineChoices = {},
   ) {
     const machine = machineSelection(replacement.id, machineChoices);
-    const next = swapMovementExercise(
-      movements,
+    const before = latestMovements.current;
+    const after = swapMovementExercise(
+      before,
       movementKey,
       replacement,
       suggestedSetsForExercise(replacement, machine.machinePhotoIds[0]),
       machine,
     );
-    if (next === movements) return;
+    if (after === before) return;
     tips.learn('swap');
-    setSwapUndo((current) => ({
-      id: (current?.id ?? 0) + 1,
-      movements,
-      message: `Swapped to ${replacement.name}`,
-    }));
-    setMovements(next);
+    showChangeToast(`Swapped to ${replacement.name}`, { before, after });
+    setMovements(after);
   }
 
   function switchExercise(selected: Exercise[], machineChoices: ExerciseMachineChoices = {}) {
@@ -1189,10 +1234,12 @@ export function WorkoutLogger({
     closeExercisePicker();
   }
 
-  function undoSwap() {
-    if (!swapUndo?.movements) return;
-    setMovements(swapUndo.movements);
-    setSwapUndo(null);
+  function undoChange() {
+    const change = changeToast?.change;
+    if (!change) return;
+    recentRemoval.current = null;
+    setMovements((current) => undoMovementChange(current, change));
+    setChangeToast(null);
   }
 
   function moveSet(movementKey: string, fromIndex: number, toIndex: number) {
@@ -1568,9 +1615,20 @@ export function WorkoutLogger({
     );
   }
 
-  function removeMovement(key: string) {
-    recentRemoval.current = { kind: 'exercise', key, at: Date.now() };
-    setMovements((current) => current.filter((item) => item.key !== key));
+  function removeExercise(movement: DraftMovement) {
+    const before = latestMovements.current;
+    // Gone already, by a second tap or on another phone: the first Undo stands.
+    if (!before.some((item) => item.key === movement.key)) return;
+    const after = removeMovement(before, movement.key);
+    recentRemoval.current = { kind: 'exercise', key: movement.key, at: Date.now() };
+    showChangeToast(
+      movementRemovedMessage(movement.exercise.name),
+      { before, after },
+      // A whole exercise and its sets are hard to redo.
+      'important',
+    );
+    setMovements(after);
+    setRemovingMovementKey(null);
   }
 
   function openExercisePicker() {
@@ -1668,6 +1726,7 @@ export function WorkoutLogger({
       setError(check.message);
       return false;
     }
+    const opener = document.activeElement;
     savingRef.current = true;
     setSaving(true);
     setError(null);
@@ -1677,6 +1736,12 @@ export function WorkoutLogger({
       return true;
     } catch (saveError) {
       savingRef.current = false;
+      if (saveError instanceof WorkoutEditKeptOpen) {
+        // Save was off while the question was up, so focus could not go back to it by itself.
+        flushSync(() => setSaving(false));
+        if (opener instanceof HTMLButtonElement) opener.focus({ preventScroll: true });
+        return false;
+      }
       setError(saveError instanceof Error ? saveError.message : 'Could not save the workout.');
       setSaving(false);
       return false;
@@ -1873,7 +1938,7 @@ export function WorkoutLogger({
   useEffect(() => {
     if (screenVisible) return;
     setUndoDeletion(null);
-    setSwapUndo(null);
+    setChangeToast(null);
     setLoggerNotice(null);
     setPrToastEntries([]);
   }, [screenVisible]);
@@ -2352,7 +2417,8 @@ export function WorkoutLogger({
                 movement.exercise.id,
                 initialWorkout?.id ?? resumedWorkoutId ?? undefined,
                 Number.POSITIVE_INFINITY,
-                olderHistory?.get(movement.exercise.id)?.latest ?? null,
+                olderHistory?.get(movement.exercise.id)?.latest,
+                olderHistory?.get(movement.exercise.id)?.latest_working,
               )}
               onExerciseHistory={() => onExerciseHistory(movement.exercise.id)}
               onNotesChange={
@@ -2373,13 +2439,18 @@ export function WorkoutLogger({
               onSwitch={() => setSwapSheetMovementKey(movement.key)}
               historyMissing={historyMissing}
               machineTipEligible={machineTipEligible(movement.exercise, historicalWorkouts)}
-              onRemove={() => removeMovement(movement.key)}
+              onRemove={() =>
+                movement.sets.some((item) => item.completed)
+                  ? setRemovingMovementKey(movement.key)
+                  : removeExercise(movement)
+              }
               onReorder={() => setReorderFromKey(movement.key)}
               canReorder={movements.length > 1}
               onMoveSet={(fromIndex, toIndex) => moveSet(movement.key, fromIndex, toIndex)}
               onDeleteSet={(index) => deleteSet(movement, index)}
               onRemoveRestTime={(item) => removeRestTime(movement, item)}
               onSuperset={() => openSupersetPicker(movement.key)}
+              onHold={(held) => holdExercise(movement.key, held)}
               onMachinePhotos={(machinePhotoIds, machineSettings, chosen) =>
                 setMovements((current) =>
                   current.map((item) =>
@@ -2438,14 +2509,14 @@ export function WorkoutLogger({
           onDismiss={() => setLoggerNotice(null)}
         />
       )}
-      {visibleInForeground && swapUndo && (
+      {visibleInForeground && changeToast && (
         <Toast
-          id={swapUndo.id}
-          message={swapUndo.message}
-          duration="quick"
-          action={swapUndo.movements ? { label: 'Undo', run: undoSwap } : undefined}
-          dismissLabel="Dismiss swap notification"
-          onDismiss={() => setSwapUndo(null)}
+          id={changeToast.id}
+          message={changeToast.message}
+          duration={changeToast.duration}
+          action={changeToast.change ? { label: 'Undo', run: undoChange } : undefined}
+          dismissLabel="Dismiss exercise notification"
+          onDismiss={() => setChangeToast(null)}
         />
       )}
       {visibleInForeground && undoDeletion && (
@@ -2734,6 +2805,14 @@ export function WorkoutLogger({
         />
       )}
 
+      {visibleInForeground && removingMovement && (
+        <RemoveExerciseDialog
+          name={removingMovement.exercise.name}
+          onRemove={() => removeExercise(removingMovement)}
+          onKeep={() => setRemovingMovementKey(null)}
+        />
+      )}
+
       {inForeground && reorderFromKey && (
         <ExerciseReorderSheet
           movements={movements}
@@ -2916,6 +2995,7 @@ function MovementCard({
   onShowPr,
   supersetLabel,
   supersetUpNext = false,
+  onHold,
   onReorder,
   canReorder,
   onMoveSet,
@@ -2956,6 +3036,8 @@ function MovementCard({
   supersetLabel: string | null;
   /** The next exercise to do in its superset or tri-set round. */
   supersetUpNext?: boolean;
+  /** A field of this exercise took the focus, or the focus left the exercise. */
+  onHold: (held: boolean) => void;
   onReorder: () => void;
   canReorder: boolean;
   onMoveSet: (fromIndex: number, toIndex: number) => void;
@@ -3001,10 +3083,19 @@ function MovementCard({
   const duplicateMachines = hasLikelyDuplicateMachines(
     savedMachinePhotos.map((photo) => photo.caption),
   );
+  const [pendingSetCompletion, setPendingSetCompletion] = useState<{
+    item: DraftSet;
+    warning: SetEntryWarning;
+  } | null>(null);
+  const { value: heldHistory, focus: holdWhileTyping } = useHeldWhileTyping(
+    exerciseHistory,
+    onHold,
+    pendingSetCompletion !== null,
+  );
   // With a machine pinned, its own sessions supply the last date, history and rests.
   const history = useMemo(
-    () => movementHistory(exerciseHistory, pinnedMachinePhotoId, savedMachineAliases),
-    [exerciseHistory, pinnedMachinePhotoId, savedMachineAliases],
+    () => movementHistory(heldHistory, pinnedMachinePhotoId, savedMachineAliases),
+    [heldHistory, pinnedMachinePhotoId, savedMachineAliases],
   );
   const lastSessionSets = useMemo(() => lastWorkingSessionSets(history), [history]);
   const machineSettingsUnloaded = movement.machineSettings === undefined;
@@ -3033,10 +3124,6 @@ function MovementCard({
   const [typeMenuSetKey, setTypeMenuSetKey] = useState<string | null>(null);
   const [draggingSetKey, setDraggingSetKey] = useState<string | null>(null);
   const [dragTargetSetKey, setDragTargetSetKey] = useState<string | null>(null);
-  const [pendingSetCompletion, setPendingSetCompletion] = useState<{
-    item: DraftSet;
-    warning: SetEntryWarning;
-  } | null>(null);
   // A set whose tick was pressed before anything was entered; cleared once it has a value.
   const [emptySetKey, setEmptySetKey] = useState<string | null>(null);
   const barType = cardio ? null : barTypeForExercise(movement.exercise);
@@ -3053,7 +3140,9 @@ function MovementCard({
   const names = setNames(movement.sets);
   // The bodyweight ratio is said once per exercise, under its sets. Its line is there from the start,
   // so ticking never moves a row, here or in the next exercise.
-  const heaviestLine = cardio ? null : heaviestSetLine(movement.sets, bodyweight, weightUnit);
+  const heaviestLine = cardio
+    ? null
+    : heaviestSetLine(movement.sets, bodyweight, weightUnit, loadKind(movement.exercise));
 
   useEffect(() => {
     if (!movement.isComplete) setExpanded(true);
@@ -3098,6 +3187,8 @@ function MovementCard({
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [typeMenuSetKey]);
+  useBackLayer(typeMenuSetKey !== null, () => setTypeMenuSetKey(null), setGridRef);
+  useDetailsMenu(movementMenuRef);
 
   function closeMovementMenu() {
     if (movementMenuRef.current) movementMenuRef.current.open = false;
@@ -3735,6 +3826,7 @@ function MovementCard({
 
   return (
     <article
+      {...holdWhileTyping}
       ref={cardRef}
       className={`movement-card panel ${expanded ? '' : 'is-collapsed'} ${supersetLabel ? 'superset-card' : ''}`}
       data-flip-key={movement.key}
@@ -3916,6 +4008,8 @@ function MovementCard({
                 type="button"
                 className="movement-menu-danger"
                 onClick={() => {
+                  // The question that may follow gives focus back to the menu's button.
+                  movementMenuRef.current?.querySelector('summary')?.focus({ preventScroll: true });
                   onRemove();
                   closeMovementMenu();
                 }}
@@ -3962,7 +4056,7 @@ function MovementCard({
         <p className="movement-rep-target">
           {progressionHint(
             movement.repRange,
-            progressionTarget(movement.repRange, lastSessionSets, weightUnit),
+            progressionTarget(movement.repRange, lastSessionSets, weightUnit, movement.exercise),
             weightUnit,
           )}
         </p>
@@ -3990,6 +4084,7 @@ function MovementCard({
                     activity={movement.exercise.name}
                     sets={entry.sets}
                     personalRecords={[]}
+                    loadKind={loadKind(movement.exercise)}
                   />
                 )}
                 {entry.sets

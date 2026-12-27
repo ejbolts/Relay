@@ -427,6 +427,32 @@ it('rings today in its workout colours, split like its outline on a mixed day', 
   expect(todayRing()).toBeNull();
 });
 
+it('sends one ripple from today, whether or not it has a coloured ring', async () => {
+  const ripples = () =>
+    [...host.querySelectorAll('.outline-ripple')].map((ripple) => [
+      ripple.closest<HTMLElement>('[data-date]')!.dataset.date,
+      ripple.parentElement!.className.split(' ')[0],
+    ]);
+  const render = (categories: HeatmapDay['categories'][], live = false) =>
+    act(async () =>
+      root.render(
+        <WorkoutCalendar
+          entries={categories.map((types, index) => day(`2026-10-${25 + index}`, types))}
+          categoryColors={colors}
+          activeWorkoutDate={live ? '2026-10-26' : undefined}
+          onDayClick={vi.fn()}
+        />,
+      ),
+    );
+  await render([['upper'], ['lower']]);
+  expect(ripples()).toEqual([['2026-10-26', 'calendar-today-ring']]);
+  // Nothing logged or planned today, or a workout live: it spreads from the flat outline.
+  await render([['upper']]);
+  expect(ripples()).toEqual([['2026-10-26', 'calendar-day']]);
+  await render([['upper'], ['lower']], true);
+  expect(ripples()).toEqual([['2026-10-26', 'calendar-day']]);
+});
+
 it('rings today in its planned workout colours before anything is started', async () => {
   const todayRing = () => cell('2026-10-26').querySelector<HTMLElement>('.calendar-today-ring');
   const render = (plan: string[], hidden: string[] = [], live = false) =>

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { ProfileBorderPicker } from './ProfileBorderPicker';
+import { tileName } from './profileBorderProgress';
 import { streakLength, streakLines, streakSpan } from './profileBorderStreak';
 import type { BorderStreak, ProfileBorder, ProfileBorders, User } from './types';
 
@@ -44,12 +45,14 @@ const streak = (fields: Partial<BorderStreak> = {}): BorderStreak => ({
 });
 
 describe('streak wording', () => {
-  it('counts days, Mondays and weeks in plain words', () => {
+  it('counts days, Mondays, weeks and months in plain words', () => {
     expect(streakLength(1, 'days')).toBe('1 day');
     expect(streakLength(12, 'days')).toBe('12 days');
     expect(streakLength(1, 'Mondays')).toBe('1 Monday');
     expect(streakLength(8, 'Mondays')).toBe('8 Mondays');
     expect(streakLength(12, 'weeks')).toBe('12 weeks');
+    expect(streakLength(1, 'months')).toBe('1 month');
+    expect(streakLength(9, 'months')).toBe('9 months');
     expect(streakLength(1000, 'days')).toBe('1,000 days');
     expect(streakLength(3, 'fortnights')).toBe('3 fortnights');
   });
@@ -159,7 +162,7 @@ async function open(loaded: ProfileBorders) {
 const dialog = () => document.querySelector<HTMLDialogElement>('dialog.border-picker')!;
 const tile = (name: string) =>
   [...dialog().querySelectorAll<HTMLButtonElement>('.border-tile')].find(
-    (item) => item.querySelector('.border-tile-name')?.textContent === name,
+    (item) => item.querySelector('.border-tile-name')?.textContent === tileName(name),
   )!;
 const preview = () => dialog().querySelector('.border-preview-copy')!;
 const streakText = () =>
@@ -247,6 +250,30 @@ describe('streak borders in the picker', () => {
       ],
     });
     expect(streakText()).toEqual(['Streak ended 26 Oct', 'Best 5 Mondays · 21 Sep – 19 Oct']);
+  });
+
+  it('shows the days logged in a border’s window and in its best one', async () => {
+    const window = streak({
+      current: 5,
+      current_start: '2026-11-03',
+      best: 6,
+      best_start: '2026-09-01',
+      best_end: '2026-09-19',
+    });
+    const seven = border({
+      key: 'seven-straight',
+      name: 'Seven Strong',
+      requirement: 'Log a workout, cardio or weigh-in on 7 days within any three weeks',
+      progress: { current: 5, target: 7, unit: 'days' },
+      streak: window,
+    });
+    await open({ selected: null, sex: null, borders: [seven] });
+    expect(preview().querySelector('.border-progress small')?.textContent).toBe('5 / 7 days');
+    expect(streakText()).toEqual(['Current 5 days · 3–21 Nov', 'Best 6 days · 1–19 Sep']);
+
+    // Nothing logged for three weeks is no streak ended: only the best one is left to show.
+    const none = { current: 0, current_start: null, current_end: null, active: false };
+    expect(streakLines({ ...window, ...none }, today).map((line) => line.label)).toEqual(['Best']);
   });
 
   it('adds nothing for a streak not yet started, or a border without a streak', async () => {

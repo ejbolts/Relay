@@ -4,6 +4,7 @@ import { missingFigures, type MissingRead } from './homePendingReads';
 import { Meter } from './PulseCharts';
 import type { CardioGoalCardSettings } from './homeLayout';
 import type { CardioGoalWeek } from './types';
+import { WholeParts } from './WholeParts';
 import './cardioZones.css';
 
 /** A fluid ring fills its cell; its viewBox keeps the stroke proportional. */
@@ -146,7 +147,9 @@ export function CardioGoalCard({
           </span>
         ))
       )}
-      <p>{cardioGoalStatus(tracked, daysLeft)}</p>
+      <p>
+        <WholeParts text={cardioGoalStatus(tracked, daysLeft)} />
+      </p>
     </button>
   );
 }

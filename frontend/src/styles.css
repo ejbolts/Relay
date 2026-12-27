@@ -2747,7 +2747,6 @@ button.metric-card:focus-visible {
 
 .exercise-option-select b {
   color: var(--accent);
-  font-size: 1.15rem;
 }
 
 .muted-empty {
@@ -2951,7 +2950,6 @@ button.metric-card:focus-visible {
 
 .history-movement {
   padding: 0.7rem 0;
-  border-bottom: 1px solid #edf0eb;
 }
 
 .history-movement > strong,
@@ -3412,7 +3410,7 @@ button.metric-card:focus-visible {
 
 /* PopupDialog's size and header layout; the surface is in pulse.css, variants in popupDialog.css. */
 .popup-dialog {
-  width: min(calc(100% - 2rem), 520px);
+  width: min(calc(100% - min(2rem, 32px)), 520px);
   max-height: calc(100dvh - 2rem);
   margin: auto;
   overflow: auto;
@@ -3529,7 +3527,7 @@ body:has(.popup-dialog[open]) {
 }
 
 .workout-import-warnings ul {
-  max-height: 9rem;
+  max-height: 18rem;
   overflow-y: auto;
   padding-left: 1.25rem;
 }
@@ -4246,22 +4244,6 @@ html.edge-swipe-active .edge-swipe-indicator {
   overflow-wrap: anywhere;
 }
 
-.exercise-option-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.38rem;
-}
-
-.exercise-option-tags em {
-  border-radius: 4px;
-  padding: 0.25rem 0.45rem;
-  background: #202326;
-  color: #ccc9c5;
-  font-size: 0.73rem;
-  font-style: normal;
-}
-
 .exercise-option-selected {
   width: 1.35rem;
   height: 1.35rem;
@@ -4304,10 +4286,6 @@ html.edge-swipe-active .edge-swipe-indicator {
 .exercise-picker-actions {
   border-top: 1px solid #42484b;
   background: #1c1f21;
-}
-
-.exercise-picker-actions:has(.add-selected-button:disabled) {
-  display: none;
 }
 
 /* Bodyweight reference. */
@@ -4970,10 +4948,6 @@ html[data-reduce-motion] .pr-chip.is-all-time::after {
   background: var(--accent);
   font-weight: 900;
 }
-.add-selected-button:disabled {
-  opacity: 0.38;
-}
-
 .exercise-picker-actions {
   z-index: 1;
   align-self: end;
@@ -5511,7 +5485,7 @@ html[data-reduce-motion] .pr-chip.is-all-time::after {
     flex: 1;
   }
   .training-preferences-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .training-preferences-grid button {
     grid-column: 1 / -1;
@@ -6440,10 +6414,6 @@ body,
   border-color: #3c4346;
 }
 
-.history-movement {
-  border-color: #41474a;
-}
-
 .history-movement > strong {
   font-size: 1.02rem;
   font-weight: 500;
@@ -7025,13 +6995,9 @@ body,
 }
 
 .settings-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.45rem;
-}
-
-.data-transfer-import-only {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .data-export-dialog {
@@ -7103,14 +7069,12 @@ body,
   line-height: 1.5;
 }
 
-/* Two buttons share a phone-width row; trimmed so "Download backup" stays on one line. */
+/* Two buttons share a row while their labels fit on one line; otherwise each fills its own. */
 .settings-actions > .pulse-button {
+  flex: 1 1 40%;
+  min-width: fit-content;
   padding-inline: 0.5rem;
   font-size: 0.875rem;
-}
-
-.settings-actions .inline-confirmation {
-  grid-column: 1 / -1;
 }
 
 .history-calendar-panel .panel-heading {
@@ -8781,7 +8745,7 @@ html {
 
 .cardio-metrics-dialog > p {
   margin: 0 0 0.8rem;
-  color: #aeb7bb;
+  color: var(--p-ink-2);
   font-size: 0.78rem;
 }
 
@@ -8795,7 +8759,7 @@ html {
   min-width: 0;
   display: grid;
   gap: 0.3rem;
-  color: #aeb7bb;
+  color: var(--p-ink-2);
   font-size: 0.72rem;
 }
 
@@ -8803,17 +8767,17 @@ html {
   width: 100%;
   min-width: 0;
   min-height: 2.75rem;
-  border: 1px solid #475259;
+  border: 1px solid var(--p-line-strong);
   border-radius: 6px;
   padding: 0.55rem;
-  background: #101617;
-  color: #f1efec;
+  background: var(--p-surface-2);
+  color: var(--p-ink);
   font-size: 1rem;
 }
 
 .cardio-metrics-dialog > .cardio-metric-hint {
   margin-top: 0.65rem;
-  color: #7f8c92;
+  color: var(--p-muted);
 }
 
 @media (max-width: 390px) {

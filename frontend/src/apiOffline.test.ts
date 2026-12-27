@@ -235,6 +235,28 @@ describe('workout history without a connection', () => {
     await rejected;
   });
 
+  it.each([
+    ['signing out', () => api.auth.logoutSession()],
+    ['signing out everywhere', () => api.auth.logout()],
+    ['deleting the account', () => api.deleteAccount('sample password')],
+  ])('takes the answer to %s after the session is known to have ended', async (_, ask) => {
+    const late = async (leave: () => void) => {
+      let resolve!: (value: Response) => void;
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => (resolve = r)));
+      signIn();
+      const pending = ask();
+      await clearOffline();
+      leave();
+      resolve(new Response(null, { status: 204 }));
+      return pending;
+    };
+    await expect(late(() => localStorage.removeItem(LAST_USER_KEY))).resolves.toBeUndefined();
+    // Not once another account has signed in here: its data must not be cleared.
+    await expect(late(() => signIn('different-account'))).rejects.toMatchObject({
+      code: 'account_changed',
+    });
+  });
+
   it('does not expire the new sign-in when an old request returns 401', async () => {
     const expired = vi.fn();
     window.addEventListener('gym-logger-auth-expired', expired);

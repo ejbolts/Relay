@@ -12,6 +12,7 @@ import type { StoredDraftMovement } from './workoutDraft';
 import type { SuggestedValues } from './workoutSets';
 import { hasUnassignedMachineSets } from './setMachines';
 import { reorder } from './utils';
+import { dissolveLoneSupersets } from './workoutSupersets';
 
 export type WorkoutDraftSet = WorkoutSetInput & {
   key: string;
@@ -47,7 +48,10 @@ export type WorkoutDraftMovement = {
   sets: WorkoutDraftSet[];
 };
 
-/** Restore a draft only when every exercise is available; never return a partial workout. */
+/**
+ * Restore a draft only when every exercise is available; never return a partial workout. Two
+ * phones, or a partner training together, can leave one exercise of a superset: that ends it.
+ */
 export function restoreWorkoutDraftMovements(
   stored: StoredDraftMovement[],
   exercises: Exercise[],
@@ -57,7 +61,7 @@ export function restoreWorkoutDraftMovements(
     for (const id of exercise.merged_from_ids ?? []) exerciseById.set(id, exercise);
   }
   if (stored.some((movement) => !exerciseById.has(movement.exerciseId))) return null;
-  return stored.map((movement) => ({
+  return dissolveLoneSupersets(stored).map((movement) => ({
     key: movement.key,
     exercise: exerciseById.get(movement.exerciseId)!,
     notes: movement.notes,

@@ -110,6 +110,19 @@ it('lists every set in order, with W and D in the circle instead of a word', asy
   expect(host.textContent).not.toContain('skipped');
 });
 
+it('says how much of the body a shared assisted set lifted', async () => {
+  const assisted = [set('a', 0, 60, { bodyweight_kg: 80 }), set('b', 1, 20, { bodyweight_kg: 80 })];
+  await act(async () =>
+    root.render(
+      <SharedSetList sets={assisted} personalRecords={[]} formatSet={formatSet} loadKind="help" />,
+    ),
+  );
+  expect([...host.querySelectorAll('.shared-set-detail')].map((item) => item.textContent)).toEqual([
+    '0.25× BW · at 80 kg BW',
+    '0.75× BW · at 80 kg BW',
+  ]);
+});
+
 it('labels a block record, and counts working sets apart from warm-ups', async () => {
   await act(async () =>
     root.render(

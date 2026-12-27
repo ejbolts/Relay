@@ -116,6 +116,7 @@
 .exercise-merge-targets :is(strong, small) {
   display: block;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .exercise-merge-targets small {
   color: var(--p-muted);

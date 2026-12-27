@@ -16,6 +16,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 
 from .image_workers import run_image_task
+from .member_day import member_today
 
 MAX_SCREENSHOT_BYTES = 15 * 1024 * 1024
 MAX_SCREENSHOT_PIXELS = 50_000_000
@@ -300,10 +301,11 @@ def _activity_type(lines: list[OcrLine]) -> str | None:
     text = "\n".join(_normalized(line.text) for line in lines)
     activity_patterns = (
         (r"indoor walk|treadmill walk|incline (?:treadmill )?walk", "Incline Treadmill Walking"),
+        (r"indoor run|treadmill run", "Running (Indoor)"),
         (r"indoor cycl|stationary bike|indoor bike", "Cycling (Indoor)"),
         (r"stair (?:climber|stepper)|stairmaster", "Stair Climber"),
         (r"rowing|indoor row", "Rowing"),
-        (r"outdoor run|running|treadmill run", "Running"),
+        (r"outdoor run|running", "Running"),
         (r"outdoor cycl|cycling", "Cycling"),
         (r"outdoor walk|walking", "Walking"),
     )
@@ -380,7 +382,7 @@ def parse_cardio_ocr(lines: list[OcrLine], today: date | None = None) -> dict[st
     if elevation is not None and re.search(r"(?:ft|feet)\b", elevation_raw, re.I):
         elevation *= 0.3048
     parsed = {
-        "session_date": _workout_date(lines, today or date.today()),
+        "session_date": _workout_date(lines, today or member_today()),
         "activity_type": _activity_type(lines),
         "duration_minutes": _in_range(_duration_minutes(lines), 1, 1_440),
         "calories_kcal": _in_range(

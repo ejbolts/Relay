@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import threading
 from datetime import datetime, timedelta
 from typing import Literal, NamedTuple
@@ -45,13 +46,16 @@ from uuid import uuid4
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from .auth import as_utc, hash_token, origin_matches_host, session_token
-from .database import SessionLocal
+from .database import SessionLocal, begin_write_now, database_is_busy
 from .models import LiveWorkout, ProfileSharing, User, UserSession, utc_now
 from .session_events import session_events
+
+logger = logging.getLogger(__name__)
 
 PRIVATE = "private"
 # Longer than any real session; caps a workout whose app never reports again.
@@ -343,6 +347,18 @@ class PresenceHub:
 
 
 hub = PresenceHub()
+
+
+@contextlib.contextmanager
+def after_commit_notice():
+    """For notices sent as a save commits. The save is stored, so a notice that fails is logged
+    and the request still succeeds: open windows catch up with their next timed read."""
+    try:
+        yield
+    except Exception:
+        logger.exception("Could not tell open windows about a saved change")
+
+
 session_events.on_change(hub.sessions_changed)
 
 
@@ -501,9 +517,10 @@ def save_live_workout(user_id: str, device: str, report: LiveWorkoutReport | Non
 
 
 def record_last_active(user_id: str) -> None:
+    """Never waits for another save: the account's next request or report records it instead."""
     with SessionLocal() as db:
         user = db.get(User, user_id)
-        if user is not None:
+        if user is not None and begin_write_now(db):
             user.last_active_at = utc_now()
             db.commit()
 
@@ -734,10 +751,16 @@ async def presence_socket(websocket: WebSocket) -> None:
                 report = PresenceReport.model_validate_json(message)
             except ValidationError:
                 continue
-            workout_changed = await run_in_threadpool(
-                save_live_workout, user_id, report.device, report.workout
-            )
-            last_report = message
+            try:
+                workout_changed = await run_in_threadpool(
+                    save_live_workout, user_id, report.device, report.workout
+                )
+                last_report = message
+            except OperationalError as error:
+                if not database_is_busy(error):
+                    raise
+                # A long import is saving. The app repeats its report, which then stores it.
+                workout_changed = False
             # Reporting hidden starts the clock; reporting hidden again (a changed workout) does
             # not restart it, and reporting visible stops it.
             if report.visible:

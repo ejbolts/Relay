@@ -131,15 +131,16 @@ const show = (props: Partial<ScreenProps> & Pick<ScreenProps, 'view'>) =>
 
 /** The message is above the form and Add at its end, so it has to come into view. */
 const messageScrolledTo = () =>
-  expect(vi.mocked(HTMLElement.prototype.scrollIntoView).mock.contexts).toContain(
+  expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(
     container.querySelector('.inline-error'),
   );
 
 beforeEach(async () => {
+  Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   onSaveSession.mockClear();
   // Editing scrolls to the form in a frame that can run after its test; jsdom cannot scroll.
-  HTMLElement.prototype.scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-24T12:00:00'));
   vi.spyOn(api, 'cardioOverview').mockResolvedValue(structuredClone(overview));
@@ -690,6 +691,8 @@ describe('a cardio exercise’s page', () => {
     await show({ view: 'machine', machine: cycling, dataRevision: 'edit' });
     await click(named('Edit'));
     expect(container.querySelector('.cardio-form h2')!.textContent).toBe('Edit cardio session');
+    // The form is scrolled to in the next frame.
+    await vi.waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce());
     await click(named('Save changes'));
     expect(update).toHaveBeenCalledOnce();
     expect(toastText()).toBe('Cardio saved');

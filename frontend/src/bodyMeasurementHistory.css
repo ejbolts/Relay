@@ -233,6 +233,8 @@
 }
 
 .body-goal-form .body-goal-kind {
+  /* With large text the three goals take two rows. */
+  flex-wrap: wrap;
   margin: 0;
 }
 

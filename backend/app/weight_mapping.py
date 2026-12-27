@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .account_limits import limit_save_rate
 from .auth import CurrentUser
-from .database import get_db
+from .database import begin_write, get_db
 from .models import Exercise, MachinePhoto
 from .tracker import bump_workout_cache_revision, machine_photo_usage
 from .training_metrics import get_setting, rebuild_personal_records, set_setting
@@ -163,6 +163,8 @@ def get_weight_mapping(exercise_id: str, db: DbSession, user: CurrentUser) -> We
 def save_weight_mapping(
     exercise_id: str, payload: WeightMappingUpdate, db: DbSession, user: CurrentUser
 ) -> WeightMappingRead:
+    # The exercise may not be merged away or removed with an undone import before this is saved.
+    begin_write(db)
     owned_exercise(db, user.id, exercise_id)
     canonical = canonical_ids(db, user.id, exercise_id)
     saved_machines = set(canonical.values())

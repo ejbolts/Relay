@@ -367,7 +367,7 @@ describe('borders a delete would cost', () => {
     );
     expect(shownBorders()).toEqual([
       { name: 'Locked In', rarity: 'Rare', worn: true },
-      { name: 'Bench Club V', rarity: 'Rare', worn: false },
+      { name: 'Bench Club\u00a0V', rarity: 'Rare', worn: false },
     ]);
     expect(inlineConfirm()).toBeNull();
     expect(deleteButton()).not.toBeNull();
