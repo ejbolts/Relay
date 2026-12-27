@@ -604,7 +604,7 @@ export function PeopleSearch({
         }}
       >
         <label className="sr-only" htmlFor={id}>
-          Account name or UUID
+          Profile name or UUID
         </label>
         <input
           id={id}
@@ -634,7 +634,7 @@ export function PeopleSearch({
         </button>
       </form>
       <p className="shared-card-empty">
-        Search by display name, username or full UUID. Only shared profiles appear.
+        Search by profile name, username or full UUID. Only shared profiles appear.
       </p>
       {state === 'loading' && (
         <p className="sharing-loading" role="status">
