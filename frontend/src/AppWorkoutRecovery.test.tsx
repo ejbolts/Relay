@@ -36,6 +36,7 @@ import type {
   WorkoutSetInput,
   WeeklyMuscleContribution,
 } from './types';
+import { UserContext, type UserSession } from './userContext';
 import { createToastRoot, toastButton, toastElement, toastText } from './toastTestUtils';
 import { TOAST_MS } from './Toast';
 import { localDate, localDateOf } from './utils';
@@ -471,18 +472,39 @@ describe('workout sync status in the logger', () => {
   afterEach(() => vi.mocked(useActiveWorkoutSync).mockReset());
   const syncState = (state: Partial<ReturnType<typeof useActiveWorkoutSync>>) =>
     vi.mocked(useActiveWorkoutSync).mockReturnValue({
-      status: 'synced',
       conflict: null,
-      error: null,
       retry: vi.fn(),
       resolve: vi.fn(),
       ...state,
     });
 
   it('keeps retrying a failed sync in the background without a pill above the workout', async () => {
-    syncState({ status: 'offline', error: 'Failed to fetch' });
+    const failed = vi
+      .spyOn(api, 'activeWorkout')
+      .mockRejectedValue(new TypeError('Failed to fetch'));
     writeActiveWorkoutDraft(storedDraft());
-    await mount();
+    // Only a signed-in account's workout is synced.
+    const session: UserSession = {
+      user: {
+        id: 'user-1',
+        username: 'lifter',
+        display_name: 'Lifter',
+        is_admin: false,
+        can_upload_videos: false,
+        created_at: '2020-01-01T10:00:00Z',
+      },
+      updateUser: vi.fn(),
+      signOut: vi.fn(),
+      accountDeleted: vi.fn(),
+    };
+    await act(async () =>
+      root.render(
+        <UserContext.Provider value={session}>
+          <App />
+        </UserContext.Provider>,
+      ),
+    );
+    expect(failed).toHaveBeenCalled();
     expect(container.querySelector('.movement-card')).not.toBeNull();
     expect(document.body.textContent).not.toContain('Retry sync');
     expect(document.body.textContent).not.toContain('Saved on device');
@@ -492,7 +514,6 @@ describe('workout sync status in the logger', () => {
   it('floats the resolve button over the workout after the conflict dialog is closed', async () => {
     const draft = storedDraft();
     syncState({
-      status: 'conflict',
       conflict: { local: draft, remote: { revision: 2, draft: { ...draft, name: 'Phone edit' } } },
     });
     writeActiveWorkoutDraft(draft);
