@@ -365,6 +365,8 @@ class TrainingWorkoutCreate(BaseModel):
     client_session_id: UUID | None = None
     active_workout_revision: int | None = Field(default=None, ge=1)
     active_workout_session_id: UUID | None = None
+    # Set when no save of this live workout was ever answered, so there is no revision to name.
+    active_workout_unanswered: bool = False
     name: str = Field(min_length=1, max_length=200)
     workout_date: date
     category: WorkoutCategory
@@ -413,9 +415,6 @@ class TrainingWorkoutCreate(BaseModel):
             self.duration_minutes = round(elapsed_seconds / 60)
         if not any(item.completed for movement in self.movements for item in movement.sets):
             raise ValueError("A workout must contain at least one completed set.")
-        exercise_ids = [movement.exercise_id for movement in self.movements]
-        if len(exercise_ids) != len(set(exercise_ids)):
-            raise ValueError("An exercise can only be added once per workout.")
         return self
 
 
@@ -500,7 +499,9 @@ class WorkoutCacheRevisionRead(BaseModel):
     revision: str
 
 
-class WorkoutSnapshotRead(WorkoutCacheRevisionRead):
+class WorkoutSnapshotRead(BaseModel):
+    # Null when the app asks for the workouts without it (include_revision=false).
+    revision: str | None
     workouts: list[TrainingWorkoutRead]
 
 
@@ -514,7 +515,8 @@ class CompactWorkoutRead(TrainingWorkoutRead):
     movements: list[CompactMovementRead] = Field(default_factory=list)
 
 
-class CompactWorkoutSnapshotRead(WorkoutCacheRevisionRead):
+class CompactWorkoutSnapshotRead(BaseModel):
+    revision: str | None
     workouts: list[CompactWorkoutRead]
     exercises: dict[str, ExerciseRead]
 
@@ -629,7 +631,12 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
     # best_weight_kg leaves out the sets that earn no record: warm-ups, drop sets, missed targets.
     heaviest_weight_kg: float | None = None
     reps_by_weight: list[WeightRepsRead]
+    # Its last workout, with every set of it: two of that workout's exercises can have been merged.
     latest: ExerciseLatestSessionRead | None
+    # The last one with a working set, when ``latest`` only has warm-ups.
+    latest_working: ExerciseLatestSessionRead | None = None
+    # How many working sets the workout before that one had, when it had more.
+    working_sets_before: int | None = None
 
 
 class CalendarExerciseRead(BaseModel):
@@ -1323,7 +1330,12 @@ class CsvImportSessionRead(BaseModel):
     name: str
     exercises: list[str]
     sets: int
+    # Skipped: the account has it already, the member deleted it after an earlier import, or it
+    # looks like one the account has and the member leaves it out.
     duplicate: bool
+    deleted: bool = False
+    # Same day and sets as an imported workout, under another exercise. Added unless left out.
+    similar: bool = False
 
 
 class ImportExerciseMatch(BaseModel):
@@ -1360,6 +1372,10 @@ class CsvImportPreviewRead(BaseModel):
     sessions: list[CsvImportSessionRead]
     workouts_to_create: int
     workouts_to_skip: int
+    # Sessions the member deleted since an earlier import, whether or not they are brought back.
+    workouts_deleted: int = 0
+    # Sessions that look like ones the account has, whether or not they are left out.
+    workouts_similar: int = 0
     sets_to_import: int
     new_exercises: list[str]
     warnings: list[str]

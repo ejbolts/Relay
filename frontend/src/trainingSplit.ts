@@ -1,5 +1,5 @@
 import type { SplitStep, TrainingSplit } from './types';
-import { addDays, parseLocalDate } from './trainingSummary';
+import { addDays, daysBetween, parseLocalDate } from './trainingSummary';
 
 export const MAX_SPLIT_DAYS = 28;
 /** Workout types a mixed day can add to its main one, as the server allows. */
@@ -80,6 +80,64 @@ export function nextTrainingStep(split: TrainingSplit, step: number): number {
 /** Splits follow logged workouts unless explicitly pinned to the calendar. */
 export function followsWorkouts(split: TrainingSplit): boolean {
   return split.progression !== 'calendar';
+}
+
+/** A logged workout as a split counts it: its day, and its type or built-in category. */
+export interface SplitWorkout {
+  date: string;
+  typeId: string;
+}
+
+/**
+ * The step a split that follows workouts stands on at the end of `until`, when it stood on `step`
+ * at the start of `from`. `logged` is in the order the server counts it. A mixed day is done by
+ * one of its types; its other types done the same day count toward it and move nothing.
+ *
+ * The server's `follow_progress` (backend/app/training_split.py) in the browser, for workouts
+ * it does not have yet. Both are checked against splitFollowCases.json.
+ */
+export function followSplit(
+  split: Pick<TrainingSplit, 'steps'>,
+  { from, step, until }: { from: string; step: number; until: string },
+  logged: readonly SplitWorkout[],
+): number {
+  const steps = split.steps.map(splitDayTypeIds);
+  const size = steps.length;
+  let index = step;
+  let day = from;
+  // A day off completes a planned rest; on a workout day the split waits.
+  const daysOff = (count: number) => {
+    for (let left = count; left > 0 && !steps[index].length; left -= 1) index = (index + 1) % size;
+  };
+  const byDay = new Map<string, SplitWorkout[]>();
+  for (const workout of logged)
+    if (from <= workout.date && workout.date <= until)
+      byDay.set(workout.date, [...(byDay.get(workout.date) ?? []), workout]);
+  for (const [date, workouts] of [...byDay].sort(([left], [right]) => left.localeCompare(right))) {
+    daysOff(daysBetween(day, date));
+    let moved = false;
+    // The other types of mixed days done this day, which its further workouts complete.
+    const unfinished: string[] = [];
+    for (const workout of workouts) {
+      const other = unfinished.indexOf(workout.typeId);
+      if (other >= 0) {
+        unfinished.splice(other, 1);
+        continue;
+      }
+      const offset = steps.findIndex((_, ahead) =>
+        steps[(index + ahead) % size].includes(workout.typeId),
+      );
+      if (offset < 0) continue;
+      const done = (index + offset) % size;
+      unfinished.push(...steps[done].filter((typeId) => typeId !== workout.typeId));
+      index = (done + 1) % size;
+      moved = true;
+    }
+    if (!moved && date < until) daysOff(1);
+    day = addDays(date, 1);
+  }
+  daysOff(daysBetween(day, until));
+  return index;
 }
 
 /**

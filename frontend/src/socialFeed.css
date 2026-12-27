@@ -63,6 +63,8 @@ html[data-reduce-motion] :is(.feed-card.is-focused, .history-card.is-linked) {
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   min-width: 0;
+  /* While its height glides, the rows keep theirs: else the photo collapses over the header. */
+  grid-auto-rows: max-content;
 }
 
 /* While choosing a reaction, the other workouts fade back. */

@@ -5,12 +5,22 @@ import { homeStylesPlugin } from './homeStyles';
 import { VitePWA } from 'vite-plugin-pwa';
 import releaseHistory from './release-history.json';
 import releaseMetadata from './release.json';
-import { announcedVersion, parseRelease, parseReleaseHistory } from './src/releaseMetadata';
+import {
+  announcedVersion,
+  parseRelease,
+  parseReleaseHistory,
+  releaseHead,
+} from './src/releaseMetadata';
 import { startupShellPlugin } from './startupShell';
 
 export function releaseNotesPlugin(): Plugin {
   return {
     name: 'validate-release-notes',
+    // What the app needs of its release before anyone opens the notes. Their text is a module of
+    // its own (`release.json?notes`), so it downloads with What's new.
+    load(id) {
+      if (id.endsWith('/release.json?head')) return JSON.stringify(releaseHead(releaseMetadata));
+    },
     buildStart() {
       const release = parseRelease(releaseMetadata);
       if (!release || !releaseMetadata.date) {

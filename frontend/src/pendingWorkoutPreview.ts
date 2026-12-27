@@ -125,7 +125,10 @@ export function pendingWorkoutPreview(
   };
 }
 
-function alreadySaved(workouts: ReadonlyArray<TrackedWorkout>, preview: TrackedWorkout): boolean {
+export function alreadySaved(
+  workouts: ReadonlyArray<TrackedWorkout>,
+  preview: TrackedWorkout,
+): boolean {
   // A save the server committed but whose answer was lost can already be in refreshed data.
   return Boolean(
     preview.client_session_id &&

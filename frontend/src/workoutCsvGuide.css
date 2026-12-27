@@ -45,23 +45,21 @@
   text-underline-offset: 0.15em;
 }
 
-/* Import and Export stay side by side; error guidance wraps below them. */
-.workout-data-panel .settings-actions {
-  grid-auto-flow: row dense;
-  align-items: start;
+/* Full rows of their own. Error guidance goes below the buttons, so they stay side by side. */
+.settings-actions > :is(.inline-error, .csv-guide-link, .inline-confirmation, .pulse-button.block) {
+  flex: 1 1 100%;
 }
 
-.settings-actions > .inline-error {
-  grid-column: 1 / -1;
+.settings-actions > :is(.inline-error, .csv-guide-link) {
+  order: 1;
 }
 
 .settings-actions > .csv-guide-link {
-  grid-column: 1 / -1;
-  justify-self: start;
   border: 0;
   padding: 0;
   background: transparent;
   color: var(--p-accent-text);
   min-height: 2.75rem;
   font-size: 0.75rem;
+  text-align: left;
 }

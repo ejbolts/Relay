@@ -71,7 +71,8 @@ OTHER_MAX_WAIT_SECONDS = 5.0
 
 # Requests that hold a whole uploaded file in memory, or the database for long. One at a time.
 IMPORT_PATHS = frozenset({"/api/workouts/import", "/api/body-measurements/import"})
-# Undoing an import (DELETE) holds the database longer than the import did: it deletes row by row.
+# Undoing an import (DELETE) is quick, but one sent during an import waits for its turn too, rather
+# than being refused.
 IMPORT_BATCH_PREFIX = "/api/workouts/import/batches/"
 # These take the same turn, while other saves carry on. Reviewing a file saves nothing. Restoring
 # an archive replaces all of the account's training, so it never runs at the same time as an import.
@@ -145,6 +146,16 @@ def database_is_busy(error: Exception) -> bool:
     return isinstance(cause, sqlite3.OperationalError) and (
         "locked" in message or "busy" in message
     )
+
+
+def begin_write(db: Session) -> None:
+    """Start this session's write before reading what it depends on, after any save under way.
+
+    A save that first checks something, such as that a split's exercises exist, could otherwise
+    write it after another device's save took that away. Every other save waits until this one
+    commits or is refused, so read whatever is slow and need not be exact before calling this.
+    """
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
 
 
 def begin_write_now(db: Session) -> bool:

@@ -22,6 +22,7 @@ import { SharedCollectionDialog } from './SharedCollectionDialog';
 import type { CollectionTab } from './ProfileBorderPicker';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { useCopyAccountId } from './useCopyAccountId';
+import { useMenuOnScreen } from './useMenuOnScreen';
 import { ProfileIdentity } from './ProfileIdentity';
 import { SexMark } from './SexMark';
 import { SharedBodySizesCard } from './SharedBodySizesCard';
@@ -46,11 +47,12 @@ import { splitCalendarDays } from './trainingSplit';
 import { builtinTypeColors, calendarLegendTypes } from './workoutTypes';
 import { entriesInMonths } from './calendarRange';
 import { ImportedShare, TrainingTimeCard } from './TrainingTimeStats';
+import { useBackLayer } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { RoutinePanel } from './RoutinePanel';
 import { HeadToHeadCard } from './LiftComparison';
 import { formatMemberSince } from './profileDisplay';
-import { TrendChart, type GoalPath } from './PulseCharts';
+import { TrendChart, type GoalPath } from './TrendChart';
 import type { FriendConnectionsState } from './friendConnections';
 import {
   blockConfirmation,
@@ -250,6 +252,8 @@ function ProfileFriendControl({
     onFailed: () => setError('Could not remove this friend. You are still friends.'),
   });
 
+  useMenuOnScreen(menu, open);
+
   useEffect(() => {
     if (!open) return;
     menu.current?.querySelector<HTMLButtonElement>('button')?.focus();
@@ -269,6 +273,7 @@ function ProfileFriendControl({
       document.removeEventListener('keydown', escape);
     };
   }, [open]);
+  useBackLayer(open, () => setOpen(false), trigger);
 
   if (profile.is_you) return null;
   const status = removal.pending ? 'none' : profile.friend_status;
@@ -375,7 +380,7 @@ function ProfileFriendControl({
             )}
           </button>
           {open && (
-            <div ref={menu} id={menuId} className="profile-follow-menu" role="menu">
+            <div ref={menu} id={menuId} className="app-menu profile-follow-menu" role="menu">
               {since && <p>{since}</p>}
               <button
                 type="button"
@@ -395,6 +400,7 @@ function ProfileFriendControl({
                 <button
                   type="button"
                   role="menuitem"
+                  className="is-danger"
                   disabled={busy}
                   onClick={() => {
                     setOpen(false);
@@ -408,13 +414,20 @@ function ProfileFriendControl({
                 </button>
               )}
               {status === 'outgoing' && (
-                <button type="button" role="menuitem" disabled={busy} onClick={() => void remove()}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="is-danger"
+                  disabled={busy}
+                  onClick={() => void remove()}
+                >
                   Cancel request
                 </button>
               )}
               <button
                 type="button"
                 role="menuitem"
+                className="is-danger"
                 disabled={busy}
                 onClick={() => {
                   setOpen(false);
@@ -599,7 +612,7 @@ export function PeopleSearch({
         }}
       >
         <label className="sr-only" htmlFor={id}>
-          Account name or UUID
+          Profile name or UUID
         </label>
         <input
           id={id}
@@ -607,7 +620,7 @@ export function PeopleSearch({
           value={input}
           maxLength={100}
           autoComplete="off"
-          placeholder="Account name or UUID"
+          placeholder="Name or UUID"
           onChange={(event) => {
             const next = event.target.value;
             setInput(next);
@@ -629,7 +642,7 @@ export function PeopleSearch({
         </button>
       </form>
       <p className="shared-card-empty">
-        Search by display name, username or full UUID. Only shared profiles appear.
+        Search by profile name, username or full UUID. Only shared profiles appear.
       </p>
       {state === 'loading' && (
         <p className="sharing-loading" role="status">
@@ -1759,7 +1772,9 @@ export function SharedProfileScreen({
               </strong>
               {memberSince && (
                 <span className="shared-status-chips profile-joined">
-                  <small>Joined {memberSince}</small>
+                  <small>
+                    Joined <span className="whole-part">{memberSince}</span>
+                  </small>
                 </span>
               )}
               <ProfileFriendControl

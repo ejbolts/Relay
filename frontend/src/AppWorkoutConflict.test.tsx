@@ -381,7 +381,7 @@ describe('correcting a saved workout that holds up a border or badge', () => {
     await saveLess();
     expect(awardsDialog()?.querySelector('h2')?.textContent).toBe('Save these changes?');
     expect(awardsDialog()?.textContent).toContain("You'll lose 1 border and 1 badge.");
-    expect(awardsDialog()?.textContent).toContain('Bench Club II');
+    expect(awardsDialog()?.textContent?.replace(/\u00a0/g, ' ')).toContain('Bench Club II');
     expect(awardsDialog()?.textContent).toContain('First Pull-up');
     expect(api.updateWorkout).not.toHaveBeenCalled();
 

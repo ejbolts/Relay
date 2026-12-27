@@ -1,3 +1,4 @@
+import { syncQuestionReady } from './useWorkoutSyncQuestion';
 import { useEffect, useRef, useState } from 'react';
 import { api, isConnectionFailure } from './api';
 import {
@@ -68,19 +69,29 @@ function withAutoSave<T extends { draft: ActiveWorkoutDraft | null }>(change: T)
 }
 
 let currentSync: ActiveWorkoutSynchronizer | null = null;
+let currentConflict: WorkoutSyncConflict | null = null;
 export async function sharedWorkoutFinishFields() {
-  return currentSync ? currentSync.finishFields() : {};
+  try {
+    return currentSync ? await currentSync.finishFields() : {};
+  } catch (reason) {
+    // It then points to the question which version to keep, so that comes first.
+    if (currentConflict) await syncQuestionReady(currentConflict);
+    throw reason;
+  }
 }
 
 export function useActiveWorkoutSync(userId: string | null) {
-  const [state, setState] = useState<{
-    status: WorkoutSyncStatus;
-    conflict: WorkoutSyncConflict | null;
-    error: string | null;
-  }>({ status: 'syncing', conflict: null, error: null });
+  const [conflict, setConflict] = useState<WorkoutSyncConflict | null>(null);
   const controller = useRef<ActiveWorkoutSynchronizer | null>(null);
   useEffect(() => {
     if (!userId) return;
+    // The app shows only the conflict. Each save also passes through several statuses, and
+    // holding those would redraw the whole app several times for every set.
+    const setState = (state: {
+      status: WorkoutSyncStatus;
+      conflict: WorkoutSyncConflict | null;
+      error: string | null;
+    }) => setConflict(state.conflict);
     let applying = false;
     let timer: number | undefined;
     const savedBase = (): SharedWorkoutSnapshot | null => {
@@ -137,7 +148,10 @@ export function useActiveWorkoutSync(userId: string | null) {
           }
         },
         savedBase,
-        changed: (status, conflict, error) => setState({ status, conflict, error }),
+        changed: (status, conflict, error) => {
+          currentConflict = conflict;
+          setState({ status, conflict, error });
+        },
         unanswered: (put) => noteUnansweredDraftSave(userId, put),
       },
       savedBase(),
@@ -189,7 +203,7 @@ export function useActiveWorkoutSync(userId: string | null) {
     document.addEventListener('visibilitychange', visible);
     return () => {
       sync.stop();
-      if (currentSync === sync) currentSync = null;
+      if (currentSync === sync) currentSync = currentConflict = null;
       controller.current = null;
       window.clearTimeout(timer);
       window.clearTimeout(fallback);
@@ -204,7 +218,7 @@ export function useActiveWorkoutSync(userId: string | null) {
     };
   }, [userId]);
   return {
-    ...state,
+    conflict,
     retry: () => void controller.current?.sync(),
     resolve: (useLocal: boolean) => void controller.current?.resolve(useLocal),
   };

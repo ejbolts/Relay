@@ -3,6 +3,7 @@ import { Icon } from './Icon';
 import { NextRewardSummary } from './NextRewardSummary';
 import { closeTopOverlay } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
+import { FinishWaitingNote } from './FinishWaitingNote';
 import { RepRangeDialog } from './RepRangeDialog';
 import { formatVolume, shortDate } from './trainingSummary';
 import { formatWeight } from './weightUnits';
@@ -58,6 +59,7 @@ export function FinishedWorkoutPopup({
   onCompareMachines,
   onNotice,
   onShare,
+  waiting = false,
   onResume,
 }: {
   summary: FinishSummary;
@@ -67,6 +69,8 @@ export function FinishedWorkoutPopup({
   onNotice: (message: string) => void;
   /** Opens the share card; available once the workout has saved. */
   onShare?: () => void;
+  /** The workout has not reached the server yet. */
+  waiting?: boolean;
   /** Goes back to logging the workout just finished; available once it has saved. */
   onResume?: () => void;
 }) {
@@ -223,6 +227,7 @@ export function FinishedWorkoutPopup({
             Resume workout
           </button>
         </div>
+        {waiting && <FinishWaitingNote share={shareReminder} />}
       </div>
       {rangeOpen && tip?.kind === 'range' && (
         <RepRangeDialog

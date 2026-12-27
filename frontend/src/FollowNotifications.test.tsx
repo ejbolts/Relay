@@ -6,7 +6,7 @@ import { api } from './api';
 import { publishAdminRequestsChanged } from './presence';
 import { notifyNotificationsChanged } from './notificationEvents';
 import metadata from '../release.json';
-import { ReleaseAnnouncement } from './ReleaseAnnouncement';
+import { ReleaseAnnouncement } from './lazyScreens';
 import { ReleaseAnnouncementContext } from './releaseAnnouncementContext';
 import { rememberRelease } from './releaseAnnouncements';
 import { useReleaseAnnouncement } from './useReleaseAnnouncement';
@@ -203,9 +203,7 @@ function ReleaseInbox({
   const announcement = useReleaseAnnouncement(userId);
   return (
     <ReleaseAnnouncementContext.Provider value={announcement}>
-      {announcement.open && (
-        <ReleaseAnnouncement release={announcement.release} onClose={announcement.dismiss} />
-      )}
+      {announcement.open && <ReleaseAnnouncement onClose={announcement.dismiss} />}
       <FollowNotifications active />
       {secondHeader && <FollowNotifications active={false} />}
     </ReleaseAnnouncementContext.Provider>
@@ -299,6 +297,8 @@ it('reads requests, accepted requests and reactions on open without removing the
   expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications, 1 unread');
   expect(document.querySelector('dialog')?.textContent).toContain('Leg day');
   expect(document.querySelector('dialog')?.textContent).not.toContain('Dismiss');
+  // The date has a line of its own, so no dot in front of it.
+  expect(document.querySelector('.follow-notification-date')?.textContent).toMatch(/^[^·]+$/);
   snapshot = { ...snapshot, requests: [] };
   await click('Accept Sam Preview');
   expect(accept).toHaveBeenCalledWith('sample');

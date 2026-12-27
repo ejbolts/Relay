@@ -58,6 +58,8 @@ export function barTypeForExercise(exercise: Pick<Exercise, 'name' | 'equipment'
   if (/\bez[\s-]?(curl[\s-]?)?bar\b|\bez[\s-]curl\b/.test(text)) return 'ez';
   // Smith machines and other machine bars carry their own counterbalanced weight.
   if (/\bsmith\b|machine/.test(text)) return null;
+  // A landmine bar is loaded at one end only, so plates a side would be wrong.
+  if (/\blandmine\b/.test(text)) return null;
   return /\bbarbell\b/.test(text) ? 'olympic' : null;
 }
 

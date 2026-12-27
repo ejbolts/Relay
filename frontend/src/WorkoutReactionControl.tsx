@@ -140,6 +140,14 @@ export function WorkoutReactionControl({
     onOpenChange(next !== null);
   }
 
+  const lastPanel = useRef(panel);
+  useLayoutEffect(() => {
+    // Closing a thread longer than the screen would leave its button far above.
+    if (lastPanel.current === 'comments' && !panel)
+      commentTrigger.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    lastPanel.current = panel;
+  }, [panel]);
+
   const focusKey = focus?.key;
   useEffect(() => {
     if (!focus) return;
@@ -279,7 +287,7 @@ export function WorkoutReactionControl({
       {shown === 'reactions' && (
         <Suspense fallback={null}>
           <EmojiReactionSheet
-            title={`React to ${subject}`}
+            subject={subject}
             yours={selected ? yours : null}
             busy={busy}
             error={error}
@@ -298,6 +306,7 @@ export function WorkoutReactionControl({
             firstPage={firstPage?.id === workoutId ? firstPage.result : null}
             onLayoutChange={setContentLayout}
             active={shown === 'comments'}
+            revealWhenOpened={!focused}
             workoutId={workoutId}
             focusComment={focused && focus?.panel === 'comments' ? focus.commentId : undefined}
             onOpenMember={onOpenMember}

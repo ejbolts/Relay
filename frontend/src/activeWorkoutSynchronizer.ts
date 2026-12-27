@@ -1,4 +1,5 @@
 import { inactiveWorkoutFinishAt } from './activeWorkoutTimeout';
+import type { WorkoutInput } from './types';
 import type {
   DraftSaveId,
   UnansweredDraftSave,
@@ -32,6 +33,12 @@ export function draftSignature(value: ActiveWorkoutDraft | null): string {
     return item;
   });
 }
+
+/** What a finished workout says of its live copy. */
+export type FinishFields = Pick<
+  WorkoutInput,
+  'active_workout_revision' | 'active_workout_session_id' | 'active_workout_unanswered'
+>;
 
 /**
  * A save of the live workout: `draft`, changed from `base`. With `unanswered` the server picks what
@@ -144,6 +151,27 @@ export class ActiveWorkoutSynchronizer {
     return at >= 0 && (at === signatures.length - 1 || remote.revision === base.revision + 1);
   }
 
+  private newSave(): DraftSaveId {
+    return { device: (this.device ??= this.deps.newId()), number: ++this.saves };
+  }
+
+  /**
+   * Whether `sent` is a workout the server never had, with nothing there to choose against: none
+   * is live, or only the one ended here, still as this device last agreed it.
+   */
+  private isNextWorkout(
+    sent: ActiveWorkoutDraft | null,
+    base: SharedWorkoutSnapshot,
+    server: SharedWorkoutSnapshot,
+    unanswered: UnansweredDraftSaves | null,
+  ): boolean {
+    if (!sent || sent.clientSessionId === base.draft?.clientSessionId) return false;
+    // A save of it without an answer may have arrived, and another device ended it since.
+    if (sent.clientSessionId === unanswered?.sessionId && server.revision !== base.revision)
+      return false;
+    return !server.draft || draftSignature(server.draft) === draftSignature(base.draft);
+  }
+
   sync(): Promise<void> {
     if (this.stopped) return Promise.resolve();
     this.again = true;
@@ -162,8 +190,11 @@ export class ActiveWorkoutSynchronizer {
           // Refresh the comparison without replacing either device's edits.
           const remote = await this.deps.read();
           if (this.stopped) return;
-          this.conflict = { local: this.deps.local(), remote };
-          this.report('conflict');
+          const local = this.deps.local();
+          const settled = draftSignature(local) === draftSignature(remote.draft);
+          this.conflict = settled ? null : { local, remote };
+          if (settled) this.accept(remote);
+          this.report(settled ? 'synced' : 'conflict');
           return;
         }
         this.report('syncing');
@@ -174,8 +205,11 @@ export class ActiveWorkoutSynchronizer {
           const remote = await this.deps.read();
           if (this.stopped) return;
           const local = this.deps.local();
-          if (!local && this.deps.queued(remote.draft?.clientSessionId)) this.remember(remote);
-          else if (!local) this.accept(remote);
+          if (this.deps.queued(remote.draft?.clientSessionId)) {
+            this.report('synced');
+            return;
+          }
+          if (!local) this.accept(remote);
           else if (!remote.draft || draftSignature(local) === draftSignature(remote.draft))
             this.remember(remote);
           else {
@@ -186,10 +220,7 @@ export class ActiveWorkoutSynchronizer {
           // That read is the server's copy: unless this device holds a different workout to
           // send, it is in step without asking again (a first open read it twice).
           const now = this.deps.local();
-          if (
-            draftSignature(now) === draftSignature(remote.draft) ||
-            (!now && this.deps.queued(remote.draft?.clientSessionId))
-          ) {
+          if (draftSignature(now) === draftSignature(remote.draft)) {
             this.report('synced');
             continue;
           }
@@ -199,9 +230,10 @@ export class ActiveWorkoutSynchronizer {
         // The completion queue owns a finished draft until the save succeeds or needs review:
         // it is never sent again, which would make the server hold it as live beside its save,
         // and never brought back from the server. This includes the moment the queue announces
-        // it, before the same finish has cleared it from the active draft.
+        // it, before the same finish has cleared it from the active draft. A choice already made
+        // names the version it replaces itself, whatever still waits in the queue.
         if (
-          this.deps.queued(base.draft?.clientSessionId) ||
+          (!this.replacement && this.deps.queued(base.draft?.clientSessionId)) ||
           this.deps.queued(sent?.clientSessionId)
         ) {
           const remote = await this.deps.read();
@@ -235,9 +267,18 @@ export class ActiveWorkoutSynchronizer {
         let unanswered = this.replacement ? null : this.unansweredSince(base);
         // Whether only the server can tell which of them it holds, below others' changes.
         let unclear = false;
-        if (!this.replacement && (inStep() || unanswered)) {
+        // The workout of `base` was ended here, and the server hasn't answered that yet.
+        const ended = sent && base.draft && sent.clientSessionId !== base.draft.clientSessionId;
+        if (!this.replacement && (inStep() || unanswered || ended)) {
           const remote = await this.deps.read();
           if (this.stopped) return;
+          if (this.deps.queued(remote.draft?.clientSessionId)) {
+            // A workout finished here is live on the server until its save arrives: not reopened,
+            // and not the base of anything, as another device may have logged more in it. The next
+            // one waits, and so does the note of the lost save this finish may have to name.
+            this.report('synced');
+            return;
+          }
           // Saves of another workout say nothing here. The server's counts too: a workout discarded
           // here before its first save was answered is in neither of this device's copies.
           const workouts = [sent, base.draft, remote.draft].map((draft) => draft?.clientSessionId);
@@ -262,18 +303,38 @@ export class ActiveWorkoutSynchronizer {
               this.again = true;
               continue;
             }
-            if (this.deps.queued(remote.draft?.clientSessionId)) {
-              // A finished workout still live on the server until its save arrives: not reopened.
-              this.remember(remote);
-              this.report('synced');
-              return;
-            }
             this.accept(remote);
             this.report('synced');
             continue;
           }
           if (this.deps.queued(sent?.clientSessionId) || this.deps.local()?.pendingSave) {
             // Finished during that read: the queue owns it now, as above.
+            this.again = true;
+            continue;
+          }
+          if (
+            (remote.draft || remote.revision !== base.revision) &&
+            this.isNextWorkout(sent, base, remote, unanswered)
+          ) {
+            // The one before it ends on the server first, unless it is gone there already.
+            const { revision, draft } = remote;
+            let cleared: SharedWorkoutSnapshot & { conflict: boolean };
+            try {
+              cleared = draft
+                ? await this.deps.put({ revision, base: draft, draft: null, save: this.newSave() })
+                : { revision, draft, conflict: false };
+            } catch (reason) {
+              // Whatever keeps that discard, this workout can still be finished, as when offline.
+              this.failed(reason, true);
+              return;
+            }
+            if (this.stopped) return;
+            if (cleared.conflict) {
+              this.conflict = { local: this.deps.local(), remote: cleared };
+              this.report('conflict');
+              return;
+            }
+            this.remember({ revision: cleared.revision, draft: null });
             this.again = true;
             continue;
           }
@@ -285,9 +346,7 @@ export class ActiveWorkoutSynchronizer {
         const earlier = [...(unanswered?.saves ?? [])];
         const last = earlier.at(-1);
         const resent = last?.draft && draftSignature(last.draft) === draftSignature(sent);
-        const save = resent
-          ? { device: last.device, number: last.number }
-          : { device: (this.device ??= this.deps.newId()), number: ++this.saves };
+        const save = resent ? { device: last.device, number: last.number } : this.newSave();
         if (resent) earlier.pop();
         this.deps.unanswered?.({ revision: against, draft: sent, save });
         const response = await this.deps.put({
@@ -322,6 +381,19 @@ export class ActiveWorkoutSynchronizer {
           this.report('synced');
           continue;
         }
+        if (
+          response.conflict &&
+          !replacing &&
+          !response.draft &&
+          response.revision !== against &&
+          this.isNextWorkout(sent, base, response, unanswered)
+        ) {
+          // Another workout came and went since this device last looked: nothing to choose between.
+          this.deps.unanswered?.(null);
+          this.remember({ revision: response.revision, draft: null });
+          this.again = true;
+          continue;
+        }
         if (response.conflict && earlier.length && !unclear && response.revision > against) {
           // The server moved on after it was read: ask it again with what it needs to tell.
           this.again = true;
@@ -344,10 +416,14 @@ export class ActiveWorkoutSynchronizer {
         }
       }
     } catch (reason) {
-      this.connectionFailure = this.deps.connectionFailure(reason);
-      if (!this.stopped)
-        this.report('offline', reason instanceof Error ? reason.message : 'Workout sync failed.');
+      this.failed(reason, this.deps.connectionFailure(reason));
     }
+  }
+
+  private failed(reason: unknown, connectionFailure: boolean) {
+    this.connectionFailure = connectionFailure;
+    if (!this.stopped)
+      this.report('offline', reason instanceof Error ? reason.message : 'Workout sync failed.');
   }
 
   async resolve(useLocal: boolean) {
@@ -380,10 +456,7 @@ export class ActiveWorkoutSynchronizer {
     await this.sync();
   }
 
-  async finishFields(): Promise<{
-    active_workout_revision?: number;
-    active_workout_session_id?: string;
-  }> {
+  async finishFields(): Promise<FinishFields> {
     const before = this.deps.local();
     const remoteEdits = this.remoteEdits;
     await this.sync();
@@ -412,10 +485,10 @@ export class ActiveWorkoutSynchronizer {
     }
     const sessionId = before?.clientSessionId;
     if (!sessionId) return {};
-    // Without an agreed revision (offline since the workout started) the session alone still
-    // lets the server end this workout's live copy with the save.
+    // Without an agreed revision (offline since the workout started) the server refuses the finish
+    // when it has a live copy: a save did arrive, and another device may have logged more in it.
     return this.base?.draft?.clientSessionId === sessionId && this.base.revision
       ? { active_workout_revision: this.base.revision, active_workout_session_id: sessionId }
-      : { active_workout_session_id: sessionId };
+      : { active_workout_session_id: sessionId, active_workout_unanswered: true };
   }
 }

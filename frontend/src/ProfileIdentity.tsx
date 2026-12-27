@@ -281,7 +281,11 @@ export function ProfileIdentity({
             {user.is_admin && <span className="profile-badge">Admin</span>}
           </strong>
           <span>{user.username}</span>
-          {joined && <small>Joined {joined}</small>}
+          {joined && (
+            <small>
+              Joined <span className="whole-part">{joined}</span>
+            </small>
+          )}
         </div>
         {!editing && (
           <div className="profile-identity-actions">
@@ -361,7 +365,7 @@ export function ProfileIdentity({
           )}
           <form className="profile-form" noValidate onSubmit={(event) => void save(event)}>
             <label className="auth-field" htmlFor={`${id}-name`}>
-              <span>Name</span>
+              <span>Profile name</span>
               <input
                 ref={nameInput}
                 id={`${id}-name`}

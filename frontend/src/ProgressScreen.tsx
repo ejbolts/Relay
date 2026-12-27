@@ -45,7 +45,7 @@ import { Icon } from './Icon';
 import { machineButtonLabel, machineButtonShown } from './exerciseMachines';
 import type { MachineFilter } from './MachineHistoryFilter';
 import { SavedMachineSheet } from './MachineSheet';
-import { TrendChart, type TrendPoint } from './PulseCharts';
+import { TrendChart, type TrendPoint } from './TrendChart';
 import { PageHeader } from './TodayScreen';
 import { dayMonth, groupByYear, shortDate, weeklyBestPoints } from './trainingSummary';
 import { localDate } from './utils';
@@ -996,9 +996,16 @@ export function ProgressScreen({
                           : '–'}
                       </b>
                       <small>
-                        {relativeBest?.bodyweight_kg != null
-                          ? `at ${formatWeight(relativeBest.bodyweight_kg, weightUnit)} BW · ${shortDate(relativeBest.workout_date)}`
-                          : 'No bodyweight recorded'}
+                        {relativeBest?.bodyweight_kg != null ? (
+                          <>
+                            {`at ${formatWeight(relativeBest.bodyweight_kg, weightUnit)} BW · `}
+                            <time dateTime={relativeBest.workout_date}>
+                              {shortDate(relativeBest.workout_date)}
+                            </time>
+                          </>
+                        ) : (
+                          'No bodyweight recorded'
+                        )}
                       </small>
                     </div>
                   </section>
