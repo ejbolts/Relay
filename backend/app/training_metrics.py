@@ -11,6 +11,9 @@ Rules:
   weight. A set with no known bodyweight is compared on its estimated 1RM alone and earns an
   estimated 1RM record. First attempts establish a baseline. Weight and reps-at-weight records
   are no longer created.
+* A bodyweight exercise lifts the body plus the logged weight, an empty one being 0. An assisted
+  exercise's logged weight is help and lifts the body less it, so more help is never a record; a
+  set there with no known bodyweight or no logged help earns none. See relative_strength.body_load.
 * PRs compare canonical kilograms rounded to four decimals, independently of
   display units.
 * Cardio exercises earn distance, time and pace records instead; see cardio_records.
@@ -53,15 +56,15 @@ from .models import (
     WorkoutType,
 )
 from .relative_strength import (
+    KG_TO_LB,
     BodyweightHistory,
-    carries_bodyweight,
+    body_load,
     estimated_max,
     strength_for_size,
 )
 from .user_settings import stored_setting
 from .weight_factors import normalising_factors
 
-KG_TO_LB = 2.2046226218
 EPLEY_FORMULA = "Epley: weight × (1 + reps ÷ 30), reps 1–30"
 
 # Exercise-specific bookkeeping estimates: direct work 1.0, meaningful indirect work 0.5.
@@ -886,17 +889,19 @@ def record_reading(event: RecordEvent, unit: str, bodyweight: float | None) -> R
         assert event.pace_km is not None and item.distance_km
         seconds = time_over(item.duration_seconds or 0, item.distance_km, event.pace_km)
         return RecordReading(seconds, "seconds", event.pace_km)
-    weight = normalized_weight(item.weight_kg, unit)
+    # An empty weight on a bodyweight exercise reads as 0.
+    weight = normalized_weight(item.weight_kg or 0, unit)
+    load = body_load(event.movement.exercise.name, event.movement.exercise.equipment)
     if event.record_type == PersonalRecordType.RELATIVE_STRENGTH:
         ratio = strength_for_size(
-            item.weight_kg,
+            load.weight(item.weight_kg),
             item.reps,
             bodyweight,
-            bodyweight_exercise=carries_bodyweight(event.movement.exercise.equipment),
+            bodyweight_exercise=load.carries_body,
         )
         return RecordReading(ratio or 0, "× BW", weight, "estimated 1RM / bodyweight")
     if event.record_type == PersonalRecordType.ESTIMATED_1RM:
-        estimate = estimated_max(item.weight_kg, item.reps) or 0
+        estimate = estimated_max(load.weight(item.weight_kg), item.reps) or 0
         return RecordReading(normalized_weight(estimate, unit), unit, weight, "estimated 1RM")
     if event.record_type == PersonalRecordType.WEIGHT:
         return RecordReading(weight, unit, weight)
@@ -947,16 +952,17 @@ def personal_record_events(
             if movement.exercise.kind != ExerciseKind.STRENGTH:
                 continue
             current = state[movement.exercise_id]
+            body = body_load(movement.exercise.name, movement.exercise.equipment)
             for item in sorted(movement.sets, key=lambda row: row.order_index):
+                weight = body.weight(item.weight_kg)
                 if (
-                    not is_pr_eligible(item)
-                    or item.weight_kg is None
-                    or item.weight_kg < 0
+                    weight is None
+                    or not is_pr_eligible(item)
                     or item.reps is None
                     or item.reps <= 0
                 ):
                     continue
-                load = item.weight_kg * machine_factor(factors, movement.exercise_id, item)
+                load = weight * machine_factor(factors, movement.exercise_id, item)
                 bodyweight = (
                     bodyweights.on(workout.workout_date, item.bodyweight_kg)
                     if bodyweights
@@ -967,7 +973,7 @@ def personal_record_events(
                     load,
                     item.reps,
                     bodyweight,
-                    bodyweight_exercise=carries_bodyweight(movement.exercise.equipment),
+                    bodyweight_exercise=body.carries_body,
                 )
                 if ratio is not None:
                     if current["relative"] >= 0 and ratio > current["relative"]:

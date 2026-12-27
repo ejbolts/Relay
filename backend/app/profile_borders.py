@@ -43,6 +43,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .cardio_estimates import is_on_foot
 from .exercise_aliases import canonical_exercise_name
+from .former_records import former_records
 from .imported_entries import imported_ids
 from .member_day import latest_day, member_today
 from .models import (
@@ -1187,6 +1188,23 @@ def load_border_history(
         # A deleted workout no longer dates an exercise's first log or best.
         movement_rows = [row for row in movement_rows if row[0] != without]
         strength_records = [row for row in strength_records if row[1] != without]
+    rival_days = old_rival_days(movement_rows, strength_records, skipped_workouts)
+    # Training from before the present record rule keeps what its records earned then, while the
+    # lift is still in the workout.
+    day_of = {(row[2], row[0]): row[1] for row in movement_rows}
+    if former_strength := [
+        (*record, day_of[record]) for record in former_records(db, user.id) if record in day_of
+    ]:
+        every = {*strength_records, *former_strength}
+        record_counts = [
+            (wid, day, count) for (wid, day), count in Counter(row[1:] for row in every).items()
+        ]
+        pr_sources = sorted({*pr_sources, *((day, wid) for _, wid, day in former_strength)})
+        rival_days += [
+            day
+            for day in old_rival_days(movement_rows, former_strength, skipped_workouts)
+            if day not in rival_days
+        ]
     return BorderHistory(
         week_of,
         workouts,
@@ -1210,7 +1228,7 @@ def load_border_history(
             if workout_id not in skipped_workouts
         ],
         workout_routines(movement_rows, skipped_workouts),
-        old_rival_days(movement_rows, strength_records, skipped_workouts),
+        rival_days,
         body_weights,
         lifting.set_body_weights,
         lifting.region_days,

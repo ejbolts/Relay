@@ -63,9 +63,12 @@ const saved: TrackedWorkout = {
 };
 
 /** What the editor saves for it: through the same steps, untouched unless `change` does. */
-function edited(change: (input: WorkoutInput) => void = () => undefined): WorkoutInput {
+function edited(
+  change: (input: WorkoutInput) => void = () => undefined,
+  workout: TrackedWorkout = saved,
+): WorkoutInput {
   let key = 0;
-  const movements = savedWorkoutMovements(saved, () => `key-${(key += 1)}`);
+  const movements = savedWorkoutMovements(workout, () => `key-${(key += 1)}`);
   const input = finishedWorkoutInput(
     {
       movements,
@@ -158,6 +161,27 @@ describe('editCanCostAwards', () => {
     ['another machine', ({ sets }) => Object.assign(sets[2], { machine_photo_id: 'other' })],
   ])('asks for %s', (_, change) => {
     expect(inMovement(0, change)).toBe(true);
+  });
+
+  it('asks for another weight either way on a lift that logs help', () => {
+    const pullUp = movement('pull-up', [
+      { reps: 8, weight_kg: 20 },
+      { reps: 8, weight_kg: 0 },
+    ]);
+    pullUp.exercise = { ...pullUp.exercise, name: 'Assisted pull-up' };
+    const workout = { ...saved, movements: [pullUp] };
+    const asks = (index: number, fields: SetFields) =>
+      editCanCostAwards(
+        workout,
+        edited((input) => Object.assign(input.movements[0].sets[index], fields), workout),
+        latest,
+      );
+    // More help can cost a record, less of it lowers the volume, and an empty weight says nothing.
+    expect(asks(0, { weight_kg: 60 })).toBe(true);
+    expect(asks(0, { weight_kg: 10 })).toBe(true);
+    expect(asks(1, { weight_kg: null })).toBe(true);
+    expect(asks(0, { reps: 9 })).toBe(false);
+    expect(asks(0, { notes: 'Strict' })).toBe(false);
   });
 
   it('asks for less cardio, and for a slower time over the same distance', () => {

@@ -239,7 +239,7 @@ import {
   prToastLines,
   type PrToastEntry,
 } from './workoutPr';
-import { bodyweightOn, heaviestSetLine } from './relativeStrength';
+import { bodyweightOn, heaviestSetLine, loadKind } from './relativeStrength';
 import './relativeStrength.css';
 import './extraReps.css';
 import { useTrainingBlocks } from './trainingBlocksContext';
@@ -3091,7 +3091,9 @@ function MovementCard({
   const names = setNames(movement.sets);
   // The bodyweight ratio is said once per exercise, under its sets. Its line is there from the start,
   // so ticking never moves a row, here or in the next exercise.
-  const heaviestLine = cardio ? null : heaviestSetLine(movement.sets, bodyweight, weightUnit);
+  const heaviestLine = cardio
+    ? null
+    : heaviestSetLine(movement.sets, bodyweight, weightUnit, loadKind(movement.exercise));
 
   useEffect(() => {
     if (!movement.isComplete) setExpanded(true);
@@ -4004,7 +4006,7 @@ function MovementCard({
         <p className="movement-rep-target">
           {progressionHint(
             movement.repRange,
-            progressionTarget(movement.repRange, lastSessionSets, weightUnit),
+            progressionTarget(movement.repRange, lastSessionSets, weightUnit, movement.exercise),
             weightUnit,
           )}
         </p>
@@ -4032,6 +4034,7 @@ function MovementCard({
                     activity={movement.exercise.name}
                     sets={entry.sets}
                     personalRecords={[]}
+                    loadKind={loadKind(movement.exercise)}
                   />
                 )}
                 {entry.sets
