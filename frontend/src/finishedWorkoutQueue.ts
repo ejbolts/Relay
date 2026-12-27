@@ -144,6 +144,24 @@ export function addFinishedWorkout(item: FinishedWorkout, storage?: DraftStorage
   return writeStored(store, [...items, item].sort(byFinish), storage === undefined);
 }
 
+/**
+ * Keeps with a waiting workout which records its pop-up named. Only an entry still waiting is
+ * changed; when storage refuses, the entry stays as it was.
+ */
+export function noteNamedRecords(
+  key: string,
+  exerciseIds: string[],
+  storage?: DraftStorage | null,
+): void {
+  const store = target(storage);
+  if (!store || !exerciseIds.length) return;
+  const items = readStored(store);
+  const item = items.find((waiting) => finishedWorkoutKey(waiting) === key);
+  if (!item) return;
+  item.pendingSave = { ...item.pendingSave, namedRecords: exerciseIds };
+  writeStored(store, items, storage === undefined);
+}
+
 /** Removes a finished workout, including one still held in an older release's draft. */
 export function removeFinishedWorkout(key: string, storage?: DraftStorage | null): void {
   const store = target(storage);

@@ -125,6 +125,9 @@ describe('buildFinishSummary', () => {
       durationMinutes: 55,
       // The two working sets, as history and the share card count them.
       sets: 2,
+      // Counted beside them, as in the live header.
+      warmups: 1,
+      cardio: 1,
       volumeKg: 1600,
       previous: null,
       machineChanges: [],
@@ -398,7 +401,7 @@ describe('finishReward', () => {
   const summarise = (payload: WorkoutInput, resumed: string | null = null) =>
     buildFinishSummary(payload, exercises, earlier, 1000, resumed);
 
-  it('names the nearest reward for a workout done today with no other news', () => {
+  it('names the nearest reward for a workout done today', () => {
     expect(finishReward(summarise(press(90)), [regular], earlier, today)).toEqual({
       key: 'regular',
       name: 'Regular',
@@ -406,9 +409,7 @@ describe('finishReward', () => {
     });
   });
 
-  it('leaves it out beside a tip, for an older day and for a resumed workout', () => {
-    // The same top set a third time offers a rep range.
-    expect(finishReward(summarise(press(100)), [regular], earlier, today)).toBeNull();
+  it('leaves it out for an older day and for a resumed workout', () => {
     expect(finishReward(summarise(press(90)), [regular], earlier, '2026-11-18')).toBeNull();
     // Its workout is already in the count.
     expect(finishReward(summarise(press(90), 'w1'), [regular], earlier, today)).toBeNull();

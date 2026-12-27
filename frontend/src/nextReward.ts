@@ -187,7 +187,8 @@ export function rewardAfterWorkout(
 }
 
 /**
- * The nearest reward, for a workout whose pop-up has nothing else to say: no record and no tip.
+ * The nearest reward, for a workout's pop-up, which shows it when it has nothing else to say
+ * (`shownReward` in finishLines.ts).
  * `borders` are the kept Collection's from before it, so only a workout done today counts on top.
  */
 export function finishReward(
@@ -197,7 +198,6 @@ export function finishReward(
   today: string,
 ): NextReward | null {
   if (summary.workoutDate !== today || summary.workoutId) return null;
-  if (summary.machineChanges.length || summary.plateaus.length) return null;
   return rewardAfterWorkout(borders, summary, trainingPace(workouts, today));
 }
 

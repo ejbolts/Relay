@@ -142,6 +142,14 @@ class ExerciseRead(BaseModel):
         ]
 
 
+class ListedExerciseRead(ExerciseRead):
+    """An exercise of the list, also as the answer to a change to it."""
+
+    # Each machine's multiplier to the exercise's reference machine while its weights are
+    # normalised, by machine photo id; null while they are not. Apps check live records with it.
+    machine_factors: dict[str, float] | None = None
+
+
 class ExercisePartialSetsUpdate(BaseModel):
     partial_sets_enabled: bool
     week_start: date | None = None
@@ -581,6 +589,9 @@ class StrengthBestRead(BaseModel):
     reps: int
     bodyweight_kg: float | None = None
     workout_date: date
+    # What the set's weight was multiplied by to compare it, for a normalised machine. Always 1
+    # unless the read asked for normalised bests.
+    machine_factor: float = 1.0
 
 
 class HistoryBestRead(CardioBestsRead):
@@ -616,6 +627,9 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
     estimate_best: StrengthBestRead | None = None
     exercise_id: str
     best_weight_kg: float | None
+    # The most weight lifted for at least one repetition, as logged, whatever kind of set it was.
+    # best_weight_kg leaves out the sets that earn no record: warm-ups, drop sets, missed targets.
+    heaviest_weight_kg: float | None = None
     reps_by_weight: list[WeightRepsRead]
     # Its last workout, with every set of it: two of that workout's exercises can have been merged.
     latest: ExerciseLatestSessionRead | None

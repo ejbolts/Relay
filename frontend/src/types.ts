@@ -135,6 +135,11 @@ export interface Exercise {
   partial_sets_enabled?: boolean;
   partial_sets_default?: boolean;
   partial_set_weeks?: { week_start: string; enabled: boolean }[];
+  /**
+   * Each machine's multiplier to the reference machine, by photo id, while the exercise's machine
+   * weights are normalised; null while they are not. Only the exercise list carries it.
+   */
+  machine_factors?: Record<string, number> | null;
 }
 
 export interface MuscleSetCreditInput {
@@ -686,6 +691,8 @@ export interface StrengthBest {
   reps: number;
   bodyweight_kg?: number | null;
   workout_date: string;
+  /** What its weight was multiplied by to compare it, on a normalised machine. */
+  machine_factor?: number;
 }
 
 export interface HistoryBest extends CardioBests {
@@ -709,6 +716,11 @@ export interface ExerciseHistoryBaseline extends CardioBests {
   fresh_start_bests?: Array<HistoryBest & { start_date: string }>;
   exercise_id: string;
   best_weight_kg: number | null;
+  /**
+   * The most weight lifted at all, also in a warm-up, a drop set or a missed target. Absent from
+   * answers of servers before 1.5.0.
+   */
+  heaviest_weight_kg?: number | null;
   reps_by_weight: Array<{ weight_kg: number; reps: number }>;
   /** Its last workout, with every set of it: two of that workout's exercises can be merged. */
   latest: ExerciseLatestSession | null;
