@@ -40,6 +40,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Machine:** Each exercise has one Machine option for its photos, seat and pin settings and normalised weights. Relay suggests how your machines compare.
 - **Search sessions:** Find a past session by its name, an exercise or a word in your notes, from the search button above the session list.
 - **Photos:** Open a photo full screen and pinch to zoom. Photos load faster, at the size your screen needs.
+- **Small photos:** Friends' faces in notifications and comparisons load in small, sharp copies, and a first visit downloads less.
 - **Charts:** Pinch to zoom into any stretch of your progress or bodyweight, slide two fingers to move along it and double-tap to zoom back out.
 - **Easier to read:** Errors say what went wrong in plain words with a clear Retry, coming days in the calendar stand out in both themes, and a photo that can't load says so.
 - **Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.
