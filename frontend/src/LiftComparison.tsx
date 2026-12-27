@@ -19,6 +19,7 @@ import { useWeightUnit } from './trainingPreferencesContext';
 import { Toast } from './Toast';
 import { useUserSession } from './userContext';
 import { formatWeight, type WeightUnit } from './weightUnits';
+import { WholeParts } from './WholeParts';
 import type { LiftBest, LiftComparison, LiftRanking, SharedProfileSummary } from './types';
 import './liftComparison.css';
 
@@ -409,8 +410,9 @@ function LiftPicker({
                       <FuzzyHighlightedText value={lift.name} query={query} />
                     </strong>
                     <small>
-                      {lift.muscle_group}
-                      {lift.equipment ? ` · ${lift.equipment}` : ''}
+                      <WholeParts
+                        text={[lift.muscle_group, lift.equipment].filter(Boolean).join(' · ')}
+                      />
                     </small>
                   </span>
                   {(lift.yours || lift.theirs) && (

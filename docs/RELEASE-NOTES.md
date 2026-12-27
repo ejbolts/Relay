@@ -70,6 +70,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Set rows:** Every control in a set is bigger and easier to hit, and an accidental second tap no longer unticks a set or ticks another one.
 - **Exports:** Export one day, one week or longer with a single tap from Settings > Data > Export.
 - **Updates:** Check for updates from What's new, and pull down on Home, Training, Social or Body to reconnect and refresh, with the whole page following your finger.
+- **Profiles on phones:** Names, dates and training times stay whole on your own and friends' profiles, long names no longer push the buttons aside, a friend's menu always opens on the screen, and a weight goal's label stays clear of the chart's line.
 - **Splits and calendar:** A split that follows your workouts keeps its planned rest after a day off, and the calendar legend names the types of planned and missed days.
 - **Imports:** Assisted pull-ups and dips exported with negative weights from Strength Level, Hevy or Strong import as Assisted exercises, and an empty Import history says "No imports yet."
 - **Busy imports:** Importing a long history no longer freezes Relay for everyone else. A workout finished meanwhile is saved once the import is done.
