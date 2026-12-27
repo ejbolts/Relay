@@ -70,9 +70,9 @@ CHANGES = (
 class RandomAccount:
     """A signed-in account with a random history, and random changes to it through the API."""
 
-    def __init__(self, client, seed: int):
+    def __init__(self, client, seed: int, name: str = "random"):
         self.client, self.rng = client, random.Random(seed)
-        self.user_id = make_user(f"random-{seed}")
+        self.user_id = make_user(f"{name}-{seed}")
         self.days = self.rng.choice((15, 60, 300))
         self.ids = {name: new_uuid() for name in EXERCISES}
         settings = get_settings()

@@ -327,7 +327,8 @@ def get_owned(db: Session, model, item_id: str, user_id: str):
 def lock_before_reading(db: Session) -> None:
     """Take the write lock before the first read, for a change that rebuilds the records of only
     the exercises it read. Another device could otherwise merge one of them away before this
-    change is saved, and the records of the exercise its sets moved to would stay wrong."""
+    change is saved, and the records of the exercise its sets moved to would stay wrong. A
+    check-in takes it to read its day's row, which another device may be writing."""
     db.connection().exec_driver_sql("BEGIN IMMEDIATE")
 
 
@@ -1338,24 +1339,27 @@ def list_body_measurements(db: Session, user: User) -> list[BodyMeasurement]:
 @router.post("/body-measurements", response_model=BodyMeasurementRead)
 def save_body_measurement(
     payload: BodyMeasurementCreate, db: DbSession, user: CurrentUser
-) -> BodyMeasurement:
-    measurement = db.scalar(
-        select(BodyMeasurement).where(
-            BodyMeasurement.user_id == user.id,
-            BodyMeasurement.measurement_date == payload.measurement_date,
-        )
+) -> BodyMeasurement | BodyMeasurementRead:
+    of_that_day = select(BodyMeasurement).where(
+        BodyMeasurement.user_id == user.id,
+        BodyMeasurement.measurement_date == payload.measurement_date,
     )
+    measurement = db.scalar(of_that_day)
+    if (
+        measurement
+        and not measurement.is_sample
+        and (measurement.weight_kg, measurement.body_fat_pct, measurement.notes)
+        == (payload.weight_kg, payload.body_fat_pct, payload.notes)
+    ):
+        # The app sends a check-in again when the answer to an earlier save never reached
+        # it. Nothing changed, so there are no records to rebuild and no revision to bump:
+        # a new revision would make every open device reload its training data.
+        return measurement
+    # Another device may be saving or deleting this day's check-in: wait, then read what it left.
+    lock_before_reading(db)
+    measurement = db.scalar(of_that_day.execution_options(populate_existing=True))
     weight_changed = True
     if measurement:
-        if not measurement.is_sample and (
-            measurement.weight_kg,
-            measurement.body_fat_pct,
-            measurement.notes,
-        ) == (payload.weight_kg, payload.body_fat_pct, payload.notes):
-            # The app sends a check-in again when the answer to an earlier save never reached
-            # it. Nothing changed, so there are no records to rebuild and no revision to bump:
-            # a new revision would make every open device reload its training data.
-            return measurement
         weight_changed = measurement.is_sample or measurement.weight_kg != payload.weight_kg
         measurement.weight_kg = payload.weight_kg
         measurement.body_fat_pct = payload.body_fat_pct
@@ -1370,9 +1374,12 @@ def save_body_measurement(
     # Both apps also refresh their body check-ins when the revision moves.
     bump_workout_cache_revision(db, user.id)
     reconcile_profile_awards(db, user)
-    db.commit()
+    # Once this is saved another device can delete it. Failing on that would make the app send the
+    # check-in again and bring it back, so the answer is complete before the save.
     db.refresh(measurement)
-    return measurement
+    saved = BodyMeasurementRead.model_validate(measurement)
+    db.commit()
+    return saved
 
 
 @router.get("/body-measurements/export.csv")
