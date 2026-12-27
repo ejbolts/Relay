@@ -6,13 +6,20 @@ import {
   type HomeLayout,
 } from '../../../../frontend/src/homeLayout';
 import { withMuscleSetGoal } from '../../../../frontend/src/muscleGoalEditing';
-import type { TrainingPreferences, TrainingSplit } from '../../../../frontend/src/types';
+import { createSplitMoves, splitMoveFailure } from '../../../../frontend/src/splitMoves';
+import type {
+  DashboardData,
+  SplitPosition,
+  TrainingPreferences,
+} from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import { builtinTypeColors, DEFAULT_WORKOUT_TYPES } from '../../../../frontend/src/workoutTypes';
 import { ApiError, apiGet, apiSend, relayUnreachable } from '../../data/api';
 import { readJson, writeJson } from '../../data/deviceStorage';
-import { queryKeys, useWorkoutTypes } from '../../data/queries';
+import { queryKeys, showSplitPlace, useWorkoutTypes } from '../../data/queries';
+import { sessionEpoch } from '../../session/sessionEpoch';
 import { useUser } from '../../session/SessionProvider';
+import { showToast } from '../../ui/Toast';
 
 /** The account's workout types and the colour each built-in one is drawn in. */
 export function useTypeColors() {
@@ -23,24 +30,36 @@ export function useTypeColors() {
 }
 
 /**
- * Moves the split to a step, as the web's Skip and its Undo do, then reloads Home so Up next
- * shows the new day before the call resolves.
+ * Skip and its Undo, as on the web (`frontend/src/splitMoves.ts`): Home shows the new day at once,
+ * and the save and Home's next read follow behind it.
  */
-export function useMoveSplit() {
+export function useSplitMoves() {
   const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ step, restSaved }: { step: number; restSaved: boolean }) =>
-      apiSend<TrainingSplit>(`/api/training-split/position?on_date=${localDate()}`, 'PUT', {
-        step,
-        rest_saved: restSaved,
-      }),
-    onSuccess: () =>
-      Promise.all(
-        [['dashboard'], ['training-split']].map((queryKey) =>
-          client.invalidateQueries({ queryKey }),
+  const [moveSplit] = useState(() => {
+    // Home is drawn anew for each sign-in.
+    const session = sessionEpoch();
+    return createSplitMoves({
+      save: ({ step, place: { training_split } }) =>
+        apiSend<SplitPosition>(`/api/training-split/position?on_date=${localDate()}`, 'PUT', {
+          step,
+          rest_saved: training_split?.rest_saved === true,
+        }),
+      show: showSplitPlace,
+      saved: (place) =>
+        client.setQueryData<DashboardData>(
+          queryKeys.dashboard(localDate()),
+          (home) => home && { ...home, ...place },
         ),
-      ),
+      settled: () => {
+        for (const queryKey of [['dashboard'], ['training-split']])
+          void client.invalidateQueries({ queryKey });
+      },
+      failed: (reason, move) =>
+        showToast(splitMoveFailure(move, reason), undefined, { variant: 'error' }),
+      signedIn: () => sessionEpoch() === session,
+    });
   });
+  return moveSplit;
 }
 
 export const homeKeys = { layout: ['home-layout'] as const };

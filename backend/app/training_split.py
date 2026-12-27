@@ -13,8 +13,9 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from .member_day import latest_day
-from .models import ServerSetting, TrainingWorkout, WorkoutCategory
+from .models import ServerSetting, TrainingWorkout, UserSetting, WorkoutCategory
 from .tracker_schemas import (
+    RoutineDayRead,
     SplitMissedDay,
     SplitProgression,
     SplitShift,
@@ -369,6 +370,24 @@ def shift_split(db: Session, user_id: str, step: int, today: date) -> TrainingSp
     return split
 
 
+def split_routine_days(
+    db: Session, user_id: str, split: TrainingSplit | None
+) -> list[RoutineDayRead]:
+    """The active split's own days with their exercises, in step order; empty without a routine.
+
+    The apps get them with Home, so that a skip shows its day at once, exercises included.
+    """
+    if split is None or not split.enabled or not split.routine_id:
+        return []
+    from .routines import PREFIX, read_routine, routine_content
+
+    # Home still opens when the routine is gone; its days then start from their workout types.
+    if db.get(UserSetting, (user_id, PREFIX + split.routine_id)) is None:
+        return []
+    content = routine_content(db, user_id, split.routine_id)
+    return read_routine(db, user_id, split.routine_id, content).days
+
+
 _UNSET = object()
 
 
@@ -378,8 +397,10 @@ def split_recommendation(
     today: date,
     split: TrainingSplit | None | object = _UNSET,
     catalog: Sequence[WorkoutTypeRead] | None = None,
+    routine_days: Sequence[RoutineDayRead] | None = None,
 ) -> WorkoutRecommendationRead | None:
-    """``catalog``, when the caller has read it already, is the account's workout types."""
+    """``catalog`` and ``routine_days``, when the caller has read them already, are the account's
+    workout types and ``split_routine_days``."""
     resolved_split = saved_training_split(db, user_id) if split is _UNSET else split
     if resolved_split is None or not resolved_split.enabled:
         return None
@@ -389,16 +410,17 @@ def split_recommendation(
     shifts = saved_shifts(db, user_id, split)
     progress = split_progress(db, user_id, split, today, shifts)
     index = progress.step if progress else calendar_step(split, shifts, scheduled_date)
-    recommendation = _split_day(db, user_id, types, split, index, scheduled_date)
+    if routine_days is None:
+        routine_days = split_routine_days(db, user_id, split)
+    recommendation = _split_day(types, routine_days, split, index, scheduled_date)
     if recommendation.is_rest_day:
         # What starting a workout on the rest day trains: the next training day of the cycle.
         for ahead in range(1, len(split.steps)):
             if split.steps[(index + ahead) % len(split.steps)].workout_type_id is None:
                 continue
             following = _split_day(
-                db,
-                user_id,
                 types,
+                routine_days,
                 split,
                 (index + ahead) % len(split.steps),
                 scheduled_date + timedelta(days=ahead),
@@ -410,9 +432,8 @@ def split_recommendation(
 
 
 def _split_day(
-    db: Session,
-    user_id: str,
     catalog: Mapping[str, WorkoutTypeRead],
+    routine_days: Sequence[RoutineDayRead],
     split: TrainingSplit,
     index: int,
     scheduled_date: date,
@@ -440,12 +461,9 @@ def _split_day(
         name = f"{workout_type.name} workout"
         reason = f"Day {index + 1} of your {len(split.steps)}-day {split.name} cycle."
     routine_day = None
-    if split.routine_id and not is_rest and not unavailable:
-        from .routines import read_routine, routine_content
-
-        content = routine_content(db, user_id, split.routine_id)
-        if index < len(content.days) and content.days[index].workout_type_id == type_id:
-            routine_day = read_routine(db, user_id, split.routine_id, content).days[index]
+    if not is_rest and not unavailable and index < len(routine_days):
+        day = routine_days[index]
+        routine_day = day if day.workout_type_id == type_id else None
     return WorkoutRecommendationRead(
         category=category,
         session_name=name,

@@ -2,7 +2,7 @@ import { captureAccountCacheScope } from './accountCacheScope';
 import { offlineGeneration, readOffline, writeOffline } from './offlineStore';
 import { savedExerciseChange } from './savedExercise';
 import type { Exercise, TrackedWorkout } from './types';
-import { WORKOUT_CACHE_KEY } from './workoutCache';
+import { DASHBOARD_CACHE_KEY, WORKOUT_CACHE_KEY } from './workoutCache';
 
 // What the server confirms as saved goes into this device's saved copies too. Those are what a
 // slow or missing connection shows, so it never shows the number from before the save, and nothing
@@ -83,9 +83,16 @@ export function changesFromSave(method: string, url: string, answer: unknown): C
   if (!isItem(answer)) return [];
   const whole = (key: string): CopyChange => ({ key, change: () => ({ ...answer }) });
   if (WHOLE.has(name)) return [whole(copyOf(name))];
-  // Not in Home's copy: the day it names there comes from the server, and Skip needs both alike.
-  if (name === 'training-split' || (name === 'routines' && part === 'use'))
-    return [whole(copyOf('training-split'))];
+  if (name === 'training-split' || (name === 'routines' && part === 'use')) {
+    const { recommendation, ...split } = answer;
+    const saved = { key: copyOf('training-split'), change: () => ({ ...split }) };
+    // Home's copy only follows a move, which comes with the day it names there: Skip needs both
+    // alike.
+    if (!recommendation) return [saved];
+    const home = (copy: unknown) =>
+      isItem(copy) ? { ...copy, training_split: split, recommendation } : copy;
+    return [saved, { key: DASHBOARD_CACHE_KEY, change: home }];
+  }
   if (name === 'cardio' && 'id' in answer)
     return [
       cardioSessions((sessions) => sessions.map((item) => (item.id === answer.id ? answer : item))),

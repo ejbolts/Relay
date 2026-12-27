@@ -4,9 +4,17 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { api } from './api';
+import { publishTrainingRevision } from './presence';
 import { createToastRoot, toastButton, toastText } from './toastTestUtils';
 import { addDays } from './trainingSummary';
-import type { DashboardData, TrainingSplit, WorkoutType } from './types';
+import type {
+  DashboardData,
+  Exercise,
+  RoutineDay,
+  SplitPosition,
+  TrainingSplit,
+  WorkoutType,
+} from './types';
 import { localDate } from './utils';
 
 vi.mock('./api', async (importOriginal) => {
@@ -112,6 +120,7 @@ afterEach(async () => {
   container.remove();
   window.localStorage.clear();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -176,6 +185,85 @@ describe('Skip on Up next', () => {
     vi.mocked(api.moveTrainingSplit).mockRejectedValue(new Error('Turn on a split first.'));
     await mount();
     await act(async () => skipButton()!.click());
-    expect(toastText()).toBe('Turn on a split first.');
+    expect(toastText()).toBe("Your skip wasn't saved. Turn on a split first.");
+    expect(heading()).toBe('Push day');
+  });
+
+  it('shows the next day, its exercises and more skips while the save is on its way', async () => {
+    const day = (typeId: string | null, exercise?: string): RoutineDay => ({
+      workout_type_id: typeId,
+      workout_type: types.find((item) => item.id === typeId) ?? null,
+      movements: exercise
+        ? [
+            {
+              exercise_id: exercise,
+              exercise: { id: exercise, name: exercise, kind: 'strength' } as Exercise,
+              sets: [],
+            },
+          ]
+        : [],
+    });
+    const split = datedSplit(0, { routine_id: 'ppl' });
+    vi.mocked(api.dashboard).mockResolvedValue({
+      ...dashboardFor(split, 0),
+      split_routine_days: [
+        day('push', 'Bench Press'),
+        day('pull', 'Barbell Row'),
+        day('lower', 'Back Squat'),
+        day(null),
+      ],
+    });
+    const answers: ((split: SplitPosition) => void)[] = [];
+    vi.mocked(api.moveTrainingSplit).mockImplementation(
+      () => new Promise((resolve) => answers.push(resolve)),
+    );
+    await mount();
+    const now = vi.spyOn(Date, 'now');
+    const start = Date.now();
+    const exercises = () => container.querySelector('.next-session-exercises')?.textContent;
+    const reads = vi.mocked(api.dashboard).mock.calls.length;
+
+    act(() => skipButton()!.click());
+    expect(heading()).toBe('Pull day');
+    expect(exercises()).toContain('Barbell Row');
+    expect(toastText()).toBe('Skipped Push · Pull is up next');
+    // The second tap of a double tap skips nothing.
+    act(() => skipButton()!.click());
+    expect(heading()).toBe('Pull day');
+    now.mockReturnValue(start + 60_000);
+    act(() => skipButton()!.click());
+    expect(heading()).toBe('Lower body day');
+    expect(exercises()).toContain('Back Squat');
+    expect(api.moveTrainingSplit).toHaveBeenCalledTimes(1);
+
+    // Neither its answer nor a refresh for another device brings the day before back.
+    const onPull = dashboardFor(datedSplit(0, { shift: { from_date: today, step: 1 } }), 1);
+    vi.mocked(api.dashboard).mockResolvedValue(onPull);
+    await act(async () => {
+      answers[0]({ ...onPull.training_split!, recommendation: onPull.recommendation });
+      publishTrainingRevision('elsewhere');
+    });
+    expect(heading()).toBe('Lower body day');
+    expect(vi.mocked(api.dashboard).mock.calls).toHaveLength(reads);
+
+    const onLower = dashboardFor(datedSplit(0, { shift: { from_date: today, step: 2 } }), 2);
+    vi.mocked(api.dashboard).mockResolvedValue(onLower);
+    await act(async () =>
+      answers[1]({ ...onLower.training_split!, recommendation: onLower.recommendation }),
+    );
+    expect(vi.mocked(api.moveTrainingSplit).mock.calls.map(([step]) => step)).toEqual([1, 2]);
+    expect(heading()).toBe('Lower body day');
+    // Everything saved: the rest of the data is read once, quietly.
+    expect(vi.mocked(api.dashboard).mock.calls).toHaveLength(reads + 1);
+  });
+
+  it('skips nothing without a connection', async () => {
+    vi.mocked(api.dashboard).mockResolvedValue(dashboardFor(datedSplit(0), 0));
+    await mount();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await act(async () => skipButton()!.click());
+    expect(heading()).toBe('Push day');
+    expect(toastText()).toMatch(/^Your skip wasn't saved\. Cannot reach the server/);
+    expect(api.moveTrainingSplit).not.toHaveBeenCalled();
   });
 });

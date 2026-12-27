@@ -182,6 +182,7 @@ from .tracker_schemas import (
     MuscleVolumeRead,
     PersonalRecordRead,
     ProgressPoint,
+    SplitPositionRead,
     SplitPositionUpdate,
     StrengthBestRead,
     TrainingBlockSummaryRead,
@@ -248,6 +249,7 @@ from .training_split import (
     shift_split,
     split_read,
     split_recommendation,
+    split_routine_days,
     validate_split_types,
 )
 from .training_time import is_cardio_only_workout, training_time_totals
@@ -2272,16 +2274,24 @@ def update_training_split(
     return split_read(db, user.id, payload, on_date or member_today())
 
 
-@router.put("/training-split/position", response_model=TrainingSplitRead)
+@router.put("/training-split/position", response_model=SplitPositionRead)
 def update_training_split_position(
-    payload: SplitPositionUpdate, db: DbSession, user: CurrentUser, on_date: date | None = None
-) -> TrainingSplitRead:
+    payload: SplitPositionUpdate,
+    db: DbSession,
+    user: CurrentUser,
+    response: Response,
+    on_date: date | None = None,
+) -> SplitPositionRead:
     """Move the active split to another day: Skip on Up next, or its Undo."""
     today = on_date or member_today()
     split = shift_split(db, user.id, payload.step, today)
     bump_workout_cache_revision(db, user.id)
     db.commit()
-    return split_read(db, user.id, split, today)
+    report_workout_revision(response, db, user.id)
+    return SplitPositionRead(
+        **split_read(db, user.id, split, today).model_dump(),
+        recommendation=split_recommendation(db, user.id, today, split=split),
+    )
 
 
 @router.get("/workout-type-colors", response_model=WorkoutTypeColors)
@@ -4646,6 +4656,7 @@ def dashboard(
             )
         )
     current_split = saved_training_split(db, user.id)
+    routine_days = split_routine_days(db, user.id, current_split)
     credited = credited_movements(workouts)
     return DashboardRead(
         cardio_goals=cardio_weeks[0].goals,
@@ -4669,10 +4680,18 @@ def dashboard(
         heatmap=heatmap,
         weekly_days=weekly_days,
         recommendation=(
-            split_recommendation(db, user.id, today, split=current_split, catalog=catalog)
+            split_recommendation(
+                db,
+                user.id,
+                today,
+                split=current_split,
+                catalog=catalog,
+                routine_days=routine_days,
+            )
             or workout_recommendation(workouts, today, earlier_rotation)
         ),
         training_split=split_read(db, user.id, current_split, today),
+        split_routine_days=routine_days,
         weekly_sets=weekly_sets(workouts, today, preferences.week_start, credited=credited),
         weekly_sets_history=[
             weekly_sets(

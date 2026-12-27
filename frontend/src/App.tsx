@@ -36,6 +36,8 @@ import { WorkoutTypesProvider } from './WorkoutTypesProvider';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { TrainingSplitEditor } from './lazyScreens';
 import { builtinTypeColors, startUnderSavedType } from './workoutTypes';
+import { UNREACHABLE_TEXT } from './requestErrors';
+import { splitMoveFailure, splitSkipMoves } from './splitMoves';
 import { splitSkipMessage, splitSkipMove } from './splitSkip';
 import type { PlannedStart } from './PlannedDaySheet';
 import { useWeightUnit } from './trainingPreferencesContext';
@@ -136,6 +138,7 @@ import { ScreenSkeleton } from './lazyFallbacks';
 import { importSavedMessage, importUndoneMessage } from './workoutImportMessages';
 import { WorkoutShareCard } from './lazyScreens';
 import { sessionTemplateFor, weekStartDayFrom, type SessionTemplate } from './trainingSummary';
+import { useSplitMoves } from './useSplitMoves';
 import { useUpNextSession } from './upNext';
 import { upNextDone } from './upNextDone';
 import { upNextToday } from './upNextToday';
@@ -552,11 +555,22 @@ function AppContent() {
   const [workoutsAsRead, setWorkouts] = useState<TrackedWorkout[]>([]);
   const confirmedSaves = useConfirmedSaves(user?.id ?? null);
   // What was read can be older than a deletion or a change made here.
-  const { dashboard, workouts } = useWithConfirmedSaves(
+  const { dashboard: savedHome, workouts } = useWithConfirmedSaves(
     dashboardAsRead,
     workoutsAsRead,
     confirmedSaves,
     exercises,
+  );
+  // A skipped split day counts at once; the save follows.
+  const { place: splitPlace, moveSplit } = useSplitMoves({
+    saved: (place) => setDashboard((current) => current && { ...current, ...place }),
+    settled: () => void refreshData({ silent: true, activityLabel: null }),
+    failed: (reason, move) =>
+      showToast({ message: splitMoveFailure(move, reason), variant: 'error' }),
+  });
+  const dashboard = useMemo(
+    () => (savedHome && splitPlace ? { ...savedHome, ...splitPlace } : savedHome),
+    [savedHome, splitPlace],
   );
   // Workouts and calendar days are loaded from this date onwards; older ones load on demand.
   const [historyStart, setHistoryStart] = useState(() => initialHistoryStart());
@@ -621,8 +635,15 @@ function AppContent() {
         dashboard?.training_split,
         workoutTypes.types,
         upNextDate,
+        dashboard?.split_routine_days,
       ),
-    [dashboard?.recommendation, dashboard?.training_split, upNextDate, workoutTypes.types],
+    [
+      dashboard?.recommendation,
+      dashboard?.split_routine_days,
+      dashboard?.training_split,
+      upNextDate,
+      workoutTypes.types,
+    ],
   );
   const upNext = useUpNextSession(recommendation, workouts);
   // On a rest day, the Start menu's Up next starts the split's next training day instead.
@@ -631,7 +652,6 @@ function AppContent() {
     workouts,
   );
   const startMenuUpNext = upNext.isRestDay ? nextTrainingDay : upNext;
-  const [splitMoving, setSplitMoving] = useState(false);
   // Up next's split day and the workout day after it, while that day can be skipped.
   const splitSkip = useMemo(
     () =>
@@ -1838,6 +1858,7 @@ function AppContent() {
       if (
         refreshingDataRef.current ||
         workoutSaving ||
+        splitPlace ||
         backgroundActivities.length ||
         loadingOlderHistoryRef.current
       )
@@ -1879,6 +1900,7 @@ function AppContent() {
       loading ||
       refreshingDataRef.current ||
       workoutSaving ||
+      splitPlace ||
       backgroundActivities.length ||
       loadingOlderHistoryRef.current
     ) {
@@ -2805,50 +2827,20 @@ function AppContent() {
     setTab('split');
   }
 
-  /** Saves the split's new day and reloads Home; a refused move throws. */
-  async function moveSplit(
-    step: number,
-    label: string,
-    options?: Parameters<typeof api.moveTrainingSplit>[1],
-  ) {
-    setSplitMoving(true);
-    try {
-      await withBackgroundActivity(label, async () => {
-        await api.moveTrainingSplit(step, options);
-        await refreshData({ silent: true, activityLabel: null });
-      });
-    } finally {
-      setSplitMoving(false);
-    }
-  }
-
-  async function undoSplitMove(step: number, restSaved: boolean) {
-    try {
-      await moveSplit(step, 'Undoing…', { rest_saved: restSaved });
-    } catch (error) {
-      showToast({
-        message: error instanceof Error ? error.message : 'Could not undo that change.',
-        variant: 'error',
-      });
-    }
-  }
-
-  async function skipSplitDay() {
-    if (!splitSkip || splitMoving) return;
-    const { split, from, to } = splitSkip;
-    const restSaved = split.rest_saved === true;
-    try {
-      await moveSplit(to, 'Skipping…', { rest_saved: restSaved });
-    } catch (error) {
-      showToast({
-        message: error instanceof Error ? error.message : 'Could not skip this day.',
-        variant: 'error',
-      });
+  function skipSplitDay() {
+    if (!splitSkip || !dashboard || !recommendation) return;
+    const { types } = workoutTypes;
+    const home = { ...dashboard, recommendation };
+    const { skip, undo } = splitSkipMoves(home, splitSkip, types, localDate());
+    if (!navigator.onLine) {
+      const message = splitMoveFailure(skip, new Error(UNREACHABLE_TEXT));
+      showToast({ message, variant: 'error' });
       return;
     }
+    if (!moveSplit(skip)) return;
     showToast({
-      message: splitSkipMessage(splitSkip, workoutTypes.types),
-      action: { label: 'Undo', run: () => undoSplitMove(from, restSaved) },
+      message: splitSkipMessage(splitSkip, types),
+      action: { label: 'Undo', run: () => void moveSplit(undo) },
     });
   }
 
@@ -3598,10 +3590,7 @@ function AppContent() {
                   onEditSplit={editActiveSplit}
                   upNext={recommendation}
                   upNextDone={homeUpNextDone}
-                  onSkipSplitDay={
-                    splitSkip && !homeUpNextDone ? () => void skipSplitDay() : undefined
-                  }
-                  skippingSplitDay={splitMoving}
+                  onSkipSplitDay={splitSkip && !homeUpNextDone ? skipSplitDay : undefined}
                   onOpenHistory={() => openHistorySection('history')}
                   onOpenWorkout={openMuscleWorkout}
                   onOpenProgress={(exerciseId) =>

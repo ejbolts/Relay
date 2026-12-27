@@ -47,14 +47,21 @@ describe('what a save changes in the saved copies', () => {
     });
   });
 
-  it("leaves the split in Home's copy to the server, like the day it names there", () => {
+  it("moves Home's copy with the split only when the answer names the day there", () => {
     const home = { training_split: { step: 1 }, recommendation: { split_step: 1 } };
     const copies = { [key('training-split')]: { step: 1 }, 'dashboard-v2': home };
     const split = { step: 2 };
     const changed = { ...copies, [key('training-split')]: split };
     const day = '?on_date=2026-12-25';
-    expect(after(copies, 'PUT', `/api/training-split/position${day}`, split)).toEqual(changed);
+    const move = `/api/training-split/position${day}`;
+    expect(after(copies, 'PUT', move, split)).toEqual(changed);
     expect(after(copies, 'POST', `/api/routines/a/use${day}`, split)).toEqual(changed);
+    // A skip's own answer does, so a slow connection never shows the skipped day again.
+    const recommendation = { split_step: 2 };
+    expect(after(copies, 'PUT', move, { ...split, recommendation })).toEqual({
+      [key('training-split')]: split,
+      'dashboard-v2': { training_split: split, recommendation },
+    });
   });
 
   it('changes a cardio session, and removes the ones of a deleted workout', () => {

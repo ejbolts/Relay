@@ -1,6 +1,8 @@
+import { onlineManager } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { splitMoveFailure, splitSkipMoves } from '../../../../frontend/src/splitMoves';
 import { splitSkipMessage, splitSkipMove } from '../../../../frontend/src/splitSkip';
 import { latestTopSets, shortDate, upNextSetLabel } from '../../../../frontend/src/trainingSummary';
 import { localDate } from '../../../../frontend/src/utils';
@@ -14,7 +16,7 @@ import { showToast } from '../../ui/Toast';
 import { splitRoutes } from '../settings/split/friendSplits';
 import { useWorkout } from '../workout/WorkoutProvider';
 import { mixColor } from './color';
-import { useMoveSplit, useTypeColors } from './homeData';
+import { useSplitMoves, useTypeColors } from './homeData';
 import { homeIcons } from './homeIcons';
 
 const SHOWN_EXERCISES = 6;
@@ -30,7 +32,7 @@ export function UpNextCard() {
   const history = useWorkoutHistory();
   const weightUnit = useWeightUnit();
   const { categoryColors, types } = useTypeColors();
-  const moveSplit = useMoveSplit();
+  const moveSplit = useSplitMoves();
   const workouts = history.data;
   const latestSets = useMemo(() => latestTopSets(workouts ?? [], today), [workouts, today]);
   const { recommendation, label, template, isRestDay, needsSplitUpdate } = upNext;
@@ -96,23 +98,19 @@ export function UpNextCard() {
       </Card>
     );
 
-  async function skipDay() {
-    if (!skip || moveSplit.isPending) return;
-    const restSaved = skip.split.rest_saved === true;
-    try {
-      await moveSplit.mutateAsync({ step: skip.to, restSaved });
-    } catch (error) {
-      showToast(errorMessage(error) || 'Could not skip this day.', undefined, { variant: 'error' });
+  function skipDay() {
+    if (!skip || !dashboard.data || !recommendation) return;
+    const moves = splitSkipMoves({ ...dashboard.data, recommendation }, skip, types, today);
+    if (!onlineManager.isOnline()) {
+      const message = splitMoveFailure(moves.skip, new Error(OFFLINE_MESSAGE));
+      showToast(message, undefined, { variant: 'error' });
       return;
     }
+    if (!moveSplit(moves.skip)) return;
     haptics.success();
     showToast(splitSkipMessage(skip, types), {
       label: 'Undo',
-      run: () => {
-        moveSplit
-          .mutateAsync({ step: skip.from, restSaved })
-          .catch((error) => showToast(errorMessage(error), undefined, { variant: 'error' }));
-      },
+      run: () => void moveSplit(moves.undo),
     });
   }
 
@@ -156,11 +154,9 @@ export function UpNextCard() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Skip ${label?.toLowerCase() ?? 'this'} day`}
-            accessibilityState={{ disabled: moveSplit.isPending }}
-            disabled={moveSplit.isPending}
             hitSlop={8}
-            onPress={() => void skipDay()}
-            style={({ pressed }) => [styles.link, (pressed || moveSplit.isPending) && styles.dim]}
+            onPress={skipDay}
+            style={({ pressed }) => [styles.link, pressed && styles.dim]}
           >
             <Icon name="next" size={14} color={colors.accentText} />
             <Text style={[type.footnote, styles.linkText, { color: colors.accentText }]}>Skip</Text>

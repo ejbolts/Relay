@@ -1,0 +1,108 @@
+{
+  "about": "Where a split stands after a skip or its Undo, shared by frontend/src/splitSkip.test.ts and backend/tests/test_split_place_cases.py. `split` has the types of each day from 2026-10-26, a rest day none; Arms is a workout type of one's own, and the types in `removed` were removed since. With `logged` the first day's workout was done on 2026-10-26. On that date the split moves to `step`, and `upNext` is what the server then names. `next` is the training day after a rest day.",
+  "today": "2026-10-26",
+  "cases": [
+    {
+      "name": "a By date split counts on from the day it was moved to",
+      "progression": "calendar",
+      "split": [["push"], ["pull"], ["lower"], []],
+      "step": 1,
+      "shift": { "from_date": "2026-10-26", "step": 1 },
+      "upNext": {
+        "category": "pull",
+        "session_name": "Pull workout",
+        "reason": "Day 2 of your 4-day My split cycle.",
+        "types": ["Pull"],
+        "scheduled_date": "2026-10-26"
+      }
+    },
+    {
+      "name": "a split that follows workouts moves its next day, here a mixed one",
+      "progression": "workouts",
+      "split": [["push"], ["upper", "cardio"], []],
+      "step": 1,
+      "next_step": 1,
+      "next_date": "2026-10-26",
+      "shift": { "from_date": "2026-10-26", "step": 1 },
+      "upNext": {
+        "category": "upper",
+        "session_name": "Upper body workout",
+        "reason": "Day 2 of your 3-day My split cycle.",
+        "types": ["Upper body", "Cardio"],
+        "scheduled_date": "2026-10-26"
+      }
+    },
+    {
+      "name": "with today's workout done it moves tomorrow's",
+      "progression": "workouts",
+      "split": [["push"], ["pull"], ["lower"]],
+      "logged": true,
+      "step": 2,
+      "next_step": 2,
+      "next_date": "2026-10-27",
+      "shift": { "from_date": "2026-10-27", "step": 2 },
+      "upNext": {
+        "category": "lower",
+        "session_name": "Lower body workout",
+        "reason": "Day 3 of your 3-day My split cycle.",
+        "types": ["Lower body"],
+        "scheduled_date": "2026-10-26"
+      }
+    },
+    {
+      "name": "Undo goes back to a rest day, with the training day after it",
+      "progression": "calendar",
+      "split": [["push"], [], [], ["Arms"]],
+      "step": 1,
+      "shift": { "from_date": "2026-10-26", "step": 1 },
+      "upNext": {
+        "category": "other",
+        "session_name": "Rest day",
+        "reason": "Rest day in My split.",
+        "types": [],
+        "scheduled_date": "2026-10-26",
+        "is_rest_day": true,
+        "next": {
+          "category": "other",
+          "session_name": "Arms workout",
+          "reason": "Day 4 of your 4-day My split cycle.",
+          "types": ["Arms"],
+          "scheduled_date": "2026-10-28"
+        }
+      }
+    },
+    {
+      "name": "a day whose type was removed asks for an update",
+      "progression": "workouts",
+      "split": [["push"], ["Arms"]],
+      "removed": ["Arms"],
+      "step": 1,
+      "next_step": 1,
+      "next_date": "2026-10-26",
+      "shift": { "from_date": "2026-10-26", "step": 1 },
+      "upNext": {
+        "category": "other",
+        "session_name": "Update your split",
+        "reason": "A workout type in your split was removed. Restore it or change this day.",
+        "scheduled_date": "2026-10-26",
+        "needs_split_update": true
+      }
+    },
+    {
+      "name": "a rest day before a removed type names no day after it",
+      "progression": "calendar",
+      "split": [["push"], [], ["Arms"]],
+      "removed": ["Arms"],
+      "step": 1,
+      "shift": { "from_date": "2026-10-26", "step": 1 },
+      "upNext": {
+        "category": "other",
+        "session_name": "Rest day",
+        "reason": "Rest day in My split.",
+        "types": [],
+        "scheduled_date": "2026-10-26",
+        "is_rest_day": true
+      }
+    }
+  ]
+}

@@ -28,6 +28,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Less mobile data:** The first opening of a day, after an update or after a weigh-in no longer downloads again what your phone already has, including older months you looked back to.
 - **Your changes stay on screen:** What you save, delete or merge stays as you left it on a slow connection, also when you open Relay again. Charts, weekly totals and your split's next day follow once the server answers.
 - **Smoother everywhere:** Tabs switch at once, scrolling and the live workout sheet stay smooth on slower phones, and saving a workout is quicker on a long history.
+- **Skip:** Skipping a day of your split, or undoing it, shows the new day as soon as you tap and saves it behind the scenes. If that fails, your day comes back with the reason.
 - **Repeat a workout:** Open any past session in Training and choose Repeat workout to start it again with the same exercises, supersets and workout type, and your latest sets. Up next keeps your supersets too when it starts from your last workout.
 - **Cardio in Training:** Sessions shows this week's cardio minutes with Log cardio, and Cardio trend opens the trend chart and weekly zone goals.
 - **Quicker cardio saves and weigh-ins:** Saving a cardio session, correcting its distance or calories, or weighing in is much quicker once you have years of training logged.

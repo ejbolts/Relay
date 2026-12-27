@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { TrainingSplit, WorkoutRecommendation, WorkoutType } from './types';
+import type { RoutineDay, TrainingSplit, WorkoutRecommendation, WorkoutType } from './types';
 import { upNextToday } from './upNextToday';
 
 const type = (id: string, overrides: Partial<WorkoutType> = {}) =>
@@ -88,6 +88,15 @@ it('keeps the exercises of the next training day it was sent on a rest day', () 
     routine_day: armsDay,
   });
   expect(after('2026-12-26')).toMatchObject({ category: 'upper', routine_day: null });
+});
+
+it("starts a later day with the split's own exercises, sent with Home", () => {
+  const days = split.steps.map(
+    ({ workout_type_id }) => ({ workout_type_id, workout_type: null, movements: [] }) as RoutineDay,
+  );
+  const later = (date: string) => upNextToday(monday, split, types, `2026-12-${date}`, days)!;
+  expect(later('22').routine_day).toBe(days[1]);
+  expect(later('24').next_training_day?.routine_day).toBe(days[4]);
 });
 
 it('follows a skip, and asks to update a day whose type was removed', () => {
