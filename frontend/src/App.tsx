@@ -71,6 +71,7 @@ import {
   prependOlderDays,
   withWorkout,
 } from './historyWindow';
+import { newestFirst } from './workoutOrder';
 import { useTrainingDataSync } from './useTrainingDataSync';
 import { needsTrainingRefresh, revisionChanged } from './trainingRevision';
 import { tipWorkoutCount } from './tipTriggers';
@@ -3039,7 +3040,7 @@ function AppContent() {
       ) {
         throw new Error('That exercise has changed. Refresh Home and try again.');
       }
-      setWorkouts((current) => withWorkout(current, workout));
+      setWorkouts((current) => newestFirst(withWorkout(current, workout)));
     }
     openSavedWorkout(contribution.workout_id, contribution.exercise_id, contribution.movement_id);
   }
@@ -3051,7 +3052,7 @@ function AppContent() {
         const snapshot = await api.listOlderHistory(workoutDate, workoutDate);
         const workout = snapshot.workouts.find((item) => item.id === workoutId);
         if (!workout) throw new Error('That workout is no longer available.');
-        setWorkouts((current) => withWorkout(current, workout));
+        setWorkouts((current) => newestFirst(withWorkout(current, workout)));
       } catch (reason) {
         showToast({
           message: reason instanceof Error ? reason.message : 'Could not open that workout.',

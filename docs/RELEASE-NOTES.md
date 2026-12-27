@@ -120,6 +120,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Gym Buddies:** Your Trained Together and Gym Buddies badges, and your count towards the next one, stay when a friend deletes their account.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
 - **Estimates and trends:** The numbers beside your lifts update sooner after a save when you have years of training.
+- **Twice in one day:** Relay now takes the session you did last as your latest, on your charts, in "last time" and in your lists. If you type the earlier one in afterwards, set its start time in Edit.
 
 ## 1.4.0
 
