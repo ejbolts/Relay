@@ -77,6 +77,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Profiles on phones:** Names, dates and training times stay whole on your own and friends' profiles, long names no longer push the buttons aside, a friend's menu always opens on the screen, and a weight goal's label stays clear of the chart's line.
 - **Splits and calendar:** A split that follows your workouts keeps its planned rest after a day off, and the calendar legend names the types of planned and missed days.
 - **Imports:** Assisted pull-ups and dips exported with negative weights from Strength Level, Hevy or Strong import as Assisted exercises, and an empty Import history says "No imports yet."
+- **Undoing an import:** Exercises you have since put in a split stay in your library, and Home and Splits open again if an earlier undo broke them.
 - **Busy imports:** Importing a long history no longer freezes Relay for everyone else. A workout finished meanwhile is saved once the import is done.
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.
 - **Time off:** Seven borders now leave room for rest days, illness and holidays: Locked In, Hundred Days, Iron Habit, Iron Legion, Four Seasons, Seven Strong (was Seven Straight) and Monday Club (was Never Miss a Monday). You keep every border you have.

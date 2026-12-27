@@ -42,6 +42,7 @@ import {
   splitDayTotal,
   splitDayTypes,
   splitFailure as failure,
+  splitLostExercisesError,
   splitsActiveFirst,
   splitTemplateName,
   splitTypeNameError,
@@ -938,6 +939,7 @@ function RoutineEditor({
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [validation, setValidation] = useState<string | null>(null);
+  const [sentDays, setSentDays] = useState(value.days);
   const [attempt, setAttempt] = useState(0);
   const [openDay, setOpenDay] = useState<number | null>(() => {
     const first = routine.days.findIndex((item) => item.workout_type_id);
@@ -970,7 +972,10 @@ function RoutineEditor({
     ) ?? null;
   // A row that is no longer planned has nothing left to show.
   const focus = focusRow?.key ?? null;
-  const message = validation || error;
+  // A refusal is about the days as they were sent. After a change, only what still holds is shown.
+  const refusal =
+    error && value.days !== sentDays ? splitLostExercisesError(value.days, exercises) : error;
+  const message = validation || refusal;
   useEffect(() => {
     if (!reveal) return;
     // After the day has slid open, bring its first highlighted exercise into view.
@@ -1016,8 +1021,14 @@ function RoutineEditor({
     };
   }, [attempt]);
   useEffect(() => {
-    if (message) alertRef.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [message]);
+    // Not 'nearest': that stops at the edge, underneath the screen's header.
+    // And not when the refusal is worked out again, away from the exercise being corrected.
+    if (validation || error) alertRef.current?.scrollIntoView?.({ block: 'center' });
+  }, [validation, error]);
+  useEffect(() => {
+    // A save can be refused for an exercise that another device removed: stop offering it.
+    if (error) api.listExercises().then(setExercises, () => undefined);
+  }, [error]);
   function day(index: number, next: RoutineDay) {
     setValue((current) => ({
       ...current,
@@ -1064,6 +1075,7 @@ function RoutineEditor({
     const invalid = routineSaveError(value, types.types);
     setValidation(invalid);
     if (invalid) return;
+    setSentDays(value.days);
     onSave(value, splitSaveSchedule(inUse, startDate, schedule));
   }
   const canSave = !busy && !addingType && !types.loading && !types.error && !loadError;
