@@ -17,7 +17,7 @@ import { optimisePhoto } from './photoOptimise';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
-import { ProfileBorderPicker, type CollectionTab } from './ProfileBorderPicker';
+import { ProfileBorderPicker, type CollectionPlace } from './ProfileBorderPicker';
 import { ProfilePhotoCrop } from './ProfilePhotoCrop';
 import { DEFAULT_PHOTO_CROP, type PhotoCrop } from './profilePhotoGeometry';
 import { useToast } from './Toast';
@@ -32,11 +32,16 @@ import { SettingsNavigationContext } from './settingsNavigationContext';
 export function ProfileIdentity({
   user,
   onSaved,
+  openCollection = null,
+  onCollectionClosed,
   onChooseSharing,
   children,
 }: {
   user: User;
   onSaved: (user: User) => void;
+  /** Opens the Collection there without a tap here; `onCollectionClosed` ends the request. */
+  openCollection?: CollectionPlace | null;
+  onCollectionClosed?: () => void;
   /** Shows the friend QR code button, which can lead to the sharing choices. */
   onChooseSharing?: () => void;
   children?: ReactNode;
@@ -53,12 +58,18 @@ export function ProfileIdentity({
   const [sex, setSex] = useState<Sex | null>(null);
   const [confirmingSex, setConfirmingSex] = useState(false);
   const sexConfirmed = useRef(false);
-  // The collection dialog, the tab and badge it opened at, and the control to refocus after it.
+  // The collection dialog, what it opened at, and the control to refocus after it.
   const [collection, setCollection] = useState<{
-    tab: CollectionTab;
-    badge: string | null;
+    place: CollectionPlace | null;
     opener: HTMLElement | null;
   } | null>(null);
+  useEffect(() => {
+    if (openCollection) setCollection({ place: openCollection, opener: null });
+  }, [openCollection]);
+  function closeCollection() {
+    setCollection(null);
+    onCollectionClosed?.();
+  }
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [cropSource, setCropSource] = useState<File | string | null>(null);
@@ -251,9 +262,7 @@ export function ProfileIdentity({
             aria-label={
               user.profile_border_name ? `Borders, wearing ${user.profile_border_name}` : 'Borders'
             }
-            onClick={(event) =>
-              setCollection({ tab: 'borders', badge: null, opener: event.currentTarget })
-            }
+            onClick={(event) => setCollection({ place: null, opener: event.currentTarget })}
           >
             <ProfileAvatar className="profile-avatar" user={user} animated />
           </button>
@@ -290,7 +299,7 @@ export function ProfileIdentity({
       {!editing && (
         <ProfileBadgeRow
           badges={user.profile_badges ?? []}
-          onOpen={(opener) => setCollection({ tab: 'borders', badge: null, opener })}
+          onOpen={(opener) => setCollection({ place: null, opener })}
         />
       )}
       {editing && (
@@ -451,15 +460,16 @@ export function ProfileIdentity({
         <ProfileBorderPicker
           user={user}
           onSaved={onSaved}
-          initialTab={collection.tab}
-          initialBadge={collection.badge}
+          initialTab={collection.place?.tab}
+          initialBorder={collection.place?.tab === 'borders' ? collection.place.key : null}
+          initialBadge={collection.place?.tab === 'badges' ? collection.place.key : null}
           onClose={() => {
             const opener = collection.opener;
-            setCollection(null);
+            closeCollection();
             requestAnimationFrame(() => opener?.focus());
           }}
           onSetSex={() => {
-            setCollection(null);
+            closeCollection();
             requestedFocus.current = '.profile-sex-field [role="radio"]';
             edit();
           }}

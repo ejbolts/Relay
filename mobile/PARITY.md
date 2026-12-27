@@ -75,6 +75,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 
 - **Two-step account creation:** web only. The web asks for the invite code and profile name first, checks both (`POST /api/auth/signup-check`), then suggests a username from the name, shows whether it is free and offers a free one when it is not. The app still asks for everything on one screen and learns of a wrong code or a taken name when it registers, which keeps working. The rules are already shared (`frontend/src/signupRules.ts` and `frontend/src/usernameSuggestion.ts`), so the app needs the two steps and the check.
 - **Plate calculator:** web only. On the web, a barbell set's plate button opens it: tapping a plate opens a bubble with − and +, a tap anywhere else closes the bubble, and choosing a bar uses its standard weight. Its rules are already shared (`frontend/src/plateLoading.ts`), so the app needs only the screen.
+- **Several new borders or badges at once:** the app marks all of them seen as the first sheet opens, so closing it, or closing the app, drops the rest without a word. The web notes each one as it shows, shows the rest at the next opening, and says "4 more rewards in your Collection" when it is closed early. It also asks for them while the finished workout is still on screen. The rules are shared (`withoutUnlocks`, `celebrationUnlocks`, `seenUnlocks` and `moreRewardsLabel` in `frontend/src/profileUnlocks.ts`), so the app needs only the list of shown ones on the phone and the message.
 
 ## Known platform gaps
 
