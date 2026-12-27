@@ -184,7 +184,7 @@ import type { LiveWorkoutSummary } from './liveWorkoutSummary';
 import { WorkoutTimeEditor } from './lazyScreens';
 import { correctedSessionSeconds, workoutTimeSoFarSeconds } from './workoutTimeCorrection';
 import { useDiscardChangesGuard, type LeaveGuard } from './WorkoutEditGuard';
-import { useUnsavedWorkoutChanges } from './workoutEditChanges';
+import { useTellUnsaved, useUnsavedWorkoutChanges } from './workoutEditChanges';
 import { WeeklySetsShelf, type WeeklySetsUpdate } from './WeeklySetsShelf';
 import { shelfAfterExerciseComplete, shelfAfterSetUpdate } from './weeklySetsUpdate';
 import {
@@ -367,6 +367,8 @@ export function WorkoutLogger({
   activeStartedAt,
   onClose,
   workoutEditGuard,
+  unsavedEdit,
+  saveNote,
   onDelete,
   onRestTimerChange,
   onRestDoneChange,
@@ -420,6 +422,10 @@ export function WorkoutLogger({
   onClose: () => void;
   /** Given to the editor of a saved workout, so Back can ask before discarding its changes. */
   workoutEditGuard?: RefObject<LeaveGuard | null>;
+  /** Kept true while a saved workout's editor holds changes, also while they are being saved. */
+  unsavedEdit?: RefObject<boolean>;
+  /** Said beside Save: what is waiting for this edit. */
+  saveNote?: string;
   onDelete: () => void;
   /** When the rest ends, or null without one, for the countdown on the tab bar. */
   onRestTimerChange?: (endsAt: number | null) => void;
@@ -684,6 +690,7 @@ export function WorkoutLogger({
     endTime,
     movements,
   });
+  useTellUnsaved(unsavedChanges, unsavedEdit);
   const discardChangesDialog = useDiscardChangesGuard({
     guard: workoutEditGuard,
     unsaved: unsavedChanges && !saving,
@@ -2568,9 +2575,15 @@ export function WorkoutLogger({
           >
             ＋ Add exercise
           </button>
+          {saveNote && (
+            <p className="workout-save-note" id="workout-save-note">
+              {saveNote}
+            </p>
+          )}
           {initialWorkout ? (
             <button
               className="primary-action finish-workout-bottom"
+              aria-describedby={saveNote ? 'workout-save-note' : undefined}
               disabled={saving}
               onClick={() => void finishWorkout()}
             >
