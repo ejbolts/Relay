@@ -52,6 +52,8 @@ def test_a_shift_keeps_earlier_missed_days_where_they_were(client):
         ("2026-10-28", "lower"),
         ("2026-10-30", "pull"),
     ]
+    split = client.get("/api/training-split", params={"on_date": "2026-10-31"}).json()
+    assert [day["step"] for day in split["missed_days"]] == [1, 2, 1]
 
 
 def test_skipping_a_followed_split_moves_its_next_workout(client):

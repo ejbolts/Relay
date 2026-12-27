@@ -249,6 +249,7 @@ export function ProfileIdentity({
           >
             <ProfileAvatar
               className="profile-avatar"
+              size={4.5}
               user={{ ...user, profile_photo_url: photoUrl }}
             />
             <Icon name="edit" />
@@ -264,7 +265,7 @@ export function ProfileIdentity({
             }
             onClick={(event) => setCollection({ place: null, opener: event.currentTarget })}
           >
-            <ProfileAvatar className="profile-avatar" user={user} animated />
+            <ProfileAvatar className="profile-avatar" size={4.5} user={user} animated />
           </button>
         )}
         <div className="profile-summary-copy">
@@ -276,7 +277,11 @@ export function ProfileIdentity({
             {user.is_admin && <span className="profile-badge">Admin</span>}
           </strong>
           <span>{user.username}</span>
-          {joined && <small>Joined {joined}</small>}
+          {joined && (
+            <small>
+              Joined <span className="whole-part">{joined}</span>
+            </small>
+          )}
         </div>
         {!editing && (
           <div className="profile-identity-actions">

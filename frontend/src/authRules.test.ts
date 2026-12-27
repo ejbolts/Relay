@@ -5,6 +5,7 @@ import {
   passwordChangeFailureText,
   profileNameError,
 } from './authRules';
+import { requestFailureText } from './requestErrors';
 
 describe('password changes', () => {
   it('reports the first problem in the order the form shows its fields', () => {
@@ -41,9 +42,9 @@ describe('server error copy', () => {
     expect(authErrorText({ status: 422, code: 'validation', message: 'x' })).toBe(
       'Check your details and try again.',
     );
-    expect(authErrorText({ status: 503, message: 'x' })).toBe(
-      'The server had a problem. Try again in a moment.',
-    );
+    expect(authErrorText({ status: 503, message: 'x' })).toBe(requestFailureText(503));
+    const busy = 'Relay is busy with another save. Try again in a moment.';
+    expect(authErrorText({ status: 503, code: 'database_busy', message: busy })).toBe(busy);
     expect(authErrorText({ status: 409, code: 'sex_locked', message: 'Ask an admin.' })).toBe(
       'Ask an admin.',
     );

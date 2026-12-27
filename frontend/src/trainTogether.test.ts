@@ -18,6 +18,7 @@ import {
   friendRequestSentNotice,
   partners,
   partnerSetOnSameLift,
+  partnerSetsLabel,
   partnerSummary,
   partnerThemeIds,
   PartnerWorkoutSync,
@@ -210,6 +211,23 @@ describe('what the live strip shows', () => {
     });
   });
 
+  it("counts a partner's sets as their own logger does: no warm-ups, cardio by itself", () => {
+    const value = draft();
+    value.movements[0].sets.unshift(set('w', { set_type: 'warmup', warmup: true }));
+    const kinds = (kind: string) => (id: string) => ({
+      kind: id === 'their-fly' ? kind : 'strength',
+    });
+    expect(partnerSetsLabel(value, kinds('strength'))).toBe('2 sets');
+    // Every tick still shows as news.
+    expect(partnerSummary(workout(value), NOW).totalSetsDone).toBe(3);
+    value.movements[1].sets = [set('run', { reps: null, duration_seconds: 600 })];
+    expect(partnerSetsLabel(value, kinds('cardio'))).toBe('2 sets');
+    value.movements.shift();
+    expect(partnerSetsLabel(value, kinds('cardio'))).toBe('1 cardio');
+    expect(partnerSetsLabel(value, () => undefined)).toBe('1 set');
+    expect(partnerSetsLabel(null, kinds('cardio'))).toBe('0 sets');
+  });
+
   it('uses the first movement before any set is done, and cardio fields for cardio', () => {
     const fresh = draft();
     fresh.movements = fresh.movements.map((movement) => ({
@@ -319,6 +337,14 @@ describe('editing a partner’s draft', () => {
       sets: [set('s9', { reps: null, weight_kg: null, completed: false })],
     });
     expect(added.updatedAt).toBe(later);
+  });
+
+  it('ends a superset it removes all but one exercise from', () => {
+    const paired = draft();
+    paired.movements = paired.movements.map((movement) => ({ ...movement, supersetKey: 'pair' }));
+    const [left, ...others] = removePartnerMovement(paired, 'm2', later).movements;
+    expect(others).toEqual([]);
+    expect(left).toEqual({ ...paired.movements[0], supersetKey: null });
   });
 
   it('does not add an exercise the workout already has', () => {

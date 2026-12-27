@@ -189,7 +189,8 @@ function seriesOverlapsBox(
  * It starts from the web's rule (`goalLabelY`, or above a maintenance band's top edge, ending at
  * the line's end), then moves below or above when the text would cross the top or bottom, and
  * starts the label at the end instead when it would run off the left edge. When `series` is given
- * and the default side overlaps the plotted line, it flips to the opposite side if that is clear.
+ * and the default side overlaps the plotted line, it takes the clear spot nearest to the goal's
+ * line, on either side of it, or else the space in front of the line's start.
  */
 export function goalLabelPlacement(
   line: { x1: number; y1: number; x2: number; y2: number; label: string },
@@ -221,21 +222,26 @@ export function goalLabelPlacement(
     const xLeft = anchor === 'end' ? x - labelWidth : x;
     const xRight = anchor === 'end' ? x : x + labelWidth;
     const margin = 2;
-    if (seriesOverlapsBox(series, xLeft, xRight, y - ascent - margin, y + descent + margin)) {
-      const opposite = y > line.y2 ? goalLabelAbove(line) : goalLabelBelow(line);
-      if (
-        opposite - ascent >= 0 &&
-        opposite + descent <= chart.plotBottom &&
-        !seriesOverlapsBox(
-          series,
-          xLeft,
-          xRight,
-          opposite - ascent - margin,
-          opposite + descent + margin,
-        )
-      ) {
-        y = opposite;
+    const clear = (spot: number, left = xLeft, right = xRight) =>
+      spot - ascent >= 0 &&
+      spot + descent <= chart.plotBottom &&
+      !seriesOverlapsBox(series, left, right, spot - ascent - margin, spot + descent + margin);
+    if (!clear(y)) {
+      const above = goalLabelAbove(line);
+      const below = goalLabelBelow(line);
+      const sides = y > line.y2 ? [above, below] : [below, above];
+      // Up to about three lines of text away, the label still reads as this line's.
+      for (let away = 0; away <= 32; away += 4) {
+        const spot = sides
+          .map((side) => (side === above ? side - away : side + away))
+          .find((candidate) => clear(candidate));
+        if (spot === undefined) continue;
+        return { x, y: spot, anchor };
       }
+      const before = line.x1 - 4;
+      const level = Math.min(line.y1 + 4, chart.plotBottom - descent);
+      if (before - labelWidth >= series[0].x && clear(level, before - labelWidth, before))
+        return { x: before, y: level, anchor: 'end' };
     }
   }
   return { x, y, anchor };

@@ -22,6 +22,7 @@ import { SharedCollectionDialog } from './SharedCollectionDialog';
 import type { CollectionTab } from './ProfileBorderPicker';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { useCopyAccountId } from './useCopyAccountId';
+import { useMenuOnScreen } from './useMenuOnScreen';
 import { ProfileIdentity } from './ProfileIdentity';
 import { SexMark } from './SexMark';
 import { SharedBodySizesCard } from './SharedBodySizesCard';
@@ -46,6 +47,7 @@ import { splitCalendarDays } from './trainingSplit';
 import { builtinTypeColors, calendarLegendTypes } from './workoutTypes';
 import { entriesInMonths } from './calendarRange';
 import { ImportedShare, TrainingTimeCard } from './TrainingTimeStats';
+import { useBackLayer } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { RoutinePanel } from './RoutinePanel';
 import { HeadToHeadCard } from './LiftComparison';
@@ -250,6 +252,8 @@ function ProfileFriendControl({
     onFailed: () => setError('Could not remove this friend. You are still friends.'),
   });
 
+  useMenuOnScreen(menu, open);
+
   useEffect(() => {
     if (!open) return;
     menu.current?.querySelector<HTMLButtonElement>('button')?.focus();
@@ -269,6 +273,7 @@ function ProfileFriendControl({
       document.removeEventListener('keydown', escape);
     };
   }, [open]);
+  useBackLayer(open, () => setOpen(false), trigger);
 
   if (profile.is_you) return null;
   const status = removal.pending ? 'none' : profile.friend_status;
@@ -501,7 +506,11 @@ function FriendRow({
         aria-label={onOpen ? `Open ${person.display_name}'s profile` : undefined}
         onClick={onOpen}
       >
-        <ProfileAvatar className="shared-profile-avatar small" user={avatarUser(person)} />
+        <ProfileAvatar
+          className="shared-profile-avatar small"
+          size={2.4}
+          user={avatarUser(person)}
+        />
         <span className="shared-connection-copy">
           <strong>{person.display_name}</strong>
           {detail && <small>{detail}</small>}
@@ -1738,6 +1747,7 @@ export function SharedProfileScreen({
             ) : (
               <ProfileAvatar
                 className="profile-avatar"
+                size={4.5}
                 user={avatarUser(profile)}
                 viewable
                 animated
@@ -1753,7 +1763,9 @@ export function SharedProfileScreen({
               </strong>
               {memberSince && (
                 <span className="shared-status-chips profile-joined">
-                  <small>Joined {memberSince}</small>
+                  <small>
+                    Joined <span className="whole-part">{memberSince}</span>
+                  </small>
                 </span>
               )}
               <ProfileFriendControl

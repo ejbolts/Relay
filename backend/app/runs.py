@@ -12,8 +12,9 @@ class TimeOff(NamedTuple):
     span: int
 
 
-# Two weeks (or Mondays) off in any eight, and two months in any twelve. A third ends the run, so
-# training every other week, or every third, doesn't build one.
+# Two weeks (or Mondays) off in the eight up to any that counts, and two months in the twelve up to
+# one. A third ends the run, so training every other week, or every third, doesn't build one. Three
+# can still fall in eight that end on one off: only those that end on a counted one are looked at.
 WEEKS_OFF = TimeOff(missed=2, span=8)
 MONTHS_OFF = TimeOff(missed=2, span=12)
 NONE_OFF = TimeOff(missed=0, span=2)

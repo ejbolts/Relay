@@ -195,6 +195,13 @@ it('puts reaction and comment buttons on each profile workout, without opening i
   expect(labelled(own, `3 comments on Your ${pair[0].name}`)).not.toBeNull();
 });
 
+it("does not offer to repeat someone else's workout", async () => {
+  await render({ workouts: workouts.slice(0, 2) });
+  await act(async () => host.querySelector<HTMLButtonElement>('.history-card-summary')!.click());
+  expect(host.querySelector('.history-card.open')).not.toBeNull();
+  expect(host.querySelector('.repeat-workout')).toBeNull();
+});
+
 it('leaves the reaction buttons off a list given no reactions', async () => {
   await render({ workouts: workouts.slice(0, 2) });
   expect(host.querySelector('.history-card-social')).toBeNull();

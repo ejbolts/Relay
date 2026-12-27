@@ -5,15 +5,18 @@ import logging
 import sqlite3
 from collections import deque
 from collections.abc import AsyncGenerator, Generator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Annotated
 
 from fastapi import Depends
 from sqlalchemy import create_engine, event
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from starlette.requests import HTTPConnection
 
 from .config import get_settings
+from .errors import database_busy
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +69,31 @@ OPENING_GRACE_SECONDS = 1.0
 # Another request that has waited this long takes the next free turn regardless.
 OTHER_MAX_WAIT_SECONDS = 5.0
 
+# Requests that hold a whole uploaded file in memory, or the database for long. One at a time.
+IMPORT_PATHS = frozenset({"/api/workouts/import", "/api/body-measurements/import"})
+# Undoing an import (DELETE) is quick, but one sent during an import waits for its turn too, rather
+# than being refused.
+IMPORT_BATCH_PREFIX = "/api/workouts/import/batches/"
+# These take the same turn, while other saves carry on. Reviewing a file saves nothing. Restoring
+# an archive replaces all of the account's training, so it never runs at the same time as an import.
+SHARED_IMPORT_PATHS = frozenset({"/api/workouts/import/preview", "/api/account-archive/restore"})
+READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+# Sent as a POST or PUT, but these save nothing: rest timers live in memory.
+READ_ONLY_POSTS = frozenset(
+    {
+        "/api/account-archive/preview",
+        "/api/cardio/scan",
+        "/api/notifications/push/rest-timer",
+        "/api/notifications/push/rest-timer/cancel",
+    }
+)
+# How long a save waits for an import before it is refused, as for any other save.
+SAVE_WAIT_SECONDS = BUSY_TIMEOUT_SECONDS
+# After an import that kept saves waiting, the next import lets them go first for this long. An
+# import that starts at once can take the database before they do, and five of them then hold
+# every request turn until they are refused: nobody can read anything meanwhile.
+IMPORT_GAP_SECONDS = 1.0
+
 
 class Base(DeclarativeBase):
     pass
@@ -109,6 +137,46 @@ def make_engine():
 
 engine = make_engine()
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
+
+
+def database_is_busy(error: Exception) -> bool:
+    """Whether SQLite gave up waiting for another connection's save, so this one saved nothing."""
+    cause = getattr(error, "orig", error)
+    message = str(cause).lower()
+    return isinstance(cause, sqlite3.OperationalError) and (
+        "locked" in message or "busy" in message
+    )
+
+
+def begin_write(db: Session) -> None:
+    """Start this session's write before reading what it depends on, after any save under way.
+
+    A save that first checks something, such as that a split's exercises exist, could otherwise
+    write it after another device's save took that away. Every other save waits until this one
+    commits or is refused, so read whatever is slow and need not be exact before calling this.
+    """
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+
+
+def begin_write_now(db: Session) -> bool:
+    """Start this session's write, or answer False at once while another save is under way.
+
+    For notes about a request rather than anything its sender saved, such as when an account was
+    last active: opening the app must not wait for somebody's import, and the next request can
+    write the note instead.
+    """
+    connection = db.connection()
+    connection.exec_driver_sql("PRAGMA busy_timeout = 0")
+    try:
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+    except OperationalError as error:
+        if not database_is_busy(error):
+            raise
+        return False
+    finally:
+        # The pool hands this connection to other requests, whose saves do wait.
+        connection.exec_driver_sql(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_SECONDS * 1000}")
+    return True
 
 
 def request_priority(connection: HTTPConnection) -> int:
@@ -263,14 +331,94 @@ class RequestSessionGate:
 request_session_gate = RequestSessionGate(REQUEST_SESSION_LIMIT)
 
 
+@dataclass
+class _LoopImports:
+    # Held by the import being worked on; the others wait for it in the order they came.
+    one_at_a_time: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # Set while saves may go ahead.
+    saves_allowed: asyncio.Event = field(default_factory=asyncio.Event)
+    saves_waiting: int = 0
+    # Loop time before which the next import leaves the database to the saves that waited.
+    next_at: float = float("-inf")
+
+    def __post_init__(self) -> None:
+        self.saves_allowed.set()
+
+
+class ImportLane:
+    """Keeps an import in a worker thread from getting in everybody else's way.
+
+    - One at a time, so the server never holds more than one uploaded file and its rows.
+    - Outside the request turns (see RequestSessionGate): an import runs for seconds to a minute,
+      and a turn held that long would slow every other member's requests.
+    - An import holds the database's one write lock from start to end. Saves that arrive meanwhile
+      wait here, without a worker thread or a turn, so reads always find one free. One that has
+      waited SAVE_WAIT_SECONDS is refused with nothing saved, and the app sends it again.
+    """
+
+    def __init__(self) -> None:
+        self._loops: dict[asyncio.AbstractEventLoop, _LoopImports] = {}
+
+    def on_this_loop(self) -> _LoopImports:
+        loop = asyncio.get_running_loop()
+        imports = self._loops.get(loop)
+        if imports is None:
+            for old in [old for old in self._loops if old.is_closed()]:
+                del self._loops[old]
+            imports = self._loops[loop] = _LoopImports()
+        return imports
+
+    @asynccontextmanager
+    async def turn(self, *, saves: bool) -> AsyncGenerator[None, None]:
+        """The one import turn; while `saves` is False other members' saves need not wait for it."""
+        imports = self.on_this_loop()
+        loop = asyncio.get_running_loop()
+        async with imports.one_at_a_time:
+            if not saves:
+                yield
+                return
+            await asyncio.sleep(max(0.0, imports.next_at - loop.time()))
+            imports.saves_allowed.clear()
+            try:
+                yield
+            finally:
+                if imports.saves_waiting:
+                    imports.next_at = loop.time() + IMPORT_GAP_SECONDS
+                imports.saves_allowed.set()
+
+    async def wait_to_save(self) -> None:
+        imports = self.on_this_loop()
+        if imports.saves_allowed.is_set():
+            return
+        imports.saves_waiting += 1
+        try:
+            async with asyncio.timeout(SAVE_WAIT_SECONDS):
+                await imports.saves_allowed.wait()
+        except TimeoutError:
+            raise database_busy() from None
+        finally:
+            imports.saves_waiting -= 1
+
+
+import_lane = ImportLane()
+
+
 async def request_session_turn(connection: HTTPConnection) -> AsyncGenerator[None, None]:
     """Waits, without a worker thread, for a turn (see RequestSessionGate) and holds it until
-    the request's session has closed.
+    the request's session has closed. Imports have a turn of their own (see ImportLane).
 
     A worker thread that waited here instead could be one the turn holders need to finish.
     FastAPI resolves this before `get_db`, so it is released after the session closes. A
     WebSocket would hold its turn while it stays open: sockets open their own short sessions.
     """
+    path = connection.scope["path"]
+    if connection.scope.get("method") not in READ_METHODS and path not in READ_ONLY_POSTS:
+        shared = path in SHARED_IMPORT_PATHS
+        if shared or path in IMPORT_PATHS or path.startswith(IMPORT_BATCH_PREFIX):
+            async with import_lane.turn(saves=not shared):
+                yield
+            return
+        await import_lane.wait_to_save()
     priority = request_priority(connection)
     await request_session_gate.acquire(priority)
     try:
