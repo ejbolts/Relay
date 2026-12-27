@@ -2104,9 +2104,10 @@ function AppContent() {
     if (replaceActiveWorkout) clearActiveWorkoutDraft();
     const storedDraft = replaceActiveWorkout ? null : readActiveWorkoutDraft();
     const freshStart = !storedDraft && activeWorkoutStartedAt === null;
-    setWorkoutTemplate(freshStart ? template : null);
-    setWorkoutStartCategory(freshStart ? category : null);
-    setWorkoutStartType(freshStart ? startType : null);
+    const usesStart = freshStart || replaceActiveWorkout;
+    setWorkoutTemplate(usesStart ? template : null);
+    setWorkoutStartCategory(usesStart ? category : null);
+    setWorkoutStartType(usesStart ? startType : null);
     const startedAt = storedDraft?.startedAt ?? Date.now();
     if (freshStart) rememberFinish(null);
     setEditingWorkout(null);
@@ -2199,7 +2200,15 @@ function AppContent() {
     waiting?.run();
   }, [startsReady]);
 
-  /** Starts a workout on a calendar day. A day started with the split's plan follows Home. */
+  /** Discards the live workout for one on a calendar day, once the person has confirmed it. */
+  function replaceOnDay(workoutDate: string, start?: PlannedStart) {
+    startWorkout(workoutDate, true, start?.template, start?.category, start?.type);
+  }
+
+  /**
+   * Starts a workout on a calendar day. Today started with the split's plan follows Home; a
+   * missed day's plan is already settled.
+   */
   function startOnDay(workoutDate = localDate(), start?: PlannedStart) {
     const run = () =>
       startWorkoutRef.current(
@@ -2209,7 +2218,7 @@ function AppContent() {
         start?.category ?? null,
         start?.type ?? null,
       );
-    if (start) startWhenHomeConfirmed(run);
+    if (start && workoutDate >= localDate()) startWhenHomeConfirmed(run);
     else run();
   }
 
@@ -3261,7 +3270,7 @@ function AppContent() {
                       onEditWorkout={editWorkout}
                       onOpenWorkout={(workout) => openSavedWorkout(workout.id, null)}
                       onStartWorkout={startOnDay}
-                      onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
+                      onReplaceActiveWorkout={replaceOnDay}
                       onEditSplit={editActiveSplit}
                     />
                   }
@@ -3281,7 +3290,7 @@ function AppContent() {
                       onEditWorkout={editWorkout}
                       onOpenWorkout={(workout) => openSavedWorkout(workout.id, null)}
                       onStartWorkout={startOnDay}
-                      onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
+                      onReplaceActiveWorkout={replaceOnDay}
                       onEditSplit={editActiveSplit}
                     />
                   }
@@ -3550,7 +3559,7 @@ function AppContent() {
                 activeWorkoutDate={activeWorkoutDate}
                 onResumeWorkout={() => setTab('log')}
                 onStartWorkout={startOnDay}
-                onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
+                onReplaceActiveWorkout={replaceOnDay}
                 onEditSplit={editActiveSplit}
                 cardioTrendRequest={cardioTrendRequest}
               />
