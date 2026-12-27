@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goalLabelY } from './chartLayout';
-import { TrendChart, type TrendPoint } from './PulseCharts';
+import { TrendChart, type TrendPoint } from './TrendChart';
 
 describe('TrendChart value axis', () => {
   const axis = (values: number[]) =>

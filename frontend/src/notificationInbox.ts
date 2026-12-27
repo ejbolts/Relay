@@ -1,4 +1,4 @@
-import type { Release } from './releaseMetadata';
+import type { ReleaseHead } from './releaseMetadata';
 import type {
   CommentNotice,
   NotificationReadReference,
@@ -143,7 +143,7 @@ export const NOTIFICATIONS_EMPTY =
 
 /** Every row of the bell's inbox: the app's own notices, then the social ones. */
 export type NotificationRow =
-  | { kind: 'release'; item: Release }
+  | { kind: 'release'; item: ReleaseHead }
   | { kind: 'weekly-review'; item: WeeklyReviewNotice }
   | { kind: 'password-reset'; item: PasswordResetRequest }
   | { kind: 'username-reminder'; item: UsernameReminderRequest }
@@ -151,7 +151,7 @@ export type NotificationRow =
 
 /** The bell's notices that come from the app rather than from friends. */
 export interface AppNoticeRows {
-  release?: Release;
+  release?: ReleaseHead;
   /** The release notice has not been opened yet. */
   releaseUnread?: boolean;
   weeklyReview?: WeeklyReviewNotice | null;

@@ -785,7 +785,6 @@ export function FollowNotifications({ active }: { active: boolean }) {
       )}
       {releaseOpen && announcement && (
         <ReleaseAnnouncement
-          release={announcement.release}
           onClose={() => {
             restoreBellFocus.current = true;
             setReleaseOpen(false);
