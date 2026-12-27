@@ -296,6 +296,7 @@ import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 import {
   WorkoutLogger,
+  WorkoutRecovery,
   ProgressScreen,
   SettingsScreen,
   HistoryScreen,
@@ -2704,6 +2705,15 @@ function AppContent() {
     return exercise;
   }
 
+  function discardActiveWorkout() {
+    clearActiveWorkoutDraft();
+    setActiveWorkoutStartedAt(null);
+    setActivePartnerId(null);
+    setResumingWorkoutId(null);
+    setTab('dashboard');
+    void trainTogether.refresh({ silent: true });
+  }
+
   function updateRestTimerPreference(enabled: boolean) {
     saveRestTimerPreference(enabled);
     setRestTimerEnabled(enabled);
@@ -3801,19 +3811,28 @@ function AppContent() {
                                   if (editingWorkout) {
                                     deleteWorkout(editingWorkout);
                                     leaveWorkoutEditor();
-                                  } else {
-                                    clearActiveWorkoutDraft();
-                                    setActiveWorkoutStartedAt(null);
-                                    setActivePartnerId(null);
-                                    setResumingWorkoutId(null);
-                                    setTab('dashboard');
-                                    void trainTogether.refresh({ silent: true });
-                                  }
+                                  } else discardActiveWorkout();
                                   setEditingWorkout(null);
                                 }}
                               />
                             )}
                           </WorkoutBrowser>
+                        ) : activeDraft && exerciseCatalogue.loaded ? (
+                          <WorkoutRecovery
+                            draft={activeDraft}
+                            exercises={exercises}
+                            workouts={workouts}
+                            weightUnit={weightUnit}
+                            onExercises={setExercises}
+                            onExerciseFavorite={updateExerciseFavorite}
+                            onCreateExercise={createExercise}
+                            onDiscard={() => {
+                              setRestEndsAt(null);
+                              setRestDoneAt(null);
+                              discardActiveWorkout();
+                            }}
+                            onBack={navigateBack}
+                          />
                         ) : (
                           <section className="logger-screen content-page" aria-live="polite">
                             <OverlayScreenHeader

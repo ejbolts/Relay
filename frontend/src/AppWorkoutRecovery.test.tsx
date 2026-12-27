@@ -25,6 +25,7 @@ import {
   readFinishedWorkouts,
   type FinishedWorkout,
 } from './finishedWorkoutQueue';
+import { storedExercise } from './missingExercises';
 import { isStrengthPrEligible } from './workoutPr';
 import { createWorkoutSet } from './workoutSets';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
@@ -50,6 +51,7 @@ vi.mock('./api', async (importOriginal) => {
       workoutRevision: vi.fn().mockResolvedValue({ revision: 'initial' }),
       dashboard: vi.fn(),
       listExercises: vi.fn(),
+      listServerExercises: vi.fn(),
       listWorkouts: vi.fn(),
       listBodyMeasurements: vi.fn(),
       listPersonalRecords: vi.fn(),
@@ -310,9 +312,9 @@ describe('muscle contribution workout links', () => {
   });
 });
 
-function retry() {
+function retry(label = 'Retry loading exercises') {
   const button = [...container.querySelectorAll('button')].find(
-    (item) => item.textContent === 'Retry loading exercises',
+    (item) => item.textContent === label,
   );
   expect(button).toBeDefined();
   button!.click();
@@ -437,6 +439,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '#log');
   vi.mocked(api.dashboard).mockResolvedValue({ recommendation: null } as unknown as DashboardData);
   vi.mocked(api.listExercises).mockResolvedValue([bench, row]);
+  vi.mocked(api.listServerExercises).mockResolvedValue([bench, row]);
   vi.mocked(api.listWorkouts).mockResolvedValue([]);
   vi.mocked(api.listBodyMeasurements).mockResolvedValue([]);
   vi.mocked(api.listPersonalRecords).mockResolvedValue([]);
@@ -2389,12 +2392,12 @@ describe('active workout recovery at startup', () => {
     const draft = storedDraft();
     writeActiveWorkoutDraft(draft);
     vi.mocked(api.listExercises).mockResolvedValueOnce([bench]);
+    const serverList = vi.spyOn(api, 'listServerExercises').mockResolvedValueOnce([bench]);
     await mount();
-    expect(container.textContent).toContain(
-      'Some exercises in your saved workout are not available',
-    );
+    expect(container.textContent).toContain("An exercise in this workout can't be found any more.");
     expect(readActiveWorkoutDraft()).toEqual(draft);
-    await act(async () => retry());
+    serverList.mockResolvedValueOnce([bench, row]);
+    await act(async () => retry('Try again'));
     expect(container.textContent).toContain('Cable row');
     expectPreserved(draft);
   });
@@ -4252,7 +4255,9 @@ describe('inactive workout suggestions', () => {
     await mount();
     await act(async () => window.dispatchEvent(new Event('focus')));
     expect(api.createWorkout).not.toHaveBeenCalled();
-    expect(readActiveWorkoutDraft()?.movements).toEqual(draft.movements);
+    expect(readActiveWorkoutDraft()?.movements).toEqual(
+      draft.movements.map((movement) => ({ ...movement, exercise: storedExercise(bench) })),
+    );
     expect(container.querySelector('.workout-summary-metrics')?.textContent).toContain(
       'Sets0Reps0',
     );

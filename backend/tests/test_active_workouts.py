@@ -61,6 +61,30 @@ def test_shared_draft_is_private_and_can_be_read_on_another_device(client, other
     assert client.get(PATH).json()["draft"] == value
 
 
+def test_what_a_movement_stores_about_its_exercise_is_kept(client):
+    # The app makes an exercise again from this once an undone import has removed it.
+    exercise = {
+        "id": "bench",
+        "name": "Bench at the hotel",
+        "category": "upper",
+        "kind": "strength",
+        "muscle_group": "Chest",
+        "equipment": "Barbell",
+        "muscle_set_credits": [{"muscle_name": "Chest", "sets": 1}],
+    }
+    base = draft()
+    base["movements"][0]["exercise"] = exercise
+    assert put(client, base)["draft"] == base
+    desktop, phone = deepcopy(base), deepcopy(base)
+    desktop["movements"][0]["notes"] = "Slow"
+    phone["movements"][0]["sets"][0]["reps"] = 10
+    put(client, desktop, base, 1)
+    merged = put(client, phone, base, 1)
+    assert not merged["conflict"]
+    assert merged["draft"]["movements"][0]["exercise"] == exercise
+    assert client.get(PATH).json()["draft"]["movements"][0]["exercise"] == exercise
+
+
 def test_simultaneous_fields_and_sets_merge_without_losing_either_device(client):
     base = draft()
     put(client, base)
