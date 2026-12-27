@@ -380,7 +380,7 @@ function ProfileFriendControl({
             )}
           </button>
           {open && (
-            <div ref={menu} id={menuId} className="profile-follow-menu" role="menu">
+            <div ref={menu} id={menuId} className="app-menu profile-follow-menu" role="menu">
               {since && <p>{since}</p>}
               <button
                 type="button"
@@ -400,6 +400,7 @@ function ProfileFriendControl({
                 <button
                   type="button"
                   role="menuitem"
+                  className="is-danger"
                   disabled={busy}
                   onClick={() => {
                     setOpen(false);
@@ -413,13 +414,20 @@ function ProfileFriendControl({
                 </button>
               )}
               {status === 'outgoing' && (
-                <button type="button" role="menuitem" disabled={busy} onClick={() => void remove()}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="is-danger"
+                  disabled={busy}
+                  onClick={() => void remove()}
+                >
                   Cancel request
                 </button>
               )}
               <button
                 type="button"
                 role="menuitem"
+                className="is-danger"
                 disabled={busy}
                 onClick={() => {
                   setOpen(false);

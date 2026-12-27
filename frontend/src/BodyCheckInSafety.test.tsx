@@ -293,7 +293,7 @@ describe('Check-in row menu', () => {
     const [first] = menus();
     await toggle(first);
     const remove = button('Delete', first);
-    expect(remove.classList.contains('body-row-menu-delete')).toBe(true);
+    expect(remove.classList.contains('is-danger')).toBe(true);
     await act(async () => remove.click());
     expect(onDelete).not.toHaveBeenCalled();
     await act(async () => button('Delete check-in', first).click());

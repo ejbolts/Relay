@@ -96,7 +96,7 @@ export function ExerciseOptionsMenu({
         <span
           ref={menu}
           id={menuId}
-          className="exercise-options-menu"
+          className="app-menu exercise-options-menu"
           role="menu"
           aria-label={`Options for ${exerciseName}`}
         >

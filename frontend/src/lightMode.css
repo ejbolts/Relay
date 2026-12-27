@@ -208,26 +208,6 @@
 :root[data-colour-mode='light'] .set-details.previous-set-details > .completed-set-summary {
   color: var(--p-ink-2);
 }
-:root[data-colour-mode='light'] .movement-overflow-menu {
-  border-color: var(--p-line-strong);
-  background: var(--p-surface);
-  box-shadow: 0 18px 50px rgb(16 24 32 / 18%);
-}
-/* :where keeps the original specificity so active and danger items keep their colours. */
-:where(:root[data-colour-mode='light']) .movement-overflow-menu button {
-  border-bottom-color: var(--p-line);
-  color: var(--p-ink);
-}
-:where(:root[data-colour-mode='light']) .movement-overflow-menu button > span {
-  color: var(--p-ink-2);
-}
-:root[data-colour-mode='light'] .movement-overflow-menu button:hover,
-:root[data-colour-mode='light'] .movement-overflow-menu button:focus-visible {
-  background: var(--p-surface-2);
-}
-:root[data-colour-mode='light'] .movement-overflow-menu button:disabled {
-  color: var(--p-muted);
-}
 
 :root[data-colour-mode='light']
   .logger-screen

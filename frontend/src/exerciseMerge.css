@@ -14,36 +14,9 @@
   z-index: 5;
   top: calc(100% + 8px);
   right: 0;
-  width: 244px;
-  max-width: calc(100vw - 32px);
-  padding: 6px;
-  border: 1px solid var(--p-line-strong);
-  border-radius: 12px;
-  background: var(--p-surface-2);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 30%);
-}
-.exercise-options-menu button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 44px;
-  border: 0;
-  border-radius: 8px;
-  padding: 10px;
-  text-align: left;
-  background: transparent;
-  color: var(--p-ink);
-  font: inherit;
-  font-size: 13px;
-}
-.exercise-options-menu button:is(:hover, :focus-visible) {
-  background: var(--p-accent-soft);
-}
-.exercise-options-menu .pulse-icon {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
+  width: max-content;
+  min-width: min(15.25rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
 }
 .exercise-merge-dialog form {
   padding: 16px;
