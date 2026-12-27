@@ -62,6 +62,7 @@ describe('plate loading', () => {
     [{ name: 'Deadlift (Trap bar)', equipment: 'Barbell' }, 'trap'],
     [{ name: 'Hex bar shrug', equipment: null }, 'trap'],
     [{ name: 'Squat (Smith Machine)', equipment: 'Barbell' }, null],
+    [{ name: 'Landmine Press', equipment: 'Barbell' }, null],
     [{ name: 'Hammer Curl', equipment: 'Dumbbell' }, null],
     [{ name: 'Leg Press', equipment: 'Machine' }, null],
   ] as const)('recognises the bar for %o', (exercise, bar) => {

@@ -1,3 +1,4 @@
+import { beatsPoint, hasProgressValue } from './progressChart';
 import type {
   ExerciseProgress,
   MachineProgressPoint,
@@ -67,15 +68,17 @@ export function progressViewPoints(
   return progress.points.map((point) => {
     const groups = byWorkout.get(point.workout_id);
     if (!groups) return raw(point);
-    const scaled = groups.map((group) => ({
-      group,
-      factor: machineFactor(mapping, group.machine_photo_id),
-    }));
-    const heaviest = scaled.reduce((best, item) => {
-      const gain =
-        item.group.best_weight_kg * item.factor - best.group.best_weight_kg * best.factor;
-      return (lowest ? gain < 0 : gain > 0) ? item : best;
+    const scaled = groups.map((group) => {
+      const factor = machineFactor(mapping, group.machine_photo_id);
+      return { group, factor, set: { ...group, best_weight_kg: group.best_weight_kg * factor } };
     });
+    // Among help, a weight left empty is 0 as well, but not the least.
+    const known = lowest
+      ? scaled.filter(({ group }) => hasProgressValue(group, 'best_weight_kg'))
+      : scaled;
+    const heaviest = (known.length ? known : scaled).reduce((best, item) =>
+      beatsPoint(item.set, best.set, 'best_weight_kg', lowest) ? item : best,
+    );
     return {
       ...point,
       best_weight_kg: round1(heaviest.group.best_weight_kg * heaviest.factor),
@@ -112,6 +115,7 @@ export function runningBestIds(points: ProgressPoint[], lowest = false): Set<str
   const ids = new Set<string>();
   let best = lowest ? Infinity : 0;
   for (const point of points) {
+    if (!hasProgressValue(point, 'best_weight_kg')) continue;
     if (lowest ? point.best_weight_kg < best : point.best_weight_kg > best) {
       best = point.best_weight_kg;
       ids.add(point.workout_id);

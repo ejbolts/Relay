@@ -13,7 +13,8 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
  * Swipe down to dismiss a sheet. The dialog follows the finger through `--sheet-offset` while
  * `.sheet-dragging` is set, and a far enough drag or a flick (`commitsDrag`) closes it. On a close
  * the offset stays in place, so the sheet can slide away from where the finger left it.
- * Claims downward drags before mobile browsers turn them into overscroll.
+ * Claims downward drags before mobile browsers turn them into overscroll, except on a reorder
+ * handle (`data-reorder-key`).
  */
 export function useSheetDismiss(
   ref: RefObject<HTMLDialogElement | null>,
@@ -44,6 +45,8 @@ export function useSheetDismiss(
       reset();
       suppressClick = false;
       if (!(target instanceof Element) || !dialog.contains(target)) return;
+      // A handle moves its own row. The sheet would follow the finger too, and close.
+      if (target.closest('[data-reorder-key]')) return;
       // The sticky header is always draggable. Content only drags at its scroll boundary, and never
       // in a tall sheet, whose list scrolls under a search field.
       if (!target.closest('header')) {

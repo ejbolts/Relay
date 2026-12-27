@@ -294,3 +294,58 @@ it('caps strength counts at 50 sets and enables plus after decrementing', async 
   expect(document.querySelector('.routine-exercise-card output')!.textContent).toBe('49');
   expect(plus.disabled).toBe(false);
 });
+
+it('keeps a refused list and offers the exercises there are now', async () => {
+  const refusal =
+    'No longer in your library: exercise 1. Choose another exercise there or remove it.';
+  await act(async () => byLabel<HTMLButtonElement>('Upper body exercises')!.click());
+  const picker = byLabel<HTMLSelectElement>('Upper body exercise 1')!;
+  const offered = () => [...picker.options].map((option) => option.value);
+  expect(offered()).toEqual(['bench', 'curl']);
+  vi.mocked(api.saveWorkoutTypeExercises).mockRejectedValueOnce(new Error(refusal));
+  vi.mocked(api.listExercises).mockResolvedValue([curl, { ...curl, id: 'row', name: 'Row' }]);
+  await act(async () =>
+    document
+      .querySelector('dialog form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+  );
+  expect(document.querySelector('dialog [role="alert"]')?.textContent).toBe(refusal);
+  expect(picker.value).toBe('bench');
+  expect(offered()).toEqual(['bench', 'curl', 'row']);
+});
+
+it('keeps the numbers in a refusal right while the list is corrected', async () => {
+  const row = { ...curl, id: 'row', name: 'Row' };
+  await act(async () =>
+    root.render(
+      <WorkoutTypeExercisesEditor
+        type={arms}
+        movements={[bench, curl, row].map((exercise) => ({
+          exercise_id: exercise.id,
+          exercise,
+          sets: [set],
+        }))}
+        onSaved={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    ),
+  );
+  const lost = (places: string) =>
+    `No longer in your library: ${places}. Choose another exercise there or remove it.`;
+  const refusal = lost('exercise 1; exercise 3');
+  vi.mocked(api.saveWorkoutTypeExercises).mockRejectedValueOnce(new Error(refusal));
+  vi.mocked(api.listExercises).mockResolvedValue([curl]);
+  await act(async () =>
+    document
+      .querySelector('dialog form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+  );
+  const alert = () => document.querySelector('dialog [role="alert"]')?.textContent;
+  expect(alert()).toBe(refusal);
+  await act(async () =>
+    byLabel<HTMLButtonElement>('Remove Barbell Bench Press from Arms')!.click(),
+  );
+  expect(alert()).toBe(lost('exercise 2'));
+  await act(async () => byLabel<HTMLButtonElement>('Remove Row from Arms')!.click());
+  expect(alert()).toBeUndefined();
+});

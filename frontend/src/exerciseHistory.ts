@@ -1,3 +1,4 @@
+import { newestFirst } from './workoutOrder';
 import { createSuggestedWorkoutSet, isLoggedWorkingSet } from './workoutSets';
 import type {
   ExerciseHistoryBaseline,
@@ -23,17 +24,12 @@ export function recentExerciseHistory(
   exerciseId: string,
   excludedWorkoutId?: string,
   limit = 5,
-  /** The exercise's latest session before the loaded workouts, if any. */
-  older: ExerciseHistoryBaseline['latest'] = null,
+  /** The exercise's latest sessions before the loaded workouts, if any, newest first. */
+  ...olderSessions: ExerciseHistoryBaseline['latest_working'][]
 ): ExerciseHistoryEntry[] {
-  const newestFirst = [...workouts].sort(
-    (left, right) =>
-      right.workout_date.localeCompare(left.workout_date) ||
-      right.created_at.localeCompare(left.created_at),
-  );
   const entries: ExerciseHistoryEntry[] = [];
 
-  for (const workout of newestFirst) {
+  for (const workout of newestFirst(workouts)) {
     if (workout.id === excludedWorkoutId) continue;
     for (const movement of workout.movements) {
       if (movement.exercise.id !== exerciseId) continue;
@@ -53,11 +49,13 @@ export function recentExerciseHistory(
     }
   }
 
-  if (
-    older &&
-    older.workout_id !== excludedWorkoutId &&
-    !entries.some((entry) => entry.workoutId === older.workout_id)
-  ) {
+  for (const older of olderSessions) {
+    if (
+      !older ||
+      older.workout_id === excludedWorkoutId ||
+      entries.some((entry) => entry.workoutId === older.workout_id)
+    )
+      continue;
     entries.push({
       workoutId: older.workout_id,
       workoutDate: older.workout_date,
@@ -121,7 +119,9 @@ export function movementHistory(
 
 /** The sets hints come from: the last session with working sets; one cut short to warm-ups is skipped. */
 export function lastWorkingSessionSets(history: ExerciseHistoryEntry[]): TrackedSet[] {
-  return history.find((entry) => entry.sets.some(isLoggedWorkingSet))?.sets ?? [];
+  const last = history.find((entry) => entry.sets.some(isLoggedWorkingSet))?.workoutId;
+  // Exercises merged since then leave a workout several entries: the suggested sets join them too.
+  return history.flatMap((entry) => (entry.workoutId === last ? entry.sets : []));
 }
 
 /**

@@ -2352,6 +2352,14 @@ button.metric-card:focus-visible {
   opacity: 0.55;
 }
 
+.workout-save-note {
+  margin: 1rem 0 0;
+  color: var(--muted-ink);
+  font-size: 0.9rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
 .workout-notes {
   padding: 0.9rem;
 }
@@ -2747,7 +2755,6 @@ button.metric-card:focus-visible {
 
 .exercise-option-select b {
   color: var(--accent);
-  font-size: 1.15rem;
 }
 
 .muted-empty {
@@ -3528,7 +3535,7 @@ body:has(.popup-dialog[open]) {
 }
 
 .workout-import-warnings ul {
-  max-height: 9rem;
+  max-height: 18rem;
   overflow-y: auto;
   padding-left: 1.25rem;
 }
@@ -4245,22 +4252,6 @@ html.edge-swipe-active .edge-swipe-indicator {
   overflow-wrap: anywhere;
 }
 
-.exercise-option-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.38rem;
-}
-
-.exercise-option-tags em {
-  border-radius: 4px;
-  padding: 0.25rem 0.45rem;
-  background: #202326;
-  color: #ccc9c5;
-  font-size: 0.73rem;
-  font-style: normal;
-}
-
 .exercise-option-selected {
   width: 1.35rem;
   height: 1.35rem;
@@ -4303,10 +4294,6 @@ html.edge-swipe-active .edge-swipe-indicator {
 .exercise-picker-actions {
   border-top: 1px solid #42484b;
   background: #1c1f21;
-}
-
-.exercise-picker-actions:has(.add-selected-button:disabled) {
-  display: none;
 }
 
 /* Bodyweight reference. */
@@ -4458,15 +4445,6 @@ html.edge-swipe-active .edge-swipe-indicator {
   .content-page {
     padding-right: 0.75rem;
     padding-left: 0.75rem;
-  }
-
-  .movement-overflow-menu {
-    position: absolute;
-    top: 2.7rem;
-    right: 0;
-    bottom: auto;
-    left: auto;
-    width: min(17rem, calc(100vw - 1.5rem));
   }
 }
 
@@ -4969,10 +4947,6 @@ html[data-reduce-motion] .pr-chip.is-all-time::after {
   background: var(--accent);
   font-weight: 900;
 }
-.add-selected-button:disabled {
-  opacity: 0.38;
-}
-
 .exercise-picker-actions {
   z-index: 1;
   align-self: end;
@@ -5510,7 +5484,7 @@ html[data-reduce-motion] .pr-chip.is-all-time::after {
     flex: 1;
   }
   .training-preferences-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .training-preferences-grid button {
     grid-column: 1 / -1;
@@ -6150,71 +6124,7 @@ body,
   z-index: 80;
   top: calc(100% + 0.3rem);
   right: 0;
-  width: min(17.5rem, calc(100vw - 2rem));
-  overflow: hidden;
-  border: 1px solid #343a3d;
-  border-radius: 5px;
-  background: #202224;
-  box-shadow: 0 18px 50px rgb(0 0 0 / 55%);
-}
-
-.movement-overflow-menu button {
-  width: 100%;
-  min-height: 2.9rem;
-  display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.55rem;
-  border: 0;
-  border-bottom: 1px solid #343a3d;
-  border-radius: 0;
-  padding: 0.65rem 0.85rem;
-  background: transparent;
-  color: #dedbd8;
-  font-size: 0.74rem;
-  font-weight: 500;
-  text-align: left;
-}
-
-.movement-overflow-menu button:last-child {
-  border-bottom: 0;
-}
-
-.movement-overflow-menu button:hover,
-.movement-overflow-menu button:focus-visible {
-  background: #282c2e;
-  outline: none;
-}
-
-.movement-overflow-menu button > span {
-  color: #e6e3df;
-  font-size: 1.05rem;
-  text-align: center;
-}
-
-.movement-overflow-menu button > span > .pulse-icon {
-  display: block;
-  width: 1.1rem;
-  height: 1.1rem;
-  margin: 0 auto;
-}
-
-.movement-overflow-menu button > span > .trash-can-icon {
-  margin: 0 auto;
-}
-
-.movement-overflow-menu button.active,
-.movement-overflow-menu button.active > span {
-  color: var(--accent-dark);
-}
-
-.movement-overflow-menu button:disabled {
-  color: #676c6d;
-}
-
-.movement-overflow-menu .movement-menu-danger,
-.movement-overflow-menu .movement-menu-danger > span {
-  color: var(--p-danger);
+  width: min(17rem, calc(100vw - 2rem));
 }
 
 .set-grid {
@@ -6464,15 +6374,6 @@ body,
   .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .movement-overflow-menu {
-    position: fixed;
-    top: auto;
-    right: 1rem;
-    bottom: calc(5.6rem + env(safe-area-inset-bottom));
-    left: 1rem;
-    width: auto;
-  }
 }
 
 /* Keep the final reference-match rules last in the cascade. */
@@ -6512,15 +6413,6 @@ body,
   .content-page {
     padding-right: 0.75rem;
     padding-left: 0.75rem;
-  }
-
-  .movement-overflow-menu {
-    position: absolute;
-    top: 2.7rem;
-    right: 0;
-    bottom: auto;
-    left: auto;
-    width: min(17rem, calc(100vw - 1.5rem));
   }
 }
 
@@ -7020,13 +6912,9 @@ body,
 }
 
 .settings-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.45rem;
-}
-
-.data-transfer-import-only {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .data-export-dialog {
@@ -7098,14 +6986,12 @@ body,
   line-height: 1.5;
 }
 
-/* Two buttons share a phone-width row; trimmed so "Download backup" stays on one line. */
+/* Two buttons share a row while their labels fit on one line; otherwise each fills its own. */
 .settings-actions > .pulse-button {
+  flex: 1 1 40%;
+  min-width: fit-content;
   padding-inline: 0.5rem;
   font-size: 0.875rem;
-}
-
-.settings-actions .inline-confirmation {
-  grid-column: 1 / -1;
 }
 
 .history-calendar-panel .panel-heading {
@@ -9248,12 +9134,6 @@ html {
   .scanning-spinner {
     animation-duration: 2s;
   }
-}
-
-/* Shared calendars keep empty dates readable without offering workout creation. */
-.calendar-day:disabled {
-  opacity: 1;
-  cursor: default;
 }
 
 .set-entry-warning-preference {

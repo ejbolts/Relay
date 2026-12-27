@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState, type RefObject } from 'react';
 import type { WorkoutSetInput } from './types';
 import type { WorkoutDraftMovement } from './workoutMovements';
 
@@ -70,4 +70,16 @@ export function useUnsavedWorkoutChanges(enabled: boolean, fields: WorkoutEditFi
   const snapshot = enabled ? workoutEditSnapshot(fields) : '';
   const [opened] = useState(snapshot);
   return enabled && snapshot !== opened;
+}
+
+/** Keeps `flag` true while an editor holds changes, for whatever would otherwise close it. */
+export function useTellUnsaved(unsaved: boolean, flag: RefObject<boolean> | undefined): void {
+  // Set together with the screen, so a popup that closes with a change never looks unchanged.
+  useLayoutEffect(() => {
+    if (!flag) return;
+    flag.current = unsaved;
+    return () => {
+      flag.current = false;
+    };
+  }, [flag, unsaved]);
 }

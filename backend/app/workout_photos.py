@@ -17,7 +17,11 @@ PhotoFiles = list[tuple[str, str]]
 
 
 def workout_photo_files(db: Session, *conditions) -> PhotoFiles:
-    """The stored file names of the matching photos. Read them before deleting the rows."""
+    """The stored file names of the matching photos.
+
+    Read them before deleting the rows, but in the same write: a photo that another request
+    saves in between would lose its row and leave its files behind.
+    """
     return [
         (row.full_filename, row.thumbnail_filename)
         for row in db.execute(

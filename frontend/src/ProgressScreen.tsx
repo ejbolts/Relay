@@ -34,9 +34,12 @@ import { type ExerciseLibraryState } from './useExerciseLibrary';
 import { ExerciseSessionSheet } from './ExerciseSessionSheet';
 import { ProgressExerciseSearch } from './ProgressExerciseSearch';
 import {
+  bestSetLabel,
+  hasProgressValue,
   lowerIsBetter,
   PROGRESS_METRICS,
   progressPointsForChart,
+  weeklyProgressPoints,
   type ProgressMetric,
 } from './progressChart';
 import { useSlidingIndicator } from './motionHooks';
@@ -47,7 +50,7 @@ import type { MachineFilter } from './MachineHistoryFilter';
 import { SavedMachineSheet } from './MachineSheet';
 import { TrendChart, type TrendPoint } from './TrendChart';
 import { PageHeader } from './TodayScreen';
-import { dayMonth, groupByYear, shortDate, weeklyBestPoints } from './trainingSummary';
+import { dayMonth, groupByYear, shortDate } from './trainingSummary';
 import { localDate } from './utils';
 import { LiftLeaderboardCard } from './lazyScreens';
 import { useToast } from './Toast';
@@ -511,10 +514,7 @@ export function ProgressScreen({
   const freshStartLine = freshStartMarker(freshStart, undefined, block);
   const weekly = !browseFirst && metric !== 'volume_kg' && chartRange !== '1m';
   const charted = useMemo(
-    () =>
-      weekly
-        ? weeklyBestPoints(allSessions, (point) => (lowest ? -point[metric] : point[metric]))
-        : allSessions,
+    () => (weekly ? weeklyProgressPoints(allSessions, metric, lowest) : allSessions),
     [weekly, allSessions, metric, lowest],
   );
   const latestPoint = inRange.at(-1) ?? null;
@@ -955,7 +955,7 @@ export function ProgressScreen({
                       <span>{leastHelp ? 'Least help' : 'Heaviest set'}</span>
                       <b className="num">
                         {heaviestSetPoint
-                          ? `${approx}${formatWeight(heaviestSetPoint.best_weight_kg, weightUnit)} × ${heaviestSetPoint.best_reps}`
+                          ? bestSetLabel(heaviestSetPoint, leastHelp, approx, weightUnit)
                           : '–'}
                       </b>
                       <small>
@@ -996,9 +996,16 @@ export function ProgressScreen({
                           : '–'}
                       </b>
                       <small>
-                        {relativeBest?.bodyweight_kg != null
-                          ? `at ${formatWeight(relativeBest.bodyweight_kg, weightUnit)} BW · ${shortDate(relativeBest.workout_date)}`
-                          : 'No bodyweight recorded'}
+                        {relativeBest?.bodyweight_kg != null ? (
+                          <>
+                            {`at ${formatWeight(relativeBest.bodyweight_kg, weightUnit)} BW · `}
+                            <time dateTime={relativeBest.workout_date}>
+                              {shortDate(relativeBest.workout_date)}
+                            </time>
+                          </>
+                        ) : (
+                          'No bodyweight recorded'
+                        )}
                       </small>
                     </div>
                   </section>
@@ -1069,7 +1076,7 @@ export function ProgressScreen({
                                   {point.best_rpe !== null && <small> @{point.best_rpe}</small>}
                                 </span>
                                 <b className="num">
-                                  {leastHelp && !point[metric]
+                                  {leastHelp && !hasProgressValue(point, metric)
                                     ? '–'
                                     : `${approx}${formatMetricKg(point[metric])}`}
                                 </b>

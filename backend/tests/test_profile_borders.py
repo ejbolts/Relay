@@ -966,7 +966,8 @@ def test_four_seasons_counts_months_of_four_training_days(client):
     numbers = stats(client)
     assert numbers["months_trained"] == 3
     assert borders(client)["four-seasons"]["requirement"] == (
-        "Train on 4 or more days a month for 12 months, with up to two missed in any twelve"
+        "Train on 4 or more days a month for 12 months. "
+        "Once you start, you can miss up to two of the eleven before each one."
     )
 
 
@@ -974,10 +975,12 @@ def test_iron_habit_and_iron_legion_count_weeks_of_four_and_five_days(client):
     listed = borders(client)
     habit, legion = listed["iron-habit"], listed["iron-legion"]
     assert habit["requirement"] == (
-        "Work out 4 or more days a week for 16 weeks, with up to two lighter weeks in any eight"
+        "Work out 4 or more days a week for 16 weeks. "
+        "Once you start, up to two of the seven before each one can be lighter."
     )
     assert legion["requirement"] == (
-        "Work out 5 or more days a week for 26 weeks, with up to two lighter weeks in any eight"
+        "Work out 5 or more days a week for 26 weeks. "
+        "Once you start, up to two of the seven before each one can be lighter."
     )
     # They are two tiers of one family.
     assert (habit["rarity"], habit["family"], habit["tier"]) == ("epic", "iron", 1)

@@ -1,35 +1,265 @@
 /*
  * The exercise picker: a tall sheet placed in the visible area (the visual viewport), so it stays
  * above the on-screen keyboard. ExercisePicker sets the --exercise-picker-* sizes.
+ *
+ * Sizes like min(2.75rem, 52px) are plain rem at the usual text size. With much larger text they
+ * stop growing, so the words get the room and not the space around them.
  */
 .popup-dialog.popup-dialog--sheet.exercise-picker {
+  --popup-pad: min(1rem, 20px);
   --exercise-picker-gap: max(0.75rem, env(safe-area-inset-bottom));
+  container: exercise-picker / inline-size;
   position: fixed;
   top: calc(
     var(--exercise-picker-viewport-top, 0px) + var(--exercise-picker-viewport-height, 100dvh) -
       var(--exercise-picker-height, 44rem) - var(--exercise-picker-gap)
   );
   bottom: auto;
+  /* As wide as the other sheets, whose side margins the browser sets (2em + 6px). */
+  width: min(32rem, calc(100% - 38px));
+  max-width: none;
   height: var(--exercise-picker-height, 44rem);
   max-height: none;
   margin: 0 auto;
+  overflow: hidden auto;
+}
+
+/* Header, search, filters, the scrolling list, then the selection bar. If the list would get less
+   than a row or two (large text, a phone on its side), the sheet scrolls as well. */
+.popup-dialog.popup-dialog--sheet.exercise-picker[open] {
+  display: grid;
+  grid-template: auto auto auto minmax(9rem, 1fr) auto / minmax(0, 1fr);
+}
+
+.popup-dialog.exercise-picker > header {
+  padding-inline: var(--popup-pad, 1rem);
+}
+
+.popup-dialog.exercise-picker .popup-dialog-close {
+  width: min(2.75rem, 52px);
+  height: min(2.75rem, 52px);
+}
+
+/* + sits beside the search, so the two filters below have the whole width between them. */
+.popup-dialog.exercise-picker .exercise-search-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: min(0.5rem, 8px);
+  padding: 0 var(--popup-pad, 1rem) 0.65rem;
+}
+
+.popup-dialog.exercise-picker .exercise-search-wrap {
+  grid-template-columns: min(2.7rem, 48px) minmax(0, 1fr);
+  min-height: min(3.35rem, 60px);
+  margin: 0;
+}
+
+.popup-dialog.exercise-picker .exercise-search {
+  min-height: min(3.25rem, 58px);
+  padding-block: min(0.72rem, 12px);
+  padding-right: 0;
+}
+
+.popup-dialog.exercise-picker .create-exercise-trigger {
+  width: min(3.35rem, 60px);
+}
+
+/* Two columns that fit "Equipment" on every phone. A longer choice ends in "…" and is whole in
+   the menu. */
+.popup-dialog.exercise-picker .exercise-filter-selects {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.25rem), 1fr));
+  gap: 0.5rem;
+  padding: 0 var(--popup-pad, 1rem) 0.875rem;
+}
+
+.popup-dialog.exercise-picker .exercise-filter-selects > select {
+  grid-column: auto;
+  min-height: min(2.75rem, 52px);
+  padding-block: min(0.55rem, 9px);
+  padding-right: 0.375rem;
+  text-overflow: ellipsis;
+}
+
+/* Holds the rows' screen reader text, which would otherwise make the sheet itself scroll. */
+.popup-dialog.exercise-picker .exercise-list {
+  position: relative;
+}
+
+/* A row's name has the whole width, and its details share the next line with the row's buttons.
+   So most names stay on one line on a small phone, and choosing a row does not wrap its words
+   again. The button that chooses the exercise fills the row, underneath the others. */
+.popup-dialog.exercise-picker .exercise-option {
+  --buttons-line: 1;
+  --buttons-room: 4.55rem;
+  --details-pad: 0.65rem;
+}
+
+.popup-dialog.exercise-picker .exercise-option.has-machines {
+  --buttons-room: 7.3rem;
+}
+
+/* Beside three buttons there is no room for "Mid / Upper Back" here, so they get their own line. */
+@media (max-width: 350px) {
+  .popup-dialog.exercise-picker .exercise-option.has-machines {
+    --buttons-line: 2;
+    --buttons-room: 0rem;
+    --details-pad: 0rem;
+  }
+}
+
+.popup-dialog.exercise-picker .exercise-option-select {
+  grid-area: 1 / 1 / 2 / -1;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.6rem;
+  padding-right: var(--popup-pad, 1rem);
+  padding-bottom: var(--details-pad);
+}
+
+.popup-dialog.exercise-picker
+  .exercise-option
+  > :is(.exercise-muscle-help, .exercise-machine-toggle, .exercise-favorite-button) {
+  grid-row: var(--buttons-line);
+  align-self: end;
+  margin-bottom: 0.25rem;
+}
+
+.popup-dialog.exercise-picker .exercise-option > .exercise-muscle-help {
+  grid-column: 2;
+}
+
+.popup-dialog.exercise-picker .exercise-option > .exercise-machine-toggle {
+  grid-column: 3;
+  width: 2.75rem;
+}
+
+.popup-dialog.exercise-picker .exercise-option > .exercise-favorite-button {
+  grid-column: -2;
+}
+
+.popup-dialog.exercise-picker .exercise-option-icon {
+  position: relative;
+}
+
+.popup-dialog.exercise-picker .exercise-option-selected {
+  position: absolute;
+  right: -0.3rem;
+  bottom: -0.3rem;
+  box-shadow: 0 0 0 2px var(--p-surface-solid, var(--p-surface));
+}
+
+.popup-dialog.exercise-picker .exercise-option-copy {
   overflow: hidden;
 }
 
-/* Header, search, filters, the scrolling list, then the selection bar. */
-.popup-dialog.popup-dialog--sheet.exercise-picker[open] {
-  display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+.popup-dialog.exercise-picker .exercise-option-copy > strong {
+  overflow-wrap: break-word;
+  text-wrap: balance;
 }
 
-.popup-dialog.exercise-picker:not(.keyboard-visible) .exercise-search-wrap {
-  margin-top: 0;
+.popup-dialog.exercise-picker .exercise-option-copy > small {
+  margin-right: var(--buttons-room);
+}
+
+/* The details wrap between items, never inside one. Each item's dot is in a gutter on its left,
+   and the gutter of the first item on a line is outside the copy, so no line starts with a dot. */
+.popup-dialog.exercise-picker .exercise-option-tags {
+  --dot-gutter: 0.9rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  row-gap: 0.125rem;
+  margin-top: 0.25rem;
+  margin-left: calc(-1 * var(--dot-gutter));
+}
+
+.popup-dialog.exercise-picker .exercise-option-tags em {
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+  padding-left: var(--dot-gutter);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup-dialog.exercise-picker .exercise-option-tags em::before {
+  position: absolute;
+  left: 0;
+  width: var(--dot-gutter);
+  content: '·';
+  text-align: center;
 }
 
 .popup-dialog.exercise-picker .exercise-picker-actions {
+  position: sticky;
+  bottom: 0;
   margin: 0;
   padding: 0.875rem var(--popup-pad, 1rem) var(--popup-pad, 1rem);
   background: var(--p-surface);
+}
+
+/* Side by side at their own widths. Labels that do not fit side by side stack before they wrap. */
+.popup-dialog.exercise-picker .exercise-picker-actions:not(.single-action) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.popup-dialog.exercise-picker .exercise-picker-actions > button {
+  flex: 1 1 auto;
+  width: auto;
+  min-height: min(3rem, 52px);
+  padding: min(0.625rem, 10px) min(0.5rem, 8px);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+@media (max-width: 340px) {
+  /* Two lines tall beside the buttons, so the second line of a long name stays above them. */
+  .popup-dialog.exercise-picker .exercise-option:not(.has-machines) .exercise-option-tags {
+    min-height: 34px;
+  }
+
+  .popup-dialog.exercise-picker .exercise-picker-actions > button {
+    font-size: 0.875rem;
+  }
+}
+
+/* Much larger text (only then is the sheet this few rem wide): the sheet scrolls as a whole, and a
+   row's buttons get their own line, so names and details keep the whole width. */
+@container exercise-picker (max-width: 15.5rem) {
+  .popup-dialog.exercise-picker > header {
+    position: relative;
+  }
+
+  .popup-dialog.exercise-picker .exercise-list {
+    overscroll-behavior: auto;
+  }
+
+  .popup-dialog.exercise-picker .exercise-option,
+  .popup-dialog.exercise-picker .exercise-option.has-machines {
+    --buttons-line: 2;
+    --buttons-room: 0rem;
+    --details-pad: 0rem;
+  }
+
+  .popup-dialog.exercise-picker .exercise-option .exercise-icon {
+    width: 52px;
+    height: 52px;
+  }
+
+  .popup-dialog.exercise-picker .exercise-option-tags em {
+    white-space: normal;
+  }
+
+  .popup-dialog.exercise-picker
+    .exercise-option
+    :is(.exercise-muscle-help-button, .exercise-machine-toggle, .exercise-favorite-button) {
+    width: 52px;
+    height: 52px;
+    margin-bottom: 0;
+    padding: 0;
+  }
 }
 
 /* With the keyboard up the list gets the room: the header shrinks to its close button. */
@@ -38,14 +268,14 @@
 }
 
 .popup-dialog.popup-dialog--sheet.exercise-picker.keyboard-visible[open] {
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(9rem, 1fr);
 }
 
 .popup-dialog.exercise-picker.keyboard-visible > header {
   position: absolute;
   z-index: 2;
-  top: 0.75rem;
-  right: 0.75rem;
+  top: 1.3rem;
+  right: var(--popup-pad, 1rem);
   padding: 0;
   background: transparent;
 }
@@ -55,6 +285,12 @@
   display: none;
 }
 
-.exercise-picker.keyboard-visible .exercise-search {
-  padding-right: 3.5rem;
+/* Search, + and the close button share the first row. */
+.popup-dialog.exercise-picker.keyboard-visible .exercise-search-row {
+  padding-top: 1rem;
+  padding-right: calc(var(--popup-pad, 1rem) + min(3.25rem, 60px));
+}
+
+.popup-dialog.exercise-picker.keyboard-visible .create-exercise-trigger {
+  width: min(2.75rem, 52px);
 }

@@ -315,6 +315,24 @@ describe('which lifts are listed', () => {
     expect(linesFor({ ...resumed, movements: [draft(bench, warmed)] })).toEqual([]);
   });
 
+  it('does not say a record again when a set on a lighter machine gets its numbers', () => {
+    // 105 kg on the second machine was said. The first set now has the same numbers, on a machine
+    // that counts for less, and comes before it.
+    const finished = [setOf([100, 1, 'light']), setOf([105, 1, 'heavy'])];
+    const input = {
+      resumedWorkoutId: 'resumed',
+      factors: new Map([[bench.id, { light: 1, heavy: 1.2 }]]),
+      workouts: [
+        workout(9, bench, finished, 'resumed'),
+        workout(1, bench, [setOf([90, 1, 'light'])]),
+      ],
+    };
+    const corrected = [setOf([105, 1, 'light']), setOf([105, 1, 'heavy'])];
+    expect(linesFor({ ...input, movements: [draft(bench, corrected)] })).toEqual([]);
+    const better = [...corrected, setOf([110, 1, 'heavy'])];
+    expect(said(linesFor({ ...input, movements: [draft(bench, better)] }))).toHaveLength(1);
+  });
+
   it('leaves out sets not ticked, warm-ups and missed reps', () => {
     const warmup = { ...setOf([120, 5]), set_type: 'warmup' as const, warmup: true };
     const missed = { ...setOf([130, 2]), failed: true, target_reps: 5 };

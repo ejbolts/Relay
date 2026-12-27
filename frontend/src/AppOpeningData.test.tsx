@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { publishTrainingRevision } from './presence';
+import { reportSavedDataUsed } from './connectionStatus';
 import { api, type OpeningRead, type OpeningReads, type SavedStartupData } from './api';
 import { browserBack, browserForward } from './historyTestUtils';
 import { defaultHomeLayout } from './homeLayout';
@@ -11,6 +12,7 @@ import { createWorkoutSet } from './workoutSets';
 import { createToastRoot, toastButton, toastText } from './toastTestUtils';
 import { openTipTarget } from './tipActions';
 import { localDate } from './utils';
+import { readActiveWorkoutDraft } from './workoutDraft';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 import {
   readDashboardCache,
@@ -26,9 +28,11 @@ import type {
   PersonalRecord,
   TrackedWorkout,
   User,
+  WorkoutRecommendation,
 } from './types';
 import { ToastProvider } from './Toast';
 import { UserContext, type UserSession } from './userContext';
+import { ApiError } from './api';
 
 const socket = vi.hoisted(() => ({ open: false }));
 vi.mock('./presence', async (original) => ({
@@ -252,7 +256,12 @@ it('starts every opening read at once when the session check reported the revisi
   expect(api.dashboard).toHaveBeenCalledOnce();
   expect(api.listPersonalRecords).toHaveBeenCalledOnce();
   expect(api.listBodyMeasurements).toHaveBeenCalledOnce();
-  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'rev-1');
+  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    'rev-1',
+    expect.any(String),
+    expect.any(Function),
+  );
   // The other tabs load beside Home's data rather than after it.
   expect(api.sharing.friends).toHaveBeenCalledOnce();
   expect(api.sharing.timeline).toHaveBeenCalledOnce();
@@ -271,7 +280,12 @@ it('asks for the revision once when the server did not report it', async () => {
   expect(api.workoutRevision).toHaveBeenCalledOnce();
   expect(api.savedStartupData).toHaveBeenCalledExactlyOnceWith(expect.any(String));
   // The workouts read reuses that answer instead of asking again.
-  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'asked');
+  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    'asked',
+    expect.any(String),
+    expect.any(Function),
+  );
   expect(api.rememberStartupData).toHaveBeenCalledExactlyOnceWith('asked', localDate());
 });
 
@@ -612,10 +626,49 @@ it('gives a split back as it was typed when its save fails after a tap elsewhere
   expect(document.querySelector('.routine-editor-screen')).toBeNull();
   // What was saved is not offered again.
   await tapSettings();
+  // What's new may lie over Settings. Back then only closes it.
+  if (document.querySelector('.release-announcement')) await browserBack();
   await browserBack();
   await vi.waitFor(() => expect(host.querySelector('.split-manager')).not.toBeNull());
   await settled();
   expect(document.querySelector('.routine-editor-screen')).toBeNull();
+}, 35_000);
+
+it('keeps the way back to a split that was not saved until it is answered', async () => {
+  const { answer } = await saveSplitWithStartWaiting();
+  await tapSettings();
+  await act(async () => answer.answer(new Error('Offline')));
+  // Looking at another app does not end it, and a newer message only takes its place.
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  visibility.mockRestore();
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  expect(toastText()).toContain("Your split wasn't saved.");
+  const updates = [...host.querySelectorAll('button')].find(
+    ({ textContent }) => textContent === 'Check for updates',
+  );
+  await click(updates!);
+  await vi.waitFor(() => expect(toastText()).toContain('Could not check for updates.'));
+  await click(toastButton('Dismiss notification')!);
+  expect(toastText()).toContain("Your split wasn't saved.");
+  await click(toastButton('Edit split')!);
+  await vi.waitFor(() => expect(splitName()?.value).toBe('My revised split'));
+  expect(toastText()).toBeNull();
+
+  // Closing the message gives the draft up.
+  vi.mocked(api.routines.create).mockImplementation(async (split) => ({ ...split, id: 'new' }));
+  await submitSplit();
+  await settled();
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+}, 35_000);
+
+it('does not claim that a split was not saved when the answer never arrived', async () => {
+  const { answer } = await saveSplitWithStartWaiting();
+  await tapSettings();
+  await act(async () => answer.answer(new ApiError('Relay is not reachable.')));
+  expect(toastText()).toContain('Your split may not have been saved.');
+  await click(toastButton("Dismiss and discard the split's changes")!);
+  expect(toastText()).toBeNull();
 }, 35_000);
 
 it.each([
@@ -820,6 +873,158 @@ it('starts an empty workout without waiting, because it does not follow Home', a
   expect(window.location.hash).toBe('#log');
 });
 
+/** A split day of 8 to 12 reps on Server press, and a session of it logged on another device. */
+function plannedPress(weight_kg = 80, workout_date = '2026-10-28') {
+  const press = exercise('Server press');
+  const push = DEFAULT_WORKOUT_TYPES.find((type) => type.id === 'push')!;
+  const set = {
+    set_type: 'normal' as const,
+    reps: null,
+    weight_kg: null,
+    duration_seconds: null,
+    distance_km: null,
+    rest_seconds: null,
+  };
+  const recommendation: WorkoutRecommendation = {
+    category: 'push',
+    session_name: 'Push day',
+    rotation_next: 'push',
+    reason: '',
+    muscle_frequency: [],
+    split_name: 'Push only',
+    workout_type: push,
+    routine_day: {
+      workout_type_id: 'push',
+      workout_type: push,
+      movements: [
+        {
+          exercise_id: press.id,
+          exercise: press,
+          sets: [set, set],
+          rep_range: { min: 8, max: 12 },
+        },
+      ],
+    },
+  };
+  const elsewhere = {
+    id: `elsewhere-${workout_date}`,
+    name: 'Push day',
+    workout_date,
+    category: 'push',
+    movements: [
+      {
+        id: 'logged',
+        order_index: 0,
+        exercise: press,
+        machine_photos: [],
+        sets: [10, 9].map((reps, order_index) => ({
+          id: `logged-${order_index}`,
+          order_index,
+          weight_kg,
+          reps,
+          set_type: 'normal',
+          completed: true,
+        })),
+      },
+    ],
+  } as unknown as TrackedWorkout;
+  vi.mocked(api.dashboard).mockResolvedValue({ ...dashboard, recommendation });
+  return elsewhere;
+}
+
+const loggedSets = () =>
+  readActiveWorkoutDraft()?.movements[0].sets.map((set) => `${set.weight_kg ?? '-'}x${set.reps}`);
+const repTarget = () => host.querySelector('.movement-rep-target')?.textContent;
+
+it('fills in a workout started before a slow server had sent the newest history', async () => {
+  const elsewhere = plannedPress();
+  // The server took too long, so this device's older copy, with no workout, answered the read.
+  const older: TrackedWorkout[] = [];
+  reportSavedDataUsed(older);
+  vi.mocked(api.listWorkouts).mockResolvedValueOnce(older);
+  await open(await signedIn('rev-1'));
+  await chooseStart('Push day');
+  expect(repTarget()).toBe('Target 8\u201312 reps');
+  expect(loggedSets()).toEqual(['-xnull', '-xnull']);
+
+  // The next check brings the workout that another device logged.
+  vi.mocked(api.listWorkouts).mockResolvedValue([elsewhere]);
+  vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'rev-1' });
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(repTarget()).toBe('Target 8\u201312 reps \u00b7 stay at 80 kg');
+  expect(loggedSets()).toEqual(['80x10', '80x9']);
+});
+
+const setField = (name: 'weight' | 'reps') =>
+  host.querySelector<HTMLInputElement>(`[data-set-field="${name}"]`)!;
+/** Moves the focus, and waits as long as an exercise does before it is let go. */
+const focusOn = (element: HTMLElement | null) =>
+  act(async () => {
+    if (element) element.focus();
+    else (document.activeElement as HTMLElement).blur();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  });
+
+/** Push day started from this device's older copy, with a field of its first set tapped. */
+async function tapFieldBeforeTheAnswer(field: 'weight' | 'reps', older: TrackedWorkout[]) {
+  const newest = [plannedPress(), ...older];
+  reportSavedDataUsed(older);
+  vi.mocked(api.listWorkouts).mockResolvedValueOnce(older);
+  await open(await signedIn('rev-1'));
+  await chooseStart('Push day');
+  // A set's row is folded until one of its values is tapped.
+  await click(host.querySelector(`.completed-set-${field}[aria-label$="for set 1"]`)!);
+  await focusOn(setField(field));
+  return async () => {
+    vi.mocked(api.listWorkouts).mockResolvedValue(newest);
+    vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'rev-1' });
+    await act(async () => window.dispatchEvent(new Event('focus')));
+  };
+}
+const olderPress = () => [plannedPress(60, '2026-10-21')];
+
+it.each([
+  ['weight', 'empty', () => []],
+  ['weight', 'filled in', olderPress],
+  ['reps', 'empty', () => []],
+  ['reps', 'filled in', olderPress],
+] as const)(
+  'keeps a tapped %s field that is %s as it is until the exercise is left',
+  async (field, _, older) => {
+    const newestArrives = await tapFieldBeforeTheAnswer(field, older());
+    const shown = () => [loggedSets(), repTarget(), setField(field).value];
+    const before = shown();
+    await newestArrives();
+    expect(document.activeElement).toBe(setField(field));
+    expect(shown()).toEqual(before);
+
+    // On to the exercise's other field: still in hand.
+    await focusOn(setField(field === 'weight' ? 'reps' : 'weight'));
+    expect(shown()).toEqual(before);
+
+    // Left without typing, the rows and the line above them follow together.
+    await focusOn(null);
+    expect(loggedSets()).toEqual(['80x10', '80x9']);
+    expect(repTarget()).toBe('Target 8\u201312 reps \u00b7 stay at 80 kg');
+  },
+);
+
+it.each([
+  ['weight', '70', () => [], ['70xnull', '-xnull']],
+  ['weight', '70', olderPress, ['70x10', '60x9']],
+  ['reps', '12', () => [], ['-x12', '-xnull']],
+  ['reps', '12', olderPress, ['60x12', '60x9']],
+] as const)(
+  'keeps %s %s typed around the arrival of the newest history',
+  async (field, typed, older, rows) => {
+    const newestArrives = await tapFieldBeforeTheAnswer(field, older());
+    await newestArrives();
+    await setValue(setField(field), typed);
+    await focusOn(null);
+    expect(loggedSets()).toEqual(rows);
+  },
+);
+
 it('keeps an exercise added here when an older read of the list answers afterwards', async () => {
   const exercises = held<Exercise[]>();
   vi.mocked(api.listExercises).mockReturnValue(exercises.promise);
@@ -873,7 +1078,12 @@ it('shows the saved copies before the revision is known, and starts nothing from
   await act(async () => revision.answer({ revision: 'rev-1' }));
   expect(window.location.hash).toBe('#log');
   expect(waitingNotice()).toBe('');
-  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'rev-1');
+  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    'rev-1',
+    expect.any(String),
+    expect.any(Function),
+  );
   expect(api.exerciseLibrary).toHaveBeenCalledOnce();
 
   // The same exercise as the server has it now: the list did not change, so the trends stand.

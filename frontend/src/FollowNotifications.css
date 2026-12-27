@@ -11,10 +11,11 @@
   flex-direction: column;
   height: min(32rem, 80dvh);
 }
-.follow-notifications[open]:has(> .pagination-controls) > * {
+/* These two only matter in the column above, so they need no :has() of their own. */
+.follow-notifications[open] > * {
   flex-shrink: 0;
 }
-.follow-notifications[open]:has(> .pagination-controls) > .follow-notification-list {
+.follow-notifications[open] > .follow-notification-list {
   flex-grow: 1;
 }
 .follow-notifications > .shared-card-empty,
