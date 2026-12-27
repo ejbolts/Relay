@@ -118,8 +118,9 @@ def test_privacy_block_unfriend_private_and_cross_workout(
     other_client.delete(f"/api/sharing/friends/{client.user['id']}")
     assert client.get(discussion).status_code == 403
     assert other_client.get(discussion).json()["total"] == 1  # public author's existing comment
+    # On your own workout you keep seeing it, whoever wrote it: see test_comment_visibility.py.
     share(client, "followers")
-    assert other_client.get(discussion).json()["items"] == []
+    assert len(other_client.get(discussion).json()["items"]) == 1
     befriend(client, other_client)
     assert len(other_client.get(discussion).json()["items"]) == 1
     other_client.post(f"/api/sharing/blocks/{client.user['id']}")

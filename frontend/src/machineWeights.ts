@@ -46,6 +46,7 @@ export function progressViewPoints(
   progress: ExerciseProgress,
   mapping: WeightMapping | null,
   view: MachineView,
+  lowest = false,
 ): ProgressViewPoint[] {
   const machinePoints = progress.machine_points ?? [];
   if (view !== 'all') {
@@ -70,11 +71,11 @@ export function progressViewPoints(
       group,
       factor: machineFactor(mapping, group.machine_photo_id),
     }));
-    const heaviest = scaled.reduce((best, item) =>
-      item.group.best_weight_kg * item.factor > best.group.best_weight_kg * best.factor
-        ? item
-        : best,
-    );
+    const heaviest = scaled.reduce((best, item) => {
+      const gain =
+        item.group.best_weight_kg * item.factor - best.group.best_weight_kg * best.factor;
+      return (lowest ? gain < 0 : gain > 0) ? item : best;
+    });
     return {
       ...point,
       best_weight_kg: round1(heaviest.group.best_weight_kg * heaviest.factor),
@@ -106,12 +107,12 @@ export function machinesWithSessions(
     .sort((first, second) => second.workout_count - first.workout_count);
 }
 
-/** Workouts whose heaviest set beat every earlier one in the view. */
-export function runningBestIds(points: ProgressPoint[]): Set<string> {
+/** Workouts whose heaviest set beat every earlier one in the view; the lightest, for help. */
+export function runningBestIds(points: ProgressPoint[], lowest = false): Set<string> {
   const ids = new Set<string>();
-  let best = 0;
+  let best = lowest ? Infinity : 0;
   for (const point of points) {
-    if (point.best_weight_kg > best) {
+    if (lowest ? point.best_weight_kg < best : point.best_weight_kg > best) {
       best = point.best_weight_kg;
       ids.add(point.workout_id);
     }

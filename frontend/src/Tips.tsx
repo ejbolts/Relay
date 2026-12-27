@@ -14,6 +14,7 @@ import { Icon } from './Icon';
 import { useBackLayer } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { useToast } from './Toast';
+import { screenStillMs } from './screenUse';
 import { openTipTarget } from './tipActions';
 import {
   hintMayShow,
@@ -22,6 +23,7 @@ import {
   shownTipEnds,
   tipEventRequest,
   TIP_QUIET_MS,
+  TIP_STILL_MS,
   waitingNudge,
   type ShownNudge,
   type TipEnvironment,
@@ -372,6 +374,8 @@ export function TipsProvider({
         api.close();
       }
       if (now - quietSince.current < TIP_QUIET_MS) return;
+      // Nor under a finger or in the middle of a scroll; one that shows already stays.
+      if (screenStillMs() < TIP_STILL_MS) return;
       const nudge = waitingNudge(
         pending.current,
         stateRef.current,

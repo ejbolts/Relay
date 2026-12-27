@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { Icon, type IconName } from './Icon';
+import { NextRewardSummary } from './NextRewardSummary';
 import { closeTopOverlay } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { RepRangeDialog } from './RepRangeDialog';
@@ -8,6 +9,7 @@ import { activeRoutineWithout } from './routineRepRange';
 import { formatVolume, shortDate } from './trainingSummary';
 import { formatWeight } from './weightUnits';
 import { useWeightUnit } from './trainingPreferencesContext';
+import { useUserSession } from './userContext';
 import { useWorkoutShareReminder } from './useWorkoutShareReminder';
 import type { FinishSummary } from './finishSummary';
 import type { Routine } from './types';
@@ -59,6 +61,7 @@ export function FinishedWorkoutPopup({
   onResume?: () => void;
 }) {
   const unit = useWeightUnit();
+  const { user } = useUserSession();
   const [shareReminder] = useWorkoutShareReminder();
   const [machineExerciseId, setMachineExerciseId] = useState<string | null>(null);
   const [routine, setRoutine] = useState<Routine | null>(null);
@@ -214,6 +217,11 @@ export function FinishedWorkoutPopup({
               </li>
             ))}
           </ul>
+        )}
+        {summary.nextReward && user && !records.length && !steps.length && (
+          <div className="next-reward">
+            <NextRewardSummary user={user} next={summary.nextReward} />
+          </div>
         )}
         <div className="finished-workout-links">
           <button type="button" className="pulse-button link small" onClick={onOpenWorkout}>

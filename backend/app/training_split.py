@@ -91,8 +91,8 @@ class SplitProgress:
     step: int
     # The first day the next step can happen: tomorrow once today's workout is logged.
     next_date: date
-    # Past days whose planned workout was not done, with every type the day planned.
-    missed: tuple[tuple[date, list[str]], ...] = ()
+    # Past days whose planned workout was not done, with the step the split stood on.
+    missed: tuple[tuple[date, int], ...] = ()
 
 
 def follow_progress(
@@ -114,7 +114,7 @@ def follow_progress(
     steps = [step.type_ids for step in split.steps]
     size = len(steps)
     index, rested = 0, False
-    missed: list[tuple[date, list[str]]] = []
+    missed: list[tuple[date, int]] = []
     shift_on = {shift.from_date: shift for shift in shifts}
 
     def arrive(position: int) -> int:
@@ -151,7 +151,7 @@ def follow_progress(
             if not planned:
                 index = (index + 1) % size
             elif rested:
-                missed.append((day, planned))
+                missed.append((day, index))
             else:
                 rested = True
         day += timedelta(days=1)
@@ -167,16 +167,17 @@ def calendar_missed_days(
     start: date,
     today: date,
     shifts: Sequence[SplitShift] = (),
-) -> list[tuple[date, str]]:
+) -> list[tuple[date, int]]:
     """Days from ``start`` to yesterday that a calendar split planned but none of whose workout
-    types were logged. A mixed day counts as done by any one of its types."""
+    types were logged, each with its step. A mixed day counts as done by any one of its types."""
     done = set(logged)
     missed = []
     day = max(start, split.start_date)
     while day < today:
-        planned = split.steps[calendar_step(split, shifts, day)].type_ids
+        step = calendar_step(split, shifts, day)
+        planned = split.steps[step].type_ids
         if planned and not any((day, type_id) in done for type_id in planned):
-            missed.append((day, planned))
+            missed.append((day, step))
         day += timedelta(days=1)
     return missed
 
@@ -229,7 +230,7 @@ def split_read(
     progress = split_progress(db, user_id, split, today, shifts)
     since = today - MISSED_DAYS_LOOKBACK
     if not split.enabled:
-        missed: Sequence[tuple[date, list[str]]] = ()
+        missed: Sequence[tuple[date, int]] = ()
     elif progress:
         missed = progress.missed
     else:
@@ -243,8 +244,13 @@ def split_read(
         rest_saved=False,
         next_date=progress.next_date if progress else None,
         missed_days=[
-            SplitMissedDay(workout_date=day, workout_type_id=type_ids[0], workout_type_ids=type_ids)
-            for day, type_ids in missed
+            SplitMissedDay(
+                workout_date=day,
+                workout_type_id=split.steps[step].type_ids[0],
+                workout_type_ids=split.steps[step].type_ids,
+                step=step,
+            )
+            for day, step in missed
             if day >= since
         ],
         shift=shifts[-1] if shifts else None,

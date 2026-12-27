@@ -1,6 +1,9 @@
-/* Home's Up next slot while a workout is running: Up next's top row, then the name and Resume. */
+/* Home's Up next slot while a workout is running: Up next's top row, then the name and Resume.
+   A name too long to share the row takes it whole, on two lines at most, with Resume below at full
+   width; the workout behind it has the whole name. */
 .live-session-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
@@ -22,18 +25,50 @@
 }
 
 .pulse-card.live-session .live-session-row h2 {
-  flex: 1 1 auto;
+  display: -webkit-box;
+  flex: 999 1 auto;
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  text-wrap: balance;
   font-size: 1.0625rem;
 }
 
 .pulse-card.live-session .live-session-row .pulse-button {
-  flex: 0 0 auto;
+  flex: 1 0 auto;
   width: auto;
   min-height: 2.75rem;
   padding-inline: 1.125rem;
+}
+
+/* A half-width card on a small phone is narrower than Resume with its usual side padding. */
+@container (max-width: 10.5rem) {
+  .pulse-card.live-session .live-session-row .pulse-button {
+    padding-inline: 0.75rem;
+  }
+}
+/* A third of a phone's width: "conditioning" and Resume stay whole inside the card. */
+@container (max-width: 7.5rem) {
+  .pulse-card.live-session .live-session-row h2 {
+    font-size: 0.875rem;
+  }
+  .pulse-card.live-session .live-session-row .pulse-button {
+    padding-inline: 0.25rem;
+  }
+  .pulse-card.live-session .live-session-row .pulse-button svg {
+    display: none;
+  }
+}
+@container (max-width: 6.25rem) {
+  .pulse-card.live-session .live-session-tag.next-session-tag {
+    gap: 0.25rem;
+    font-size: 0.75rem;
+  }
+  .pulse-card.live-session .live-session-row h2 {
+    font-size: 0.75rem;
+  }
 }

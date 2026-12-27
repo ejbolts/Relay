@@ -299,6 +299,7 @@ def test_default_muscle_mappings_are_resynchronized(client):
         hamstrings.contribution_factor = 0.5
         db.commit()
         seed_muscle_mappings(db, client.user["id"])
+        db.commit()
 
     updated = next(
         item
@@ -875,6 +876,7 @@ def test_sample_seed_creates_one_week_once(client):
         assert seed_sample_workouts(db, user_id) == 0
         assert seed_sample_body_measurements(db, user_id) == 3
         assert seed_sample_body_measurements(db, user_id) == 0
+        db.commit()
 
     workouts = client.get("/api/workouts").json()
     assert len(workouts) == 5
@@ -1356,7 +1358,11 @@ def test_multiple_exercises_reordering_sets_and_supersets(client):
 
     duplicate = payload.copy()
     duplicate["movements"] = [payload["movements"][0], payload["movements"][0]]
-    assert client.post("/api/workouts", json=duplicate).status_code == 422
+    # An exercise is in a workout once: its sets are joined (test_repeated_exercises.py).
+    response = client.post("/api/workouts", json=duplicate)
+    assert response.status_code == 201, response.text
+    [movement] = response.json()["movements"]
+    assert [item["weight_kg"] for item in movement["sets"]] == [60, 60]
 
 
 def configure_cardio_zones(client):

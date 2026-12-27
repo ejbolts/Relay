@@ -27,6 +27,7 @@ import {
   weekStartFor,
   workoutVolumeKg,
 } from './trainingSummary';
+import { zoneMinutesUnknown } from './cardioZones';
 
 export interface WeeklyTrainingTotals {
   workouts: number;
@@ -58,6 +59,8 @@ export interface WeeklyZoneReview {
   /** Null when the week before is not in the data. */
   previousMinutes: number | null;
   goalMinutes: number;
+  /** Without heart-rate zones no minutes means "not known"; see `zoneMinutesUnknown`. */
+  unknown?: boolean;
 }
 
 export interface WeeklyCardioReview {
@@ -149,6 +152,7 @@ function cardioReview(
           ? (previous.goals.find((item) => item.zone === goal.zone)?.completed_minutes ?? 0)
           : null,
         goalMinutes: goal.goal_minutes,
+        ...(zoneMinutesUnknown(goal) && { unknown: true }),
       })),
   };
 }

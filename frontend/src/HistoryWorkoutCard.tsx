@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { MachineSettingsSummary } from './MachineSettingsEditor';
 import { useWeightUnit } from './trainingPreferencesContext';
@@ -29,13 +29,14 @@ import { SharedSetList } from './SharedWorkoutDetail';
 import { sharedSetCount } from './sharedProfileDisplay';
 import { useUserSession } from './userContext';
 import { recordTypeLabel } from './recordLabels';
-import { bodyweightContext, relativeStrength } from './relativeStrength';
+import { bodyweightContext, loadKind, loadRatio, type LoadKind } from './relativeStrength';
 import { isAllTimeRecord, recordBadgeLabel, recordScopeLabel } from './recordScope';
 import { setResult } from './historySetFormat';
 import { canResumeWorkout } from './workoutResume';
 import { TrainedWithPill } from './TrainedWithPill';
 import { WholeParts } from './WholeParts';
 import { MachinePhotoDetail } from './MachinePhotoDetail';
+import { RepeatWorkoutButton } from './RepeatWorkoutButton';
 
 export function HistoryWorkoutCard({
   bodyweight = null,
@@ -59,6 +60,9 @@ export function HistoryWorkoutCard({
   showYear = false,
   onToggle,
   onOpenExercise,
+  onRepeat,
+  repeatStarting,
+  onOpenCurrentWorkout,
   onResume,
   onEdit,
   onDelete,
@@ -91,6 +95,12 @@ export function HistoryWorkoutCard({
   onToggle: () => void;
   /** Omitted for another member's shared workout, which is read-only. */
   onOpenExercise?: (exerciseId: string) => void;
+  /** Starts a new workout with this one's exercises. */
+  onRepeat?: () => void;
+  /** Repeat was pressed and waits for the latest training. */
+  repeatStarting?: boolean;
+  /** Opens the workout in progress, which Repeat offers while there is one. */
+  onOpenCurrentWorkout?: () => void;
   onResume?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
@@ -104,6 +114,17 @@ export function HistoryWorkoutCard({
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLElement>(null);
+  const tapped = useRef(false);
+  useLayoutEffect(() => {
+    if (!tapped.current) return;
+    tapped.current = false;
+    // Closing this session, or a longer one above that closes as this one opens, can leave the
+    // summary you tapped above the screen.
+    const summary = card.current?.querySelector('.history-card-summary');
+    if (summary && summary.getBoundingClientRect().top < 0)
+      summary.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [open]);
   const {
     loss,
     pending: checkingLoss,
@@ -130,9 +151,14 @@ export function HistoryWorkoutCard({
   // tables of a workout line up.
   const ratioColumn =
     open &&
-    completedWorkoutSets.some(
-      (item) => relativeStrength(item.weight_kg, item.bodyweight_kg ?? bodyweight) !== null,
-    );
+    workout.movements.some((movement) => {
+      const kind = loadKind(movement.exercise);
+      return movement.sets.some(
+        (item) =>
+          item.completed &&
+          loadRatio(kind, item.weight_kg, item.bodyweight_kg ?? bodyweight) !== null,
+      );
+    });
   const recordColumn =
     open &&
     completedWorkoutSets.some((item) =>
@@ -155,7 +181,7 @@ export function HistoryWorkoutCard({
         const targeted = targetMovementId
           ? targetMovementId === movement.id
           : targetExerciseId === movement.exercise.id;
-        const best = topWorkingSet(movement.sets);
+        const best = topWorkingSet(movement.sets, loadKind(movement.exercise));
         return (
           <div
             ref={targeted ? targetExerciseRef : null}
@@ -228,6 +254,7 @@ export function HistoryWorkoutCard({
                 personalRecords={personalRecords}
                 machinePhotos={movement.machine_photos}
                 formatSet={(item) => setResult(item, weightUnit, movement.exercise.name)}
+                loadKind={loadKind(movement.exercise)}
                 describeRecord={(record) =>
                   `${recordScopeLabel(record)} ${recordTypeLabel(record)}`
                 }
@@ -241,6 +268,7 @@ export function HistoryWorkoutCard({
                   machinePhotos={movement.machine_photos}
                   ratioColumn={ratioColumn}
                   recordColumn={recordColumn}
+                  loadKind={loadKind(movement.exercise)}
                   formatSet={(item) => setResult(item, weightUnit, movement.exercise.name)}
                   recordLabel={recordTypeLabel}
                 />
@@ -261,13 +289,19 @@ export function HistoryWorkoutCard({
     : null;
 
   return (
-    <article className={`history-card ${open ? 'open' : ''}${linked ? ' is-linked' : ''}`}>
+    <article
+      ref={card}
+      className={`history-card ${open ? 'open' : ''}${linked ? ' is-linked' : ''}`}
+    >
       {!detailsOnly && (
         <button
           ref={summaryRef}
           className="history-card-summary"
           aria-expanded={open}
-          onClick={onToggle}
+          onClick={() => {
+            tapped.current = true;
+            onToggle();
+          }}
         >
           <i style={{ background: categoryColor }} aria-hidden="true" />
           <span className="history-card-copy">
@@ -338,6 +372,15 @@ export function HistoryWorkoutCard({
           {!detailsOnly && workout.notes && (
             <p className="history-workout-notes">{workout.notes}</p>
           )}
+          {onRepeat && onOpenCurrentWorkout && (
+            <RepeatWorkoutButton
+              name={workoutDisplayName(workout)}
+              activeWorkout={activeWorkout}
+              starting={repeatStarting}
+              onRepeat={onRepeat}
+              onOpenCurrent={onOpenCurrentWorkout}
+            />
+          )}
           {onResume && onEdit && onDelete && (
             <div className="workout-actions">
               <WorkoutShareMenu workout={workout} onShareCard={() => setShareOpen(true)} />
@@ -406,12 +449,14 @@ export function HistorySetFlow({
   sets,
   personalRecords,
   machinePhotos = [],
+  loadKind,
 }: {
   activity: string;
   bodyweight?: number | null;
   sets: TrackedSet[];
   personalRecords: PersonalRecord[];
   machinePhotos?: MachinePhoto[];
+  loadKind?: LoadKind;
 }) {
   const weightUnit = useWeightUnit();
   return (
@@ -424,7 +469,12 @@ export function HistorySetFlow({
             {hasExtraReps(item) && <small>{extraRepsText(item)}</small>}
             {(item.bodyweight_kg ?? bodyweight) != null && (
               <small>
-                {bodyweightContext(item.weight_kg, item.bodyweight_kg ?? bodyweight, weightUnit)}
+                {bodyweightContext(
+                  item.weight_kg,
+                  item.bodyweight_kg ?? bodyweight,
+                  weightUnit,
+                  loadKind,
+                )}
               </small>
             )}
             {machinePhotos.length > 1 && (

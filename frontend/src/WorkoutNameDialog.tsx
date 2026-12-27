@@ -1,8 +1,12 @@
-import { useId } from 'react';
+import { useId, useRef, useState } from 'react';
 import { PopupDialog } from './PopupDialog';
+import { useDiscardChangesGuard, type LeaveGuard } from './WorkoutEditGuard';
 import './appDialogs.css';
 
-/** Names the live workout; a blank name falls back to the workout type's name. */
+/**
+ * Names the live workout; a blank name falls back to the workout type's name. Closing it by anything
+ * but Cancel asks first while the name differs from the one it opened with.
+ */
 export function WorkoutNameDialog({
   value,
   fallbackName,
@@ -18,13 +22,23 @@ export function WorkoutNameDialog({
 }) {
   const formId = useId();
   const descriptionId = useId();
+  const [openedWith] = useState(value);
+  const guard = useRef<LeaveGuard | null>(null);
+  const discardQuestion = useDiscardChangesGuard({
+    guard,
+    unsaved: value.trim() !== openedWith.trim(),
+    message: 'Your changes to this name will be lost.',
+    onDiscard: onCancel,
+  });
 
   return (
     <PopupDialog
       title="Name this workout"
       className="workout-name-dialog"
       describedBy={descriptionId}
-      onClose={onCancel}
+      onClose={() => {
+        if (!guard.current?.()) onCancel();
+      }}
       actions={
         <>
           <button type="button" onClick={onCancel}>
@@ -57,6 +71,7 @@ export function WorkoutNameDialog({
           />
         </label>
       </form>
+      {discardQuestion}
     </PopupDialog>
   );
 }
