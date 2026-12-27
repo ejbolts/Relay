@@ -3,6 +3,7 @@ import { api } from './api';
 import { authErrorMessage } from './authForm';
 import { borderPace } from './awardPace';
 import { AwardPaceNote } from './AwardPaceNote';
+import { BorderProgressBar } from './BorderProgressBar';
 import {
   cachedCollection,
   refreshCollection,
@@ -13,6 +14,7 @@ import {
 import { CollectionScroll } from './CollectionScroll';
 import { CollectionTiers } from './CollectionTiers';
 import { Icon } from './Icon';
+import { collectedCount, firstReward, nextLevel } from './nextReward';
 import { PopupDialog } from './PopupDialog';
 import { useToast } from './Toast';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -42,14 +44,20 @@ export interface CollectionPlace {
   key: string;
 }
 
-/** The border to preview: the one shown already, else the worn one, else the first earned. */
+/**
+ * The border to preview: the one shown already, else the worn one, else the first earned, else
+ * First Steps, the first to earn.
+ */
 function startingBorder(data: ProfileBorders | null, previous: string | null): string | null {
   if (!data) return previous;
   const listed = (key: string | null) =>
     data.borders.some((border) => border.key === key) ? key : null;
   const sets = borderSets(data.borders).flatMap(([, groupSets]) => groupSets);
-  const earned = sets.find((set) => set.some((border) => border.unlocked)) ?? sets[0];
-  return listed(previous) ?? listed(data.selected) ?? (earned ? shownTier(earned, null).key : null);
+  const earned = sets.find((set) => set.some((border) => border.unlocked));
+  const start = earned
+    ? shownTier(earned, null)
+    : (firstReward(data.borders) ?? sets[0]?.[0] ?? null);
+  return listed(previous) ?? listed(data.selected) ?? start?.key ?? null;
 }
 
 /**
@@ -139,9 +147,11 @@ export function ProfileBorderPicker({
   }
 
   const groups = useMemo(() => borderSets(data?.borders ?? []), [data]);
+  // The first group that waits on the strength standard as a whole says so, above its tiles.
+  const standardGroup = groups.find(([, sets]) => sets.every((set) => set[0].needs_sex))?.[0];
   const unlocked = data?.borders.filter((border) => border.unlocked).length ?? 0;
   const earnedBadges = badges?.badges.filter((badge) => badge.earned_on).length ?? 0;
-  const collected = data && badges ? unlocked + earnedBadges : null;
+  const collected = collection && collectedCount(collection);
   const tabs: [CollectionTab, string][] = [
     ['borders', data ? `Borders ${unlocked}/${data.borders.length}` : 'Borders'],
     ['badges', badges ? `Badges ${earnedBadges}/${badges.badges.length}` : 'Badges'],
@@ -157,6 +167,7 @@ export function ProfileBorderPicker({
         .filter((border) => border.family === preview.family)
         .sort((a, b) => (a.tier ?? 0) - (b.tier ?? 0))
     : [];
+  const levelAhead = preview && data ? nextLevel(data.borders, preview) : null;
   const worn = data?.selected ?? null;
   const pace = preview ? borderPace(preview, isoLocalDate(new Date())) : null;
 
@@ -296,22 +307,17 @@ export function ProfileBorderPicker({
                     </UnlockDate>
                   )}
                   {preview.needs_sex ? (
-                    <button type="button" className="text-link" onClick={onSetSex}>
-                      Set your sex to unlock
-                    </button>
+                    <>
+                      <p className="border-preview-requirement">
+                        Measured against a men’s or women’s standard.
+                      </p>
+                      <button type="button" className="text-link" onClick={onSetSex}>
+                        Choose a standard
+                      </button>
+                    </>
                   ) : !preview.unlocked && preview.progress ? (
                     <div className="border-progress">
-                      <span
-                        className="border-progress-track"
-                        role="progressbar"
-                        aria-label={`${preview.name} progress`}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={borderProgressPercent(preview.progress)}
-                        aria-valuetext={borderProgressLabel(preview.progress)}
-                      >
-                        <span style={{ width: `${borderProgressPercent(preview.progress)}%` }} />
-                      </span>
+                      <BorderProgressBar name={preview.name} progress={preview.progress} />
                       <small className="num">{borderProgressLabel(preview.progress)}</small>
                       {pace && <AwardPaceNote pace={pace} />}
                       {preview.streak && (
@@ -356,6 +362,13 @@ export function ProfileBorderPicker({
                       {saving ? 'Saving…' : 'Wear border'}
                     </button>
                   )}
+                  {levelAhead && (
+                    <div className="border-progress border-next-level">
+                      <small>Next: {levelAhead.name}</small>
+                      <BorderProgressBar name={levelAhead.name} progress={levelAhead.progress} />
+                      <small className="num">{borderProgressLabel(levelAhead.progress)}</small>
+                    </div>
+                  )}
                   {saveError && (
                     <p className="inline-error" role="alert">
                       {saveError}
@@ -369,6 +382,11 @@ export function ProfileBorderPicker({
           {groups.map(([group, sets]) => (
             <section key={group} className="border-group" aria-label={group}>
               <h3>{group}</h3>
+              {group === standardGroup && (
+                <button type="button" className="text-link border-group-choice" onClick={onSetSex}>
+                  Choose a strength standard to unlock
+                </button>
+              )}
               <ul>
                 {sets.map((set) => {
                   const border = shownTier(set, worn);

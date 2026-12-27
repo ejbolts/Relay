@@ -434,6 +434,89 @@ body:not(.live-workout-sheet-dragging)
   font-size: 0.75rem;
 }
 
+/* The level after one already earned, set apart from what the earned one says above it. */
+.border-next-level {
+  margin-top: 0.35rem;
+  text-wrap: balance;
+}
+
+/* The next reward, on the own profile and the finish pop-up: the photo in its border beside three
+   short rows. The amount and the count part onto two lines before either breaks. */
+.next-reward {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--p-ink-2);
+  font: inherit;
+  text-align: left;
+}
+
+.next-reward .next-reward-avatar.profile-avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0.4rem 0.25rem;
+  font-size: 1rem;
+}
+
+.next-reward-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.next-reward-name {
+  font-size: 0.875rem;
+}
+
+.next-reward-name strong {
+  color: var(--p-ink);
+  font-weight: 650;
+}
+
+.next-reward-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 0.75rem;
+  color: var(--p-muted);
+  font-size: 0.75rem;
+}
+
+.next-reward > .pulse-icon {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  color: var(--p-muted);
+}
+
+/* The narrowest phones need its room for the amount and the count to share a line. */
+@media (max-width: 374px) {
+  .next-reward > .pulse-icon {
+    display: none;
+  }
+}
+
+.profile-identity .next-reward-count {
+  margin: -0.4rem 0 0;
+  color: var(--p-muted);
+  font-size: 0.8125rem;
+}
+
+/* In the finish pop-up it sits on a card, as the tips there do. */
+.finished-workout-body .next-reward {
+  border: 1px solid var(--p-line);
+  border-radius: 14px;
+  padding: 0.5rem 0.75rem 0.5rem 0.5rem;
+  background: var(--p-surface-2);
+}
+
 /* A streak border's current or ended run, then its best. */
 .border-streak {
   display: grid;
@@ -470,6 +553,7 @@ body:not(.live-workout-sheet-dragging)
 
 .border-preview-copy .text-link {
   justify-self: start;
+  text-align: left;
 }
 
 .border-preview-actions {
@@ -575,6 +659,12 @@ body:not(.live-workout-sheet-dragging)
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.border-group-choice {
+  min-height: 44px;
+  margin: -0.35rem 0.25rem 0.25rem;
+  text-align: left;
 }
 
 .border-group ul {

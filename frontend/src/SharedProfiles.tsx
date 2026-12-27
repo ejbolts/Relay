@@ -1315,7 +1315,7 @@ export function SharedProfileScreen({
   preloadReady?: boolean;
   ownProfile?: Pick<
     ComponentProps<typeof ProfileIdentity>,
-    'user' | 'onSaved' | 'openCollection' | 'onCollectionClosed'
+    'user' | 'workouts' | 'onSaved' | 'openCollection' | 'onCollectionClosed'
   >;
   /** Opened from a friend QR code or invite link. */
   invite?: boolean;
@@ -1649,7 +1649,8 @@ export function SharedProfileScreen({
 
   const ownIdentity =
     ownProfile?.user.id === profileId ? (
-      <ProfileIdentity {...ownProfile} onChooseSharing={onChooseSharing}>
+      // The key keeps it, and a Collection or editor opened in it, when the profile loads.
+      <ProfileIdentity key="identity" {...ownProfile} onChooseSharing={onChooseSharing}>
         {profile?.is_you && <ProfileStats profile={profile} />}
       </ProfileIdentity>
     ) : null;

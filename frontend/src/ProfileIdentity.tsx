@@ -18,6 +18,7 @@ import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { ProfileBorderPicker, type CollectionPlace } from './ProfileBorderPicker';
+import { ProfileNextReward } from './ProfileNextReward';
 import { ProfilePhotoCrop } from './ProfilePhotoCrop';
 import { DEFAULT_PHOTO_CROP, type PhotoCrop } from './profilePhotoGeometry';
 import { useToast } from './Toast';
@@ -25,12 +26,13 @@ import { motionReduced } from './motion';
 import { usePanelShown } from './panelShown';
 import { formatMemberSince, SEX_LABELS } from './profileDisplay';
 import { SexMark } from './SexMark';
-import type { Sex, User } from './types';
+import type { Sex, TrackedWorkout, User } from './types';
 import { SettingsNavigationContext } from './settingsNavigationContext';
 
 /** Identity is read-only until Edit profile; photo and text drafts share Save and Cancel. */
 export function ProfileIdentity({
   user,
+  workouts = null,
   onSaved,
   openCollection = null,
   onCollectionClosed,
@@ -38,6 +40,8 @@ export function ProfileIdentity({
   children,
 }: {
   user: User;
+  /** The account's loaded workouts, whose pace picks the next reward; null until they are. */
+  workouts?: TrackedWorkout[] | null;
   onSaved: (user: User) => void;
   /** Opens the Collection there without a tap here; `onCollectionClosed` ends the request. */
   openCollection?: CollectionPlace | null;
@@ -302,10 +306,17 @@ export function ProfileIdentity({
         )}
       </div>
       {!editing && (
-        <ProfileBadgeRow
-          badges={user.profile_badges ?? []}
-          onOpen={(opener) => setCollection({ place: null, opener })}
-        />
+        <>
+          <ProfileBadgeRow
+            badges={user.profile_badges ?? []}
+            onOpen={(opener) => setCollection({ place: null, opener })}
+          />
+          <ProfileNextReward
+            user={user}
+            workouts={workouts}
+            onOpen={(key, opener) => setCollection({ place: { tab: 'borders', key }, opener })}
+          />
+        </>
       )}
       {editing && (
         <>
@@ -408,7 +419,8 @@ export function ProfileIdentity({
                     ))}
                   </div>
                   <small id={`${id}-sex-hint`} className="auth-hint">
-                    Only an administrator can change this once saved.
+                    Also sets your strength standard. Only an administrator can change this once
+                    saved.
                   </small>
                 </>
               )}
