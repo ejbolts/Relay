@@ -74,6 +74,17 @@ afterEach(() => {
 });
 
 describe('account reads without a connection', () => {
+  it('says when what the account has seen comes from a saved copy', async () => {
+    const seen = { release_seen: '1.4.0', weekly_review_seen: '2026-11-09' };
+    fetchMock.mockResolvedValueOnce(json(seen));
+    expect(await api.getAppNotices()).toEqual(seen);
+    // Offline, or slower than the wait: the copy, which another device may have overtaken.
+    await vi.waitFor(async () => {
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      expect(await api.getAppNotices()).toEqual({ ...seen, saved: true });
+    });
+  });
+
   it('answers from the saved copy when the server cannot be reached, then recovers', async () => {
     await saveExercisesOnline([bench]);
 
@@ -233,6 +244,28 @@ describe('workout history without a connection', () => {
     signIn('different-account');
     resolve(new Response('Sample account A CSV'));
     await rejected;
+  });
+
+  it.each([
+    ['signing out', () => api.auth.logoutSession()],
+    ['signing out everywhere', () => api.auth.logout()],
+    ['deleting the account', () => api.deleteAccount('sample password')],
+  ])('takes the answer to %s after the session is known to have ended', async (_, ask) => {
+    const late = async (leave: () => void) => {
+      let resolve!: (value: Response) => void;
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => (resolve = r)));
+      signIn();
+      const pending = ask();
+      await clearOffline();
+      leave();
+      resolve(new Response(null, { status: 204 }));
+      return pending;
+    };
+    await expect(late(() => localStorage.removeItem(LAST_USER_KEY))).resolves.toBeUndefined();
+    // Not once another account has signed in here: its data must not be cleared.
+    await expect(late(() => signIn('different-account'))).rejects.toMatchObject({
+      code: 'account_changed',
+    });
   });
 
   it('does not expire the new sign-in when an old request returns 401', async () => {

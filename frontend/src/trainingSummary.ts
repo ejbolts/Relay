@@ -1,3 +1,5 @@
+import { loadKind, type LoadKind } from './relativeStrength';
+import { newestFirst } from './workoutOrder';
 import { formatWeight, formatWeightNumber, weightFromKg, type WeightUnit } from './weightUnits';
 import type {
   Exercise,
@@ -9,7 +11,7 @@ import type {
   WorkoutCategory,
   WorkoutHistorySummary,
 } from './types';
-import { isCompletedWorkingSet } from './workoutSets';
+import { isCompletedWorkingSet, latestExerciseSets } from './workoutSets';
 import { mixedWorkoutName } from './workoutCategory';
 
 const DAY_MS = 86_400_000;
@@ -319,16 +321,18 @@ export function isTopSetCandidate(item: TrackedSet): boolean {
 }
 
 /**
- * Heaviest completed working set, preferring more reps at equal weight. A set with a missed rep
- * still counts for volume, but is the top set only when no other set qualifies.
+ * Heaviest completed working set, preferring more reps at equal weight; on a lift that logs help,
+ * the one with the least. A set with a missed rep still counts for volume, but is the top set only
+ * when no other set qualifies.
  */
-export function topWorkingSet(sets: TrackedSet[]): TrackedSet | null {
+export function topWorkingSet(sets: TrackedSet[], kind: LoadKind = 'plain'): TrackedSet | null {
   const working = sets.filter(isCompletedWorkingSet);
   const candidates = working.some(isTopSetCandidate) ? working.filter(isTopSetCandidate) : working;
   return candidates.reduce<TrackedSet | null>((best, item) => {
     if (item.weight_kg === null) return best;
     if (!best || best.weight_kg === null) return item;
-    if (item.weight_kg > best.weight_kg) return item;
+    if (kind === 'help' ? item.weight_kg < best.weight_kg : item.weight_kg > best.weight_kg)
+      return item;
     if (item.weight_kg === best.weight_kg && (item.reps ?? 0) > (best.reps ?? 0)) return item;
     return best;
   }, null);
@@ -340,7 +344,7 @@ export function latestTopSets(workouts: TrackedWorkout[], today: string): Map<st
   for (const workout of workouts) {
     if (workout.workout_date > today) continue;
     for (const movement of workout.movements) {
-      const top = topWorkingSet(movement.sets);
+      const top = topWorkingSet(movement.sets, loadKind(movement.exercise));
       const known = latest.get(movement.exercise.id);
       if (top && (!known || workout.workout_date > known.date)) {
         latest.set(movement.exercise.id, { date: workout.workout_date, set: top });
@@ -397,6 +401,17 @@ export interface SessionTemplateExercise {
   topSet: TrackedSet | null;
   /** “157.5 kg × 5” for strength, “30 min · 4.8 km” for cardio. */
   summary: string;
+  /** Its superset in the saved workout it comes from; exercises with the same one belong together. */
+  supersetGroup?: string | null;
+  /** Its own sets there, for when no newer session of the exercise is known on this device. */
+  saved?: SavedExerciseSession;
+}
+
+/** An exercise's sets in one saved workout. */
+export interface SavedExerciseSession {
+  workoutId: string;
+  workoutDate: string;
+  sets: TrackedSet[];
 }
 
 function cardioSummary(sets: TrackedSet[]): string {
@@ -429,7 +444,7 @@ export function sessionTemplateFor(
   unit: WeightUnit = 'kg',
   workoutTypeId: string | null = null,
 ): SessionTemplate | null {
-  const source = workouts
+  const source = newestFirst(workouts)
     .filter(
       (workout) =>
         workout.category === category &&
@@ -444,34 +459,52 @@ export function sessionTemplateFor(
     .sort(
       (left, right) =>
         right.workout_date.localeCompare(left.workout_date) ||
-        workingSets(right).length - workingSets(left).length ||
-        right.created_at.localeCompare(left.created_at),
+        workingSets(right).length - workingSets(left).length,
     )[0];
   if (!source) return null;
   return { ...sessionTemplateFromWorkout(source, unit), category };
 }
 
-/** Pre-fills a workout from one saved workout: its exercises, in order, with their top sets. */
+/**
+ * Pre-fills a workout from one saved workout: its exercises, in order, with top sets and supersets.
+ * Two of its exercises can have been merged into one since. A workout holds an exercise once, so
+ * that one starts where it came first, with the sets of both.
+ */
 export function sessionTemplateFromWorkout(
   source: TrackedWorkout,
   unit: WeightUnit = 'kg',
 ): SessionTemplate {
+  const movements = [...source.movements].sort(
+    (left, right) => left.order_index - right.order_index,
+  );
   return {
     category: source.category,
     sourceWorkout: source,
-    exercises: [...source.movements]
-      .sort((left, right) => left.order_index - right.order_index)
+    exercises: movements
+      .filter(
+        ({ exercise }, index) =>
+          movements.findIndex((item) => item.exercise.id === exercise.id) === index,
+      )
       .map((movement) => {
-        const topSet = topWorkingSet(movement.sets);
+        const sets = movements
+          .filter((item) => item.exercise.id === movement.exercise.id)
+          .flatMap((item) => item.sets);
+        const topSet = topWorkingSet(sets);
         return {
           exercise: movement.exercise,
           topSet,
           summary:
             movement.exercise.kind === 'cardio'
-              ? cardioSummary(movement.sets)
+              ? cardioSummary(sets)
               : topSet
                 ? setLabel(topSet, unit)
                 : '–',
+          supersetGroup: movement.superset_group_id,
+          saved: {
+            workoutId: source.id,
+            workoutDate: source.workout_date,
+            sets: latestExerciseSets([source], movement.exercise.id, source.workout_date),
+          },
         };
       }),
   };
@@ -699,13 +732,13 @@ export function mostTrainedExerciseId(
 /** One point per Monday-start week holding that week's best value (light days stop reading as regressions). */
 export function weeklyBestPoints<T extends { workout_date: string }>(
   points: T[],
-  value: (point: T) => number,
+  beats: (point: T, best: T) => boolean,
 ): T[] {
   const byWeek = new Map<string, T>();
   for (const point of points) {
     const week = weekStartFor(point.workout_date, 1);
     const current = byWeek.get(week);
-    if (!current || value(point) > value(current)) byWeek.set(week, point);
+    if (!current || beats(point, current)) byWeek.set(week, point);
   }
   return [...byWeek.values()].sort((left, right) =>
     left.workout_date.localeCompare(right.workout_date),

@@ -42,7 +42,7 @@ import { useSlidingIndicator } from './motionHooks';
 import { SwipeToDeleteSetRow } from './SwipeToDeleteSetRow';
 import { PaginationControls } from './PaginationControls';
 import { Icon } from './Icon';
-import { TrendChart, type GoalPath, type TrendPoint } from './PulseCharts';
+import { TrendChart, type GoalPath, type TrendPoint } from './TrendChart';
 import { PageHeader } from './TodayScreen';
 import { dayMonth } from './trainingSummary';
 import { localDate } from './utils';

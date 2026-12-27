@@ -74,6 +74,19 @@ export function focusDialogStart(dialog: HTMLDialogElement) {
 export const QUIET_FOCUS_ATTRIBUTE = 'data-quiet-focus';
 
 /**
+ * Gives focus to `target` where the control that had it has just gone, so that it does not fall to
+ * the page. Focus that has moved on stays, and after a tap a text field is left alone: focusing it
+ * would open the phone's keyboard.
+ */
+export function focusIfLost(target: Element | null | undefined) {
+  if (!(target instanceof HTMLElement)) return;
+  const active = document.activeElement;
+  if (active && active !== document.body && !active.matches(':disabled')) return;
+  if (!lastInputWasPointer) target.focus({ preventScroll: true });
+  else if (!target.matches('input, textarea')) focusQuietly(target);
+}
+
+/**
  * Hides the ring on a control focused for a tap user, as iPhone Safari draws one for any focus
  * a script moves. It comes back once a key is pressed, and goes when the control loses focus.
  */
@@ -90,11 +103,18 @@ function focusQuietly(element: HTMLElement) {
   if (document.activeElement !== element) clear();
 }
 
+/** Moves focus back to a control, without a ring after a tap. */
+export function returnFocus(control: HTMLElement) {
+  if (lastInputWasPointer) focusQuietly(control);
+  else control.focus({ preventScroll: true });
+}
+
 /** Gives focus back to the control that opened the dialog, unless something else has taken it. */
 export function restoreDialogOpener(opener: Element | null, dialog: Element) {
+  // An item of a menu that has closed since is hidden, so the button that opens the menu takes over.
+  opener = opener?.closest('details:not([open])')?.querySelector('summary') ?? opener;
   if (!(opener instanceof HTMLElement) || !opener.isConnected || dialog.contains(opener)) return;
   const active = document.activeElement;
   if (active && active !== document.body && !dialog.contains(active)) return;
-  if (lastInputWasPointer) focusQuietly(opener);
-  else opener.focus({ preventScroll: true });
+  returnFocus(opener);
 }

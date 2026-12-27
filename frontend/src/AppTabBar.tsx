@@ -3,10 +3,11 @@ import type { MainTab } from './appNavigation';
 import { Icon, type IconName } from './Icon';
 import { formatElapsed, useLiveWorkoutClock } from './elapsed';
 import { liveWorkoutDurationSeconds, type LiveWorkoutSummary } from './liveWorkoutSummary';
+import { useBackLayer } from './overlayBack';
 import { useRestCountdown } from './restTimer';
 import { formatSeconds } from './utils';
 import type { useHomeLayout } from './useHomeLayout';
-import { RestOvertime, RingingBell } from './WorkoutRestTimer';
+import { RestOvertime, RingingBell } from './RestOvertime';
 
 const TABS: Array<{ tab: MainTab; label: string; icon: IconName }> = [
   { tab: 'dashboard', label: 'Home', icon: 'home' },
@@ -92,6 +93,7 @@ export function AppTabBar({
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [open]);
+  useBackLayer(open, () => setMenuOpen(false), startButton);
 
   function choose(action: () => void) {
     setMenuOpen(false);

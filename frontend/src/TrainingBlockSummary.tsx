@@ -9,7 +9,7 @@ import {
   nextBlockInput,
   nextBlockPlanOptions,
   type NextBlockPlan,
-} from './trainingBlockForm';
+} from './nextBlock';
 import { summaryRange, summaryTiles } from './trainingBlockStats';
 import { TrainingBlockDialog } from './lazyScreens';
 import type { TrainingBlockDialogStart } from './TrainingBlockDialog';
@@ -236,7 +236,7 @@ export function TrainingBlockSummaryDialog({
                 onChange={(event) => setName(event.target.value)}
               />
             </label>
-            <div className="training-block-starts plan three" role="radiogroup" aria-label="Ends">
+            <div className="training-block-starts" role="radiogroup" aria-label="Ends">
               <span aria-hidden="true">Ends</span>
               {nextBlockPlanOptions(today).map((item) => (
                 <button

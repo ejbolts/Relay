@@ -42,6 +42,7 @@ import {
   splitDayTotal,
   splitDayTypes,
   splitFailure as failure,
+  splitLostExercisesError,
   splitsActiveFirst,
   splitTemplateName,
   splitTypeNameError,
@@ -252,7 +253,7 @@ export function RoutinePanel({
   /** Opens on the editor with what a failed save left behind. */
   draft?: SplitDraft;
   /** The save failed after the person had left the page, so the editor could not say so. */
-  onSaveLost?: (draft: SplitDraft) => void;
+  onSaveLost?: (draft: SplitDraft, reason: unknown) => void;
   onOpenSplits?: (routineId?: string) => void;
   onUsed?: (split: TrainingSplit) => void;
   onChanged?: (routineId: string) => void;
@@ -326,7 +327,7 @@ export function RoutinePanel({
       window.dispatchEvent(new Event('focus'));
     } catch (reason) {
       setError(failure(reason));
-      if (left.current && sent.current) onSaveLost?.(sent.current);
+      if (left.current && sent.current) onSaveLost?.(sent.current, reason);
     } finally {
       locked.current = false;
       sent.current = null;
@@ -596,10 +597,7 @@ export function RoutinePanel({
                 title={hasTemplate(preset) ? 'Already in My splits' : undefined}
                 onClick={() => template(preset.id)}
               >
-                <span>
-                  <strong>{splitTemplateName(preset)}</strong>
-                  <Icon name={hasTemplate(preset) ? 'check' : 'plus'} />
-                </span>
+                <strong>{splitTemplateName(preset)}</strong>
                 <span className="split-template-pattern" aria-hidden="true">
                   {preset.types.map((id, index) => (
                     <i
@@ -612,6 +610,7 @@ export function RoutinePanel({
                       }
                     />
                   ))}
+                  <Icon name={hasTemplate(preset) ? 'check' : 'plus'} />
                 </span>
               </button>
             ))}
@@ -938,6 +937,7 @@ function RoutineEditor({
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [validation, setValidation] = useState<string | null>(null);
+  const [sentDays, setSentDays] = useState(value.days);
   const [attempt, setAttempt] = useState(0);
   const [openDay, setOpenDay] = useState<number | null>(() => {
     const first = routine.days.findIndex((item) => item.workout_type_id);
@@ -970,7 +970,10 @@ function RoutineEditor({
     ) ?? null;
   // A row that is no longer planned has nothing left to show.
   const focus = focusRow?.key ?? null;
-  const message = validation || error;
+  // A refusal is about the days as they were sent. After a change, only what still holds is shown.
+  const refusal =
+    error && value.days !== sentDays ? splitLostExercisesError(value.days, exercises) : error;
+  const message = validation || refusal;
   useEffect(() => {
     if (!reveal) return;
     // After the day has slid open, bring its first highlighted exercise into view.
@@ -1016,8 +1019,14 @@ function RoutineEditor({
     };
   }, [attempt]);
   useEffect(() => {
-    if (message) alertRef.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [message]);
+    // Not 'nearest': that stops at the edge, underneath the screen's header.
+    // And not when the refusal is worked out again, away from the exercise being corrected.
+    if (validation || error) alertRef.current?.scrollIntoView?.({ block: 'center' });
+  }, [validation, error]);
+  useEffect(() => {
+    // A save can be refused for an exercise that another device removed: stop offering it.
+    if (error) api.listExercises().then(setExercises, () => undefined);
+  }, [error]);
   function day(index: number, next: RoutineDay) {
     setValue((current) => ({
       ...current,
@@ -1064,6 +1073,7 @@ function RoutineEditor({
     const invalid = routineSaveError(value, types.types);
     setValidation(invalid);
     if (invalid) return;
+    setSentDays(value.days);
     onSave(value, splitSaveSchedule(inUse, startDate, schedule));
   }
   const canSave = !busy && !addingType && !types.loading && !types.error && !loadError;
@@ -1220,117 +1230,116 @@ function RoutineEditor({
                         aria-label={`Day ${di + 1}`}
                       >
                         <div className="routine-day-tools">
-                          <span className="routine-day-types">
-                            <select
-                              className="routine-day-type"
-                              aria-label={`Day ${di + 1} workout type`}
-                              value={item.workout_type_id ?? ''}
-                              onChange={(event) => {
-                                const type =
-                                  types.types.find((t) => t.id === event.target.value) ?? null;
-                                day(di, withSplitDayType(item, type));
-                              }}
-                            >
-                              <option value="">Rest</option>
-                              {types.types
-                                .filter((t) => !t.archived || t.id === item.workout_type_id)
-                                .map((t) => (
-                                  <option value={t.id} key={t.id}>
-                                    {t.name}
-                                    {t.archived ? ' (removed)' : ''}
-                                  </option>
-                                ))}
-                            </select>
-                            {splitDayExtraTypes(item, types.types).map((extra, ei) => {
-                              const name = extra?.name ?? 'Removed type';
-                              return (
-                                <span
-                                  className="routine-day-extra"
-                                  key={item.extra_workout_type_ids?.[ei] ?? ei}
-                                >
-                                  <select
-                                    className="routine-day-type"
-                                    aria-label={`Day ${di + 1} workout type ${ei + 2}`}
-                                    value={item.extra_workout_type_ids?.[ei] ?? ''}
-                                    onChange={(event) => {
-                                      const type = types.types.find(
-                                        (t) => t.id === event.target.value,
-                                      );
-                                      if (type) day(di, withSplitDayExtraType(item, ei, type));
-                                    }}
-                                  >
-                                    {!extra && <option value="">Removed type</option>}
-                                    {splitDayExtraChoices(item, ei, types.types).map((t) => (
-                                      <option value={t.id} key={t.id}>
-                                        {t.name}
-                                        {t.archived ? ' (removed)' : ''}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  <button
-                                    type="button"
-                                    className="routine-icon-button routine-day-extra-remove"
-                                    aria-label={`Remove ${name} from day ${di + 1}`}
-                                    title={`Remove ${name}`}
-                                    onClick={() => day(di, withSplitDayExtraType(item, ei, null))}
-                                  >
-                                    <Icon name="close" />
-                                  </button>
-                                </span>
-                              );
-                            })}
-                            {canAddSplitDayType(item, types.types) && (
-                              <button
-                                type="button"
-                                className="routine-icon-button routine-day-add-type"
-                                aria-label={`Add a workout type to day ${di + 1}`}
-                                title="Add a workout type"
-                                onClick={() =>
-                                  day(
-                                    di,
-                                    withSplitDayExtraType(
-                                      item,
-                                      item.extra_workout_type_ids?.length ?? 0,
-                                      nextSplitDayType(item, types.types),
-                                    ),
-                                  )
-                                }
-                              >
-                                <Icon name="plus" />
-                              </button>
-                            )}
-                          </span>
-                          <span className="routine-day-spacer" />
-                          <button
-                            type="button"
-                            className="routine-icon-button"
-                            aria-label={`Move day ${di + 1} earlier`}
-                            disabled={di === 0}
-                            onClick={() => move(di, -1)}
-                          >
-                            <Icon name="up" />
-                          </button>
-                          <button
-                            type="button"
-                            className="routine-icon-button"
-                            aria-label={`Move day ${di + 1} later`}
-                            disabled={di === value.days.length - 1}
-                            onClick={() => move(di, 1)}
-                          >
-                            <Icon name="down" />
-                          </button>
-                          <button
-                            type="button"
-                            className="routine-icon-button"
-                            aria-label={`Remove day ${di + 1}`}
-                            disabled={value.days.length === 1}
-                            onClick={() => {
-                              setValue({ ...value, days: value.days.filter((_, i) => i !== di) });
-                              setOpenDay(null);
+                          <select
+                            className="routine-day-type"
+                            aria-label={`Day ${di + 1} workout type`}
+                            value={item.workout_type_id ?? ''}
+                            onChange={(event) => {
+                              const type =
+                                types.types.find((t) => t.id === event.target.value) ?? null;
+                              day(di, withSplitDayType(item, type));
                             }}
                           >
-                            <Icon name="close" />
-                          </button>
+                            <option value="">Rest</option>
+                            {types.types
+                              .filter((t) => !t.archived || t.id === item.workout_type_id)
+                              .map((t) => (
+                                <option value={t.id} key={t.id}>
+                                  {t.name}
+                                  {t.archived ? ' (removed)' : ''}
+                                </option>
+                              ))}
+                          </select>
+                          {splitDayExtraTypes(item, types.types).map((extra, ei) => {
+                            const name = extra?.name ?? 'Removed type';
+                            return (
+                              <span
+                                className="routine-day-extra"
+                                key={item.extra_workout_type_ids?.[ei] ?? ei}
+                              >
+                                <select
+                                  className="routine-day-type"
+                                  aria-label={`Day ${di + 1} workout type ${ei + 2}`}
+                                  value={item.extra_workout_type_ids?.[ei] ?? ''}
+                                  onChange={(event) => {
+                                    const type = types.types.find(
+                                      (t) => t.id === event.target.value,
+                                    );
+                                    if (type) day(di, withSplitDayExtraType(item, ei, type));
+                                  }}
+                                >
+                                  {!extra && <option value="">Removed type</option>}
+                                  {splitDayExtraChoices(item, ei, types.types).map((t) => (
+                                    <option value={t.id} key={t.id}>
+                                      {t.name}
+                                      {t.archived ? ' (removed)' : ''}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  className="routine-icon-button routine-day-extra-remove"
+                                  aria-label={`Remove ${name} from day ${di + 1}`}
+                                  title={`Remove ${name}`}
+                                  onClick={() => day(di, withSplitDayExtraType(item, ei, null))}
+                                >
+                                  <Icon name="close" />
+                                </button>
+                              </span>
+                            );
+                          })}
+                          {canAddSplitDayType(item, types.types) && (
+                            <button
+                              type="button"
+                              className="routine-icon-button routine-day-add-type"
+                              aria-label={`Add a workout type to day ${di + 1}`}
+                              title="Add a workout type"
+                              onClick={() =>
+                                day(
+                                  di,
+                                  withSplitDayExtraType(
+                                    item,
+                                    item.extra_workout_type_ids?.length ?? 0,
+                                    nextSplitDayType(item, types.types),
+                                  ),
+                                )
+                              }
+                            >
+                              <Icon name="plus" />
+                            </button>
+                          )}
+                          <span className="routine-day-moves">
+                            <button
+                              type="button"
+                              className="routine-icon-button"
+                              aria-label={`Move day ${di + 1} earlier`}
+                              disabled={di === 0}
+                              onClick={() => move(di, -1)}
+                            >
+                              <Icon name="up" />
+                            </button>
+                            <button
+                              type="button"
+                              className="routine-icon-button"
+                              aria-label={`Move day ${di + 1} later`}
+                              disabled={di === value.days.length - 1}
+                              onClick={() => move(di, 1)}
+                            >
+                              <Icon name="down" />
+                            </button>
+                            <button
+                              type="button"
+                              className="routine-icon-button"
+                              aria-label={`Remove day ${di + 1}`}
+                              disabled={value.days.length === 1}
+                              onClick={() => {
+                                setValue({ ...value, days: value.days.filter((_, i) => i !== di) });
+                                setOpenDay(null);
+                              }}
+                            >
+                              <Icon name="close" />
+                            </button>
+                          </span>
                         </div>
                         <RoutineMovementList
                           movements={item.movements}

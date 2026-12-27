@@ -55,10 +55,12 @@ export function loggedSetsLabel(sets: number, cardio = 0): string {
   return `${sets} ${sets === 1 ? 'set' : 'sets'}`;
 }
 
+/** "1 warm-up", "2 warm-ups". */
+export const warmupsLabel = (count: number) => `${count} ${count === 1 ? 'warm-up' : 'warm-ups'}`;
+
 /** What an unfinished workout has logged, as its header says it; its warm-ups when that is all. */
 export function unfinishedSetsLabel({ working, warmups, cardio }: WorkoutSetCounts): string {
-  if (!working.ticked && !cardio.ticked && warmups.ticked)
-    return `${warmups.ticked} ${warmups.ticked === 1 ? 'warm-up' : 'warm-ups'}`;
+  if (!working.ticked && !cardio.ticked && warmups.ticked) return warmupsLabel(warmups.ticked);
   return loggedSetsLabel(working.ticked, cardio.ticked);
 }
 

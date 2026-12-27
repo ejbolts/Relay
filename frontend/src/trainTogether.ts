@@ -2,6 +2,7 @@ import { loggedSetsLabel, workoutSetCounts } from './workoutSetCounts';
 import { inactiveWorkoutFinishAt, RECENT_WORKOUT_ACTIVITY_MS } from './activeWorkoutTimeout';
 import type { ColourThemeId } from './appearanceChoices';
 import type { ActiveWorkoutDraft, StoredDraftMovement, StoredDraftSet } from './workoutDraft';
+import { dissolveLoneSupersets } from './loneSupersets';
 
 // Train together: friends at the gym link their live workouts with a code, and either phone can
 // log sets for either person. The server applies a partner's edit to the owner's live draft
@@ -433,12 +434,14 @@ export function addPartnerMovement(
   return touchPartnerDraft({ ...draft, movements: [...draft.movements, movement] }, now);
 }
 
+/** Removes the partner's exercise; a superset it leaves with one exercise ends. */
 export function removePartnerMovement(
   draft: ActiveWorkoutDraft,
   movementKey: string,
   now: number,
 ): ActiveWorkoutDraft {
-  return editMovement(draft, movementKey, () => null, now);
+  const next = editMovement(draft, movementKey, () => null, now);
+  return next === draft ? draft : { ...next, movements: dissolveLoneSupersets(next.movements) };
 }
 
 // Sending a partner's draft
@@ -472,9 +475,11 @@ type PartnerCopy = { revision: number; draft: ActiveWorkoutDraft | null };
  * follow-up is sent against the copy its edits were made on (what was sent, or after a conflict
  * the refused request's base), so the server's three-way merge decides, as it does between the
  * owner's own devices. On a conflict the server's copy wins: the edits that request carried are
- * reported as not applied (`notApplied`) and later ones are sent next. A failed request keeps its edits until `retry()` or the
- * next edit. A newer copy read while a request runs is applied once the queue has settled, and
- * an answer to a request that is no longer current changes nothing.
+ * reported as not applied (`notApplied`) and later ones are sent next. A failed request keeps its
+ * edits until `retry()` or the next edit. It may have arrived all the same, so it is repeated as it
+ * was before later edits follow; together, a correction back would look like no change at all. A
+ * newer copy read while a request runs is applied once the queue has settled, and an answer to a
+ * request that is no longer current changes nothing.
  */
 export class PartnerWorkoutSync {
   private base: PartnerCopy;
@@ -485,6 +490,8 @@ export class PartnerWorkoutSync {
   /** The unsent edits applied to `origin`: the next request's `draft`. */
   private pending: ActiveWorkoutDraft | null;
   private newest: PartnerCopy | null = null;
+  /** The request that failed without an answer: its draft, and how many edits it carried. */
+  private unanswered: { draft: ActiveWorkoutDraft; count: number } | null = null;
   private generation = 0;
   private running: Promise<void> | null = null;
   private stopped = false;
@@ -580,6 +587,7 @@ export class PartnerWorkoutSync {
     if (otherWorkout) {
       this.generation += 1;
       this.newest = null;
+      this.unanswered = null;
       this.rebase(remote, []);
       this.report({ status: 'synced', notApplied: false, error: null });
       return;
@@ -614,8 +622,8 @@ export class PartnerWorkoutSync {
     while (!this.stopped && this.unsent && this.pending && this.origin.draft) {
       const generation = this.generation;
       const origin = this.origin;
-      const sent = this.pending;
-      const count = this.edits.length;
+      const sent: ActiveWorkoutDraft = this.unanswered?.draft ?? this.pending;
+      const count: number = this.unanswered?.count ?? this.edits.length;
       this.report({ status: 'syncing', error: null });
       let response: TrainPartnerWriteResult;
       try {
@@ -627,11 +635,13 @@ export class PartnerWorkoutSync {
       } catch (reason) {
         if (this.stopped) return;
         if (generation !== this.generation) continue;
+        this.unanswered = { draft: sent, count };
         this.report({ status: 'failed', error: reason });
         return;
       }
       if (this.stopped) return;
       if (generation !== this.generation) continue;
+      this.unanswered = null;
       const later = this.edits.slice(count);
       const answer = { revision: response.revision, draft: response.draft };
       // Later edits are sent against the copy they were made on, never the server's answer, so
@@ -702,6 +712,16 @@ export function partnerAccessEndedNotice(name: string): string {
 /** The server's own words for a refused change, or a general line when it sent none. */
 export function partnerChangeRefusedNotice(message: string | undefined): string {
   return message?.trim() || 'That change could not be saved.';
+}
+
+/**
+ * Said on joining while changes to a saved workout are open: the session opens after them.
+ * `saving` when their save is on its way.
+ */
+export function joinWaitsForEditNotice(names: string[], saving: boolean): string {
+  return saving
+    ? `Training with ${nameList(names)} once your edit is\u00a0saved.`
+    : `Save or discard your changes to train with ${nameList(names)}.`;
 }
 
 export const leaveFailedNotice = 'Couldn\u2019t leave the session. Try again.';

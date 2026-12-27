@@ -27,7 +27,7 @@ SPORT_DISTANCES: tuple[tuple[tuple[str, ...], tuple[float, ...]], ...] = (
     (("swim",), SWIMMING_DISTANCES),
     (("row",), ROWING_DISTANCES),
     (("cycl", "bike", "biking", "spin"), CYCLING_DISTANCES),
-    (("run", "jog", "walk", "hike", "treadmill"), RUNNING_DISTANCES),
+    (("run", "jog", "walk", "hike", "hiking", "treadmill"), RUNNING_DISTANCES),
 )
 
 CARDIO_RECORD_TYPES = (

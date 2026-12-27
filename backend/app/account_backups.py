@@ -129,9 +129,13 @@ def legacy_data_owner(db: Session) -> User | None:
 
 
 def create_account_snapshot(
-    db: Session, settings: Settings, user: User, label: str | None = None
+    db: Session, settings: Settings, user: User, label: str | None = None, *, save: bool = True
 ) -> AccountBackup:
-    """Back up ``user``'s rows, machine, workout and profile photos, and nobody else's."""
+    """Back up ``user``'s rows, machine, workout and profile photos, and nobody else's.
+
+    Without ``save`` the files are complete but the backup is not listed yet: the caller adds it
+    to the save it belongs to, or deletes its folder.
+    """
     created_at = utc_now()
     label = clean_label(label or f"Snapshot {created_at:%Y-%m-%d %H:%M} UTC")
     backup_id = new_uuid()
@@ -156,6 +160,7 @@ def create_account_snapshot(
                 "missing_files": missing,
                 "not_included": ["video uploads and processed videos"],
             },
+            save=save,
         )
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
@@ -335,6 +340,7 @@ def finish_backup(
     schema_revision: str | None,
     details: dict,
     fingerprint: str | None = None,
+    save: bool = True,
 ) -> AccountBackup:
     files = write_manifest(
         staging,
@@ -359,6 +365,8 @@ def finish_backup(
         source_fingerprint=fingerprint,
         created_at=created_at,
     )
+    if not save:
+        return backup
     db.add(backup)
     try:
         db.commit()

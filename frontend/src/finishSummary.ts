@@ -1,6 +1,16 @@
 import { strengthSets } from './trainingSummary';
+import { workoutSetCounts } from './workoutSetCounts';
 import { isCompletedWorkingSet } from './workoutSets';
-import type { Exercise, TrackedWorkout, WorkoutInput, WorkoutSetInput } from './types';
+import type { FinishNews } from './finishLines';
+import type {
+  Exercise,
+  PersonalRecord,
+  TrackedWorkout,
+  WorkoutInput,
+  WorkoutSetInput,
+} from './types';
+
+import { loadKind } from './relativeStrength';
 
 /** What sums up the workout just finished, built on the device from what was logged. */
 export interface FinishSummary {
@@ -12,7 +22,10 @@ export interface FinishSummary {
   name: string;
   workoutDate: string;
   durationMinutes: number | null;
+  /** Working sets. Warm-ups and cardio are counted beside them; absent from older summaries. */
   sets: number;
+  warmups?: number;
+  cardio?: number;
   volumeKg: number;
   /** The last session with the same name, for the change in sets and volume. */
   previous: { workoutDate: string; sets: number; volumeKg: number } | null;
@@ -20,6 +33,10 @@ export interface FinishSummary {
   machineChanges: { exerciseId: string; exerciseName: string }[];
   /** Exercises whose top set has matched the two sessions before it. */
   plateaus: { exerciseId: string; exerciseName: string; weightKg: number; reps: number }[];
+  /** What the pop-up says besides these figures (see finishLines.ts). Absent from older summaries. */
+  news?: FinishNews | null;
+  /** The workout's records as the server has them, once it has answered. */
+  records?: Pick<PersonalRecord, 'id' | 'exercise_id' | 'scope'>[];
 }
 
 /** A summary not closed yet is kept for the rest of the day, not into the next session. */
@@ -40,14 +57,18 @@ const working = (sets: SetLike[]) =>
 const volumeOf = (sets: SetLike[]) =>
   working(sets).reduce((total, item) => total + (item.weight_kg ?? 0) * (item.reps ?? 0), 0);
 
-/** The heaviest working set, most reps first among equals. */
-function topSet(sets: SetLike[]): { weightKg: number; reps: number } | null {
+/**
+ * The heaviest working set, or on a lift that logs help the one with the least, of which 0 is the
+ * best; most reps first among equals.
+ */
+function topSet(sets: SetLike[], help: boolean): { weightKg: number; reps: number } | null {
   let best: { weightKg: number; reps: number } | null = null;
   for (const item of working(sets)) {
-    if (item.weight_kg == null || item.reps == null || item.weight_kg <= 0) continue;
+    if (item.weight_kg == null || item.reps == null) continue;
+    if (item.weight_kg < 0 || (!item.weight_kg && !help)) continue;
     if (
       !best ||
-      item.weight_kg > best.weightKg ||
+      (help ? item.weight_kg < best.weightKg : item.weight_kg > best.weightKg) ||
       (item.weight_kg === best.weightKg && item.reps > best.reps)
     )
       best = { weightKg: item.weight_kg, reps: item.reps };
@@ -67,6 +88,7 @@ export function buildFinishSummary(
     (movement) => byId.get(movement.exercise_id)?.kind !== 'cardio',
   );
   // Everything saved before this workout, newest first; a resumed workout is not its own past.
+  // The workouts come with the sessions of a day in order (see workoutOrder.ts); this keeps it.
   const earlier = workouts
     .filter(
       (workout) =>
@@ -74,11 +96,7 @@ export function buildFinishSummary(
         workout.workout_date <= payload.workout_date &&
         (!payload.client_session_id || workout.client_session_id !== payload.client_session_id),
     )
-    .sort(
-      (left, right) =>
-        right.workout_date.localeCompare(left.workout_date) ||
-        right.created_at.localeCompare(left.created_at),
-    );
+    .sort((left, right) => right.workout_date.localeCompare(left.workout_date));
   const sessionsOf = (exerciseId: string) =>
     earlier.flatMap((workout) =>
       workout.movements.filter((movement) => movement.exercise.id === exerciseId),
@@ -99,8 +117,9 @@ export function buildFinishSummary(
       ?.machine_photos.at(-1)?.id;
     if (machine && lastMachine && machine !== lastMachine)
       machineChanges.push({ exerciseId: exercise.id, exerciseName: exercise.name });
-    const top = topSet(movement.sets);
-    const before = sessions.slice(0, 2).map((session) => topSet(session.sets));
+    const help = loadKind(exercise) === 'help';
+    const top = topSet(movement.sets, help);
+    const before = sessions.slice(0, 2).map((session) => topSet(session.sets, help));
     if (
       top &&
       before.length === 2 &&
@@ -109,6 +128,13 @@ export function buildFinishSummary(
       plateaus.push({ exerciseId: exercise.id, exerciseName: exercise.name, ...top });
   }
 
+  // The counts of the live header and the finish question, so the number stays the same.
+  const counts = workoutSetCounts(
+    payload.movements.map(({ exercise_id, sets }) => ({
+      exercise: { kind: byId.get(exercise_id)?.kind ?? 'strength' },
+      sets,
+    })),
+  );
   return {
     sessionId: payload.client_session_id ?? null,
     workoutId: resumedWorkoutId,
@@ -116,12 +142,9 @@ export function buildFinishSummary(
     name: payload.name,
     workoutDate: payload.workout_date,
     durationMinutes: payload.duration_minutes,
-    // Strength working sets, as history, the share card and the feed count them; warm-ups are
-    // left out as they are from volume.
-    sets: strength.reduce(
-      (total, movement) => total + movement.sets.filter(isCompletedWorkingSet).length,
-      0,
-    ),
+    sets: counts.working.ticked,
+    warmups: counts.warmups.ticked,
+    cardio: counts.cardio.ticked,
     volumeKg: strength.reduce((total, movement) => total + volumeOf(movement.sets), 0),
     previous: sameName
       ? {
@@ -147,6 +170,19 @@ export function finishSummaryIsFor(
     (summary.workoutId != null && summary.workoutId === workout.id) ||
     (summary.sessionId != null && summary.sessionId === workout.client_session_id)
   );
+}
+
+/**
+ * The exercises whose record this pop-up has named, or names once it has the server's `records`.
+ * A line that only said "heaviest yet" or "best since 2 Oct" named none.
+ */
+export function namedRecords({ news, records }: Pick<FinishSummary, 'news' | 'records'>): string[] {
+  const saved = new Set(records?.map((record) => record.exercise_id));
+  return (news?.lifts ?? [])
+    .filter(
+      (lift) => saved.has(lift.exerciseId) || (lift.kind === 'record' && lift.scope !== 'since'),
+    )
+    .map((lift) => lift.exerciseId);
 }
 
 /**

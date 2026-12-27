@@ -125,7 +125,10 @@ export function pendingWorkoutPreview(
   };
 }
 
-function alreadySaved(workouts: ReadonlyArray<TrackedWorkout>, preview: TrackedWorkout): boolean {
+export function alreadySaved(
+  workouts: ReadonlyArray<TrackedWorkout>,
+  preview: TrackedWorkout,
+): boolean {
   // A save the server committed but whose answer was lost can already be in refreshed data.
   return Boolean(
     preview.client_session_id &&
@@ -246,7 +249,8 @@ function calendarDay(
     ],
     workout_count: current.workout_count + 1,
     set_count: current.set_count + setCount,
-    workouts: [...current.workouts, entry],
+    // The one just finished comes first, as the server lists the sessions of a day.
+    workouts: [entry, ...current.workouts],
   };
 }
 

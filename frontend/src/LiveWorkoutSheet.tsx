@@ -16,6 +16,7 @@ import {
 } from './drawerGesture';
 import { motionReduced } from './motion';
 import { LiveWorkoutSheetContext } from './liveWorkoutSheetContext';
+import { closeTopOverlay } from './overlayBack';
 import './liveWorkout.css';
 
 /** Opening the app straight into a workout shows it in place; later openings slide up. */
@@ -54,6 +55,8 @@ export function LiveWorkoutSheet({
     sheet.classList.toggle('is-dragging', dragging);
     sheet.classList.toggle('sheet-dragging', dragging);
     shade.classList.toggle('is-dragging', dragging);
+    // Home shows above a sheet held part of the way, so its rings and dots run (pulse.css).
+    document.body.classList.toggle('live-workout-sheet-dragging', dragging);
     sheet.style.transform = `translate3d(0, ${offset}px, 0)`;
     shade.style.opacity = String(Math.max(0, 1 - offset / Math.max(1, window.innerHeight)));
   }, []);
@@ -88,6 +91,7 @@ export function LiveWorkoutSheet({
       closingRef.current = false;
       gesture.current = null;
       if (!alreadyLocked) document.body.classList.remove('live-workout-sheet-open');
+      document.body.classList.remove('live-workout-sheet-dragging');
     };
   }, [active, enabled]);
 
@@ -137,7 +141,8 @@ export function LiveWorkoutSheet({
           if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
           if (event.key === 'Escape') {
             event.preventDefault();
-            minimise();
+            // An open menu closes first; the next Escape minimises.
+            if (!closeTopOverlay()) minimise();
             return;
           }
           if (event.key !== 'Tab') return;

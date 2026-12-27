@@ -1,3 +1,4 @@
+import { newestFirst } from './workoutOrder';
 import { hasExtraReps, withFullRepsCounted } from './extraReps';
 import { setKindOf, setKindUpdate } from './setFieldValues';
 import type { ExerciseKind, TrackedSet, TrackedWorkout, WorkoutSetInput } from './types';
@@ -121,7 +122,8 @@ export function latestExerciseSet(
  * The logged sets of the exercise's latest session with working sets, to suggest and progress
  * from. A session cut short to warm-ups says nothing about working weights and is skipped. When
  * the latest session logged fewer working sets than the one before it, its last working set is
- * repeated up to that count, so one short day does not shrink the next workout.
+ * repeated up to that count, so one short day does not shrink the next workout. A session holds
+ * the exercise twice when two of its exercises were merged; the sets of both count, in order.
  */
 export function latestExerciseSets(
   workouts: TrackedWorkout[],
@@ -129,29 +131,33 @@ export function latestExerciseSets(
   onOrBeforeDate: string,
   excludedWorkoutId?: string,
 ): TrackedSet[] {
-  const newestFirst = [...workouts].sort(
-    (left, right) =>
-      right.workout_date.localeCompare(left.workout_date) ||
-      right.created_at.localeCompare(left.created_at),
-  );
   const sessions: TrackedSet[][] = [];
 
-  for (const workout of newestFirst) {
+  for (const workout of newestFirst(workouts)) {
     if (workout.id === excludedWorkoutId || workout.workout_date > onOrBeforeDate) continue;
-    const movement = workout.movements.find((item) => item.exercise.id === exerciseId);
-    const completedSets = movement?.sets
-      .filter((item) => item.completed)
-      .sort((left, right) => left.order_index - right.order_index);
-    if (!completedSets?.some(isLoggedWorkingSet)) continue;
+    const completedSets = workout.movements
+      .filter((item) => item.exercise.id === exerciseId)
+      .sort((left, right) => left.order_index - right.order_index)
+      .flatMap((item) =>
+        item.sets
+          .filter((logged) => logged.completed)
+          .sort((left, right) => left.order_index - right.order_index),
+      );
+    if (!completedSets.some(isLoggedWorkingSet)) continue;
     sessions.push(completedSets);
     if (sessions.length === 2) break;
   }
 
   const [latest, before] = sessions;
   if (!latest) return [];
+  return withWorkingSetsOf(latest, before?.filter(isLoggedWorkingSet).length ?? 0);
+}
+
+/** A session's sets, its last working set repeated until there are `count` working sets. */
+export function withWorkingSetsOf(latest: TrackedSet[], count: number): TrackedSet[] {
   const working = latest.filter(isLoggedWorkingSet);
-  const missing = (before?.filter(isLoggedWorkingSet).length ?? 0) - working.length;
-  if (missing <= 0) return latest;
+  const missing = count - working.length;
+  if (missing <= 0 || !working.length) return latest;
   const last = working[working.length - 1];
   const lastIndex = latest.lastIndexOf(last);
   const repeats = Array.from({ length: missing }, (_, offset) => ({

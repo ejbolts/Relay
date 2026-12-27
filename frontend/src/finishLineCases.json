@@ -1,0 +1,182 @@
+[
+  {
+    "name": "a heavier set names the best it beat",
+    "exercise": { "name": "Case Press", "equipment": "Barbell" },
+    "bodyweights": [80],
+    "workouts": [
+      [
+        [95, 5],
+        [100, 5]
+      ],
+      [[90, 5]],
+      [
+        [100, 5],
+        [102.5, 5]
+      ]
+    ],
+    "best": { "weight_kg": 100, "reps": 5 },
+    "record": true,
+    "line": "102.5 kg × 5 · beat 100 kg × 5"
+  },
+  {
+    "name": "more reps with the same weight",
+    "exercise": { "name": "Case Press", "equipment": "Barbell" },
+    "bodyweights": [80],
+    "workouts": [[[100, 5]], [[100, 7]]],
+    "best": { "weight_kg": 100, "reps": 5 },
+    "record": true,
+    "line": "100 kg × 7 · beat 100 kg × 5"
+  },
+  {
+    "name": "without a body weight the estimated 1RM is compared",
+    "exercise": { "name": "Case Press", "equipment": "Barbell" },
+    "bodyweights": [null],
+    "workouts": [[[100, 5]], [[105, 5]]],
+    "best": { "weight_kg": 100, "reps": 5 },
+    "record": true,
+    "line": "105 kg × 5 · beat 100 kg × 5"
+  },
+  {
+    "name": "a tie says nothing",
+    "exercise": { "name": "Case Press", "equipment": "Barbell" },
+    "bodyweights": [80],
+    "workouts": [[[100, 5]], [[100, 5]]],
+    "best": { "weight_kg": 100, "reps": 5 },
+    "record": false,
+    "line": null
+  },
+  {
+    "name": "a heavy single is news but no record",
+    "exercise": { "name": "Case Press", "equipment": "Barbell" },
+    "bodyweights": [80],
+    "workouts": [[[100, 5]], [[105, 1]]],
+    "best": { "weight_kg": 100, "reps": 5 },
+    "record": false,
+    "line": "105 kg × 1 · heaviest yet"
+  },
+  {
+    "name": "a gain in body weight can hide a record but not the weight",
+    "exercise": { "name": "Case Press", "equipment": "Barbell" },
+    "bodyweights": [80, 90],
+    "workouts": [[[100, 5]], [[105, 5]]],
+    "best": { "weight_kg": 100, "reps": 5 },
+    "record": false,
+    "line": "105 kg × 5 · heaviest yet"
+  },
+  {
+    "name": "the same lift at a lower body weight beats nothing heavier",
+    "exercise": { "name": "Case Press", "equipment": "Barbell" },
+    "bodyweights": [90, 80],
+    "workouts": [[[100, 5]], [[100, 5]]],
+    "best": { "weight_kg": 100, "reps": 5 },
+    "record": true,
+    "line": "100 kg × 5 · best for your body weight"
+  },
+  {
+    "name": "a first time has no best to name",
+    "exercise": { "name": "Case Press", "equipment": "Barbell" },
+    "bodyweights": [80],
+    "workouts": [
+      [
+        [60, 5],
+        [70, 5]
+      ]
+    ],
+    "best": null,
+    "record": true,
+    "line": "70 kg × 5 · new best"
+  },
+  {
+    "name": "one set the first time is no best yet",
+    "exercise": { "name": "Case Press", "equipment": "Barbell" },
+    "bodyweights": [80],
+    "workouts": [[[60, 5]]],
+    "best": null,
+    "record": false,
+    "line": null
+  },
+  {
+    "name": "less help is better",
+    "exercise": { "name": "Assisted Pull-up", "equipment": "Machine" },
+    "bodyweights": [80],
+    "workouts": [[[30, 8]], [[25, 8]]],
+    "best": { "weight_kg": 30, "reps": 8 },
+    "record": true,
+    "line": "25 kg help × 8 · beat 30 kg help × 8"
+  },
+  {
+    "name": "more help is neither a record nor heavier",
+    "exercise": { "name": "Assisted Pull-up", "equipment": "Machine" },
+    "bodyweights": [80],
+    "workouts": [[[30, 8]], [[45, 8]]],
+    "best": { "weight_kg": 30, "reps": 8 },
+    "record": false,
+    "line": null
+  },
+  {
+    "name": "more reps of the body alone",
+    "exercise": { "name": "Case Pull-up", "equipment": "Bodyweight" },
+    "bodyweights": [80],
+    "workouts": [[[null, 10]], [[null, 12]]],
+    "best": { "weight_kg": 0, "reps": 10 },
+    "record": true,
+    "line": "12 reps · beat 10 reps"
+  },
+  {
+    "name": "added weight on a bodyweight lift",
+    "exercise": { "name": "Case Pull-up", "equipment": "Bodyweight" },
+    "bodyweights": [80],
+    "workouts": [[[5, 8]], [[10, 8]]],
+    "best": { "weight_kg": 5, "reps": 8 },
+    "record": true,
+    "line": "+10 kg × 8 · beat +5 kg × 8"
+  },
+  {
+    "name": "a normalised machine is compared in the reference machine's weights",
+    "exercise": { "name": "Case Pulldown", "equipment": "Machine" },
+    "bodyweights": [80],
+    "machines": { "travel": [100, 50] },
+    "workouts": [[[60, 10, "home"]], [[100, 10, "travel"]]],
+    "best": { "weight_kg": 60, "reps": 10 },
+    "record": false,
+    "line": null
+  },
+  {
+    "name": "a record on another machine converts the set it beat",
+    "exercise": { "name": "Case Pulldown", "equipment": "Machine" },
+    "bodyweights": [80],
+    "machines": { "travel": [100, 50] },
+    "workouts": [[[60, 10, "home"]], [[130, 10, "travel"]]],
+    "best": { "weight_kg": 60, "reps": 10 },
+    "record": true,
+    "line": "130 kg × 10 · beat ≈ 120 kg × 10"
+  },
+  {
+    "name": "the best on another machine is still the one to beat",
+    "exercise": { "name": "Case Pulldown", "equipment": "Machine" },
+    "bodyweights": [80],
+    "machines": { "travel": [100, 50] },
+    "workouts": [[[140, 10, "travel"]], [[60, 10, "home"]], [[72.5, 10, "home"]]],
+    "best": { "weight_kg": 140, "reps": 10, "machine_factor": 0.5 },
+    "record": true,
+    "line": "72.5 kg × 10 · beat ≈ 70 kg × 10"
+  },
+  {
+    "name": "machines that are not compared count as logged",
+    "exercise": { "name": "Case Pulldown", "equipment": "Machine" },
+    "bodyweights": [80],
+    "workouts": [[[60, 10, "home"]], [[100, 10, "travel"]]],
+    "best": { "weight_kg": 60, "reps": 10 },
+    "record": true,
+    "line": "100 kg × 10 · beat 60 kg × 10"
+  },
+  {
+    "name": "more weight on another machine is not the heaviest yet",
+    "exercise": { "name": "Case Pulldown", "equipment": "Machine" },
+    "bodyweights": [80],
+    "workouts": [[[60, 10, "home"]], [[65, 1, "travel"]]],
+    "best": { "weight_kg": 60, "reps": 10 },
+    "record": false,
+    "line": null
+  }
+]

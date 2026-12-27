@@ -6,6 +6,7 @@ import { api } from './api';
 import { SharedProfileScreen } from './SharedProfiles';
 import { consistencyWeeks } from './consistencyWeeks';
 import { clearSharedProfileCache, prefetchSharedProfile } from './sharedProfileCache';
+import { closeTopOverlay } from './overlayBack';
 import { addDays } from './trainingSummary';
 import { GOAL_UNDO_MS } from './useGoalRemoval';
 import { localDate } from './utils';
@@ -243,6 +244,53 @@ describe('shared profile friend control', () => {
     }
   });
 
+  it('moves the menu left as far as it must to stay on the screen', async () => {
+    let start = 271;
+    let resized = () => {};
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe(element: Element) {
+          observed.push(element);
+        }
+        disconnect() {}
+      },
+    );
+    const menuWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(271);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      // Like the browser with reduced motion, the menu never reports the place it was just given.
+      return new DOMRect(this.role === 'menu' ? -500 : start, 200, 36, 36);
+    });
+    const width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390);
+    const left = () => container.querySelector<HTMLElement>('[role="menu"]')!.style.left;
+    await act(async () => button('Friends').click());
+    expect(left()).toBe('-164px');
+    expect(observed).toContain(container.querySelector('.profile-summary-main'));
+    expect(observed).toContain(container.querySelector('[role="menu"]'));
+    // Turned on its side, the screen has room for the menu under its button.
+    width.mockReturnValue(844);
+    resized();
+    expect(left()).toBe('');
+    // Turned back, the button reaches its own place in more than one step.
+    width.mockReturnValue(320);
+    start = 109;
+    resized();
+    expect(left()).toBe('-72px');
+    start = 252;
+    resized();
+    expect(left()).toBe('-215px');
+    // With large text the menu's own width is the last to settle.
+    menuWidth.mockReturnValue(296);
+    resized();
+    expect(left()).toBe('-240px');
+  });
+
   it('copies the account UUID from the menu, which then closes', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
@@ -304,6 +352,15 @@ describe('shared profile friend control', () => {
     expect(unblock).toHaveBeenCalledExactlyOnceWith('friend');
     expect(container.textContent).not.toContain('You blocked Sample Friend');
     expect(button('Add friend')).toBeTruthy();
+  });
+
+  it('closes the friend menu on Back and stays on the profile', async () => {
+    await renderProfile();
+    await act(async () => button('Friends').click());
+    expect(container.querySelector('.profile-follow-menu')).not.toBeNull();
+    await act(async () => closeTopOverlay());
+    expect(container.querySelector('.profile-follow-menu')).toBeNull();
+    expect(document.activeElement).toBe(button('Friends'));
   });
 
   it('accepts or declines a friend request from a friends-only profile', async () => {
@@ -998,7 +1055,7 @@ it('shows the viewed account calendar, toggles its legend and selects a day with
   await act(async () => legend.click());
   expect(legend.getAttribute('aria-pressed')).toBe('true');
   expect(
-    card.querySelectorAll('.calendar-day:not(.trained):not(.empty):not(:disabled)'),
+    card.querySelectorAll('.calendar-day:not(.trained):not(.empty):not([aria-disabled="true"])'),
   ).toHaveLength(0);
   await act(async () => card.querySelector<HTMLButtonElement>('.calendar-day.trained')!.click());
   expect(api.sharing.workouts).toHaveBeenLastCalledWith(
@@ -1080,10 +1137,31 @@ it('outlines the member’s planned and missed split days on their calendar', as
   expect(day(addDays(today, -1))?.getAttribute('aria-label')).toContain('Push missed');
   expect(day(addDays(today, 1))?.className ?? '').not.toContain('scheduled');
   // A day the split plans is still not one to open: the member logged nothing there.
-  expect(day(today)?.disabled).toBe(true);
+  expect(day(today)?.getAttribute('aria-disabled')).toBe('true');
 });
 
 it('leaves the calendar unplanned when the member has no split on', async () => {
   await renderProfile('no-split-member');
   expect(container.querySelector('.calendar-panel .calendar-day.scheduled')).toBeNull();
+});
+
+it('keeps your own profile editor open, with what you typed, when the profile loads', async () => {
+  const user = {
+    id: 'me',
+    username: 'me',
+    display_name: 'Sample Member',
+    is_admin: false,
+    can_upload_videos: false,
+    created_at: '2026-10-01T12:00:00Z',
+    profile_photo_url: null,
+  } as User;
+  let answer!: (value: SharedProfile) => void;
+  vi.mocked(api.sharing.profile).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  await renderProfile(user.id, { user, onSaved: () => {} });
+  const edit = container.querySelector<HTMLButtonElement>('.profile-edit-button')!;
+  await act(async () => edit.click());
+  const name = container.querySelector<HTMLInputElement>('.profile-form input')!;
+  await act(async () => answer({ ...profile, id: user.id, is_you: true }));
+  expect(container.querySelector('.consistency-stats')).not.toBeNull();
+  expect(container.querySelector('.profile-form input')).toBe(name);
 });

@@ -136,6 +136,7 @@ const messageScrolledTo = () =>
   );
 
 beforeEach(async () => {
+  Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   onSaveSession.mockClear();
   // Editing scrolls to the form in a frame that can run after its test; jsdom cannot scroll.
@@ -690,6 +691,8 @@ describe('a cardio exercise’s page', () => {
     await show({ view: 'machine', machine: cycling, dataRevision: 'edit' });
     await click(named('Edit'));
     expect(container.querySelector('.cardio-form h2')!.textContent).toBe('Edit cardio session');
+    // The form is scrolled to in the next frame.
+    await vi.waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce());
     await click(named('Save changes'));
     expect(update).toHaveBeenCalledOnce();
     expect(toastText()).toBe('Cardio saved');

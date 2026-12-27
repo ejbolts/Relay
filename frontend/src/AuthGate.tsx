@@ -8,7 +8,6 @@ import { lazyComponent } from './lazyComponent';
 import { loadScreenStyles } from './screenStyles';
 import { subscribeAuthExpired } from './authEvents';
 import { reportSavedDataUsed } from './connectionStatus';
-import { PasswordChangeRequired } from './PasswordChangeRequired';
 import { phonePushPermissionPromptSettled } from './push';
 import {
   adoptSignedInUser,
@@ -74,6 +73,20 @@ const AuthScreen = lazyComponent(() => import('./AuthScreen').then((module) => m
     />
   ),
 });
+
+// Few accounts ever see it, and it brings the rules for a new password.
+const PasswordChangeRequired = lazyComponent(
+  () => import('./PasswordChangeRequired').then((module) => module.PasswordChangeRequired),
+  {
+    placeholder: () => <AuthLoading />,
+    failed: () => (
+      <AuthUnreachable
+        message="Relay could not finish loading. Check your connection and try again."
+        onRetry={() => window.location.reload()}
+      />
+    ),
+  },
+);
 
 export interface AuthGateViewProps {
   state: AuthState;
@@ -317,7 +330,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         restartApp();
       },
       accountDeleted: async () => {
-        await clearAfterAccountDeletion();
+        if (state.status === 'authenticated') await clearAfterAccountDeletion(state.user.id);
         rememberAccountDeleted();
         restartApp();
       },
