@@ -420,11 +420,33 @@ describe('cardio this week, in Sessions', () => {
     await click(named('Cardio trend'));
     expect(onTrend).toHaveBeenCalledOnce();
   });
-  it('waits for zones before counting goal minutes', async () => {
+  it('shows the Zone 2 minutes the weekly review counts before zones are set', async () => {
     await show({ view: 'week', dataRevision: 'no-zones' });
     const goal = container.querySelector('.cardio-week-strip-goal')!;
-    expect(goal.textContent).toContain('– / 150 min');
+    expect(goal.textContent).toContain('60 / 150 min');
     expect(goal.querySelector('[role="meter"]')).toBeNull();
+  });
+  it('says zone minutes are not known, not none, and offers the zones that decide them', async () => {
+    vi.mocked(api.cardioOverview).mockResolvedValue({
+      ...overview,
+      cardio_preferences: { heart_rate_zones: [], goals: [{ zone: 2, minutes: 150 }] },
+      goal_weeks: [
+        {
+          zone: 2,
+          goal_minutes: 150,
+          completed_minutes: 0,
+          remaining_minutes: 150,
+          complete: false,
+        },
+      ],
+    });
+    await show({ view: 'week', dataRevision: 'unknown-minutes' });
+    const goal = container.querySelector('.cardio-week-strip-goal')!;
+    expect(goal.querySelector('b')!.textContent).toBe('– / 150 min');
+    await click(named('Set zones'));
+    expect(document.querySelector('dialog')).not.toBeNull();
+    await show({ view: 'trend', dataRevision: 'unknown-minutes-trend' });
+    expect(container.querySelector('.cardio-goal-list')!.textContent).toContain('– / 150 min');
   });
   it('keeps its place for an account with cardio while the figures load, or could not be', async () => {
     let fail!: (reason: Error) => void;
@@ -584,14 +606,14 @@ describe('cardio trend', () => {
     expect(document.querySelector('dialog')).toBeNull();
   });
 
-  it('asks for heart-rate zones before counting goal minutes', async () => {
+  it('offers heart-rate zones beside the goal minutes until they are set', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({
       ...overview,
       cardio_preferences: { heart_rate_zones: [], goals: [{ zone: 2, minutes: 150 }] },
     });
     await show({ view: 'trend', dataRevision: 'no-zones-trend' });
     expect(named('Set zones').getAttribute('aria-label')).toBe('Set heart-rate zones');
-    expect(container.querySelector('.cardio-goal-list')!.textContent).toContain('– / 150 min');
+    expect(container.querySelector('.cardio-goal-list')!.textContent).toContain('60 / 150 min');
   });
 
   it('shows an empty chart without inventing unlogged metrics', async () => {

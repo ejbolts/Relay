@@ -222,6 +222,7 @@ from .training_metrics import (
     is_pr_eligible,
     is_warmup,
     is_working_set,
+    logged_only_cardio,
     muscle_credits,
     muscle_volume,
     personal_record_events,
@@ -3043,6 +3044,7 @@ def block_stats(
         start_date=block.start_date,
         deload=block.deload,
         workout_count=len(owned),
+        strength_workout_count=sum(not logged_only_cardio(workout) for workout in owned),
         set_count=set_count,
         volume_kg=round(volume, 1),
         # A set can earn a weight and a relative-strength record at once; it counts once.
@@ -4359,6 +4361,7 @@ def build_heatmap(
                     exercises=[
                         CalendarExerciseRead(
                             exercise_name=movement.exercise.name,
+                            kind=movement.exercise.kind,
                             set_count=len(sets),
                             bodyweight_kg=bodyweight_on(item.workout_date)
                             or next(
@@ -4590,6 +4593,7 @@ def dashboard(
         cardio_goals=cardio_weeks[0].goals,
         cardio_weeks=cardio_weeks,
         workouts_this_week=len(this_week),
+        strength_workouts_this_week=sum(not logged_only_cardio(workout) for workout in this_week),
         sets_this_week=sum(len(completed_working_sets(workout)) for workout in this_week),
         volume_this_week_kg=round(volume_this_week, 1),
         current_streak=streak,
@@ -4599,6 +4603,9 @@ def dashboard(
             preferences.week_start,
         ),
         total_cardio_sessions=len(cardio_sessions),
+        cardio_dates_without_workout=sorted(
+            session.session_date for session in cardio_sessions if not session.source_workout_id
+        ),
         cardio_minutes_this_week=cardio_minutes_this_week,
         cardio_energy_periods=cardio_energy_periods(cardio_sessions, today, preferences.week_start),
         heatmap=heatmap,

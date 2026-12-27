@@ -168,6 +168,7 @@ import { finishedWorkoutKey, readFinishedWorkouts } from './finishedWorkoutQueue
 import { useDeferredDelete } from './useDeferredDelete';
 import { usePendingCommentSender } from './pendingComments';
 import {
+  dashboardWithoutWorkout,
   queuedWorkoutIds,
   WORKOUT_SYNCING_MESSAGE,
   workoutBlockedWhileSyncing,
@@ -808,7 +809,8 @@ function AppContent() {
   );
   // A deleted workout disappears at once and is removed once its Undo has passed.
   const workoutDeletion = useDeferredDelete(commitWorkoutDelete);
-  const deletingWorkoutId = workoutDeletion.pending?.id ?? null;
+  const deletingWorkout = workoutDeletion.pending;
+  const deletingWorkoutId = deletingWorkout?.id ?? null;
   const shownWorkouts = useMemo(
     () =>
       workoutsWithPreviews(workouts, finishedPreviews).filter(
@@ -822,7 +824,7 @@ function AppContent() {
         isNew && workout.movements.some((movement) => movement.exercise.kind === 'cardio'),
     ),
   );
-  const shownDashboard = useMemo(() => {
+  const savedDashboard = useMemo(() => {
     if (!dashboard) return dashboard;
     return dashboardWithPreviews(
       dashboard,
@@ -842,6 +844,14 @@ function AppContent() {
         finishedQueue.refusals,
       ),
     [awaitingDashboard, finishedQueue.items, finishedQueue.refusals],
+  );
+  // Like the lists, without the workout that can still be brought back with Undo.
+  const shownDashboard = useMemo(
+    () =>
+      savedDashboard && deletingWorkout
+        ? dashboardWithoutWorkout(savedDashboard, deletingWorkout)
+        : savedDashboard,
+    [deletingWorkout, savedDashboard],
   );
   const muscleSets = useLiveMuscleSets(dashboard, exercises, workouts, finishedMuscleSources);
   const reviewMuscleWeeks = useMemo(() => {
@@ -3625,6 +3635,8 @@ function AppContent() {
                 rootRequest={tabRootRequest}
                 initialMovementId={historyMovementId}
                 weekStartDay={weekStartDayFrom(dashboard?.weekly_sets?.week_start)}
+                cardioTotal={shownDashboard?.total_cardio_sessions ?? null}
+                cardioDates={shownDashboard?.cardio_dates_without_workout}
                 heatmap={shownDashboard?.heatmap ?? []}
                 trainingSplit={shownDashboard?.training_split ?? null}
                 historySummary={shownDashboard?.history ?? null}

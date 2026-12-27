@@ -48,7 +48,7 @@ import {
 } from './cardioHistory';
 import { CardioMetricsEditor } from './CardioMetricsEditor';
 import { CardioZoneSettings } from './CardioZoneSettings';
-import { DEFAULT_CARDIO_PREFERENCES } from './cardioZones';
+import { DEFAULT_CARDIO_PREFERENCES, zoneMinutes } from './cardioZones';
 import { PaginationControls } from './PaginationControls';
 import { Icon } from './Icon';
 import { WorkoutShareCard } from './lazyScreens';
@@ -431,11 +431,31 @@ export function CardioScreen({
       setError(reason instanceof Error ? reason.message : 'Could not delete cardio.');
     }
   }
+  const zoneSettings = zoneSettingsOpen && (
+    <CardioZoneSettings
+      preferences={overview?.cardio_preferences ?? DEFAULT_CARDIO_PREFERENCES}
+      onClose={() => setZoneSettingsOpen(false)}
+      onSaved={async () => {
+        await onDataChange();
+        await load();
+      }}
+    />
+  );
+
   if (view === 'week') {
     const strip = overview && cardioWeekStrip(overview, today);
     if (!strip && (overview || !hasCardio)) return null;
     return (
-      <CardioWeekStripCard strip={strip} failed={error !== null} onLog={onLog} onTrend={onTrend} />
+      <>
+        <CardioWeekStripCard
+          strip={strip}
+          failed={error !== null}
+          onLog={onLog}
+          onTrend={onTrend}
+          onSetZones={() => setZoneSettingsOpen(true)}
+        />
+        {zoneSettings}
+      </>
     );
   }
   if (!overview) return <LoadingState />;
@@ -447,16 +467,6 @@ export function CardioScreen({
       workout={cardioWorkoutForSharing(cardioSharing)}
       records={0}
       onClose={() => setCardioSharing(null)}
-    />
-  );
-  const zoneSettings = zoneSettingsOpen && (
-    <CardioZoneSettings
-      preferences={overview.cardio_preferences ?? DEFAULT_CARDIO_PREFERENCES}
-      onClose={() => setZoneSettingsOpen(false)}
-      onSaved={async () => {
-        await onDataChange();
-        await load();
-      }}
     />
   );
   const metricsEditor = metricSession && (
@@ -666,9 +676,11 @@ export function CardioScreen({
                       </small>
                     </span>
                   ) : (
-                    // Sessions get a zone from heart-rate ranges, so progress waits for them.
+                    // Without heart-rate ranges only zones picked by hand count.
                     <span>
-                      <b>– / {goal.goal_minutes} min</b>
+                      <b>
+                        {zoneMinutes({ ...goal, zones_set: zonesSet })} / {goal.goal_minutes} min
+                      </b>
                     </span>
                   )}
                 </li>

@@ -2544,7 +2544,10 @@ describe('finishing workouts in the background', () => {
     await act(async () => finish.click());
     expect(
       document.querySelector('.workout-finish-dialog .workout-finish-summary')?.textContent,
-    ).toBe('2 of 3 sets ticked');
+    ).toBe('2 of 3 working sets ticked');
+    expect(document.querySelector('.workout-finish-dialog')?.textContent).toContain(
+      "Unticked sets won't count.",
+    );
     await closeFinishConfirmation();
     expect(api.createWorkout).not.toHaveBeenCalled();
   });

@@ -543,6 +543,8 @@ class BlockStatsRead(BaseModel):
     start_date: date
     deload: bool = False
     workout_count: int
+    # Without cardio-only workouts, as every count shown as "Workouts".
+    strength_workout_count: int | None = None
     set_count: int
     volume_kg: float
     # Weight and volume PRs dated inside the block, as listed when browsing it.
@@ -625,6 +627,8 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
 
 class CalendarExerciseRead(BaseModel):
     exercise_name: str
+    # Cardio entries are in set_count too, for older apps; newer ones name cardio instead.
+    kind: ExerciseKind | None = None
     set_count: int
     bodyweight_kg: float | None
 
@@ -1207,12 +1211,17 @@ class WeekStreakRead(BaseModel):
 class DashboardRead(BaseModel):
     cardio_goals: list[CardioGoalWeek]
     workouts_this_week: int
+    # Without cardio-only workouts, whose sessions are counted as cardio.
+    strength_workouts_this_week: int | None = None
     sets_this_week: int
     volume_this_week_kg: float
     # Days in a row, for apps from before ``week_streak``.
     current_streak: int
     week_streak: WeekStreakRead | None = None
     total_cardio_sessions: int
+    # Days of sessions older apps saved without a workout. Apps count a week's cardio from its
+    # workouts and add these.
+    cardio_dates_without_workout: list[date] = []
     cardio_minutes_this_week: int
     cardio_energy_periods: list[CardioEnergyPeriodRead]
     heatmap: list[HeatmapDay]

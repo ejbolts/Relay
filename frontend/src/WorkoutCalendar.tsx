@@ -25,6 +25,7 @@ import {
   weekStartFor,
 } from './trainingSummary';
 import { dayRing, workoutTypeColor } from './dayColors';
+import { calendarDayLabel, calendarDaySets, loggedSetsLabel } from './workoutSetCounts';
 import { usePanelShown } from './panelShown';
 const prettyDateFormat = new Intl.DateTimeFormat(undefined, {
   month: 'short',
@@ -481,7 +482,7 @@ const CalendarMonth = memo(function CalendarMonth({
                           : inProgress
                             ? `Resume workout in progress for ${prettyDate(key)}`
                             : entry
-                              ? `View ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'} for ${prettyDate(key)}`
+                              ? `View ${calendarDayLabel(entry)} for ${prettyDate(key)}`
                               : `${readOnly ? 'No workouts' : key > todayKey ? 'Plan' : 'Create workout'} for ${prettyDate(key)}${scheduledNote ? `, ${scheduledNote}` : ''}`
                       }
                       title={
@@ -490,7 +491,7 @@ const CalendarMonth = memo(function CalendarMonth({
                           : inProgress
                             ? `${prettyDate(key)}: workout in progress`
                             : entry
-                              ? `${prettyDate(key)}: ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'}, ${entry.set_count} ${entry.set_count === 1 ? 'set' : 'sets'}`
+                              ? `${prettyDate(key)}: ${calendarDayLabel(entry)}${calendarDaySets(entry) ? `, ${loggedSetsLabel(calendarDaySets(entry))}` : ''}`
                               : scheduledNote
                                 ? `${prettyDate(key)}: ${scheduledNote}`
                                 : prettyDate(key)
@@ -629,7 +630,7 @@ export function WeekStrip({
               inProgress
                 ? `Resume workout in progress for ${prettyDate(key)}`
                 : entry
-                  ? `View ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'} for ${prettyDate(key)}`
+                  ? `View ${calendarDayLabel(entry)} for ${prettyDate(key)}`
                   : `${key > todayKey ? 'Plan' : 'Create workout'} for ${prettyDate(key)}${scheduledNote ? `, ${scheduledNote}` : ''}`
             }
           >

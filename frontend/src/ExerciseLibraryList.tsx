@@ -129,6 +129,8 @@ export function ExerciseLibraryList({
       ? 'current'
       : blocks.block.id
     : 'all';
+  // Summaries cover the chosen block only, so an exercise without one may be trained outside it.
+  const untrainedLabel = blocks.block ? 'Not\u00a0in\u00a0this\u00a0block' : 'Not trained';
   const { summaries, loading, error, retry } = library;
   const input = useRef<HTMLInputElement>(null);
   const optionsButton = useRef<HTMLButtonElement>(null);
@@ -210,7 +212,7 @@ export function ExerciseLibraryList({
               {groupAndEquipment(
                 cardio ? 'Cardio' : exercise.muscle_group,
                 exercise.equipment,
-                summary || loading || error ? null : 'Not trained',
+                summary || loading || error ? null : untrainedLabel,
               )}
               {summary && <span>{formatLastDoneDay(summary.last_date, localDate())}</span>}
             </small>
@@ -247,7 +249,7 @@ export function ExerciseLibraryList({
           </li>
         );
       }),
-    [pageItems, byId, loading, error, weightUnit],
+    [pageItems, byId, loading, error, untrainedLabel, weightUnit],
   );
   return (
     <section className="exercise-list-library" aria-label="Exercise library">
@@ -283,12 +285,13 @@ export function ExerciseLibraryList({
           ref={optionsButton}
           type="button"
           className="exercise-list-options"
+          // A chosen block is announced by its chip below, so the dot adds no words for it.
           aria-label={
             equipment ? 'Exercise list options, equipment filtered' : 'Exercise list options'
           }
           aria-haspopup="dialog"
           aria-expanded={optionsOpen}
-          data-active={equipment ? '' : undefined}
+          data-active={equipment || blocks.block ? '' : undefined}
           onClick={() => setOptionsOpen(true)}
         >
           <Icon name="filter" />
@@ -333,6 +336,23 @@ export function ExerciseLibraryList({
           </button>
         )}
         <div className="exercise-muscle-filters" role="group" aria-label="Muscle group">
+          {blocks.block && (
+            <button
+              type="button"
+              aria-label={`Showing ${blocks.block.name} only. Show all time.`}
+              aria-pressed="true"
+              disabled={blocks.loading}
+              onClick={(event) => {
+                // The chip goes away, so its place in the row passes to the next one.
+                (event.currentTarget.nextElementSibling as HTMLElement | null)?.focus({
+                  preventScroll: true,
+                });
+                blocks.select('all');
+              }}
+            >
+              {blockScope === 'current' ? 'This block' : 'Past block'}
+            </button>
+          )}
           {['All', ...muscles].map((name) => (
             <button
               type="button"

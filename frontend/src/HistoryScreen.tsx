@@ -49,6 +49,7 @@ import { PageHeader } from './TodayScreen';
 import {
   dayMonth,
   groupWorkoutsByWeek,
+  loggedTotals,
   mostTrainedExerciseId,
   recordCountsByWorkout,
   sessionTemplateFromWorkout,
@@ -135,6 +136,8 @@ export function HistoryScreen({
   heatmap,
   trainingSplit,
   historySummary,
+  cardioTotal,
+  cardioDates,
   olderHistory,
   activeWorkout,
   activeWorkoutDate,
@@ -188,6 +191,10 @@ export function HistoryScreen({
   heatmap: DashboardData['heatmap'];
   trainingSplit: TrainingSplit | null;
   historySummary: WorkoutHistorySummary | null;
+  /** Every cardio session logged, as Home counts them. */
+  cardioTotal: number | null;
+  /** Days of cardio saved without a workout, which count in their week. */
+  cardioDates?: string[];
   olderHistory: OlderHistoryProps;
   activeWorkout: boolean;
   activeWorkoutDate: string | null;
@@ -324,8 +331,9 @@ export function HistoryScreen({
             !hiddenTypes.has(effectiveWorkoutType(workout, types).id),
         ),
         weekStartDay,
+        hiddenTypes.has('cardio') ? [] : cardioDates,
       ),
-    [hiddenTypes, pageWindow.end, pageWindow.start, types, weekStartDay, workouts],
+    [cardioDates, hiddenTypes, pageWindow.end, pageWindow.start, types, weekStartDay, workouts],
   );
   const recordCounts = useMemo(() => recordCountsByWorkout(personalRecords), [personalRecords]);
   const search = useSessionSearch(
@@ -361,7 +369,6 @@ export function HistoryScreen({
   // The dashboard has the calendar's days and the total; the sessions are the workouts.
   const dashboardMissing = missingRead(reads, 'dashboard');
   const workoutsMissing = missingRead(reads, 'workouts');
-  const totalWorkouts = Math.max(historySummary?.total_workouts ?? 0, workouts.length);
 
   // Jumping to an older page reads earlier months, one chunk per loaded start, until that page's
   // weeks are loaded.
@@ -588,7 +595,7 @@ export function HistoryScreen({
             eyebrow={
               dashboardMissing
                 ? 'Your workouts'
-                : `${totalWorkouts} ${totalWorkouts === 1 ? 'workout' : 'workouts'} logged`
+                : loggedTotals(historySummary, cardioTotal, workouts)
             }
             title="Training"
             onOpenSettings={onOpenSettings}
