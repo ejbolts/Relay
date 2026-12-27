@@ -183,7 +183,7 @@ describe('submitAuthForm', () => {
     });
   });
 
-  it('flags the username when taken and asks for an invite code when it is rejected', async () => {
+  it('flags the field that registering refused', async () => {
     const taken = endpoints({
       register: vi.fn().mockRejectedValue(new ApiError('x', 'username_taken', 409)),
     });
@@ -204,7 +204,7 @@ describe('submitAuthForm', () => {
     });
     expect(await submitAuthForm('create-account', values, open, rejected)).toMatchObject({
       ok: false,
-      needsInviteCode: true,
+      code: 'invalid_invite_code',
       fieldErrors: { inviteCode: expect.any(String) },
     });
   });

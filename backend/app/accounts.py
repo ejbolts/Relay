@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import itertools
 import re
 import shutil
 import threading
@@ -150,6 +151,11 @@ from .youtube_connections import YouTubeConnectionError, decrypt_credentials, re
 DbDependency = Annotated[Session, Depends(get_db)]
 Throttle = Annotated[LoginThrottle, Depends(get_login_throttle)]
 USERNAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{2,31}")
+MAX_USERNAME_LENGTH = 32
+# Sign-up checks one address may make within the sign-in throttle's window. Each reveals whether
+# a name is in use, so there are enough for a few people signing up behind one address, typing
+# with pauses, and too few to collect usernames.
+MAX_SIGNUP_CHECKS_PER_ADDRESS = 60
 REGISTRATION_LOCK = threading.Lock()
 
 # Every table that carries its own user_id. Rows with a NULL user_id predate accounts and are
@@ -199,6 +205,30 @@ def display_name_taken():
     return api_error(409, "display_name_taken", "Another account already uses that name.")
 
 
+def free_username(db: Session, wanted: str) -> str:
+    """``wanted``, or its first free variation: sam.sample2, sam.sample3 and so on.
+
+    A name that already ends in a number gets a dot first, as in sam90.2.
+    """
+    separator = "." if wanted[-1].isdigit() else ""
+
+    def variation(number: int) -> str:
+        if number == 1:
+            return wanted
+        ending = f"{separator}{number}"
+        return wanted[: MAX_USERNAME_LENGTH - len(ending)] + ending
+
+    for first in itertools.count(1, 50):
+        options = [variation(number) for number in range(first, first + 50)]
+        taken = {
+            name.lower()
+            for name in db.scalars(select(User.username).where(User.username.in_(options)))
+        }
+        for option in options:
+            if option not in taken:
+                return option
+
+
 def normalize_username(value: str) -> str:
     username = value.strip()
     if not USERNAME_PATTERN.fullmatch(username):
@@ -228,6 +258,32 @@ class RegisterRequest(BaseModel):
     @classmethod
     def clean_display_name(cls, value: object) -> object:
         return _clean_display_name(value)
+
+
+class SignupCheckRequest(BaseModel):
+    """What a sign-up form wants checked before it goes on. Leave out what is not known yet."""
+
+    invite_code: str | None = Field(default=None, max_length=200)
+    display_name: str | None = Field(default=None, min_length=1, max_length=80)
+    username: str | None = None
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, value: str | None) -> str | None:
+        return None if value is None else normalize_username(value)
+
+    @field_validator("display_name", mode="before")
+    @classmethod
+    def clean_display_name(cls, value: object) -> object:
+        return _clean_display_name(value)
+
+
+class SignupCheckRead(BaseModel):
+    # None for a name that was not asked about.
+    display_name_available: bool | None = None
+    username_available: bool | None = None
+    # The username asked about when it is free, or else a free one like it.
+    username_suggestion: str | None = None
 
 
 class LoginRequest(BaseModel):
@@ -545,14 +601,17 @@ def friend_invite(user: CurrentUser, db: DbDependency, settings: AppSettings) ->
     )
 
 
-@auth_router.post("/register", response_model=UserRead, status_code=201)
-def register(
-    payload: RegisterRequest,
+def require_registration_access(
+    invite_code: str | None,
     request: Request,
-    db: DbDependency,
-    settings: AppSettings,
-    throttle: Throttle,
-) -> UserRead:
+    db: Session,
+    settings: Settings,
+    throttle: LoginThrottle,
+) -> None:
+    """Refuse unless sign-up is open and the invite code, when the server has one, is right.
+
+    Wrong codes count towards one allowance per address wherever they are tried.
+    """
     has_users = db.scalar(select(func.count(User.id))) > 0
     if not has_users and not browser_bootstrap_allowed(settings):
         raise api_error(
@@ -563,15 +622,52 @@ def register(
         )
     if has_users and not load_runtime_settings(db, settings).allow_registration:
         raise api_error(403, "registration_closed", "Registration is closed.")
-    invite_code = settings.registration_invite_code
-    if invite_code is not None:
+    expected = settings.registration_invite_code
+    if expected is not None:
         ip_key = f"ip:{client_ip(request)}"
         if throttle.is_blocked(ip_key):
             raise too_many_attempts()
-        supplied = (payload.invite_code or "").encode("utf-8")
-        if not hmac.compare_digest(supplied, invite_code.encode("utf-8")):
+        supplied = (invite_code or "").encode("utf-8")
+        if not hmac.compare_digest(supplied, expected.encode("utf-8")):
             throttle.record_failure(ip_key)
             raise api_error(403, "invalid_invite_code", "That invite code is not valid.")
+
+
+@auth_router.post("/signup-check", response_model=SignupCheckRead)
+def signup_check(
+    payload: SignupCheckRequest,
+    request: Request,
+    db: DbDependency,
+    settings: AppSettings,
+    throttle: Throttle,
+) -> SignupCheckRead:
+    """Tell a sign-up form about its invite code and names before the account is created.
+
+    Nothing is reserved and the invite code is not used up: ``register`` still decides. Whether
+    a name is in use is only answered to someone with a valid invite code, and only so often.
+    """
+    require_registration_access(payload.invite_code, request, db, settings, throttle)
+    if not throttle.allow(f"signup-check:ip:{client_ip(request)}", MAX_SIGNUP_CHECKS_PER_ADDRESS):
+        # Unlike too_many_attempts, the invite code was right and registering still works.
+        raise api_error(429, "too_many_checks", "Too many checks. Try again later.")
+    answer = SignupCheckRead()
+    if payload.display_name is not None:
+        answer.display_name_available = not display_name_in_use(db, payload.display_name)
+    if payload.username is not None:
+        answer.username_suggestion = free_username(db, payload.username)
+        answer.username_available = answer.username_suggestion == payload.username
+    return answer
+
+
+@auth_router.post("/register", response_model=UserRead, status_code=201)
+def register(
+    payload: RegisterRequest,
+    request: Request,
+    db: DbDependency,
+    settings: AppSettings,
+    throttle: Throttle,
+) -> UserRead:
+    require_registration_access(payload.invite_code, request, db, settings, throttle)
     try:
         user = create_user(
             db,

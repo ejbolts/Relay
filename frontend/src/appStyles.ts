@@ -108,6 +108,7 @@ import './popupDialog.css';
 import './lightMode.css';
 import './workoutSetColours.css';
 import './auth.css';
+import './signup.css';
 import './releaseAnnouncement.css';
 import './homeScreenGuide.css';
 import './appGuide.css';
