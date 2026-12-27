@@ -1060,9 +1060,18 @@ describe('filtering History by machine', () => {
     expect(
       container.querySelector('.history-screen .overlay-header-copy strong')?.textContent,
     ).toBe('Leg Press');
+    // The line under it breaks between two facts only, never inside one.
+    expect(
+      container.querySelector('.history-screen .overlay-header-copy > span')?.textContent,
+    ).toBe('Quads\u00a0· Machine\u00a0· 0\u00a0sessions');
     expect(container.querySelector('[aria-label="Training sections"]')).toBeNull();
     expect(container.querySelector('.training-back')).toBeNull();
+    // The arrow is the browser's Back, which arrives a moment later.
+    const wentBack = new Promise((resolve) =>
+      window.addEventListener('popstate', resolve, { once: true }),
+    );
     await click(container.querySelector<HTMLButtonElement>('[aria-label="Back to exercises"]')!);
+    await act(async () => void (await wentBack));
     expect(container.querySelector('[aria-label="Training sections"]')).not.toBeNull();
     expect(
       container.querySelector<HTMLInputElement>('[aria-label="Search exercises"]')?.value,
@@ -1231,6 +1240,21 @@ describe('filtering History by machine', () => {
     for (let step = 0; step < 3; step += 1)
       await click(button('Previous workout history page', pages()));
     expect(historyCardTitles()).toEqual(['Legs 2025-10-12']);
+
+    // A refresh reads the older months again, in the pieces they came in, for an edit made there.
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'edited elsewhere' });
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(api.listWorkouts).toHaveBeenLastCalledWith(
+      '2025-07-01',
+      'edited elsewhere',
+      '2026-07-01',
+      expect.any(Function),
+    );
+    // Only the newest read goes on asking for older months.
+    const wanted = vi.mocked(api.listWorkouts).mock.calls.map((call) => call[3]?.());
+    expect(wanted.pop()).toBe(true);
+    expect(wanted.some(Boolean)).toBe(false);
   });
 
   it('filters from a pinned photo in a workout and explains an unused machine', async () => {

@@ -24,14 +24,8 @@ import {
   type CardioMetricKey,
 } from './cardioForm';
 import { cardioSessionUpdateFromScan } from './cardioScreenshot';
-import {
-  CARDIO_NOTES_MAX,
-  cardioFormMetricErrors,
-  cardioFormProblem,
-  cardioSessionsOf,
-  isDeviceCardio,
-  withWaitingCardio,
-} from './cardioWorkout';
+import { CARDIO_NOTES_MAX, cardioFormMetricErrors, cardioFormProblem } from './cardioFormCheck';
+import { cardioSessionsOf, isDeviceCardio, withWaitingCardio } from './cardioWorkout';
 import type { FinishedWorkout } from './finishedWorkoutQueue';
 import { pendingWorkoutPreview } from './pendingWorkoutPreview';
 import { InlineConfirmButton } from './InlineConfirmButton';
@@ -393,6 +387,21 @@ export function CardioScreen({
     setScanStatus(null);
     onClose?.();
   }
+  /**
+   * Shows a change the server confirmed at once. The goals follow with the server's answer. A read
+   * already under way was asked for before the change, so its answer is not shown any more.
+   */
+  function showSessions(change: (sessions: CardioSession[]) => CardioSession[]) {
+    ++loadRequestRef.current;
+    setOverview((current) => current && { ...current, sessions: change(current.sessions) });
+  }
+  const showSession = (saved: CardioSession) =>
+    showSessions((sessions) => sessions.map((item) => (item.id === saved.id ? saved : item)));
+  /** The figures that follow from a change. It is on screen already, so no form waits for them. */
+  const readAgain = () =>
+    onDataChange()
+      .catch(() => undefined)
+      .then(() => load(true));
   async function save() {
     if (saving) return;
     setError(null);
@@ -402,15 +411,15 @@ export function CardioScreen({
     }
     try {
       setSaving(true);
-      await api.updateCardio(editingId, cardioSessionPayload(draft));
+      const saved = await api.updateCardio(editingId, cardioSessionPayload(draft));
       toast.show('Cardio saved');
       setDraft(empty);
       setScanStatus(null);
       setEditingId(null);
       if (formOpen) onClose?.();
       invalidateRevisionCache('cardio-overview');
-      await onDataChange();
-      await load(true);
+      showSession(saved);
+      void readAgain();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save cardio.');
     } finally {
@@ -425,8 +434,12 @@ export function CardioScreen({
         onWorkoutDeleted?.(deletion.id);
       } else await api.deleteCardio(deletion.id);
       invalidateRevisionCache('cardio-overview');
-      await onDataChange();
-      await load(true);
+      const removed = (session: CardioSession) =>
+        deletion.kind === 'workout'
+          ? session.source_workout_id === deletion.id
+          : session.id === deletion.id;
+      showSessions((sessions) => sessions.filter((session) => !removed(session)));
+      void readAgain();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not delete cardio.');
     }
@@ -475,9 +488,8 @@ export function CardioScreen({
       session={metricSession}
       onClose={() => setMetricSession(null)}
       onSave={async (metrics) => {
-        await api.updateCardioMetrics(metricSession.id, metrics);
-        await onDataChange();
-        await load();
+        showSession(await api.updateCardioMetrics(metricSession.id, metrics));
+        void readAgain();
       }}
     />
   );

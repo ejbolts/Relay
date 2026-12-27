@@ -137,8 +137,11 @@ it.each([
 
 it('opens the Appearance section, not the settings list', async () => {
   await open({ target: 'appearance' });
+  expect(container.querySelector('.overlay-screen-header')?.textContent).toContain('Appearance');
   // Inside a section, Back is labelled as the way out to the full list.
-  expect(container.querySelector('.overlay-screen-header')?.textContent).toContain('All settings');
+  expect(container.querySelector('.overlay-header-back')?.getAttribute('aria-label')).toBe(
+    'All settings',
+  );
 });
 
 it('opens the weight goal form on Maintain', async () => {

@@ -1,4 +1,3 @@
-import { cardioMetricDraft, cardioMetricErrors, CARDIO_DURATION } from './cardioForm';
 import { withCardioGoalMinutes, zoneForHeartRate } from './cardioZones';
 import { addFinishedWorkout, type FinishedWorkout } from './finishedWorkoutQueue';
 import { isPendingWorkoutId } from './pendingWorkoutPreview';
@@ -20,29 +19,6 @@ import { isActiveWorkoutDraft, type DraftStorage } from './workoutDraft';
 // through the finished-workout queue, so it waits on the device, is sent when Relay can be reached
 // and is recognised when it arrives twice, exactly as a workout is. Plain functions with no React
 // or browser APIs.
-
-export const CARDIO_NOTES_MAX = 2000;
-
-/** Why the form can't be saved yet, or null. The server's limits, checked before it is queued. */
-export function cardioFormProblem(session: CardioSessionInput): string | null {
-  if (!session.exercise_id) return 'Choose a cardio exercise.';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(session.session_date)) return 'Choose a date.';
-  const { min, max } = CARDIO_DURATION;
-  if (
-    !Number.isInteger(session.duration_minutes) ||
-    session.duration_minutes < min ||
-    session.duration_minutes > max
-  )
-    return `Enter whole minutes from ${min} to ${max.toLocaleString()}.`;
-  if ((session.notes?.length ?? 0) > CARDIO_NOTES_MAX)
-    return `Notes can be up to ${CARDIO_NOTES_MAX.toLocaleString()} characters.`;
-  return null;
-}
-
-/** The metrics that are out of range, by field, for the activity's own fields. */
-export function cardioFormMetricErrors(session: CardioSessionInput) {
-  return cardioMetricErrors(cardioMetricDraft(session), session.activity_type);
-}
 
 /** Watts, METs and climb, which no set has a place for. */
 function cardioMetrics(session: CardioSessionInput): WorkoutCardioMetrics {
@@ -186,9 +162,13 @@ const DEVICE_SESSION = ':cardio:';
 /**
  * A saved workout with the watts, METs and climb that were sent with it. The server keeps them with
  * its cardio session, not with the workout, so they stay here until the sessions are read again.
+ *
+ * Its exercises are in the order they were sent in, but only in the version this save made. When
+ * its first answer was lost, the answer to the repeat can hold what another device changed since.
  */
 export function withSentCardioMetrics(saved: TrackedWorkout, sent: WorkoutInput): TrackedWorkout {
   if (
+    (saved.revision ?? 1) !== (sent.base_revision ?? 0) + 1 ||
     saved.movements.length !== sent.movements.length ||
     !sent.movements.some((movement) => movement.cardio_metrics)
   )
@@ -202,22 +182,32 @@ export function withSentCardioMetrics(saved: TrackedWorkout, sent: WorkoutInput)
   };
 }
 
-/** The server's `list` with the watts, METs and climb the same saves have on screen. */
+/**
+ * The server's `list` with the watts, METs and climb the same saves have on screen, and nothing
+ * else of them: merging or renaming an exercise changes a workout but not its revision. The
+ * figures stay with the entry that has the same id, whichever exercise it is now.
+ */
 export function keepSentCardioMetrics(
   list: TrackedWorkout[],
   onScreen: readonly TrackedWorkout[],
 ): TrackedWorkout[] {
-  const sent = new Map(
+  const shown = new Map(
     onScreen
       .filter((workout) => workout.movements.some((movement) => movement.cardio_metrics))
       .map((workout) => [workout.id, workout]),
   );
-  if (!sent.size) return list;
+  if (!shown.size) return list;
   return list.map((workout) => {
-    const shown = sent.get(workout.id);
-    return shown && shown.revision === workout.revision
-      ? { ...workout, movements: shown.movements }
-      : workout;
+    const copy = shown.get(workout.id);
+    if (!copy || copy.revision !== workout.revision) return workout;
+    const sent = new Map(copy.movements.map((movement) => [movement.id, movement.cardio_metrics]));
+    return {
+      ...workout,
+      movements: workout.movements.map((movement) => {
+        const metrics = sent.get(movement.id);
+        return metrics ? { ...movement, cardio_metrics: metrics } : movement;
+      }),
+    };
   });
 }
 

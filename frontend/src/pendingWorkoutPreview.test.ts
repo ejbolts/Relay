@@ -210,7 +210,9 @@ describe('Home figures counted on this device', () => {
           categories: ['pull'],
           workout_count: 1,
           set_count: 3,
-          workouts: [],
+          workouts: [
+            { id: 'morning', name: 'Rows', category: 'pull', duration_minutes: 45, exercises: [] },
+          ],
         },
       ],
     });
@@ -221,6 +223,8 @@ describe('Home figures counted on this device', () => {
       categories: ['full_body'],
       workout_count: 2,
       set_count: 5,
+      // The one done last comes first, as in the server's list of a day.
+      workouts: [{ id: preview.id }, { id: 'morning' }],
     });
   });
 

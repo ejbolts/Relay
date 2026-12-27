@@ -108,6 +108,19 @@ describe('automatic workout saving', () => {
     expect(workoutSetForAutoSave('strength', entered)).toEqual({ ...entered, completed: true });
   });
 
+  it('takes a suggestion that is put back for one again', () => {
+    const suggestion = {
+      ...createWorkoutSet('cardio'),
+      duration_seconds: 2700,
+      fromPrevious: true,
+    };
+    const entered = workoutSetAfterEdit(suggestion, { duration_seconds: 60 });
+    expect(entered.fromPrevious).toBe(false);
+    const back = workoutSetAfterEdit(entered, { duration_seconds: 2700, fromPrevious: true });
+    expect(back).toEqual(suggestion);
+    expect(isWorkoutSetAutoSavable('cardio', back)).toBe(false);
+  });
+
   it('keeps suggestions incomplete when only their notes, rest, RPE or set type changes', () => {
     const suggestion = {
       ...createWorkoutSet('strength'),

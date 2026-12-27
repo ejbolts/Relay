@@ -131,15 +131,16 @@ const show = (props: Partial<ScreenProps> & Pick<ScreenProps, 'view'>) =>
 
 /** The message is above the form and Add at its end, so it has to come into view. */
 const messageScrolledTo = () =>
-  expect(vi.mocked(HTMLElement.prototype.scrollIntoView).mock.contexts).toContain(
+  expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(
     container.querySelector('.inline-error'),
   );
 
 beforeEach(async () => {
+  Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   onSaveSession.mockClear();
   // Editing scrolls to the form in a frame that can run after its test; jsdom cannot scroll.
-  HTMLElement.prototype.scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-24T12:00:00'));
   vi.spyOn(api, 'cardioOverview').mockResolvedValue(structuredClone(overview));
@@ -690,9 +691,59 @@ describe('a cardio exercise’s page', () => {
     await show({ view: 'machine', machine: cycling, dataRevision: 'edit' });
     await click(named('Edit'));
     expect(container.querySelector('.cardio-form h2')!.textContent).toBe('Edit cardio session');
+    // The form is scrolled to in the next frame.
+    await vi.waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce());
     await click(named('Save changes'));
     expect(update).toHaveBeenCalledOnce();
     expect(toastText()).toBe('Cardio saved');
+  });
+  it('shows an edited and a deleted session at once, while the sessions are still being read', async () => {
+    const deleteCardio = vi.spyOn(api, 'deleteCardio').mockResolvedValue(undefined);
+    vi.spyOn(api, 'updateCardio').mockResolvedValue(session({ duration_minutes: 47 }));
+    await show({ view: 'machine', machine: cycling, dataRevision: 'edit-slow' });
+    const rows = () => [...container.querySelectorAll('.cardio-history-row')];
+    const all = rows().length;
+    // From here on the line is slow: nothing that is asked for again is answered.
+    vi.mocked(api.cardioOverview).mockImplementation(() => new Promise(() => undefined));
+    await click(named('Edit'));
+    await click(named('Save changes'));
+    expect(container.querySelector('.cardio-form')).toBeNull();
+    expect(rows()[0].textContent).toContain('47 min');
+    await click(
+      [...rows()[0].querySelectorAll('button')].find((item) => item.textContent === 'Delete')!,
+    );
+    await click(
+      [...rows()[0].querySelectorAll('button')].find(
+        (item) => item.textContent === 'Delete session',
+      )!,
+    );
+    expect(deleteCardio).toHaveBeenCalledOnce();
+    expect(rows()).toHaveLength(all - 1);
+    expect(container.textContent).not.toContain('47 min');
+  });
+  it('keeps an edited session when a read asked for before the save answers after it', async () => {
+    vi.spyOn(api, 'updateCardio').mockResolvedValue(session({ duration_minutes: 47 }));
+    await show({ view: 'machine', machine: cycling, dataRevision: 'edit-held' });
+    const minutes = () => container.querySelector('.cardio-history-row')!.textContent;
+    // A new revision asks again, as when the app has just been opened on a slow line.
+    let answer!: (value: CardioOverview) => void;
+    vi.mocked(api.cardioOverview).mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    // Everything that is read again after the save is slow too.
+    const onDataChange = () => new Promise<void>(() => undefined);
+    await show({
+      view: 'machine',
+      machine: cycling,
+      dataRevision: 'edit-held-2',
+      onDataChange,
+    });
+    const early = answer;
+    await click(named('Edit'));
+    await click(named('Save changes'));
+    expect(minutes()).toContain('47 min');
+    await act(async () => early(overview));
+    expect(minutes()).toContain('47 min');
   });
   it('separates history days while keeping sessions on the same day together', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({

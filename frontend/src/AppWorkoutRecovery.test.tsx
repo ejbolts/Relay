@@ -25,6 +25,7 @@ import {
   readFinishedWorkouts,
   type FinishedWorkout,
 } from './finishedWorkoutQueue';
+import { storedExercise } from './missingExercises';
 import { isStrengthPrEligible } from './workoutPr';
 import { createWorkoutSet } from './workoutSets';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
@@ -36,6 +37,7 @@ import type {
   WorkoutSetInput,
   WeeklyMuscleContribution,
 } from './types';
+import { UserContext, type UserSession } from './userContext';
 import { createToastRoot, toastButton, toastElement, toastText } from './toastTestUtils';
 import { TOAST_MS } from './Toast';
 import { localDate, localDateOf } from './utils';
@@ -49,6 +51,7 @@ vi.mock('./api', async (importOriginal) => {
       workoutRevision: vi.fn().mockResolvedValue({ revision: 'initial' }),
       dashboard: vi.fn(),
       listExercises: vi.fn(),
+      listServerExercises: vi.fn(),
       listWorkouts: vi.fn(),
       listBodyMeasurements: vi.fn(),
       listPersonalRecords: vi.fn(),
@@ -309,9 +312,9 @@ describe('muscle contribution workout links', () => {
   });
 });
 
-function retry() {
+function retry(label = 'Retry loading exercises') {
   const button = [...container.querySelectorAll('button')].find(
-    (item) => item.textContent === 'Retry loading exercises',
+    (item) => item.textContent === label,
   );
   expect(button).toBeDefined();
   button!.click();
@@ -436,6 +439,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '#log');
   vi.mocked(api.dashboard).mockResolvedValue({ recommendation: null } as unknown as DashboardData);
   vi.mocked(api.listExercises).mockResolvedValue([bench, row]);
+  vi.mocked(api.listServerExercises).mockResolvedValue([bench, row]);
   vi.mocked(api.listWorkouts).mockResolvedValue([]);
   vi.mocked(api.listBodyMeasurements).mockResolvedValue([]);
   vi.mocked(api.listPersonalRecords).mockResolvedValue([]);
@@ -471,18 +475,39 @@ describe('workout sync status in the logger', () => {
   afterEach(() => vi.mocked(useActiveWorkoutSync).mockReset());
   const syncState = (state: Partial<ReturnType<typeof useActiveWorkoutSync>>) =>
     vi.mocked(useActiveWorkoutSync).mockReturnValue({
-      status: 'synced',
       conflict: null,
-      error: null,
       retry: vi.fn(),
       resolve: vi.fn(),
       ...state,
     });
 
   it('keeps retrying a failed sync in the background without a pill above the workout', async () => {
-    syncState({ status: 'offline', error: 'Failed to fetch' });
+    const failed = vi
+      .spyOn(api, 'activeWorkout')
+      .mockRejectedValue(new TypeError('Failed to fetch'));
     writeActiveWorkoutDraft(storedDraft());
-    await mount();
+    // Only a signed-in account's workout is synced.
+    const session: UserSession = {
+      user: {
+        id: 'user-1',
+        username: 'lifter',
+        display_name: 'Lifter',
+        is_admin: false,
+        can_upload_videos: false,
+        created_at: '2020-01-01T10:00:00Z',
+      },
+      updateUser: vi.fn(),
+      signOut: vi.fn(),
+      accountDeleted: vi.fn(),
+    };
+    await act(async () =>
+      root.render(
+        <UserContext.Provider value={session}>
+          <App />
+        </UserContext.Provider>,
+      ),
+    );
+    expect(failed).toHaveBeenCalled();
     expect(container.querySelector('.movement-card')).not.toBeNull();
     expect(document.body.textContent).not.toContain('Retry sync');
     expect(document.body.textContent).not.toContain('Saved on device');
@@ -492,7 +517,6 @@ describe('workout sync status in the logger', () => {
   it('floats the resolve button over the workout after the conflict dialog is closed', async () => {
     const draft = storedDraft();
     syncState({
-      status: 'conflict',
       conflict: { local: draft, remote: { revision: 2, draft: { ...draft, name: 'Phone edit' } } },
     });
     writeActiveWorkoutDraft(draft);
@@ -617,9 +641,16 @@ it('uses the top header to return from settings sections before leaving settings
   for (const card of cards) {
     await act(async () => card.click());
     expect(headerBack().getAttribute('aria-label')).toBe('All settings');
-    expect(container.querySelector('.overlay-header-copy')?.textContent).toBe('All settings');
+    expect(container.querySelector('.overlay-header-copy')?.textContent).toBe(
+      card.querySelector('strong')?.textContent,
+    );
     expect(container.querySelector('.settings-all-button')).toBeNull();
+    // The arrow is the browser's Back, which arrives a moment later.
+    const wentBack = new Promise((resolve) =>
+      window.addEventListener('popstate', resolve, { once: true }),
+    );
     await act(async () => headerBack().click());
+    await act(async () => void (await wentBack));
     expect(window.location.hash).toBe('#settings');
     expect(container.querySelector('.settings-overview')?.hasAttribute('hidden')).toBe(false);
     expect(headerBack().getAttribute('aria-label')).toBe('Go back');
@@ -2361,12 +2392,12 @@ describe('active workout recovery at startup', () => {
     const draft = storedDraft();
     writeActiveWorkoutDraft(draft);
     vi.mocked(api.listExercises).mockResolvedValueOnce([bench]);
+    const serverList = vi.spyOn(api, 'listServerExercises').mockResolvedValueOnce([bench]);
     await mount();
-    expect(container.textContent).toContain(
-      'Some exercises in your saved workout are not available',
-    );
+    expect(container.textContent).toContain("An exercise in this workout can't be found any more.");
     expect(readActiveWorkoutDraft()).toEqual(draft);
-    await act(async () => retry());
+    serverList.mockResolvedValueOnce([bench, row]);
+    await act(async () => retry('Try again'));
     expect(container.textContent).toContain('Cable row');
     expectPreserved(draft);
   });
@@ -2427,7 +2458,12 @@ describe('phantom workout prevention', () => {
     await confirmFinish();
 
     await vi.waitFor(() =>
-      expect(api.listWorkouts).toHaveBeenLastCalledWith(expect.any(String), 'after-save'),
+      expect(api.listWorkouts).toHaveBeenLastCalledWith(
+        expect.any(String),
+        'after-save',
+        expect.any(String),
+        expect.any(Function),
+      ),
     );
     expect(api.dashboard).toHaveBeenCalledTimes(2);
     expect(api.workoutRevision).toHaveBeenCalledTimes(revisionChecks);
@@ -2444,7 +2480,13 @@ describe('phantom workout prevention', () => {
     await mount();
     await confirmFinish();
     expect(window.location.hash).toBe('#dashboard');
-    await act(async () => restoreOldLoggerLocation());
+    // Really back, from the finish popup's entry to one of an older release.
+    const popup = window.history.state;
+    expect(popup).toMatchObject({ view: 'popup', index: 1 });
+    window.history.replaceState(createAppHistoryState('log', 0), '', '#log');
+    window.history.pushState(popup, '', '#dashboard');
+    await browserBack();
+    expect(window.history.state).toMatchObject({ tab: 'dashboard', index: 0 });
     expect(window.location.hash).toBe('#dashboard');
     expect(container.querySelector('.logger-screen')).toBeNull();
     expect(finishedSave()).toBeDefined();
@@ -3336,6 +3378,9 @@ describe('durable workout completion', () => {
   });
 
   it('sums up a resumed workout, with its new records, once it has saved again', async () => {
+    const earlier = remoteWorkout();
+    earlier.movements[0].sets[0].weight_kg = 75;
+    vi.mocked(api.listWorkouts).mockResolvedValue([earlier]);
     writeActiveWorkoutDraft(
       storedDraft({ resumingWorkoutId: 'existing', previousDurationMinutes: 35 }),
     );
@@ -3370,17 +3415,17 @@ describe('durable workout completion', () => {
       )!;
     expect(button('Share').disabled).toBe(true);
     expect(button('Resume workout').disabled).toBe(true);
+    // Named at once, as far as this device knows.
+    const lifts = () => finishedPopup()!.querySelector('.finished-workout-lifts')?.textContent;
+    expect(lifts()).toMatch(/^Bench press80\skg\s×\s8 · best since \d+\s\w+$/);
 
     const saved = { ...remoteWorkout(), id: 'existing' };
-    vi.mocked(api.listWorkouts).mockResolvedValue([saved]);
+    vi.mocked(api.listWorkouts).mockResolvedValue([saved, earlier]);
     await act(async () => save(saved));
     await vi.waitFor(() => expect(button('Share').disabled).toBe(false));
     expect(button('Resume workout').disabled).toBe(false);
-    await vi.waitFor(() =>
-      expect(finishedPopup()!.querySelector('.finished-workout-records')?.textContent).toContain(
-        bench.name,
-      ),
-    );
+    // The server knows it is a record: said in the same line, and nowhere else.
+    await vi.waitFor(() => expect(lifts()).toMatch(/^Bench pressRecord: 80\skg\s×\s8 · new best$/));
     expect(toasts()).toEqual([]);
   });
 
@@ -3905,9 +3950,6 @@ describe('cardio set editing defaults', () => {
         ...container.querySelectorAll<HTMLButtonElement>('.workout-actions button'),
       ].find((button) => button.textContent === 'Edit')!;
       await act(async () => edit.click());
-      await act(async () =>
-        container.querySelector<HTMLElement>('.completed-set-summary')!.click(),
-      );
       const duration = container.querySelector<HTMLInputElement>(
         '[aria-label="Duration minutes"]',
       )!;
@@ -3928,7 +3970,9 @@ describe('cardio set editing defaults', () => {
         );
         return;
       }
-      expect(workoutTime()).toBe('30:00');
+      expect(container.querySelector('.logger-screen .overlay-header-copy')?.textContent).toContain(
+        '30:00',
+      );
       expect(
         container.querySelector<HTMLInputElement>('[aria-label="Workout end time"]')?.value,
       ).toBe('00:15');
@@ -4191,6 +4235,8 @@ describe('inactive workout suggestions', () => {
     draft.movements = [
       {
         ...draft.movements[0],
+        // On its own here: its superset partner is not part of this draft.
+        supersetKey: null,
         sets: [0, 1, 2].map((index) => ({
           ...draft.movements[0].sets[0],
           key: `set-${index}`,
@@ -4209,7 +4255,9 @@ describe('inactive workout suggestions', () => {
     await mount();
     await act(async () => window.dispatchEvent(new Event('focus')));
     expect(api.createWorkout).not.toHaveBeenCalled();
-    expect(readActiveWorkoutDraft()?.movements).toEqual(draft.movements);
+    expect(readActiveWorkoutDraft()?.movements).toEqual(
+      draft.movements.map((movement) => ({ ...movement, exercise: storedExercise(bench) })),
+    );
     expect(container.querySelector('.workout-summary-metrics')?.textContent).toContain(
       'Sets0Reps0',
     );
@@ -4246,6 +4294,33 @@ describe('inactive workout suggestions', () => {
     expect(inactivePrompt()?.textContent).toContain('Recovery workout');
     expect(inactivePrompt()?.textContent?.replace(/\u00a0/g, ' ')).toContain('1 set logged');
     expectPreserved(draft);
+  });
+
+  it('says how many sets saving counts that were filled in but not ticked', async () => {
+    window.history.replaceState(null, '', '#dashboard');
+    const draft = expiredSuggestions(true);
+    // Two typed in by hand; a third stays the untouched suggestion that is never saved.
+    draft.movements[0].sets[1].fromPrevious = false;
+    draft.movements[0].sets[2].fromPrevious = false;
+    draft.movements[0].sets.push({
+      ...draft.movements[0].sets[2],
+      key: 'set-3',
+      fromPrevious: true,
+    });
+    writeActiveWorkoutDraft(draft);
+    vi.mocked(api.createWorkout).mockResolvedValueOnce(remoteWorkout());
+    await mount();
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    const text = inactivePrompt()!.textContent!.replace(/\u00a0/g, ' ');
+    expect(text).toContain('1 set logged');
+    expect(text).toContain('Save also ticks 2 sets you filled in.');
+    await act(async () =>
+      [...inactivePrompt()!.querySelectorAll('button')]
+        .find((button) => button.textContent === 'Save workout')!
+        .click(),
+    );
+    const saved = vi.mocked(api.createWorkout).mock.calls[0][0].movements[0].sets;
+    expect(saved.map((item) => item.completed)).toEqual([true, true, true, false]);
   });
 
   it('saves a workout left running as ending at its last activity, not the cutoff', async () => {
@@ -4405,7 +4480,7 @@ describe('inactive workout suggestions', () => {
     const completed = sets.filter((set) => set.completed);
     expect(completed).toHaveLength(1);
     expect(completed.reduce((volume, set) => volume + set.reps! * set.weight_kg!, 0)).toBe(640);
-    expect(sets.filter(isStrengthPrEligible)).toHaveLength(1);
+    expect(sets.filter((item) => isStrengthPrEligible(item, 'plain'))).toHaveLength(1);
     expect(sets[1].weight_kg).toBe(160);
     expect(sets[2].weight_kg).toBe(160);
   });
@@ -4503,7 +4578,7 @@ describe('inactive workout suggestions', () => {
     expect(id).toBe(saved.id);
     const sets = payload.movements[0].sets;
     expect(sets.map((set) => set.completed)).toEqual([true, false, false]);
-    expect(sets.filter(isStrengthPrEligible)).toHaveLength(1);
+    expect(sets.filter((item) => isStrengthPrEligible(item, 'plain'))).toHaveLength(1);
     expect(
       sets
         .filter((set) => set.completed)
@@ -5056,7 +5131,8 @@ describe('no working sets warnings', () => {
       [...dialog()!.querySelectorAll('button')].find((button) => button.textContent === label)!;
     await act(async () => finish().click());
     expect(document.querySelector('.workout-finish-dialog')).toBeNull();
-    expect(dialog()?.querySelector('h2')?.textContent).toBe('No working sets');
+    // The other exercise has working sets, so the title does not deny them.
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Only warm-\u2060ups in 1 exercise');
     // Only the warm-up-only exercise is listed, with its icon, name and logged warm-ups.
     const sections = [...dialog()!.querySelectorAll('section:not(.toast-viewport)')];
     expect(sections.map((section) => section.querySelector('h3')?.textContent)).toEqual([

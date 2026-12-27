@@ -164,6 +164,20 @@ describe('finishing a live workout', () => {
     });
   });
 
+  it('sends a superset of two, and an exercise left without its partner on its own', () => {
+    const done = () => [set({ reps: 5, weight_kg: 50, completed: true })];
+    const grouped = (id: string, supersetKey: string) =>
+      movement({ ...press, id }, done(), { supersetKey });
+    const finishing = state({
+      movements: [grouped('press', 'alone'), grouped('squat', 'pair'), grouped('curl', 'pair')],
+    });
+    const check = checkWorkoutFinish(finishing, undefined, startedAt + 45 * 60_000);
+    if (check.kind !== 'ready') throw new Error('not ready');
+    expect(
+      finishedWorkoutInput(finishing, check).movements.map((item) => item.superset_key),
+    ).toEqual([null, 'pair', 'pair']);
+  });
+
   it('needs a ticked set, and never saves a ticked set with nothing in it', () => {
     expect(checkWorkoutFinish(state({ movements: [] }))).toMatchObject({ kind: 'blocked' });
     const empty = state({ movements: [movement(press, [set({ completed: true })])] });
@@ -293,6 +307,48 @@ describe('saved times after correcting the live clock', () => {
       start_time: null,
       end_time: null,
       duration_minutes: 35,
+    });
+  });
+
+  it('saves the duration but no clock times for a workout logged on another day', () => {
+    // Yesterday's evening typed in this morning: 08:40 is when it was typed, not when it was done.
+    const typedAt = new Date(2026, 10, 23, 8, 35).getTime();
+    for (const workoutDate of ['2026-11-22', '2026-11-24']) {
+      const other = state({ startedAt: typedAt, workoutDate, durationOverrideMinutes: 50 });
+      expect(saved(other, typedAt + minutes(5))).toEqual({
+        start_time: null,
+        end_time: null,
+        duration_minutes: 50,
+      });
+    }
+  });
+
+  it('keeps the start of a workout that ran past midnight', () => {
+    const lateStart = new Date(2026, 10, 22, 23, 0).getTime();
+    const late = state({ startedAt: lateStart });
+    expect(saved(late, lateStart + minutes(80))).toEqual({
+      start_time: '23:00',
+      end_time: '00:20',
+      duration_minutes: 80,
+    });
+    // Paused for 65 minutes: counted back from 00:50, its 45 minutes would begin on the 23rd.
+    const paused = { ...late, pause: { pausedMs: minutes(65), pausedAt: null } };
+    expect(saved(paused, lateStart + minutes(110))).toEqual({
+      start_time: '23:00',
+      end_time: '23:45',
+      duration_minutes: 45,
+    });
+    // Finished the next morning, with the forgotten night taken off its clock.
+    const morning = lateStart + minutes(540);
+    expect(saved(corrected(late, morning, 45), morning)).toEqual({
+      start_time: '23:00',
+      end_time: '23:45',
+      duration_minutes: 45,
+    });
+    expect(saved({ ...late, durationOverrideMinutes: 45 }, morning)).toEqual({
+      start_time: '23:00',
+      end_time: '23:45',
+      duration_minutes: 45,
     });
   });
 

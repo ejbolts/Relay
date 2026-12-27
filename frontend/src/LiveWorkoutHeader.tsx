@@ -11,6 +11,7 @@ import { Icon, type IconName } from './Icon';
 import { WorkoutHeaderMeta, type LiveWorkoutClock } from './WorkoutRestTimer';
 import { useLiveWorkoutSheet } from './liveWorkoutSheetContext';
 import { leavesMenu } from './menuDismiss';
+import { useBackLayer } from './overlayBack';
 import { inviteCountdownLabel, trainEntryLabel } from './trainTogether';
 import { loggedSetsLabel } from './workoutSetCounts';
 import './liveWorkout.css';
@@ -156,6 +157,7 @@ export function LiveWorkoutHeader({
       document.removeEventListener('focusin', outside);
     };
   }, [open]);
+  useBackLayer(open, () => setView(null), menuButtonRef);
 
   const selectedType = workoutTypes.find((type) => type.id === selectedTypeId);
   const actions: Array<{
@@ -302,7 +304,7 @@ export function LiveWorkoutHeader({
         <div
           ref={menu}
           id={menuId}
-          className="live-workout-menu"
+          className="app-menu live-workout-menu"
           role="menu"
           aria-label={view === 'types' ? 'Workout type' : 'Workout options'}
           onKeyDown={(event) => {
@@ -372,7 +374,11 @@ export function LiveWorkoutHeader({
                   (action.value ? `${action.label}: ${action.value}` : action.label)
                 }
                 className={
-                  action.danger ? 'danger' : action.opensList ? 'live-workout-menu-type' : undefined
+                  action.danger
+                    ? 'is-danger'
+                    : action.opensList
+                      ? 'live-workout-menu-type'
+                      : undefined
                 }
                 disabled={action.disabled}
                 onClick={() => {

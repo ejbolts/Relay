@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from test_workout_save_sessions import payload_for
+from test_workout_save_sessions import lone_superset, payload_for
 
 from app.active_workouts import MergeConflict, merge
 from app.auth import as_utc
@@ -59,6 +59,30 @@ def test_shared_draft_is_private_and_can_be_read_on_another_device(client, other
     assert other_client.get(PATH).json() == {"revision": 0, "draft": None}
     put(other_client, {**draft(), "notes": "Other account"})
     assert client.get(PATH).json()["draft"] == value
+
+
+def test_what_a_movement_stores_about_its_exercise_is_kept(client):
+    # The app makes an exercise again from this once an undone import has removed it.
+    exercise = {
+        "id": "bench",
+        "name": "Bench at the hotel",
+        "category": "upper",
+        "kind": "strength",
+        "muscle_group": "Chest",
+        "equipment": "Barbell",
+        "muscle_set_credits": [{"muscle_name": "Chest", "sets": 1}],
+    }
+    base = draft()
+    base["movements"][0]["exercise"] = exercise
+    assert put(client, base)["draft"] == base
+    desktop, phone = deepcopy(base), deepcopy(base)
+    desktop["movements"][0]["notes"] = "Slow"
+    phone["movements"][0]["sets"][0]["reps"] = 10
+    put(client, desktop, base, 1)
+    merged = put(client, phone, base, 1)
+    assert not merged["conflict"]
+    assert merged["draft"]["movements"][0]["exercise"] == exercise
+    assert client.get(PATH).json()["draft"]["movements"][0]["exercise"] == exercise
 
 
 def test_simultaneous_fields_and_sets_merge_without_losing_either_device(client):
@@ -180,6 +204,50 @@ def test_finishing_consumes_revision_atomically_and_keeps_idempotent_retries(cli
     refused = client.post("/api/workouts", json=different)
     assert refused.status_code == 409, refused.text
     assert len(client.get("/api/workouts").json()) == 1
+
+
+def test_a_superset_of_one_can_be_sent_again_after_a_lost_answer(client):
+    live = draft()
+    put(client, live)
+    finish = lone_superset(
+        client, client_session_id=live["clientSessionId"], active_workout_revision=1
+    )
+    first = client.post("/api/workouts", json=finish)
+    assert first.status_code == 201, first.text
+    again = client.post("/api/workouts", json=finish)
+    assert again.status_code == 201, again.text
+    assert again.json()["id"] == first.json()["id"]
+
+    edit = lone_superset(client, notes="Edited", base_revision=first.json()["revision"])
+    path = f"/api/workouts/{first.json()['id']}"
+    edited = client.put(path, json=edit)
+    assert edited.status_code == 200, edited.text
+    repeated = client.put(path, json=edit)
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json()["revision"] == edited.json()["revision"]
+    assert len(client.get("/api/workouts").json()) == 1
+
+
+def test_two_devices_can_leave_one_exercise_of_a_group_and_it_still_saves(client):
+    value = draft()
+    [bench] = value["movements"]
+    bench["supersetKey"] = "tri"
+    value["movements"] += [{**deepcopy(bench), "key": key, "exerciseId": key} for key in "ab"]
+    put(client, value)
+    phone, tablet = (
+        {**value, "movements": [item for item in value["movements"] if item["key"] != gone]}
+        for gone in "ab"
+    )
+    put(client, phone, value, 1)
+    merged = put(client, tablet, value, 1)["draft"]
+    assert [(item["key"], item["supersetKey"]) for item in merged["movements"]] == [
+        ("bench", "tri")
+    ]
+    finish = lone_superset(
+        client, client_session_id=value["clientSessionId"], active_workout_revision=3
+    )
+    assert client.post("/api/workouts", json=finish).status_code == 201
+    assert client.get(PATH).json()["draft"] is None
 
 
 def test_a_remote_edit_after_finish_confirmation_refuses_the_stale_save(client):

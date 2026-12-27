@@ -162,6 +162,7 @@ function FeedCard({
           >
             <ProfileAvatar
               className="shared-profile-avatar small"
+              size={2.4}
               user={{ ...member, username: '' }}
             />
           </button>

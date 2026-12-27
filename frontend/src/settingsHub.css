@@ -174,26 +174,6 @@
   min-width: 0;
 }
 
-.settings-section-heading {
-  margin: 0.1rem 0 1.2rem;
-}
-
-.settings-section-heading h2 {
-  margin: 0 0 0.45rem;
-  color: var(--p-ink);
-  font-size: 1.3rem;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  scroll-margin-top: calc(var(--overlay-header-height) + 1rem);
-}
-
-.settings-section-heading p {
-  margin: 0;
-  color: var(--p-ink-2);
-  font-size: 0.8125rem;
-  line-height: 1.6;
-}
-
 .settings-hub .settings-panel,
 .settings-hub .youtube-connection {
   border: 1px solid var(--p-line-strong);
@@ -243,6 +223,10 @@
   margin-top: 1rem;
 }
 
+.settings-hub .training-preferences-grid + .notification-setting-row {
+  margin-top: 0.75rem;
+}
+
 /* A panel's title never sits directly on its first field or button. Vertical margins
    collapse, so content with its own larger top margin keeps it. */
 .settings-hub .settings-panel:not(.is-collapsed) > header,
@@ -257,8 +241,16 @@
   font-weight: 550;
 }
 
+/* Alone on its row where phones show two columns, the last field takes the whole row. */
+@media (max-width: 620px) {
+  .settings-hub .training-preferences-grid label:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
 .settings-hub .training-preferences-grid :is(input, select),
 .settings-hub .body-trend-default-fields select {
+  min-width: 0;
   min-height: 2.75rem;
   border-color: var(--p-line-strong);
   background: var(--p-surface-2);
@@ -284,15 +276,9 @@
   border-color: var(--p-line-strong);
 }
 
-.settings-hub button:focus-visible,
-.settings-section-heading h2:focus-visible {
+.settings-hub button:focus-visible {
   outline: 2px solid var(--p-accent-text);
   outline-offset: 3px;
-}
-
-/* Opening a section moves focus to its heading for screen readers; a tap shows no ring. */
-.settings-section-heading h2:focus:not(:focus-visible) {
-  outline: none;
 }
 
 .settings-hub .settings-panel.danger-zone {
