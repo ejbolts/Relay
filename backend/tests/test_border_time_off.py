@@ -216,13 +216,14 @@ def test_the_texts_say_what_each_border_asks(client):
         "seven-straight": "Log a workout, cardio or weigh-in on 7 days within any three weeks",
         "locked-in": "Log a workout, cardio or weigh-in on 30 days within any 90 days",
         "hundred-days": "Log a workout, cardio or weigh-in on 100 days within any 200 days",
-        "monday-club": "Train on 12 Mondays, with up to two missed in any eight",
-        "iron-habit": "Work out 4 or more days a week for 16 weeks, "
-        "with up to two lighter weeks in any eight",
-        "iron-legion": "Work out 5 or more days a week for 26 weeks, "
-        "with up to two lighter weeks in any eight",
-        "four-seasons": "Train on 4 or more days a month for 12 months, "
-        "with up to two missed in any twelve",
+        "monday-club": "Train on 12 Mondays. "
+        "Once you start, you can miss up to two of the seven before each one.",
+        "iron-habit": "Work out 4 or more days a week for 16 weeks. "
+        "Once you start, up to two of the seven before each one can be lighter.",
+        "iron-legion": "Work out 5 or more days a week for 26 weeks. "
+        "Once you start, up to two of the seven before each one can be lighter.",
+        "four-seasons": "Train on 4 or more days a month for 12 months. "
+        "Once you start, you can miss up to two of the eleven before each one.",
     }
 
 
@@ -341,3 +342,15 @@ def test_the_logged_day_borders_ask_more_of_each_tier():
     assert [border.target for border in tiers] == [7, 30, 100] and spans == [21, 90, 200]
     # Hundred Days always holds a Locked In: three windows of 90 days cover its 200.
     assert ceil(200 / 90) * 29 < 100
+
+
+def test_monday_club_explains_which_mondays_may_be_missed(client):
+    # The eight from 1 to 8 hold three misses, 1, 7 and 8, but none of them ends on 8, which was
+    # missed: Monday 9 looks back over the seven before it, from 2, and finds two.
+    trained = [0, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14]
+    log_days(client.user["id"], weeks(trained, 1))
+    club = read(client, MONDAY + timedelta(weeks=14))["monday-club"]
+    assert club.unlocked and club.streak.best == 12
+    assert club.requirement == (
+        "Train on 12 Mondays. Once you start, you can miss up to two of the seven before each one."
+    )

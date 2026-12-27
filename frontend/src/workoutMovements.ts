@@ -1,13 +1,28 @@
 import { isRepRange } from './repProgression';
-import type { Exercise, MachineSetting, RepRange, TrackedWorkout, WorkoutSetInput } from './types';
+import type {
+  Exercise,
+  MachineSetting,
+  RepRange,
+  TrackedWorkout,
+  WorkoutCardioMetrics,
+  WorkoutSetInput,
+} from './types';
 import type { ExerciseMachineChoices } from './exerciseMachineChoices';
 import type { StoredDraftMovement } from './workoutDraft';
+import type { SuggestedValues } from './workoutSets';
 import { hasUnassignedMachineSets } from './setMachines';
 import { reorder } from './utils';
+import { dissolveLoneSupersets } from './loneSupersets';
 
 export type WorkoutDraftSet = WorkoutSetInput & {
   key: string;
   fromPrevious?: boolean;
+  /**
+   * What the row was suggested when it was made. Logging a set changes the next one only when both
+   * were suggested the same (`suggestNextSetFromLoggedSet`). It stays in the draft and is never
+   * saved with the workout; rows from older releases have none.
+   */
+  suggested?: SuggestedValues;
   /**
    * Whether a set still to come shows its rest, for older releases, which hide a suggestion's
    * rest until it is logged. The logger now shows every rest and doesn't read it; it still writes
@@ -28,10 +43,15 @@ export type WorkoutDraftMovement = {
   isComplete: boolean;
   /** Target reps from the plan this exercise came from. */
   repRange?: RepRange;
+  /** See `StoredDraftMovement`; the logger shows and changes nothing of it. */
+  cardioMetrics?: WorkoutCardioMetrics;
   sets: WorkoutDraftSet[];
 };
 
-/** Restore a draft only when every exercise is available; never return a partial workout. */
+/**
+ * Restore a draft only when every exercise is available; never return a partial workout. Two
+ * phones, or a partner training together, can leave one exercise of a superset: that ends it.
+ */
 export function restoreWorkoutDraftMovements(
   stored: StoredDraftMovement[],
   exercises: Exercise[],
@@ -41,7 +61,7 @@ export function restoreWorkoutDraftMovements(
     for (const id of exercise.merged_from_ids ?? []) exerciseById.set(id, exercise);
   }
   if (stored.some((movement) => !exerciseById.has(movement.exerciseId))) return null;
-  return stored.map((movement) => ({
+  return dissolveLoneSupersets(stored).map((movement) => ({
     key: movement.key,
     exercise: exerciseById.get(movement.exerciseId)!,
     notes: movement.notes,
@@ -54,6 +74,7 @@ export function restoreWorkoutDraftMovements(
       movement.sets.every((set) => set.completed) &&
       !hasUnassignedMachineSets(movement.machinePhotoIds, movement.sets),
     ...(isRepRange(movement.repRange) && { repRange: movement.repRange }),
+    ...(movement.cardioMetrics && { cardioMetrics: movement.cardioMetrics }),
     sets: movement.sets,
   }));
 }

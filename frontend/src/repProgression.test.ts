@@ -12,6 +12,7 @@ import {
 import { restoreWorkoutDraftMovements } from './workoutMovements';
 import { routineSessionTemplate } from './routines';
 import type { Exercise, RoutineDay, WorkoutType } from './types';
+import { weightToKg } from './weightUnits';
 
 const range = { min: 8, max: 12 };
 const set = (reps: number | null, weight_kg: number | null, extra = {}) => ({
@@ -76,6 +77,17 @@ describe('double progression from the last session', () => {
     expect(
       hint([set(12, 100, { warmup: true, set_type: 'warmup' }), set(12, 80), set(12, 80)]),
     ).toBe('Target 8–12 reps · try 82.5 kg');
+  });
+
+  it('counts an imported and a typed weight as one, but not a lighter back-off', () => {
+    // 185 lb is 83.915 kg from an import and 83.91458 kg typed.
+    expect(hint([set(12, 83.915), set(12, 83.915), set(8, 83.91458)], 'lb')).toBe(
+      'Target 8–12 reps · stay at 185 lb',
+    );
+    expect(hint([set(12, 83.915), set(12, 83.91458)], 'lb')).toBe('Target 8–12 reps · try 190 lb');
+    expect(hint([set(12, 83.915), set(8, weightToKg(180, 'lb'))], 'lb')).toBe(
+      'Target 8–12 reps · try 190 lb',
+    );
   });
 
   it('names the weight to pre-fill, when the target has one', () => {

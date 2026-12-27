@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, isWorkoutConflict } from './api';
+import { queueCardioSession } from './cardioWorkout';
 import { isClientOutdated } from './clientVersion';
+import { withMissingExercises } from './serverExercises';
 import {
   finishedSaveFailure,
   finishedSaveRetryDelayMs,
@@ -19,7 +21,7 @@ import {
   removeFinishedWorkout,
   type FinishedWorkout,
 } from './finishedWorkoutQueue';
-import type { TrackedWorkout, WorkoutInput } from './types';
+import type { CardioSessionInput, TrackedWorkout, WorkoutInput } from './types';
 import { finishAfterOwnLostSave } from './unansweredDraftSaves';
 import {
   ACTIVE_WORKOUT_DRAFT_KEY,
@@ -31,6 +33,9 @@ import {
 
 export const WORKOUT_SAVE_TIMEOUT_MS = 20_000;
 export const OUTDATED_CLIENT_MESSAGE = 'Saved on this device. Update Relay to sync it.';
+
+const MISSING_EXERCISE_MESSAGE =
+  'An exercise in this workout no longer exists. Your sets are safe: review the workout to choose another.';
 
 export interface SavedFromQueue {
   /** The finished workout as it was stored on this device. */
@@ -101,6 +106,8 @@ export function useFinishedWorkoutQueue(
     const sent = new Set<string>();
     // Refused as changed elsewhere and already checked for this device's own lost save.
     const checked = new Set<string>();
+    // Refused and already checked for an exercise that no longer exists.
+    const remade = new Set<string>();
     const waiting = () =>
       ownedBy(userId)(readFinishedWorkouts()).filter((item) => {
         const key = finishedWorkoutKey(item);
@@ -108,6 +115,10 @@ export function useFinishedWorkoutQueue(
       });
     const stillQueued = (key: string) =>
       readFinishedWorkouts().some((item) => finishedWorkoutKey(item) === key);
+
+    const retryLater = () => {
+      retryTimer = window.setTimeout(() => void drain(), finishedSaveRetryDelayMs(failures++));
+    };
 
     async function drain() {
       if (running) return;
@@ -162,6 +173,8 @@ export function useFinishedWorkoutQueue(
               if (reason.code === 'active_workout_changed' && !checked.has(key)) {
                 // Only this device's own save, whose answer was lost, changed it: send again.
                 checked.add(key);
+                // The look may take until the connection is back; it can be thrown away meanwhile.
+                setSendingKey(null);
                 const again = await finishAfterOwnLostSave(next, api.activeWorkout);
                 if (stopped) return;
                 if (again) {
@@ -169,13 +182,22 @@ export function useFinishedWorkoutQueue(
                   continue;
                 }
               }
-              setRefusal(key, reason.message, isWorkoutConflict(reason));
+              let message = reason.message;
+              if (reason.status === 422 && !remade.has(key)) {
+                const found = await withMissingExercises(next);
+                if (stopped) return;
+                if (!found) {
+                  retryLater();
+                  return;
+                }
+                remade.add(key);
+                if (found.again && stillQueued(key) && addFinishedWorkout(found.again)) continue;
+                if (found.missing) message = MISSING_EXERCISE_MESSAGE;
+              }
+              setRefusal(key, message, isWorkoutConflict(reason));
               continue;
             }
-            retryTimer = window.setTimeout(
-              () => void drain(),
-              finishedSaveRetryDelayMs(failures++),
-            );
+            retryLater();
             return;
           } finally {
             window.clearTimeout(timeout);
@@ -244,6 +266,17 @@ export function useFinishedWorkoutQueue(
     reload();
     wakeRef.current();
     return completion;
+  }
+
+  /**
+   * Stores a session from the cardio form in the queue before any network request. The active
+   * workout is left alone. `sessionId` stays the same for one filled-in form.
+   */
+  function queueCardio(session: CardioSessionInput, sessionId: string): FinishedWorkout {
+    const finished = queueCardioSession(session, { userId, sessionId, now: Date.now() });
+    reload();
+    wakeRef.current();
+    return finished;
   }
 
   /** Reopens a refused workout in the logger. Needs the active workout slot to be free. */
@@ -317,6 +350,7 @@ export function useFinishedWorkoutQueue(
     conflicts,
     outdated,
     queue,
+    queueCardio,
     review,
     keepMine,
     discard,

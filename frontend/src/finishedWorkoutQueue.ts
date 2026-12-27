@@ -144,6 +144,24 @@ export function addFinishedWorkout(item: FinishedWorkout, storage?: DraftStorage
   return writeStored(store, [...items, item].sort(byFinish), storage === undefined);
 }
 
+/**
+ * Keeps with a waiting workout which records its pop-up named. Only an entry still waiting is
+ * changed; when storage refuses, the entry stays as it was.
+ */
+export function noteNamedRecords(
+  key: string,
+  exerciseIds: string[],
+  storage?: DraftStorage | null,
+): void {
+  const store = target(storage);
+  if (!store || !exerciseIds.length) return;
+  const items = readStored(store);
+  const item = items.find((waiting) => finishedWorkoutKey(waiting) === key);
+  if (!item) return;
+  item.pendingSave = { ...item.pendingSave, namedRecords: exerciseIds };
+  writeStored(store, items, storage === undefined);
+}
+
 /** Removes a finished workout, including one still held in an older release's draft. */
 export function removeFinishedWorkout(key: string, storage?: DraftStorage | null): void {
   const store = target(storage);
@@ -219,6 +237,15 @@ export function keepFinishedWorkoutsFor(
       : writeStored(store, [...mine, ...back].sort(byFinish), storage === undefined);
   if (legacy) clearActiveWorkoutDraft(storage);
   if (returning.length && moved) writeItems(store, HELD_FINISHED_WORKOUTS_KEY, staying);
+}
+
+/** Removes a deleted account's finished workouts, queued or set aside; other accounts' stay. */
+export function forgetFinishedWorkouts(userId: string, storage: DraftStorage): void {
+  for (const key of [FINISHED_WORKOUTS_KEY, HELD_FINISHED_WORKOUTS_KEY]) {
+    const items = readStored(storage, key);
+    const others = items.filter((item) => item.pendingSave.userId !== userId);
+    if (others.length !== items.length) writeItems(storage, key, others);
+  }
 }
 
 /**

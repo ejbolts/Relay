@@ -1,5 +1,6 @@
 import { inactiveWorkoutTimes } from './activeWorkoutTimeout';
 import { PopupDialog } from './PopupDialog';
+import { savedUntickedNote } from './workingSetCheck';
 
 /** Asks what to do with a workout left running, instead of saving it unasked. */
 export function InactiveWorkoutDialog({
@@ -7,7 +8,8 @@ export function InactiveWorkoutDialog({
   dateLabel,
   startedAt,
   endedAt,
-  loggedSets,
+  logged,
+  tickedOnSave,
   resuming,
   saving,
   onSave,
@@ -21,7 +23,10 @@ export function InactiveWorkoutDialog({
   startedAt: number;
   /** Its last activity, which Save records as the end. */
   endedAt: number;
-  loggedSets: number;
+  /** "3 sets", as the workout's header counts them. */
+  logged: string;
+  /** Sets filled in but not ticked, which Save counts too. */
+  tickedOnSave: number;
   resuming: boolean;
   saving: boolean;
   onSave: () => void;
@@ -61,9 +66,10 @@ export function InactiveWorkoutDialog({
           {dateLabel && ` · ${dateLabel}`}
         </strong>
         <span>
-          Started {times.started} · ended&nbsp;{times.ended} · {loggedSets}&nbsp;
-          {loggedSets === 1 ? 'set' : 'sets'}&nbsp;logged
+          Started {times.started} · ended&nbsp;{times.ended} · {logged.replace(' ', '\u00a0')}
+          &nbsp;logged
         </span>
+        {tickedOnSave > 0 && <span>{savedUntickedNote(tickedOnSave)}</span>}
       </p>
     </PopupDialog>
   );

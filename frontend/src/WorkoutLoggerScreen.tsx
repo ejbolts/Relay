@@ -1,4 +1,3 @@
-import { isStairClimber } from './cardioForm';
 import { TipSlot, useTips } from './Tips';
 import { prepareWorkoutAutoSave, sharedWorkoutFinishFields } from './activeWorkoutSync';
 import { useWorkoutAutoSaveMinutes, workoutAutoSaveMinutes } from './workoutAutoSaveChoice';
@@ -10,12 +9,18 @@ import {
   MAX_INACTIVE_WORKOUT_MS,
 } from './activeWorkoutTimeout';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
+import type {
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+  RefObject,
+  SetStateAction,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { api } from './api';
 import { SetDragHandle } from './SetDragHandle';
 import { hasUnassignedMachineSets, movementWithMachines } from './setMachines';
 import { WorkoutNavigationArrows, type WorkoutNavigation } from './WorkoutBrowser';
+import { missingFigures, type MissingRead } from './homePendingReads';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { effectiveWorkoutType } from './workoutTypes';
 import {
@@ -26,15 +31,16 @@ import {
 } from './trainingPreferencesContext';
 import { WeightInput } from './WeightInput';
 import { formatWeight, formatWeightNumber, weightUnitName } from './weightUnits';
-import type { WeightUnit } from './weightUnits';
 import type {
   BodyMeasurement,
+  CardioScreenshotScan,
   Exercise,
   ExerciseCreateInput,
   ExerciseHistoryBaseline,
   MachinePhoto,
   MachineSetting,
   TrackedSet,
+  Routine,
   TrackedWorkout,
   TrainingSplit,
   WorkoutCategory,
@@ -48,14 +54,20 @@ import { BorderLossDialog } from './BorderLossDialog';
 import { hasLoss } from './borderImpact';
 import { WorkoutEditKeptOpen } from './editAwardLoss';
 import { useBorderImpact } from './useBorderImpact';
+import { focusIfLost } from './dialogFocus';
 import { PopupDialog } from './PopupDialog';
+import { RemoveExerciseDialog } from './RemoveExerciseDialog';
 import { SetEntryConfirmationDialog } from './SetEntryConfirmationDialog';
 import { WorkoutNameDialog } from './WorkoutNameDialog';
 import { ExerciseIcon } from './ExerciseIcon';
 import { ExercisePicker } from './ExercisePicker';
 import { SupersetPicker } from './SupersetPicker';
 import { WarmupOnlyFinishDialog, type WarmupOnlyMovement } from './WarmupOnlyFinishDialog';
-import { loggedOnlyWarmups, warmupOnlyMovements as warmupOnly } from './workingSetCheck';
+import {
+  countWarmupsAsWorking,
+  loggedOnlyWarmups,
+  warmupOnlyMovements as warmupOnly,
+} from './workingSetCheck';
 import { footerCollapseFinishes, foldedMovementSummary, workingSetsDone } from './movementFold';
 import {
   machineTipEligible,
@@ -81,10 +93,26 @@ import { lastDoneShort } from './machineHistory';
 import { BEFORE_APP_REFRESH_EVENT } from './appUpdates';
 import { cardioSetUpdateFromScan } from './cardioScreenshot';
 import { CardioSetScreenshotUpload } from './CardioSetScreenshotUpload';
+import {
+  cardioMinutes,
+  cardioSetFacts,
+  cardioTotals,
+  isCardioOnly,
+  isSingleCardioEntry,
+  lengthIsCardioTime,
+} from './cardioEditor';
+import { CardioEntryForm, CardioSetFields, CardioTimeInput } from './CardioSetFields';
+import { hasUnreadableTime, showUnreadableTime, UNREADABLE_TIME } from './unreadableTime';
 import { ConfettiBurst } from './ConfettiBurst';
 import { ExerciseReorderSheet } from './lazyScreens';
 import { ExerciseSwapSheet } from './lazyScreens';
 import { swapMovementExercise } from './exerciseSwap';
+import {
+  movementRemovedMessage,
+  removeMovement,
+  undoMovementChange,
+  type MovementChange,
+} from './movementChanges';
 import { RestTimeSelect } from './RestTimeSelect';
 import { SetRestControl } from './SetRestControl';
 import { SetInsertButton, SetInsertRow } from './SetInsertButton';
@@ -102,7 +130,9 @@ import { MachineChooser } from './MachineChooser';
 import { WorkoutTypeSwapDialog } from './WorkoutTypeSwapDialog';
 import { applyWorkoutTypeSwap, workoutTypeChange, type WorkoutTypeOffer } from './workoutTypeSwap';
 import { loadSplitRoutine } from './splitRoutineRequest';
+import { useDetailsMenu } from './menuDismiss';
 import { motionReduced } from './motion';
+import { showWholeMenu } from './menuInView';
 import {
   RPE_OPTIONS,
   SET_KINDS,
@@ -118,7 +148,12 @@ import { markSetAdded } from './setRowEntrance';
 import { selectInputValue } from './selectInputValue';
 import { matchingLastSessionSet } from './lastSessionSet';
 import { readStoredRestTimer, restoreRestTimer, writeStoredRestTimer } from './liveRestTimer';
-import { unusualSetEntryWarning, type SetEntryWarning } from './setEntryConfirmation';
+import {
+  referenceSetWeight,
+  unusualSetEntryWarning,
+  usualExerciseReps,
+  type SetEntryWarning,
+} from './setEntryConfirmation';
 import { Icon } from './Icon';
 import { shortDate, type SessionTemplate } from './trainingSummary';
 import {
@@ -132,6 +167,7 @@ import {
   type ExerciseHistoryEntry,
 } from './exerciseHistory';
 import { exerciseLastDoneDates } from './exerciseLastDone';
+import { storedExercise } from './missingExercises';
 import { typeSessionTemplate } from './routines';
 import { progressionHint, progressionTarget } from './repProgression';
 import { exerciseIconFor } from './exerciseIcons';
@@ -162,7 +198,7 @@ import type { LiveWorkoutSummary } from './liveWorkoutSummary';
 import { WorkoutTimeEditor } from './lazyScreens';
 import { correctedSessionSeconds, workoutTimeSoFarSeconds } from './workoutTimeCorrection';
 import { useDiscardChangesGuard, type LeaveGuard } from './WorkoutEditGuard';
-import { useUnsavedWorkoutChanges } from './workoutEditChanges';
+import { useTellUnsaved, useUnsavedWorkoutChanges } from './workoutEditChanges';
 import { WeeklySetsShelf, type WeeklySetsUpdate } from './WeeklySetsShelf';
 import { shelfAfterExerciseComplete, shelfAfterSetUpdate } from './weeklySetsUpdate';
 import {
@@ -185,10 +221,14 @@ import {
   checkWorkoutFinish,
   finishedWorkoutInput as finishedWorkoutInputRule,
   liveWorkoutIdentity,
+  setsTickedOnSave,
   type WorkoutFinishCheck,
   type WorkoutFinishState,
 } from './workoutFinish';
+import { finishReward } from './nextReward';
 import { movementAfterSetUpdate, setUpdateEffects } from './workoutSetUpdate';
+import { refillStart, rememberStart, type StartedRows } from './startRefill';
+import { useHeldWhileTyping, useStartRefill } from './useExerciseInHand';
 import { suggestedSetsForPickedExercise, templateDraftMovements } from './workoutStartMovements';
 import { workoutNameForCategory } from './workoutCategory';
 import {
@@ -206,11 +246,13 @@ import {
   isSupersetUpNext,
   nextInSupersetRound,
   supersetGroupName,
+  withTemplateSupersets,
 } from './workoutSupersets';
 import { PrDetailDialog } from './lazyScreens';
 import {
   calculateScopedDraftPrs,
   draftPrDetail,
+  machineFactorsOf,
   initialPrCelebrations,
   isAllTimePr,
   newPrCelebrations,
@@ -218,17 +260,20 @@ import {
   prToastLines,
   type PrToastEntry,
 } from './workoutPr';
+import { finishGreeting, finishLifts, finishTip, type DescribeFinish } from './finishLines';
 import { bodyweightOn, heaviestSetLine, loadKind } from './relativeStrength';
 import './relativeStrength.css';
 import './extraReps.css';
 import { useTrainingBlocks } from './trainingBlocksContext';
 import { loggedSetCount as loggedSetCountRule } from './workoutAutoSave';
+import { finishQuestion, unfinishedSetsLabel, workoutSetCounts } from './workoutSetCounts';
 import { numberOrNull, prettyDate, wholeNumberOrNull } from './appShared';
 import type { PartnerPalette } from './trainTogetherTheme';
 import { type TrainTogetherController } from './useTrainTogether';
 import { TrainTogetherDeck } from './TrainTogetherDeck';
 import { TrainTogetherPaceStrip } from './TrainTogetherPaceStrip';
 import { HistoryWorkoutCard, HistorySetFlow, MovementNotes } from './HistoryWorkoutCard';
+import { useBackLayer } from './overlayBack';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 
 type SetField = 'weight' | 'reps' | ExtraRepField | 'duration' | 'distance' | 'rpe' | 'notes';
@@ -241,34 +286,6 @@ export type HistoryBaselines = {
 
 function setTypeTitle(item: Pick<DraftSet, 'set_type' | 'warmup' | 'failed'>): string {
   return SET_KINDS.find((option) => option.kind === setKindOf(item))?.label ?? 'Working set';
-}
-
-/** Sets pre-filled from the exercise's most recent session, marked as suggestions. */
-function completedSetPerformance(
-  item: DraftSet,
-  cardio: boolean,
-  stairs: boolean,
-  weightUnit: WeightUnit = 'kg',
-): string {
-  if (cardio) {
-    const values = [
-      item.duration_seconds !== null ? formatSeconds(item.duration_seconds) : null,
-      item.distance_km !== null ? `${item.distance_km} km` : null,
-      item.incline_percent != null ? `${item.incline_percent}% incline` : null,
-      stairs && item.steps_per_minute != null
-        ? `${item.steps_per_minute} spm`
-        : !stairs && item.speed_kph != null
-          ? `${item.speed_kph} km/h`
-          : null,
-    ].filter((value): value is string => value !== null);
-    return values.join(' · ') || 'No result entered';
-  }
-
-  const values = [
-    item.weight_kg !== null ? formatWeight(item.weight_kg, weightUnit) : null,
-    item.reps !== null ? `${item.reps} reps` : null,
-  ].filter((value): value is string => value !== null);
-  return values.join(' × ') || 'No result entered';
 }
 
 function moveItem<T>(items: T[], from: number, to: number): T[] {
@@ -325,6 +342,7 @@ export function WorkoutLogger({
   currentBodyweight,
   measurements = [],
   historicalWorkouts,
+  historyMissing = null,
   historyBaselines = null,
   restTimerEnabled,
   showRestTimes,
@@ -339,6 +357,8 @@ export function WorkoutLogger({
   activeStartedAt,
   onClose,
   workoutEditGuard,
+  unsavedEdit,
+  saveNote,
   onDelete,
   onRestTimerChange,
   onRestDoneChange,
@@ -371,6 +391,8 @@ export function WorkoutLogger({
   measurements?: BodyMeasurement[];
   /** Loaded recent workouts; `historyBaselines` condenses everything older. */
   historicalWorkouts: TrackedWorkout[];
+  /** Set while those workouts are still on their way, or could not be loaded. */
+  historyMissing?: MissingRead | null;
   historyBaselines?: HistoryBaselines | null;
   restTimerEnabled: boolean;
   showRestTimes: boolean;
@@ -383,13 +405,18 @@ export function WorkoutLogger({
   onEditSplit?: () => void;
   onExerciseFavorite: (exerciseId: string, isFavorite: boolean) => Promise<void>;
   onCreateExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
-  onSave: (payload: WorkoutInput) => Promise<void>;
+  /** `describe` says what a live workout achieved, for the pop-up that follows it. */
+  onSave: (payload: WorkoutInput, describe?: DescribeFinish) => Promise<void>;
   /** Opens the workout screen from wherever the app is. */
   onShow: () => void;
   activeStartedAt: number | null;
   onClose: () => void;
   /** Given to the editor of a saved workout, so Back can ask before discarding its changes. */
   workoutEditGuard?: RefObject<LeaveGuard | null>;
+  /** Kept true while a saved workout's editor holds changes, also while they are being saved. */
+  unsavedEdit?: RefObject<boolean>;
+  /** Said beside Save: what is waiting for this edit. */
+  saveNote?: string;
   onDelete: () => void;
   /** When the rest ends, or null without one, for the countdown on the tab bar. */
   onRestTimerChange?: (endsAt: number | null) => void;
@@ -478,7 +505,7 @@ export function WorkoutLogger({
     const saved = workoutTypes.savedExercises[type.id];
     if (!readOnly && saved?.length && movements.length === 0)
       setMovements(
-        templateMovements(
+        startMovements(
           typeSessionTemplate(type, saved, type.name, workoutDate, weightUnit).exercises,
         ),
       );
@@ -489,8 +516,19 @@ export function WorkoutLogger({
     !initialWorkout && !readOnly && trainingSplit?.enabled && trainingSplit.routine_id
       ? trainingSplit
       : null;
+  const splitRoutine = useRef<Routine | null>(null);
   useEffect(() => {
-    if (splitWithPlan) void loadSplitRoutine(splitWithPlan).catch(() => undefined);
+    if (!splitWithPlan) return;
+    let current = true;
+    void loadSplitRoutine(splitWithPlan)
+      .then((routine) => {
+        if (current) splitRoutine.current = routine;
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+      splitRoutine.current = null;
+    };
   }, [splitWithPlan]);
   /** Asks whether to bring in the new type's exercises; the type itself has already changed. */
   async function offerTypeSwap(type: WorkoutType) {
@@ -513,21 +551,19 @@ export function WorkoutLogger({
       weightUnit,
     });
     setTypeSwap(offer);
-    if (message) showTypeNotice(message);
-  }
-  function showTypeNotice(message: string) {
-    setSwapUndo((current) => ({ id: (current?.id ?? 0) + 1, movements: null, message }));
+    if (message) showChangeToast(message);
   }
   function swapTypeExercises() {
     if (!typeSwap) return;
-    const drafts = templateMovements(typeSwap.swap.added);
-    setSwapUndo((current) => ({
-      id: (current?.id ?? 0) + 1,
-      movements,
-      message: typeSwap.doneMessage,
-    }));
-    setMovements((current) => applyWorkoutTypeSwap(current, typeSwap.swap, drafts));
     setTypeSwap(null);
+    const drafts = templateMovements(typeSwap.swap.added);
+    const before = latestMovements.current;
+    const after = applyWorkoutTypeSwap(before, typeSwap.swap, drafts);
+    // Switched already, by a second tap or on another phone: the first Undo stands.
+    const rows = (items: DraftMovement[]) => items.map((movement) => movement.key).join();
+    if (rows(before) === rows(after)) return;
+    showChangeToast(typeSwap.doneMessage, { before, after });
+    setMovements(after);
   }
   useEffect(() => {
     if (
@@ -561,39 +597,52 @@ export function WorkoutLogger({
   const [durationOverrideMinutes, setDurationOverrideMinutes] = useState<number | null>(
     restoredDraft?.durationOverrideMinutes ?? null,
   );
-  const [editedDurationMinutes, setEditedDurationMinutes] = useState(
+  const [chosenDurationMinutes, setChosenDurationMinutes] = useState(
     initialWorkout?.duration_minutes ?? 0,
   );
   const [startTime, setStartTime] = useState(
     workoutTimeInputValue(initialWorkout?.start_time ?? null),
   );
   const [endTime, setEndTime] = useState(workoutTimeInputValue(initialWorkout?.end_time ?? null));
+  const [started] = useState<StartedRows>(() => new WeakMap());
+  function startMovements(items: SessionTemplate['exercises']): DraftMovement[] {
+    const drafts = templateMovements(items);
+    rememberStart(started, items, drafts);
+    return drafts;
+  }
   const sourceWorkout = initialWorkout ?? (restoredDraft ? null : resumingWorkout);
   const tips = useTips();
   const recentRemoval = useRef<TipRemoval | null>(null);
-  const [movements, setMovements] = useState<DraftMovement[]>(() =>
+  const [movements, showMovements] = useState<DraftMovement[]>(() =>
     sourceWorkout
       ? savedWorkoutMovements(sourceWorkout, () => crypto.randomUUID())
       : restoredDraft
         ? restoredDraftMovements
-        : templateMovements(template?.exercises ?? []),
+        : startMovements(template?.exercises ?? []),
   );
+  // The exercises as they are now. What is drawn can be a moment older, when another device's
+  // edit or a suggestion has just arrived, so a tap works from these.
   const latestMovements = useRef(movements);
-  useEffect(() => {
-    latestMovements.current = movements;
-  }, [movements]);
+  const setMovements = useCallback((change: SetStateAction<DraftMovement[]>) => {
+    const next = typeof change === 'function' ? change(latestMovements.current) : change;
+    latestMovements.current = next;
+    showMovements(next);
+  }, []);
   const typeSwapRequest = useRef(0);
   const [typeSwap, setTypeSwap] = useState<WorkoutTypeOffer | null>(null);
   /** Draft rows for planned or last-session exercises, with sets suggested from history. */
   function templateMovements(items: SessionTemplate['exercises']): DraftMovement[] {
-    return templateDraftMovements(items, {
+    const newKey = () => crypto.randomUUID();
+    const drafts = templateDraftMovements(items, {
       workouts: historicalWorkouts,
       historyBaselines,
       date: initialDate,
       weightUnit,
       defaultRest,
-      newKey: () => crypto.randomUUID(),
+      newKey,
     });
+    const archivedIds = new Set(exercises.filter((item) => item.hidden).map((item) => item.id));
+    return withTemplateSupersets(drafts, items, archivedIds, newKey);
   }
   const [pickerOpen, setPickerOpen] = useState(false);
   const movementStackRef = useRef<HTMLDivElement>(null);
@@ -603,14 +652,23 @@ export function WorkoutLogger({
   );
   const [switchingMovementKey, setSwitchingMovementKey] = useState<string | null>(null);
   const [swapSheetMovementKey, setSwapSheetMovementKey] = useState<string | null>(null);
+  // The exercise with logged sets that Remove exercise asks about first.
+  const [removingMovementKey, setRemovingMovementKey] = useState<string | null>(null);
+  const removingMovement = movements.find((movement) => movement.key === removingMovementKey);
   // The exercise whose menu opened the reorder sheet, marked in its list.
   const [reorderFromKey, setReorderFromKey] = useState<string | null>(null);
-  const [swapUndo, setSwapUndo] = useState<{
+  /** The toast after exercises were swapped, removed or could not be, and what its Undo reverts. */
+  const [changeToast, setChangeToast] = useState<{
     id: number;
-    /** The exercises Undo puts back, or null when nothing was swapped. */
-    movements: DraftMovement[] | null;
     message: string;
+    change: MovementChange | null;
+    duration: 'quick' | 'important';
   } | null>(null);
+  const showChangeToast = (
+    message: string,
+    change: MovementChange | null = null,
+    duration: 'quick' | 'important' = 'quick',
+  ) => setChangeToast((current) => ({ id: (current?.id ?? 0) + 1, message, change, duration }));
   const swapSheetMovement = swapSheetMovementKey
     ? (movements.find((movement) => movement.key === swapSheetMovementKey) ?? null)
     : null;
@@ -623,6 +681,19 @@ export function WorkoutLogger({
   const [nameEditorOpen, setNameEditorOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState(name);
   const [saving, setSaving] = useState(false);
+  // Decided as the editor opens, so nothing moves when an exercise is added or removed.
+  const cardioFirst =
+    useState(() => Boolean(initialWorkout) && isCardioOnly(movements))[0] && !readOnly;
+  // While a cardio session's length is only its cardio time, correcting that time corrects both.
+  const [lengthFollowsCardio, setLengthFollowsCardio] = useState(
+    () => initialWorkout !== null && lengthIsCardioTime(initialWorkout, movements),
+  );
+  const editedDurationMinutes =
+    (lengthFollowsCardio && cardioMinutes(movements)) || chosenDurationMinutes;
+  function changeEditedDuration(minutes: number) {
+    setLengthFollowsCardio(false);
+    setChosenDurationMinutes(minutes);
+  }
   const unsavedChanges = useUnsavedWorkoutChanges(Boolean(initialWorkout) && !readOnly, {
     name,
     workoutDate,
@@ -634,18 +705,35 @@ export function WorkoutLogger({
     endTime,
     movements,
   });
+  useTellUnsaved(unsavedChanges, unsavedEdit);
   const discardChangesDialog = useDiscardChangesGuard({
+    hasLooseText: () => hasUnreadableTime(movementStackRef.current),
     guard: workoutEditGuard,
     unsaved: unsavedChanges && !saving,
+    message: 'Your changes to this workout will be lost.',
     onDiscard: onClose,
   });
-  const [error, setError] = useState<string | null>(null);
+  const [errorShown, setErrorShown] = useState<{ message: string } | null>(null);
+  const error = errorShown?.message ?? null;
+  const errorRef = useRef<HTMLDivElement>(null);
+  /** Says why the workout isn't saved, each time anew. */
+  const setError = (message: string | null) => setErrorShown(message === null ? null : { message });
+  useEffect(() => {
+    // The buttons that save can be far below the message.
+    if (errorShown)
+      errorRef.current?.scrollIntoView?.({
+        block: 'center',
+        behavior: motionReduced() ? 'auto' : 'smooth',
+      });
+  }, [errorShown]);
   const [machineAssignmentError, setMachineAssignmentError] = useState<string | null>(null);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(Boolean(initialWorkout));
   const detailsRef = useRef<HTMLElement>(null);
   const detailsBodyId = useId();
   useCollapseAnimation(detailsRef, detailsOpen);
+  // In the editor for a saved workout they start open and are part of the page.
+  useBackLayer(detailsOpen && !initialWorkout, () => setDetailsOpen(false), detailsRef);
   const startedAt = useState(() => restoredDraft?.startedAt ?? activeStartedAt ?? Date.now())[0];
   // Paused time is left out of the live time and the saved duration; the real start is kept.
   const [pause, setPause] = useState<WorkoutPause>(() => draftPause(restoredDraft));
@@ -703,7 +791,9 @@ export function WorkoutLogger({
   const autoSaveMinutes = useWorkoutAutoSaveMinutes();
   const autoSaveMinutesRef = useRef(autoSaveMinutes);
   const preparingFinishRef = useRef(false);
-  const skipRemotePersistRef = useRef(false);
+  // Another device's exercises are stored before they are shown; only a change on top of them needs
+  // storing again.
+  const storedRemotely = useRef<DraftMovement[] | null>(null);
   useEffect(() => {
     if (initialWorkout) return;
     const apply = (event: Event) => {
@@ -711,7 +801,7 @@ export function WorkoutLogger({
       if (!draft || draft.clientSessionId !== clientSessionId || savingRef.current) return;
       const restored = restoreWorkoutDraftMovements(draft.movements, exercises);
       if (!restored) return;
-      skipRemotePersistRef.current = true;
+      storedRemotely.current = restored;
       lastActiveAtRef.current = draft.lastActiveAt ?? draft.startedAt;
       inactiveFinishAtRef.current =
         draft.inactiveFinishAt ?? inactiveWorkoutFinishAt(draft.startedAt, lastActiveAtRef.current);
@@ -728,14 +818,19 @@ export function WorkoutLogger({
     };
     window.addEventListener(REMOTE_WORKOUT_APPLIED, apply);
     return () => window.removeEventListener(REMOTE_WORKOUT_APPLIED, apply);
-  }, [clientSessionId, exercises, initialWorkout]);
+  }, [clientSessionId, exercises, initialWorkout, setMovements]);
   // An inactive workout is never saved unasked: it waits for Save, Resume or Discard.
   const [inactivePromptOpen, setInactivePromptOpen] = useState(false);
   const hasLoggedSetRef = useRef(false);
   const persistDraftRef = useRef<() => boolean>(() => false);
   // A rest running when the app reloaded carries on from where it was.
   const restoredRest = useState(() =>
-    restoreRestTimer(initialWorkout ? null : readStoredRestTimer(), clientSessionId),
+    restoreRestTimer(
+      initialWorkout ? null : readStoredRestTimer(),
+      clientSessionId,
+      Date.now(),
+      startedAt,
+    ),
   )[0];
   const [restLeft, setRestLeft] = useState(restoredRest.secondsLeft);
   // When a running rest ends: the rest pill counts the seconds down itself, so the logger only
@@ -806,12 +901,14 @@ export function WorkoutLogger({
         movements: movements.map((movement) => ({
           key: movement.key,
           exerciseId: movement.exercise.id,
+          exercise: storedExercise(movement.exercise),
           notes: movement.notes,
           machinePhotoIds: movement.machinePhotoIds,
           machineSettings: movement.machineSettings,
           supersetKey: movement.supersetKey,
           isComplete: movement.isComplete,
           ...(movement.repRange && { repRange: movement.repRange }),
+          ...(movement.cardioMetrics && { cardioMetrics: movement.cardioMetrics }),
           sets: movement.sets,
         })),
       };
@@ -856,8 +953,8 @@ export function WorkoutLogger({
         persistDraft();
       }
     };
-    if (skipRemotePersistRef.current) skipRemotePersistRef.current = false;
-    else persistDraft();
+    if (storedRemotely.current !== movements) persistDraft();
+    storedRemotely.current = null;
     persistDraftRef.current = persistDraft;
     const persistBeforeRefresh = (event: Event) => {
       if (savingRef.current || !persistDraft()) event.preventDefault();
@@ -967,6 +1064,7 @@ export function WorkoutLogger({
       timer || restDone
         ? {
             sessionId: clientSessionId,
+            startedAt,
             movementKey: restMovementKeyRef.current,
             totalSeconds: restTotal,
             timer: timer && { id: timer.id, endsAt: timer.endsAt, pausedLeft: timer.pausedLeft },
@@ -977,7 +1075,7 @@ export function WorkoutLogger({
     if (serialized === storedRestRef.current) return;
     storedRestRef.current = serialized;
     writeStoredRestTimer(value);
-  }, [clientSessionId, initialWorkout, restLeft, restTotal, restDone, pause]);
+  }, [clientSessionId, startedAt, initialWorkout, restLeft, restTotal, restDone, pause]);
 
   const [undoDeletion, setUndoDeletion] = useState<{
     kind: 'set' | 'rest';
@@ -995,6 +1093,7 @@ export function WorkoutLogger({
   // date (editing an older loaded workout) compares with the loaded workouts alone.
   const olderHistory =
     historyBaselines && workoutDate >= historyBaselines.before ? historyBaselines.byExercise : null;
+  const machineFactors = useMemo(() => machineFactorsOf(exercises), [exercises]);
   const prBadges = useMemo(
     () =>
       calculateScopedDraftPrs(
@@ -1006,6 +1105,7 @@ export function WorkoutLogger({
         trainingBlocks.blocks,
         measurements,
         trainingBlocks.fresh_starts,
+        machineFactors,
       ),
     [
       movements,
@@ -1017,6 +1117,7 @@ export function WorkoutLogger({
       trainingBlocks.blocks,
       trainingBlocks.fresh_starts,
       measurements,
+      machineFactors,
     ],
   );
   const [prDetailFor, setPrDetailFor] = useState<{ movementKey: string; setKey: string } | null>(
@@ -1035,6 +1136,7 @@ export function WorkoutLogger({
         prDetailFor.movementKey,
         prDetailFor.setKey,
         weightUnit,
+        machineFactors,
       )
     : null;
   const [prConfettiBurst, setPrConfettiBurst] = useState(0);
@@ -1078,6 +1180,12 @@ export function WorkoutLogger({
         initialWorkout?.id ?? resumedWorkoutId,
       ),
     [historicalWorkouts, historyBaselines, initialWorkout?.id, resumedWorkoutId],
+  );
+
+  // A start on a slow connection fills its rows from an older saved copy of the history. When the
+  // newer history arrives, the rows nobody has changed follow it, like the line above them.
+  const holdExercise = useStartRefill(historicalWorkouts, historyBaselines, (inHand) =>
+    setMovements((current) => refillStart(current, started, templateMovements, inHand)),
   );
 
   /** Suggestions from the chosen machine's last session, else the exercise's last session. */
@@ -1152,21 +1260,18 @@ export function WorkoutLogger({
     machineChoices: ExerciseMachineChoices = {},
   ) {
     const machine = machineSelection(replacement.id, machineChoices);
-    const next = swapMovementExercise(
-      movements,
+    const before = latestMovements.current;
+    const after = swapMovementExercise(
+      before,
       movementKey,
       replacement,
       suggestedSetsForExercise(replacement, machine.machinePhotoIds[0]),
       machine,
     );
-    if (next === movements) return;
+    if (after === before) return;
     tips.learn('swap');
-    setSwapUndo((current) => ({
-      id: (current?.id ?? 0) + 1,
-      movements,
-      message: `Swapped to ${replacement.name}`,
-    }));
-    setMovements(next);
+    showChangeToast(`Swapped to ${replacement.name}`, { before, after });
+    setMovements(after);
   }
 
   function switchExercise(selected: Exercise[], machineChoices: ExerciseMachineChoices = {}) {
@@ -1176,10 +1281,29 @@ export function WorkoutLogger({
     closeExercisePicker();
   }
 
-  function undoSwap() {
-    if (!swapUndo?.movements) return;
-    setMovements(swapUndo.movements);
-    setSwapUndo(null);
+  /**
+   * After an Undo, whose button goes with its toast: focus moves to what came back, or to the
+   * button that opens the minimised workout, which it is in.
+   */
+  function focusExercise(movementKey: string | undefined) {
+    window.requestAnimationFrame(() =>
+      focusIfLost(
+        screenVisible
+          ? [...(movementStackRef.current?.querySelectorAll<HTMLElement>('[data-flip-key]') ?? [])]
+              .find((card) => card.dataset.flipKey === movementKey)
+              ?.querySelector('.movement-overflow > summary')
+          : document.querySelector('.app-tab-start'),
+      ),
+    );
+  }
+
+  function undoChange() {
+    const change = changeToast?.change;
+    if (!change) return;
+    recentRemoval.current = null;
+    setMovements((current) => undoMovementChange(current, change));
+    setChangeToast(null);
+    focusExercise(change.before.find((movement) => !change.after.includes(movement))?.key);
   }
 
   function moveSet(movementKey: string, fromIndex: number, toIndex: number) {
@@ -1241,6 +1365,7 @@ export function WorkoutLogger({
       }),
     );
     setUndoDeletion(null);
+    focusExercise(undoDeletion.movementKey);
   }
 
   function openSupersetPicker(movementKey: string) {
@@ -1529,19 +1654,11 @@ export function WorkoutLogger({
     sets: movement.sets,
   }));
 
-  const tickedSetCount = movements.reduce(
-    (total, movement) => total + movement.sets.filter((item) => item.completed).length,
-    0,
-  );
-  // Rows left empty are not sets; only entered ones left unticked need a decision at Finish.
-  const untickedSetCount = movements.reduce(
-    (total, movement) =>
-      total +
-      movement.sets.filter(
-        (item) => !item.completed && hasRecordedPerformance(movement.exercise.kind, item),
-      ).length,
-    0,
-  );
+  const setCounts = workoutSetCounts(movements);
+  // Only entered sets left unticked need a decision at Finish.
+  const untickedSetCount =
+    setCounts.working.unticked + setCounts.warmups.unticked + setCounts.cardio.unticked;
+  const finishSummary = finishQuestion(setCounts);
 
   function toggleSet(movement: DraftMovement, item: DraftSet) {
     updateSet(movement.key, item.key, { completed: !item.completed });
@@ -1563,9 +1680,20 @@ export function WorkoutLogger({
     );
   }
 
-  function removeMovement(key: string) {
-    recentRemoval.current = { kind: 'exercise', key, at: Date.now() };
-    setMovements((current) => current.filter((item) => item.key !== key));
+  function removeExercise(movement: DraftMovement) {
+    const before = latestMovements.current;
+    // Gone already, by a second tap or on another phone: the first Undo stands.
+    if (!before.some((item) => item.key === movement.key)) return;
+    const after = removeMovement(before, movement.key);
+    recentRemoval.current = { kind: 'exercise', key: movement.key, at: Date.now() };
+    showChangeToast(
+      movementRemovedMessage(movement.exercise.name),
+      { before, after },
+      // A whole exercise and its sets are hard to redo.
+      'important',
+    );
+    setMovements(after);
+    setRemovingMovementKey(null);
   }
 
   function openExercisePicker() {
@@ -1608,6 +1736,7 @@ export function WorkoutLogger({
 
   /** Opens the finish confirmation, explaining there what must change before it can save. */
   function openFinishConfirmation() {
+    if (showUnreadableTime(movementStackRef.current)) return;
     const check = checkFinish();
     if (check.kind === 'machines') {
       setMachineAssignmentError(check.exercise);
@@ -1640,6 +1769,8 @@ export function WorkoutLogger({
   /** Resolves true once the workout is handed over for saving. */
   async function finishWorkout(inactiveEndAt?: number): Promise<boolean> {
     if (savingRef.current || preparingFinishRef.current) return false;
+    // A workout left behind ends with the times it has; nobody is there to correct one.
+    if (inactiveEndAt === undefined && showUnreadableTime(movementStackRef.current)) return false;
     if (!initialWorkout && !isCurrentDraft()) return false;
     let sharedFields: Partial<WorkoutInput> = {};
     if (!initialWorkout) {
@@ -1669,7 +1800,8 @@ export function WorkoutLogger({
     setError(null);
     try {
       cancelRestTimer();
-      await onSave({ ...sharedFields, ...finishedWorkoutInput(check) });
+      const payload = { ...sharedFields, ...finishedWorkoutInput(check) };
+      await (initialWorkout ? onSave(payload) : onSave(payload, describeFinish));
       return true;
     } catch (saveError) {
       savingRef.current = false;
@@ -1683,6 +1815,19 @@ export function WorkoutLogger({
       setSaving(false);
       return false;
     }
+  }
+
+  const finishWorkoutRef = useRef(finishWorkout);
+  finishWorkoutRef.current = finishWorkout;
+
+  /** Turns the warm-ups named in the finish reminder into working sets, then finishes. */
+  function finishAsWorkingSets() {
+    // Rendered first, so the save, and the draft kept if it fails, hold the working sets.
+    flushSync(() => {
+      setWarmupReviewOpen(false);
+      setMovements(countWarmupsAsWorking);
+    });
+    void finishWorkoutRef.current();
   }
 
   /** The workout a ready check saves, without the shared-draft fields added when finishing. */
@@ -1699,6 +1844,38 @@ export function WorkoutLogger({
     const check = checkFinish(inactiveEndAt());
     return check.kind === 'ready' ? finishedWorkoutInput(check) : null;
   };
+
+  /** What this workout achieved, from the sets and the history its PR badges compare. */
+  const describeFinish: DescribeFinish = ({
+    summary,
+    workouts,
+    history,
+    olderBefore,
+    borders,
+    today,
+  }) => ({
+    greeting: finishGreeting({
+      history,
+      workouts,
+      workoutDate,
+      today,
+      resumed: resumedWorkoutId !== null,
+    }),
+    lifts: finishLifts({
+      movements,
+      workouts,
+      resumedWorkoutId,
+      workoutDate,
+      olderHistory,
+      unknownBefore: olderHistory ? null : olderBefore,
+      blocks: trainingBlocks.blocks,
+      measurements,
+      freshStarts: trainingBlocks.fresh_starts,
+      factors: machineFactors,
+    }),
+    tip: finishTip(summary, exercises, splitRoutine.current),
+    reward: borders && finishReward(summary, borders, workouts, today),
+  });
 
   const loggedSetCount = initialWorkout ? 0 : loggedSetCountRule(movements);
   hasLoggedSetRef.current = loggedSetCount > 0;
@@ -1759,12 +1936,9 @@ export function WorkoutLogger({
     setStartTime(nextStart);
     setEndTime(nextEnd);
     const duration = workoutDurationMinutes(nextStart, nextEnd);
-    if (duration !== null) setEditedDurationMinutes(duration);
+    if (duration !== null) changeEditedDuration(duration);
   };
-  const completedSets = movements.flatMap((movement) =>
-    movement.sets.filter((item) => item.completed),
-  );
-  const completedReps = completedSets.reduce((total, item) => total + (item.reps ?? 0), 0);
+  const cardioFigures = initialWorkout && isCardioOnly(movements) ? cardioTotals(movements) : null;
   const loggedLaterMinutes = durationOverrideMinutes ?? (previousDurationMinutes || null);
   const liveClock = useMemo<LiveWorkoutClock | undefined>(
     () =>
@@ -1808,7 +1982,7 @@ export function WorkoutLogger({
     if (initialWorkout) return;
     onLiveSummaryChange({
       name: liveIdentity.name,
-      loggedSets: completedSets.length,
+      loggedSets: setCounts.working.ticked,
       previousDurationMinutes,
       durationOverrideMinutes,
       paused: workoutPaused,
@@ -1817,7 +1991,7 @@ export function WorkoutLogger({
     initialWorkout,
     onLiveSummaryChange,
     liveIdentity.name,
-    completedSets.length,
+    setCounts.working.ticked,
     previousDurationMinutes,
     durationOverrideMinutes,
     workoutPaused,
@@ -1865,8 +2039,9 @@ export function WorkoutLogger({
   // The workout's toasts belong to its screen; leaving it ends them, as their countdown would.
   useEffect(() => {
     if (screenVisible) return;
-    setUndoDeletion(null);
-    setSwapUndo(null);
+    // An exercise or set just taken out can still be put back: its Undo stays, over Home.
+    setChangeToast((current) => (current?.change ? current : null));
+    setUndoDeletion((current) => (current?.kind === 'set' ? current : null));
     setLoggerNotice(null);
     setPrToastEntries([]);
   }, [screenVisible]);
@@ -1958,6 +2133,208 @@ export function WorkoutLogger({
       {!initialWorkout && <Icon name="chevron-down" />}
     </label>
   );
+  const summaryFigures = (
+    <div className="workout-summary-metrics" aria-label="Workout totals">
+      <span>
+        <small>Time</small>
+        <strong>
+          {liveClock ? (
+            <LiveWorkoutDuration clock={liveClock} />
+          ) : loggedLater ? (
+            formatMinutesDuration(loggedLaterMinutes)
+          ) : (
+            formatSeconds(cardioFigures?.seconds ?? editedDurationMinutes * 60)
+          )}
+        </strong>
+      </span>
+      {cardioFigures ? (
+        <>
+          {cardioFigures.distanceKm !== null && (
+            <span>
+              <small>Distance</small>
+              <strong>{cardioFigures.distanceKm} km</strong>
+            </span>
+          )}
+          {cardioFigures.calories !== null && (
+            <span>
+              <small>Calories</small>
+              <strong>{cardioFigures.calories} kcal</strong>
+            </span>
+          )}
+        </>
+      ) : (
+        <>
+          {workoutBodyweight !== null && (
+            <span>
+              <small>BW {weightUnit}</small>
+              <strong>{formatWeightNumber(workoutBodyweight, weightUnit)}</strong>
+            </span>
+          )}
+          <span>
+            <small>Sets</small>
+            <strong>{setCounts.working.ticked}</strong>
+          </span>
+          <span>
+            <small>Reps</small>
+            <strong>{setCounts.reps}</strong>
+          </span>
+        </>
+      )}
+    </div>
+  );
+  // A section rather than <details>: a closing <details> hides its content at once, so it could not
+  // slide shut like the exercise cards.
+  const workoutDetails = (
+    <section
+      ref={detailsRef}
+      className={`workout-details-disclosure${detailsOpen ? '' : ' is-collapsed'}`}
+    >
+      <header>
+        <button
+          type="button"
+          className="workout-details-toggle"
+          aria-expanded={detailsOpen}
+          aria-controls={detailsBodyId}
+          onClick={() => setDetailsOpen((open) => !open)}
+        >
+          Workout details <Icon name="chevron-down" />
+        </button>
+        {!initialWorkout && typeSelect}
+      </header>
+      <section
+        id={detailsBodyId}
+        className="workout-details workout-combined-summary panel"
+        aria-label="Workout summary and notes"
+      >
+        <div className="workout-summary-fields">
+          <div className="details-row">
+            <label>
+              Date
+              <input
+                type="date"
+                value={workoutDate}
+                disabled={readOnly}
+                onChange={(event) => setWorkoutDate(event.target.value)}
+              />
+            </label>
+            {initialWorkout && typeSelect}
+            {initialWorkout && !readOnly && (
+              <fieldset
+                className={`workout-duration-editor${initialWorkout ? '' : ' live-workout-duration-editor'}`}
+                aria-label={initialWorkout ? undefined : 'Workout duration'}
+              >
+                {initialWorkout && <legend>Workout timing</legend>}
+                {initialWorkout && !readOnly && (
+                  <>
+                    <label>
+                      Start time
+                      <input
+                        type="time"
+                        value={startTime}
+                        onChange={(event) => updateWorkoutTimes(event.target.value, endTime)}
+                        aria-label="Workout start time"
+                      />
+                    </label>
+                    <label>
+                      End time
+                      <input
+                        type="time"
+                        value={endTime}
+                        onChange={(event) => updateWorkoutTimes(startTime, event.target.value)}
+                        aria-label="Workout end time"
+                      />
+                    </label>
+                  </>
+                )}
+                <label>
+                  Duration hours
+                  <input
+                    type="number"
+                    min="0"
+                    max="24"
+                    inputMode="numeric"
+                    disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
+                    value={initialWorkout ? editedDurationHours || '' : overrideDurationHours}
+                    placeholder="0"
+                    onChange={(event) => {
+                      if (!initialWorkout) {
+                        updateDurationOverride(
+                          event.target.value,
+                          String(overrideDurationRemainder),
+                        );
+                        return;
+                      }
+                      const hours = Number.isNaN(event.target.valueAsNumber)
+                        ? 0
+                        : event.target.valueAsNumber;
+                      changeEditedDuration(
+                        Math.min(
+                          1440,
+                          Math.max(0, Math.floor(hours)) * 60 + editedDurationRemainder,
+                        ),
+                      );
+                    }}
+                    aria-label="Workout duration hours"
+                  />
+                </label>
+                <label>
+                  Duration minutes
+                  <input
+                    type="number"
+                    min="0"
+                    max="59"
+                    inputMode="numeric"
+                    disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
+                    value={
+                      initialWorkout ? editedDurationRemainder || '' : overrideDurationRemainder
+                    }
+                    placeholder="0"
+                    onChange={(event) => {
+                      if (!initialWorkout) {
+                        updateDurationOverride(String(overrideDurationHours), event.target.value);
+                        return;
+                      }
+                      const minutes = Number.isNaN(event.target.valueAsNumber)
+                        ? 0
+                        : event.target.valueAsNumber;
+                      changeEditedDuration(
+                        Math.min(
+                          1440,
+                          editedDurationHours * 60 + Math.min(59, Math.max(0, Math.floor(minutes))),
+                        ),
+                      );
+                    }}
+                    aria-label="Workout duration minutes"
+                  />
+                </label>
+                {(!initialWorkout || hasCompleteTimeRange) && (
+                  <small className="workout-timing-help">
+                    {initialWorkout
+                      ? `${formatWorkoutTimeRange(startTime, endTime)} · duration calculated automatically`
+                      : resumedWorkoutId
+                        ? `${previousDurationMinutes} min already logged. The live timer started when you resumed; the gap is excluded. Change these fields only to correct the total duration.`
+                        : 'Leave both blank to use the live timer. Change them only if the timer is wrong.'}
+                  </small>
+                )}
+              </fieldset>
+            )}
+          </div>
+          {!(cardioFirst && cardioFigures) && summaryFigures}
+          <label className="workout-notes">
+            Workout notes
+            <textarea
+              readOnly={readOnly}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              placeholder="Workout notes…"
+              rows={3}
+            />
+          </label>
+        </div>
+        <WorkoutNavigationArrows navigation={navigation} />
+      </section>
+    </section>
+  );
   return (
     <section
       className={`logger-screen content-page${!initialWorkout ? ' is-live-workout' : ''} ${dockSpacing}`}
@@ -1977,7 +2354,8 @@ export function WorkoutLogger({
               : undefined
           }
           liveClock={liveClock}
-          loggedSets={completedSets.length}
+          loggedSets={setCounts.working.ticked}
+          loggedCardio={setCounts.cardio.ticked}
           paused={workoutPaused}
           menuButtonRef={deleteButtonRef}
           onMinimise={onClose}
@@ -2126,188 +2504,19 @@ export function WorkoutLogger({
           </section>
         )}
 
-      {/* A section rather than <details>: a closing <details> hides its content at once, so it
-          could not slide shut like the exercise cards. */}
-      <section
-        ref={detailsRef}
-        className={`workout-details-disclosure${detailsOpen ? '' : ' is-collapsed'}`}
-      >
-        <header>
-          <button
-            type="button"
-            className="workout-details-toggle"
-            aria-expanded={detailsOpen}
-            aria-controls={detailsBodyId}
-            onClick={() => setDetailsOpen((open) => !open)}
-          >
-            Workout details <Icon name="chevron-down" />
-          </button>
-          {!initialWorkout && typeSelect}
-        </header>
-        <section
-          id={detailsBodyId}
-          className="workout-details workout-combined-summary panel"
-          aria-label="Workout summary and notes"
-        >
-          <div className="workout-summary-fields">
-            <div className="details-row">
-              <label>
-                Date
-                <input
-                  type="date"
-                  value={workoutDate}
-                  disabled={readOnly}
-                  onChange={(event) => setWorkoutDate(event.target.value)}
-                />
-              </label>
-              {initialWorkout && typeSelect}
-              {initialWorkout && !readOnly && (
-                <fieldset
-                  className={`workout-duration-editor${initialWorkout ? '' : ' live-workout-duration-editor'}`}
-                  aria-label={initialWorkout ? undefined : 'Workout duration'}
-                >
-                  {initialWorkout && <legend>Workout timing</legend>}
-                  {initialWorkout && !readOnly && (
-                    <>
-                      <label>
-                        Start time
-                        <input
-                          type="time"
-                          value={startTime}
-                          onChange={(event) => updateWorkoutTimes(event.target.value, endTime)}
-                          aria-label="Workout start time"
-                        />
-                      </label>
-                      <label>
-                        End time
-                        <input
-                          type="time"
-                          value={endTime}
-                          onChange={(event) => updateWorkoutTimes(startTime, event.target.value)}
-                          aria-label="Workout end time"
-                        />
-                      </label>
-                    </>
-                  )}
-                  <label>
-                    Duration hours
-                    <input
-                      type="number"
-                      min="0"
-                      max="24"
-                      inputMode="numeric"
-                      disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
-                      value={initialWorkout ? editedDurationHours || '' : overrideDurationHours}
-                      placeholder="0"
-                      onChange={(event) => {
-                        if (!initialWorkout) {
-                          updateDurationOverride(
-                            event.target.value,
-                            String(overrideDurationRemainder),
-                          );
-                          return;
-                        }
-                        const hours = Number.isNaN(event.target.valueAsNumber)
-                          ? 0
-                          : event.target.valueAsNumber;
-                        setEditedDurationMinutes(
-                          Math.min(
-                            1440,
-                            Math.max(0, Math.floor(hours)) * 60 + editedDurationRemainder,
-                          ),
-                        );
-                      }}
-                      aria-label="Workout duration hours"
-                    />
-                  </label>
-                  <label>
-                    Duration minutes
-                    <input
-                      type="number"
-                      min="0"
-                      max="59"
-                      inputMode="numeric"
-                      disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
-                      value={
-                        initialWorkout ? editedDurationRemainder || '' : overrideDurationRemainder
-                      }
-                      placeholder="0"
-                      onChange={(event) => {
-                        if (!initialWorkout) {
-                          updateDurationOverride(String(overrideDurationHours), event.target.value);
-                          return;
-                        }
-                        const minutes = Number.isNaN(event.target.valueAsNumber)
-                          ? 0
-                          : event.target.valueAsNumber;
-                        setEditedDurationMinutes(
-                          Math.min(
-                            1440,
-                            editedDurationHours * 60 +
-                              Math.min(59, Math.max(0, Math.floor(minutes))),
-                          ),
-                        );
-                      }}
-                      aria-label="Workout duration minutes"
-                    />
-                  </label>
-                  {(!initialWorkout || hasCompleteTimeRange) && (
-                    <small className="workout-timing-help">
-                      {initialWorkout
-                        ? `${formatWorkoutTimeRange(startTime, endTime)} · duration calculated automatically`
-                        : resumedWorkoutId
-                          ? `${previousDurationMinutes} min already logged. The live timer started when you resumed; the gap is excluded. Change these fields only to correct the total duration.`
-                          : 'Leave both blank to use the live timer. Change them only if the timer is wrong.'}
-                    </small>
-                  )}
-                </fieldset>
-              )}
-            </div>
-            <div className="workout-summary-metrics" aria-label="Workout totals">
-              <span>
-                <small>Time</small>
-                <strong>
-                  {liveClock ? (
-                    <LiveWorkoutDuration clock={liveClock} />
-                  ) : loggedLater ? (
-                    formatMinutesDuration(loggedLaterMinutes)
-                  ) : (
-                    formatSeconds(editedDurationMinutes * 60)
-                  )}
-                </strong>
-              </span>
-              {workoutBodyweight !== null && (
-                <span>
-                  <small>BW {weightUnit}</small>
-                  <strong>{formatWeightNumber(workoutBodyweight, weightUnit)}</strong>
-                </span>
-              )}
-              <span>
-                <small>Sets</small>
-                <strong>{completedSets.length}</strong>
-              </span>
-              <span>
-                <small>Reps</small>
-                <strong>{completedReps}</strong>
-              </span>
-            </div>
-            <label className="workout-notes">
-              Workout notes
-              <textarea
-                readOnly={readOnly}
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-                placeholder="Workout notes…"
-                rows={3}
-              />
-            </label>
-          </div>
-          <WorkoutNavigationArrows navigation={navigation} />
-        </section>
-      </section>
+      {!cardioFirst && workoutDetails}
 
-      {error && <DismissibleInlineError message={error} onDismiss={() => setError(null)} />}
+      {error && (
+        <DismissibleInlineError
+          message={error}
+          messageRef={errorRef}
+          onDismiss={() => setError(null)}
+        />
+      )}
 
+      {cardioFirst && setCounts.cardio.ticked > 1 && cardioFigures && (
+        <div className="cardio-session-totals">{summaryFigures}</div>
+      )}
       {readOnly && initialWorkout ? (
         <BrowsedWorkoutDetails
           workout={initialWorkout}
@@ -2323,6 +2532,7 @@ export function WorkoutLogger({
               key={movement.key}
               movement={movement}
               showRestTimes={showRestTimes}
+              cardioFirst={cardioFirst}
               bodyweight={workoutBodyweight}
               number={movementIndex + 1}
               prBadges={prBadges.get(movement.key) ?? new Map()}
@@ -2344,7 +2554,8 @@ export function WorkoutLogger({
                 movement.exercise.id,
                 initialWorkout?.id ?? resumedWorkoutId ?? undefined,
                 Number.POSITIVE_INFINITY,
-                olderHistory?.get(movement.exercise.id)?.latest ?? null,
+                olderHistory?.get(movement.exercise.id)?.latest,
+                olderHistory?.get(movement.exercise.id)?.latest_working,
               )}
               onExerciseHistory={() => onExerciseHistory(movement.exercise.id)}
               onNotesChange={
@@ -2363,14 +2574,20 @@ export function WorkoutLogger({
               onAddSet={() => addSet(movement)}
               onInsertSet={(position) => addSet(movement, position)}
               onSwitch={() => setSwapSheetMovementKey(movement.key)}
+              historyMissing={historyMissing}
               machineTipEligible={machineTipEligible(movement.exercise, historicalWorkouts)}
-              onRemove={() => removeMovement(movement.key)}
+              onRemove={() =>
+                movement.sets.some((item) => item.completed)
+                  ? setRemovingMovementKey(movement.key)
+                  : removeExercise(movement)
+              }
               onReorder={() => setReorderFromKey(movement.key)}
               canReorder={movements.length > 1}
               onMoveSet={(fromIndex, toIndex) => moveSet(movement.key, fromIndex, toIndex)}
               onDeleteSet={(index) => deleteSet(movement, index)}
               onRemoveRestTime={(item) => removeRestTime(movement, item)}
               onSuperset={() => openSupersetPicker(movement.key)}
+              onHold={(held) => holdExercise(movement.key, held)}
               onMachinePhotos={(machinePhotoIds, machineSettings, chosen) =>
                 setMovements((current) =>
                   current.map((item) =>
@@ -2409,6 +2626,7 @@ export function WorkoutLogger({
           ))}
         </div>
       )}
+      {cardioFirst && workoutDetails}
 
       {visibleInForeground && prToastEntries.length > 0 && (
         <Toast
@@ -2429,17 +2647,17 @@ export function WorkoutLogger({
           onDismiss={() => setLoggerNotice(null)}
         />
       )}
-      {visibleInForeground && swapUndo && (
+      {inForeground && changeToast && (
         <Toast
-          id={swapUndo.id}
-          message={swapUndo.message}
-          duration="quick"
-          action={swapUndo.movements ? { label: 'Undo', run: undoSwap } : undefined}
-          dismissLabel="Dismiss swap notification"
-          onDismiss={() => setSwapUndo(null)}
+          id={changeToast.id}
+          message={changeToast.message}
+          duration={changeToast.duration}
+          action={changeToast.change ? { label: 'Undo', run: undoChange } : undefined}
+          dismissLabel="Dismiss exercise notification"
+          onDismiss={() => setChangeToast(null)}
         />
       )}
-      {visibleInForeground && undoDeletion && (
+      {inForeground && undoDeletion && (
         <Toast
           id={`${undoDeletion.kind}:${undoDeletion.set.key}`}
           message={undoDeletion.kind === 'rest' ? 'Rest time removed' : 'Set deleted'}
@@ -2488,9 +2706,15 @@ export function WorkoutLogger({
           >
             ＋ Add exercise
           </button>
+          {saveNote && (
+            <p className="workout-save-note" id="workout-save-note">
+              {saveNote}
+            </p>
+          )}
           {initialWorkout ? (
             <button
               className="primary-action finish-workout-bottom"
+              aria-describedby={saveNote ? 'workout-save-note' : undefined}
               disabled={saving}
               onClick={() => void finishWorkout()}
             >
@@ -2517,7 +2741,8 @@ export function WorkoutLogger({
           dateLabel={loggedLater ? shortDate(workoutDate) : undefined}
           startedAt={startedAt}
           endedAt={inactiveEndAt()}
-          loggedSets={loggedSetCount}
+          logged={unfinishedSetsLabel(setCounts)}
+          tickedOnSave={setsTickedOnSave(movements)}
           resuming={Boolean(resumedWorkoutId)}
           saving={saving}
           onSave={() => {
@@ -2601,13 +2826,16 @@ export function WorkoutLogger({
       {inForeground && warmupReviewOpen && warmupOnlyMovements.length > 0 && (
         <WarmupOnlyFinishDialog
           movements={warmupOnlyMovements}
+          workingSets={setCounts.working.ticked}
+          untickedSets={untickedSetCount}
           weightUnit={weightUnit}
           saving={saving}
           onKeepWorkingOut={() => setWarmupReviewOpen(false)}
-          onFinishAnyway={() => {
+          onFinishAsWarmups={() => {
             setWarmupReviewOpen(false);
             void finishWorkout();
           }}
+          onFinishAsWorkingSets={finishAsWorkingSets}
         />
       )}
 
@@ -2679,11 +2907,12 @@ export function WorkoutLogger({
               {finishBlocker}
             </p>
           ) : (
-            <p className="workout-finish-summary">
-              <strong>
-                {tickedSetCount} of {tickedSetCount + untickedSetCount} sets ticked
-              </strong>
-            </p>
+            <>
+              <p className="workout-finish-summary">
+                <strong>{finishSummary.headline}</strong>
+              </p>
+              <p>{finishSummary.note}</p>
+            </>
           )}
         </PopupDialog>
       )}
@@ -2719,6 +2948,14 @@ export function WorkoutLogger({
             setPickerOpen(true);
           }}
           onClose={() => setSwapSheetMovementKey(null)}
+        />
+      )}
+
+      {visibleInForeground && removingMovement && (
+        <RemoveExerciseDialog
+          name={removingMovement.exercise.name}
+          onRemove={() => removeExercise(removingMovement)}
+          onKeep={() => setRemovingMovementKey(null)}
         />
       )}
 
@@ -2772,13 +3009,15 @@ export function WorkoutLogger({
 
 function DismissibleInlineError({
   message,
+  messageRef,
   onDismiss,
 }: {
   message: string;
+  messageRef: RefObject<HTMLDivElement | null>;
   onDismiss: () => void;
 }) {
   return (
-    <div className="inline-error inline-error-dismissible" role="alert">
+    <div className="inline-error inline-error-dismissible" role="alert" ref={messageRef}>
       <span>{message}</span>
       <button
         className="inline-error-dismiss"
@@ -2792,7 +3031,7 @@ function DismissibleInlineError({
   );
 }
 
-function WorkoutCloseDialog({
+export function WorkoutCloseDialog({
   editing,
   resuming,
   workoutId = null,
@@ -2883,8 +3122,10 @@ function MovementCard({
   movement,
   bodyweight = null,
   showRestTimes,
+  cardioFirst = false,
   number,
   history: exerciseHistory,
+  historyMissing,
   onExerciseHistory,
   onNotesChange,
   onExerciseComplete,
@@ -2903,6 +3144,7 @@ function MovementCard({
   onShowPr,
   supersetLabel,
   supersetUpNext = false,
+  onHold,
   onReorder,
   canReorder,
   onMoveSet,
@@ -2915,9 +3157,12 @@ function MovementCard({
   onSkipHighRepWarning: () => void;
   movement: DraftMovement;
   bodyweight?: number | null;
+  /** In the editor of a cardio session, whose exercises show their measurements first. */
+  cardioFirst?: boolean;
   showRestTimes: boolean;
   number: number;
   history: ExerciseHistoryEntry[];
+  historyMissing: MissingRead | null;
   onExerciseHistory: () => void;
   /** Saves the exercise's note for this workout; absent while read-only. */
   onNotesChange?: (notes: string) => void;
@@ -2942,6 +3187,8 @@ function MovementCard({
   supersetLabel: string | null;
   /** The next exercise to do in its superset or tri-set round. */
   supersetUpNext?: boolean;
+  /** A field of this exercise took the focus, or the focus left the exercise. */
+  onHold: (held: boolean) => void;
   onReorder: () => void;
   canReorder: boolean;
   onMoveSet: (fromIndex: number, toIndex: number) => void;
@@ -2957,9 +3204,10 @@ function MovementCard({
     if (hasRepRange) learnTip('repRange');
   }, [hasRepRange, learnTip]);
   const cardio = movement.exercise.kind === 'cardio';
-  const stairs = isStairClimber(movement.exercise.name);
-  const treadmill =
-    cardio && /treadmill/i.test(movement.exercise.name + ' ' + movement.exercise.equipment);
+  const cardioFields = cardioFirst && cardio;
+  // One logged entry stands as a form. With two machines pinned it keeps the row that chooses one.
+  const singleEntry =
+    cardioFields && movement.machinePhotoIds.length < 2 && isSingleCardioEntry(movement.sets);
   const weightUnit = useWeightUnit();
   const defaultRest = useDefaultRest();
   const extraRepsTracked = tracksExtraReps(movement.exercise, useExtraRepsEnabled());
@@ -2987,10 +3235,19 @@ function MovementCard({
   const duplicateMachines = hasLikelyDuplicateMachines(
     savedMachinePhotos.map((photo) => photo.caption),
   );
+  const [pendingSetCompletion, setPendingSetCompletion] = useState<{
+    item: DraftSet;
+    warning: SetEntryWarning;
+  } | null>(null);
+  const { value: heldHistory, focus: holdWhileTyping } = useHeldWhileTyping(
+    exerciseHistory,
+    onHold,
+    pendingSetCompletion !== null,
+  );
   // With a machine pinned, its own sessions supply the last date, history and rests.
   const history = useMemo(
-    () => movementHistory(exerciseHistory, pinnedMachinePhotoId, savedMachineAliases),
-    [exerciseHistory, pinnedMachinePhotoId, savedMachineAliases],
+    () => movementHistory(heldHistory, pinnedMachinePhotoId, savedMachineAliases),
+    [heldHistory, pinnedMachinePhotoId, savedMachineAliases],
   );
   const lastSessionSets = useMemo(() => lastWorkingSessionSets(history), [history]);
   const machineSettingsUnloaded = movement.machineSettings === undefined;
@@ -3019,12 +3276,10 @@ function MovementCard({
   const [typeMenuSetKey, setTypeMenuSetKey] = useState<string | null>(null);
   const [draggingSetKey, setDraggingSetKey] = useState<string | null>(null);
   const [dragTargetSetKey, setDragTargetSetKey] = useState<string | null>(null);
-  const [pendingSetCompletion, setPendingSetCompletion] = useState<{
-    item: DraftSet;
-    warning: SetEntryWarning;
-  } | null>(null);
   // A set whose tick was pressed before anything was entered; cleared once it has a value.
   const [emptySetKey, setEmptySetKey] = useState<string | null>(null);
+  // A set whose time field was left with text that is no time.
+  const [refusedTimeKey, setRefusedTimeKey] = useState<string | null>(null);
   const barType = cardio ? null : barTypeForExercise(movement.exercise);
   const [plateSetKey, setPlateSetKey] = useState<string | null>(null);
   const plateSetIndex = movement.sets.findIndex((item) => item.key === plateSetKey);
@@ -3052,6 +3307,7 @@ function MovementCard({
    * Once it is green, it finishes the exercise too, as the header tick does.
    */
   function collapseFromFooter() {
+    if (showUnreadableTime(cardRef.current)) return;
     if (footerFinishes) onExerciseComplete(true);
     setExpanded(false);
     window.requestAnimationFrame(() =>
@@ -3079,6 +3335,7 @@ function MovementCard({
       if (event.key === 'Escape') closeMenus();
     };
 
+    showWholeMenu(setGridRef.current?.querySelector('.set-type-menu'));
     document.addEventListener('pointerdown', closeOutside);
     document.addEventListener('keydown', closeOnEscape);
     return () => {
@@ -3086,6 +3343,8 @@ function MovementCard({
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [typeMenuSetKey]);
+  useBackLayer(typeMenuSetKey !== null, () => setTypeMenuSetKey(null), setGridRef);
+  useDetailsMenu(movementMenuRef);
 
   function closeMovementMenu() {
     if (movementMenuRef.current) movementMenuRef.current.open = false;
@@ -3151,6 +3410,8 @@ function MovementCard({
    * The tick logs an open set and folds it away; on a folded logged set it unticks and opens it.
    */
   function checkSet(item: DraftSet, index: number) {
+    if (showUnreadableTime(setGridRef.current?.querySelector(`[data-set-key="${item.key}"]`)))
+      return;
     const finishingEdit = item.completed && isSetOpen(item);
     if (item.completed) setOpenOverride(item.key, null);
     if (finishingEdit) {
@@ -3178,22 +3439,14 @@ function MovementCard({
       return;
     }
 
-    const otherSets = [
-      ...movement.sets.slice(0, index).reverse(),
-      ...movement.sets.slice(index + 1),
-    ];
-    const sameTypeReference = otherSets.find(
-      (candidate) =>
-        candidate.weight_kg !== null &&
-        candidate.set_type === item.set_type &&
-        candidate.warmup === item.warmup,
-    );
-    const referenceWeightKg =
-      sameTypeReference?.weight_kg ??
-      otherSets.find((candidate) => candidate.weight_kg !== null)?.weight_kg ??
-      null;
     const warning = unusualSetEntryWarning(
-      { reps: item.reps, weightKg: item.weight_kg, referenceWeightKg, skipHighRepWarning },
+      {
+        reps: item.reps,
+        weightKg: item.weight_kg,
+        referenceWeightKg: referenceSetWeight(movement.sets, index),
+        skipHighRepWarning,
+        usualReps: usualExerciseReps(movement.sets, exerciseHistory),
+      },
       weightUnit,
     );
     if (warning) {
@@ -3325,7 +3578,11 @@ function MovementCard({
           {setNumbers[index]}
         </button>
         {menuOpen && (
-          <span className="set-type-menu" role="menu" aria-label={`Type for ${names[index]}`}>
+          <span
+            className="app-menu set-type-menu"
+            role="menu"
+            aria-label={`Type for ${names[index]}`}
+          >
             {SET_KINDS.map((option) => (
               <button
                 key={option.kind}
@@ -3351,6 +3608,51 @@ function MovementCard({
         )}
       </span>
     );
+  }
+
+  function cardioFacts(item: DraftSet) {
+    const facts = cardioSetFacts(movement.exercise, item, cardioFields);
+    if (!facts.length) return 'No result entered';
+    // In pairs, so a second line doesn't hold a single measurement when there are four.
+    return (
+      <span className="cardio-facts">
+        {facts.map(
+          (fact, index) =>
+            index % 2 === 0 && (
+              <span key={fact}>
+                <span>{fact} </span>
+                {facts[index + 1] && <span>{facts[index + 1]} </span>}
+              </span>
+            ),
+        )}
+      </span>
+    );
+  }
+
+  function renderEffort(item: DraftSet) {
+    return (
+      <select
+        data-set-field="rpe"
+        data-rpe={item.rpe ?? undefined}
+        className={item.rpe === null ? 'is-empty' : ''}
+        value={item.rpe ?? ''}
+        onChange={(event) => onUpdateSet(item.key, { rpe: numberOrNull(event.target.value) })}
+        aria-label="RPE"
+      >
+        <option value="">–</option>
+        {RPE_OPTIONS.map((rpe) => (
+          <option key={rpe} value={rpe}>
+            {rpe}
+          </option>
+        ))}
+      </select>
+    );
+  }
+
+  /** A scanned screenshot is the finished set, so it is logged and folds away. */
+  function logScan(item: DraftSet, scan: CardioScreenshotScan) {
+    onUpdateSet(item.key, { ...cardioSetUpdateFromScan(scan), completed: true });
+    setOpenOverride(item.key, null);
   }
 
   function renderSetSummary(item: DraftSet, index: number) {
@@ -3382,7 +3684,7 @@ function MovementCard({
               'duration',
               'Edit time and distance',
               'completed-set-cardio',
-              completedSetPerformance(item, true, stairs),
+              cardioFacts(item),
             )
           ) : (
             <>
@@ -3463,34 +3765,49 @@ function MovementCard({
     );
   }
 
+  function refuseTime(setKey: string, refused: boolean) {
+    setRefusedTimeKey((current) => (refused ? setKey : current === setKey ? null : current));
+  }
+
+  /** What is wrong with a set's entry, tied to the field it belongs to. */
+  function entryProblem(item: DraftSet, text: string | null) {
+    const id = `set-entry-error-${item.key}`;
+    return {
+      invalid: text ? { 'aria-invalid': true, 'aria-describedby': id } : {},
+      message: text && (
+        <p id={id} className="set-entry-error" role="alert">
+          {text}
+        </p>
+      ),
+    };
+  }
+
   function renderSetEditor(item: DraftSet, index: number) {
     const suggested = item.fromPrevious ? ', suggested value' : '';
     const missingEntry =
       emptySetKey === item.key && !hasRecordedPerformance(movement.exercise.kind, item);
-    const entryErrorId = `set-entry-error-${item.key}`;
-    const entryInvalid = missingEntry
-      ? { 'aria-invalid': true, 'aria-describedby': entryErrorId }
-      : {};
+    const { invalid: entryInvalid, message: entryError } = entryProblem(
+      item,
+      refusedTimeKey === item.key
+        ? UNREADABLE_TIME
+        : !missingEntry
+          ? null
+          : cardio
+            ? 'Enter a time, distance or another measurement to log this set.'
+            : 'Enter reps to log this set.',
+    );
     return (
       <div className={`set-editor ${item.completed ? 'completed' : ''}`}>
         {renderSetTypeButton(item, index)}
-        {cardio ? (
+        {cardioFields ? (
+          <span className="cardio-set-result num">{cardioFacts(item)}</span>
+        ) : cardio ? (
           <>
-            <input
-              data-set-field="duration"
-              inputMode="numeric"
-              type="number"
-              min="0"
-              value={item.duration_seconds === null ? '' : Math.round(item.duration_seconds / 60)}
-              onChange={(event) =>
-                onUpdateSet(item.key, {
-                  duration_seconds:
-                    numberOrNull(event.target.value) === null
-                      ? null
-                      : Number(event.target.value) * 60,
-                })
-              }
-              aria-label="Duration minutes"
+            <CardioTimeInput
+              seconds={item.duration_seconds}
+              suggested={item.fromPrevious}
+              onUpdate={(update) => onUpdateSet(item.key, update)}
+              onRefused={(refused) => refuseTime(item.key, refused)}
               {...entryInvalid}
             />
             <input
@@ -3534,31 +3851,11 @@ function MovementCard({
             />
           </>
         )}
-        <select
-          data-set-field="rpe"
-          data-rpe={item.rpe ?? undefined}
-          className={item.rpe === null ? 'is-empty' : ''}
-          value={item.rpe ?? ''}
-          onChange={(event) => onUpdateSet(item.key, { rpe: numberOrNull(event.target.value) })}
-          aria-label="RPE"
-        >
-          <option value="">–</option>
-          {RPE_OPTIONS.map((rpe) => (
-            <option key={rpe} value={rpe}>
-              {rpe}
-            </option>
-          ))}
-        </select>
+        {!cardioFields && renderEffort(item)}
         {renderRowCompleteButton(item, index)}
         {renderCompletedSetActions(item, index)}
         <div className="set-editor-extras">
-          {missingEntry && (
-            <p id={entryErrorId} className="set-entry-error" role="alert">
-              {cardio
-                ? 'Enter a time, distance or another measurement to log this set.'
-                : 'Enter reps to log this set.'}
-            </p>
-          )}
+          {entryError}
           {!cardio && (extraRepsTracked || hasExtraReps(item)) && (
             <div className="set-editor-metrics set-editor-extra-reps">
               {EXTRA_REP_KINDS.map(({ field, label }) => (
@@ -3580,6 +3877,16 @@ function MovementCard({
                 </label>
               ))}
             </div>
+          )}
+          {cardioFields && (
+            <CardioSetFields
+              exercise={movement.exercise}
+              item={item}
+              onUpdate={(update) => onUpdateSet(item.key, update)}
+              timeProps={entryInvalid}
+              onTimeRefused={(refused) => refuseTime(item.key, refused)}
+              effort={renderEffort(item)}
+            />
           )}
           <div className="set-editor-tools">
             {!cardio && (
@@ -3607,74 +3914,13 @@ function MovementCard({
               Delete
             </button>
           </div>
-          {cardio && (
-            <div className="set-editor-metrics">
-              <label>
-                kcal
-                <input
-                  inputMode="numeric"
-                  type="number"
-                  min="0"
-                  value={item.calories_kcal ?? ''}
-                  onChange={(event) =>
-                    onUpdateSet(item.key, { calories_kcal: numberOrNull(event.target.value) })
-                  }
-                  aria-label="Active calories"
-                />
-              </label>
-              <label>
-                Avg bpm
-                <input
-                  inputMode="numeric"
-                  type="number"
-                  min="20"
-                  max="250"
-                  value={item.average_heart_rate_bpm ?? ''}
-                  onChange={(event) =>
-                    onUpdateSet(item.key, {
-                      average_heart_rate_bpm: numberOrNull(event.target.value),
-                    })
-                  }
-                  aria-label="Average heart rate"
-                />
-              </label>
-              <label>
-                {stairs ? 'spm' : 'km/h'}
-                <input
-                  inputMode="decimal"
-                  type="number"
-                  min="0"
-                  max={stairs ? 500 : 100}
-                  step="0.1"
-                  value={(stairs ? item.steps_per_minute : item.speed_kph) ?? ''}
-                  onChange={(event) =>
-                    onUpdateSet(item.key, {
-                      [stairs ? 'steps_per_minute' : 'speed_kph']: numberOrNull(event.target.value),
-                    })
-                  }
-                  aria-label={
-                    stairs ? 'Average steps per minute' : 'Average speed kilometres per hour'
-                  }
-                />
-              </label>
-              {treadmill && (
-                <label>
-                  Incline %
-                  <input
-                    inputMode="decimal"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.5"
-                    value={item.incline_percent ?? ''}
-                    onChange={(event) =>
-                      onUpdateSet(item.key, { incline_percent: numberOrNull(event.target.value) })
-                    }
-                    aria-label="Treadmill incline percentage"
-                  />
-                </label>
-              )}
-            </div>
+          {cardio && !cardioFields && (
+            <CardioSetFields
+              besideRow
+              exercise={movement.exercise}
+              item={item}
+              onUpdate={(update) => onUpdateSet(item.key, update)}
+            />
           )}
           <textarea
             data-set-field="notes"
@@ -3685,28 +3931,50 @@ function MovementCard({
             placeholder="Add a note"
             aria-label={`Note for ${names[index]}`}
           />
-          {cardio && (
-            <CardioSetScreenshotUpload
-              onScan={(scan) => {
-                // A scanned screenshot is the finished set, so log it and fold it away.
-                onUpdateSet(item.key, { ...cardioSetUpdateFromScan(scan), completed: true });
-                setOpenOverride(item.key, null);
-              }}
-            />
-          )}
+          {cardio && <CardioSetScreenshotUpload onScan={(scan) => logScan(item, scan)} />}
         </div>
-        {prBadges.has(item.key) && (
-          <div className="pr-callout" role="status">
-            <button
-              type="button"
-              className="pr-callout-button"
-              aria-haspopup="dialog"
-              onClick={() => onShowPr(item.key)}
-            >
-              🏆 {prBadgeLabel(prBadges.get(item.key)!)}
-            </button>
-          </div>
-        )}
+        {renderPrCallout(item)}
+      </div>
+    );
+  }
+
+  function renderPrCallout(item: DraftSet) {
+    return (
+      prBadges.has(item.key) && (
+        <div className="pr-callout" role="status">
+          <button
+            type="button"
+            className="pr-callout-button"
+            aria-haspopup="dialog"
+            onClick={() => onShowPr(item.key)}
+          >
+            🏆 {prBadgeLabel(prBadges.get(item.key)!)}
+          </button>
+        </div>
+      )
+    );
+  }
+
+  function renderCardioEntry(item: DraftSet) {
+    const { invalid, message } = entryProblem(
+      item,
+      refusedTimeKey === item.key ? UNREADABLE_TIME : null,
+    );
+    return (
+      <div className="cardio-entry-row" data-set-key={item.key}>
+        <CardioEntryForm
+          exercise={movement.exercise}
+          item={item}
+          onUpdate={(update) => onUpdateSet(item.key, update)}
+          timeProps={invalid}
+          onTimeRefused={(refused) => refuseTime(item.key, refused)}
+          problem={message}
+          effort={renderEffort(item)}
+          notes={movement.notes}
+          onNotesChange={onNotesChange}
+          onScan={(scan) => logScan(item, scan)}
+        />
+        {renderPrCallout(item)}
       </div>
     );
   }
@@ -3717,6 +3985,7 @@ function MovementCard({
 
   return (
     <article
+      {...holdWhileTyping}
       ref={cardRef}
       className={`movement-card panel ${expanded ? '' : 'is-collapsed'} ${supersetLabel ? 'superset-card' : ''}`}
       data-flip-key={movement.key}
@@ -3792,6 +4061,7 @@ function MovementCard({
             aria-pressed={movement.isComplete}
             onClick={() => {
               const next = !movement.isComplete;
+              if (next && showUnreadableTime(cardRef.current)) return;
               onExerciseComplete(next);
               closeMovementMenu();
             }}
@@ -3800,7 +4070,7 @@ function MovementCard({
           </button>
           <details className="movement-overflow" ref={movementMenuRef}>
             <summary aria-label={`Actions for ${movement.exercise.name}`}>⋮</summary>
-            <div className="movement-overflow-menu">
+            <div className="app-menu movement-overflow-menu">
               <button
                 type="button"
                 onClick={() => {
@@ -3813,7 +4083,22 @@ function MovementCard({
                 </span>
                 {historyOpen ? 'Hide recent history' : 'Recent history'}
               </button>
-              {onNotesChange && (
+              {singleEntry && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMovementMenu();
+                    // The rows that replace the form would not have its text.
+                    if (!showUnreadableTime(cardRef.current)) onAddSet();
+                  }}
+                >
+                  <span aria-hidden="true">
+                    <Icon name="plus" />
+                  </span>
+                  Add set
+                </button>
+              )}
+              {onNotesChange && !singleEntry && (
                 <button
                   type="button"
                   aria-haspopup="dialog"
@@ -3896,14 +4181,16 @@ function MovementCard({
               </button>
               <button
                 type="button"
-                className="movement-menu-danger"
+                className="is-danger"
                 onClick={() => {
+                  // The question that may follow gives focus back to the menu's button.
+                  movementMenuRef.current?.querySelector('summary')?.focus({ preventScroll: true });
                   onRemove();
                   closeMovementMenu();
                 }}
               >
                 <span aria-hidden="true">
-                  <i className="trash-can-icon" />
+                  <Icon name="trash" />
                 </span>
                 Remove exercise
               </button>
@@ -3912,7 +4199,7 @@ function MovementCard({
         </div>
       </header>
       {expanded && paceStrip}
-      {onNotesChange && (movement.notes.trim() || history[0]?.movementNotes) && (
+      {onNotesChange && !singleEntry && (movement.notes.trim() || history[0]?.movementNotes) && (
         // This workout's note, or last time's (faint) until one is written.
         <button
           type="button"
@@ -3986,7 +4273,11 @@ function MovementCard({
               </article>
             ))
           ) : (
-            <p className="movement-history-empty">No previous entries for this exercise yet.</p>
+            <p className="movement-history-empty">
+              {historyMissing
+                ? missingFigures(historyMissing, 'previous entries')
+                : 'No previous entries for this exercise yet.'}
+            </p>
           )}
         </section>
       )}
@@ -4034,167 +4325,179 @@ function MovementCard({
         </TipSlot>
       )}
 
-      <div
-        className={`set-grid set-grid-${cardio ? 'cardio' : 'strength'}`}
-        ref={setGridRef}
-        role="group"
-        aria-label={`${movement.exercise.name} sets`}
-      >
-        <div className="set-grid-head">
-          {cardio ? (
-            <>
-              <span>Set</span>
-              <span>Min</span>
-              <span>Km</span>
-              <span>RPE</span>
-            </>
-          ) : (
-            <>
-              <span>Set</span>
-              <span>Weight ({weightUnit})</span>
-              <span>Reps</span>
-              <span>RPE</span>
-              {barType && (
-                <div className="set-grid-plates">
-                  <TipSlot
-                    id="plates"
-                    eligible={movement.sets.some((set) => (set.weight_kg ?? 0) >= 60)}
-                  >
-                    <button
-                      type="button"
-                      className="plate-calculator-button"
-                      aria-label={`Plate calculator for ${movement.exercise.name}`}
-                      disabled={movement.sets.length === 0}
-                      onClick={() => {
-                        closeMovementMenu();
-                        // The next set to lift, or the last one once every set is ticked.
-                        const next =
-                          movement.sets.find((item) => !item.completed) ?? movement.sets.at(-1);
-                        if (next) {
-                          tips.learn('plates');
-                          setPlateSetKey(next.key);
-                        }
-                      }}
+      {singleEntry && renderCardioEntry(movement.sets[0])}
+      {!singleEntry && (
+        <div
+          className={`set-grid set-grid-${cardio ? 'cardio' : 'strength'}`}
+          ref={setGridRef}
+          role="group"
+          aria-label={`${movement.exercise.name} sets`}
+        >
+          <div className="set-grid-head">
+            {cardio ? (
+              <>
+                <span>Set</span>
+                {cardioFields ? (
+                  <span className="cardio-result-head">Result</span>
+                ) : (
+                  <>
+                    <span>Min</span>
+                    <span>Km</span>
+                  </>
+                )}
+                <span>RPE</span>
+              </>
+            ) : (
+              <>
+                <span>Set</span>
+                <span>Weight ({weightUnit})</span>
+                <span>Reps</span>
+                <span>RPE</span>
+                {barType && (
+                  <div className="set-grid-plates">
+                    <TipSlot
+                      id="plates"
+                      eligible={movement.sets.some((set) => (set.weight_kg ?? 0) >= 60)}
                     >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M1.5 12h2M20.5 12h2M8.5 12h7" />
-                        <rect x="3.5" y="8" width="2.5" height="8" rx="1" />
-                        <rect x="6" y="5" width="2.5" height="14" rx="1" />
-                        <rect x="15.5" y="5" width="2.5" height="14" rx="1" />
-                        <rect x="18" y="8" width="2.5" height="8" rx="1" />
-                      </svg>
-                      <span aria-hidden="true">Plates</span>
-                    </button>
-                  </TipSlot>
-                </div>
-              )}
-            </>
+                      <button
+                        type="button"
+                        className="plate-calculator-button"
+                        aria-label={`Plate calculator for ${movement.exercise.name}`}
+                        disabled={movement.sets.length === 0}
+                        onClick={() => {
+                          closeMovementMenu();
+                          // The next set to lift, or the last one once every set is ticked.
+                          const next =
+                            movement.sets.find((item) => !item.completed) ?? movement.sets.at(-1);
+                          if (next) {
+                            tips.learn('plates');
+                            setPlateSetKey(next.key);
+                          }
+                        }}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M1.5 12h2M20.5 12h2M8.5 12h7" />
+                          <rect x="3.5" y="8" width="2.5" height="8" rx="1" />
+                          <rect x="6" y="5" width="2.5" height="14" rx="1" />
+                          <rect x="15.5" y="5" width="2.5" height="14" rx="1" />
+                          <rect x="18" y="8" width="2.5" height="8" rx="1" />
+                        </svg>
+                        <span aria-hidden="true">Plates</span>
+                      </button>
+                    </TipSlot>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+          {movement.sets.length > 0 && <SetInsertRow onInsert={() => onInsertSet(0)} />}
+          {movement.sets.map((item, index) => {
+            const open = isSetOpen(item);
+            const restShown = restRowShown(item, cardio, showRestTimes);
+            // Between two sets; after the last set, Add set below does the same job.
+            const insertAfter = index < movement.sets.length - 1 && (
+              <SetInsertButton
+                beforeSet={names[index + 1]}
+                onInsert={() => onInsertSet(index + 1)}
+              />
+            );
+            const restHistory = item.machine_photo_id
+              ? historyOnMachine(exerciseHistory, item.machine_photo_id, savedMachineAliases)
+              : history;
+            return (
+              <Fragment key={item.key}>
+                <SwipeToDeleteSetRow
+                  flipKey={item.key}
+                  label={names[index]}
+                  disabled={movement.sets.length < 2}
+                  overlayOpen={typeMenuSetKey === item.key}
+                  onDelete={() => {
+                    tips.learn('swipe');
+                    onDeleteSet(index);
+                  }}
+                >
+                  <div
+                    className={`set-details ${item.completed ? 'completed' : ''} ${item.fromPrevious ? 'previous-set-details' : ''} ${open ? 'is-open' : ''} ${draggingSetKey === item.key ? 'set-dragging' : ''} ${dragTargetSetKey === item.key && draggingSetKey !== item.key ? 'set-drop-target' : ''}`}
+                    data-set-key={item.key}
+                    data-set-type={cardio ? 'normal' : setKindOf(item)}
+                    data-expand-key={item.key}
+                    data-expanded={open}
+                  >
+                    {open ? renderSetEditor(item, index) : renderSetSummary(item, index)}
+                    {movement.machinePhotoIds.length > 1 && (
+                      <label className="set-machine-assignment">
+                        <span>Machine</span>
+                        <select
+                          className="set-machine-select"
+                          aria-label={`Machine for ${names[index]}`}
+                          data-unassigned={
+                            !movement.machinePhotoIds.includes(item.machine_photo_id ?? '')
+                          }
+                          value={
+                            movement.machinePhotoIds.includes(item.machine_photo_id ?? '')
+                              ? (item.machine_photo_id ?? '')
+                              : ''
+                          }
+                          onChange={(event) =>
+                            onUpdateSet(item.key, {
+                              machine_photo_id: event.target.value || null,
+                            })
+                          }
+                        >
+                          <option value="">Choose machine</option>
+                          {movement.machinePhotoIds.map((id, photoIndex) => (
+                            <option key={id} value={id}>
+                              {savedMachinePhotos.find((photo) => photo.id === id)?.caption ||
+                                `Machine ${photoIndex + 1}`}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                </SwipeToDeleteSetRow>
+                {restShown ? (
+                  <SwipeToDeleteSetRow
+                    flipKey={`${item.key}:rest`}
+                    label={`rest after ${names[index]}`}
+                    onDelete={() => removeRest(item)}
+                  >
+                    <SetRestControl
+                      seconds={item.rest_seconds!}
+                      setName={names[index]}
+                      suggested={restIsSuggestion(item)}
+                      onChange={(seconds) => {
+                        clearRestEdit(item.key);
+                        if (seconds === 0) removeRest(item);
+                        else onUpdateSet(item.key, { rest_seconds: seconds });
+                      }}
+                      leading={insertAfter}
+                    />
+                  </SwipeToDeleteSetRow>
+                ) : (
+                  insertAfter && (
+                    <SetInsertRow
+                      afterSet={names[index]}
+                      beforeSet={names[index + 1]}
+                      onInsert={() => onInsertSet(index + 1)}
+                      onAddRest={
+                        !cardio && showRestTimes
+                          ? (seconds) =>
+                              onUpdateSet(item.key, { rest_seconds: seconds, restRevealed: true })
+                          : undefined
+                      }
+                      suggestedRest={restToAdd(movement.sets, index, restHistory, defaultRest)}
+                    />
+                  )
+                )}
+              </Fragment>
+            );
+          })}
+          {!cardio && (heaviestLine || bodyweight != null) && (
+            <p className="heaviest-set-line num">{heaviestLine}</p>
           )}
         </div>
-        {movement.sets.length > 0 && <SetInsertRow onInsert={() => onInsertSet(0)} />}
-        {movement.sets.map((item, index) => {
-          const open = isSetOpen(item);
-          const restShown = restRowShown(item, cardio, showRestTimes);
-          // Between two sets; after the last set, Add set below does the same job.
-          const insertAfter = index < movement.sets.length - 1 && (
-            <SetInsertButton beforeSet={names[index + 1]} onInsert={() => onInsertSet(index + 1)} />
-          );
-          const restHistory = item.machine_photo_id
-            ? historyOnMachine(exerciseHistory, item.machine_photo_id, savedMachineAliases)
-            : history;
-          return (
-            <Fragment key={item.key}>
-              <SwipeToDeleteSetRow
-                flipKey={item.key}
-                label={names[index]}
-                disabled={movement.sets.length < 2}
-                overlayOpen={typeMenuSetKey === item.key}
-                onDelete={() => {
-                  tips.learn('swipe');
-                  onDeleteSet(index);
-                }}
-              >
-                <div
-                  className={`set-details ${item.completed ? 'completed' : ''} ${item.fromPrevious ? 'previous-set-details' : ''} ${open ? 'is-open' : ''} ${draggingSetKey === item.key ? 'set-dragging' : ''} ${dragTargetSetKey === item.key && draggingSetKey !== item.key ? 'set-drop-target' : ''}`}
-                  data-set-key={item.key}
-                  data-set-type={cardio ? 'normal' : setKindOf(item)}
-                  data-expand-key={item.key}
-                  data-expanded={open}
-                >
-                  {open ? renderSetEditor(item, index) : renderSetSummary(item, index)}
-                  {movement.machinePhotoIds.length > 1 && (
-                    <label className="set-machine-assignment">
-                      <span>Machine</span>
-                      <select
-                        className="set-machine-select"
-                        aria-label={`Machine for ${names[index]}`}
-                        data-unassigned={
-                          !movement.machinePhotoIds.includes(item.machine_photo_id ?? '')
-                        }
-                        value={
-                          movement.machinePhotoIds.includes(item.machine_photo_id ?? '')
-                            ? (item.machine_photo_id ?? '')
-                            : ''
-                        }
-                        onChange={(event) =>
-                          onUpdateSet(item.key, {
-                            machine_photo_id: event.target.value || null,
-                          })
-                        }
-                      >
-                        <option value="">Choose machine</option>
-                        {movement.machinePhotoIds.map((id, photoIndex) => (
-                          <option key={id} value={id}>
-                            {savedMachinePhotos.find((photo) => photo.id === id)?.caption ||
-                              `Machine ${photoIndex + 1}`}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </div>
-              </SwipeToDeleteSetRow>
-              {restShown ? (
-                <SwipeToDeleteSetRow
-                  flipKey={`${item.key}:rest`}
-                  label={`rest after ${names[index]}`}
-                  onDelete={() => removeRest(item)}
-                >
-                  <SetRestControl
-                    seconds={item.rest_seconds!}
-                    setName={names[index]}
-                    suggested={restIsSuggestion(item)}
-                    onChange={(seconds) => {
-                      clearRestEdit(item.key);
-                      if (seconds === 0) removeRest(item);
-                      else onUpdateSet(item.key, { rest_seconds: seconds });
-                    }}
-                    leading={insertAfter}
-                  />
-                </SwipeToDeleteSetRow>
-              ) : (
-                insertAfter && (
-                  <SetInsertRow
-                    afterSet={names[index]}
-                    beforeSet={names[index + 1]}
-                    onInsert={() => onInsertSet(index + 1)}
-                    onAddRest={
-                      !cardio && showRestTimes
-                        ? (seconds) =>
-                            onUpdateSet(item.key, { rest_seconds: seconds, restRevealed: true })
-                        : undefined
-                    }
-                    suggestedRest={restToAdd(movement.sets, index, restHistory, defaultRest)}
-                  />
-                )
-              )}
-            </Fragment>
-          );
-        })}
-        {!cardio && (heaviestLine || bodyweight != null) && (
-          <p className="heaviest-set-line num">{heaviestLine}</p>
-        )}
-      </div>
+      )}
       {pendingSetCompletion && (
         <SetEntryConfirmationDialog
           warning={pendingSetCompletion.warning}
@@ -4207,21 +4510,23 @@ function MovementCard({
           }}
         />
       )}
-      <div className="movement-card-footer">
-        <button type="button" className="add-set-button pulse-button tonal" onClick={onAddSet}>
-          ＋ Add set
-        </button>
-        <button
-          type="button"
-          className={`movement-collapse-button pulse-button${allWorkingSetsDone ? ' is-done' : ''}`}
-          aria-label={`${footerFinishes ? 'Finish and collapse' : 'Collapse'} ${movement.exercise.name}`}
-          onClick={collapseFromFooter}
-        >
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="m4 13 6-6 6 6" />
-          </svg>
-        </button>
-      </div>
+      {!singleEntry && (
+        <div className="movement-card-footer">
+          <button type="button" className="add-set-button pulse-button tonal" onClick={onAddSet}>
+            ＋ Add set
+          </button>
+          <button
+            type="button"
+            className={`movement-collapse-button pulse-button${allWorkingSetsDone ? ' is-done' : ''}`}
+            aria-label={`${footerFinishes ? 'Finish and collapse' : 'Collapse'} ${movement.exercise.name}`}
+            onClick={collapseFromFooter}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m4 13 6-6 6 6" />
+            </svg>
+          </button>
+        </div>
+      )}
       {plateSet && barType && (
         <PlateCalculatorDialog
           exercise={movement.exercise}

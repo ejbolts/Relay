@@ -464,6 +464,24 @@ def test_assisted_lifts_have_no_estimate_without_a_body_weight(client):
     assert point["relative_strength"] is None
 
 
+def test_only_a_logged_0_has_a_ratio_on_an_assisted_lift(client):
+    """Both read as 0 kg; the apps tell no help from an empty weight by the ratio
+    (`hasProgressValue` in frontend/src/progressChart.ts)."""
+    lift = make(client, "Assisted Pull-up")
+    days = [START + timedelta(days=days) for days in range(4)]
+    empty, none = {"weight_kg": None, "reps": 6}, {"weight_kg": 0, "reps": 5}
+    workout(client, days[0], "Assisted Pull-up", [none])
+    weigh_in(client, days[1], 80)
+    workout(client, days[1], "Assisted Pull-up", [empty])
+    workout(client, days[2], "Assisted Pull-up", [empty, none])
+    workout(client, days[3], "Assisted Pull-up", [empty, {"weight_kg": 20, "reps": 8}])
+    points = client.get(f"/api/progress/{lift}").json()["points"]
+    assert [
+        (point["best_weight_kg"], point["best_reps"], point["relative_strength"])
+        for point in points
+    ] == [(0, 5, None), (0, 6, None), (0, 5, 1), (20, 8, 0.75)]
+
+
 def test_a_warmup_or_missed_empty_set_is_still_no_record(client):
     weigh_in(client, START, 80)
     workout(client, START, "Pull-up", [{"weight_kg": None, "reps": 5}])

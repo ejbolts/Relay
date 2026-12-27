@@ -1,4 +1,5 @@
 import { SPLIT_GUIDE_COPY } from './splitGuideCopy';
+import { loadKind } from './relativeStrength';
 import type { TipId } from './tipDefinitions';
 import type { TrackedWorkout } from './types';
 import { newestFirst, oldestFirst } from './workoutOrder';
@@ -62,12 +63,15 @@ export interface FavouriteLift {
   bestKg: number;
 }
 
-/** The weighted exercise logged in the most sessions, to use as a worked example. */
+/**
+ * The weighted exercise logged in the most sessions, to use as a worked example. The example says to
+ * add weight, so an assisted lift, which logs help, is none.
+ */
 export function favouriteLift(workouts: TrackedWorkout[]): FavouriteLift | null {
   const lifts = new Map<string, FavouriteLift>();
   for (const workout of newestFirst(real(workouts))) {
     for (const movement of workout.movements ?? []) {
-      if (movement.exercise.kind === 'cardio') continue;
+      if (movement.exercise.kind === 'cardio' || loadKind(movement.exercise) === 'help') continue;
       const weights = movement.sets
         .filter((set) => !set.warmup && set.weight_kg !== null && set.weight_kg > 0)
         .map((set) => set.weight_kg!);

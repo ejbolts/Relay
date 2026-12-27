@@ -96,6 +96,14 @@ describe('guide facts', () => {
     });
   });
 
+  it('gives no example of adding weight on a lift that logs help', () => {
+    const helped = ['a', 'b'].map((id) =>
+      workout(id, '2026-10-06', 'Pull', [{ exercise: 'Assisted Pull-up', sets: [{ kg: 40 }] }]),
+    );
+    expect(favouriteLift(helped)).toBeNull();
+    expect(favouriteLift([...helped, history[0]])?.name).toBe('Leg press');
+  });
+
   it('lists recent workouts in the order they were trained', () => {
     expect(recentRotation([history[2], history[0], history[1]])).toEqual(['Push', 'Pull', 'Legs']);
   });

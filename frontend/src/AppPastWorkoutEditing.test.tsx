@@ -212,6 +212,7 @@ describe('editing a past workout', () => {
     await act(async () => editorBack().click());
     await settle();
     expect(discardDialog()?.textContent).toContain('Discard changes?');
+    expect(discardDialog()?.textContent).toContain('Your changes to this workout will be lost.');
     expect(window.location.hash).toBe('#log');
 
     await act(async () => button('Keep editing', discardDialog()!).click());
@@ -235,6 +236,30 @@ describe('editing a past workout', () => {
     expect(notes().value).toBe('Felt strong');
   });
 
+  it.each(['Edit', 'Resume'])(
+    'still questions a weight typed by mistake that was left unticked, after %s',
+    async (action) => {
+      const workout = savedWorkout({
+        workout_date: today(),
+        created_at: new Date().toISOString(),
+      });
+      const [set] = workout.movements[0].sets;
+      workout.movements[0].sets = [
+        { ...set, weight_kg: 60 },
+        { ...set, id: 'slip', order_index: 1, weight_kg: 600, completed: false },
+        { ...set, id: 'last', order_index: 2, weight_kg: 60 },
+      ];
+      await openCard([workout]);
+      await act(async () => button(action, container.querySelector('.workout-actions')!).click());
+      const ticks = () => container.querySelectorAll<HTMLButtonElement>('.row-complete-button');
+      await vi.waitFor(() => expect(ticks()).toHaveLength(3));
+      expect(ticks()[1].getAttribute('aria-pressed')).toBe('false');
+      await act(async () => ticks()[1].click());
+      expect(document.querySelector('dialog[open]')?.textContent).toContain('Is 600 kg intended?');
+      expect(ticks()[1].getAttribute('aria-pressed')).toBe('false');
+    },
+  );
+
   it('saves from the header, then returns to Training with a toast', async () => {
     vi.mocked(api.updateWorkout).mockResolvedValueOnce(
       savedWorkout({ revision: 4, notes: 'Felt strong' }),
@@ -249,6 +274,36 @@ describe('editing a past workout', () => {
     await vi.waitFor(() => expect(window.location.hash).toBe('#training'));
     expect(container.querySelector('.logger-screen')).toBeNull();
     expect(toast()?.textContent).toContain('Workout saved');
+  });
+
+  it('shows the saved workout on its calendar day while the figures are still the older ones', async () => {
+    const before = savedWorkout({ workout_date: today() });
+    const older = {
+      recommendation: null,
+      heatmap: [
+        {
+          workout_date: before.workout_date,
+          categories: [before.category],
+          workout_count: 1,
+          set_count: 1,
+          workouts: [{ ...before, exercises: [] }],
+        },
+      ],
+    } as unknown as DashboardData;
+    vi.mocked(api.dashboard).mockResolvedValueOnce(older);
+    await openCard([before]);
+    await act(async () => button('Edit', container.querySelector('.workout-actions')!).click());
+    vi.mocked(api.dashboard).mockImplementation(() => new Promise(() => undefined));
+    const saved = { ...before, duration_minutes: 150, notes: 'Felt strong' };
+    vi.mocked(api.updateWorkout).mockResolvedValue(saved);
+    vi.mocked(api.listWorkouts).mockResolvedValue([saved]);
+    await act(async () => type(notes(), 'Felt strong'));
+    await act(async () => button('Save', container).click());
+    await settle();
+    const day = () => container.querySelector<HTMLElement>(`[data-date="${before.workout_date}"]`);
+    await vi.waitFor(() => expect(day()).not.toBeNull());
+    await act(async () => day()!.click());
+    expect(document.querySelector('dialog[open]')!.textContent).toContain('2h 30min');
   });
 
   it('stays in the editor with the changes when the save fails', async () => {
@@ -367,7 +422,7 @@ describe('borders a delete would cost', () => {
     );
     expect(shownBorders()).toEqual([
       { name: 'Locked In', rarity: 'Rare', worn: true },
-      { name: 'Bench Club V', rarity: 'Rare', worn: false },
+      { name: 'Bench Club\u00a0V', rarity: 'Rare', worn: false },
     ]);
     expect(inlineConfirm()).toBeNull();
     expect(deleteButton()).not.toBeNull();

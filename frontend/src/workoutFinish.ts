@@ -1,8 +1,8 @@
 import { withFullRepsCounted } from './extraReps';
-import { hasUnassignedMachineSets } from './setMachines';
+import { finishedSet, infersWorkoutType } from './finishedSet';
+import { hasUnassignedMachineSets, setMachineId } from './setMachines';
 import type { WorkoutCategory, WorkoutInput, WorkoutSetInput, WorkoutType } from './types';
-import { workoutSetForAutoSave } from './workoutAutoSave';
-import { finalizeWorkoutIdentity, isCardioTypeWithoutCardio } from './workoutCategory';
+import { finalizeWorkoutIdentity } from './workoutCategory';
 import type { WorkoutDraftMovement } from './workoutMovements';
 import { clockOffsetMsAt, type WorkoutPause } from './workoutPause';
 import {
@@ -12,7 +12,9 @@ import {
   liveWorkoutTimes,
   usesLiveClock,
 } from './workoutResume';
-import { hasRecordedPerformance } from './workoutSets';
+import { dissolveLoneSupersets } from './workoutSupersets';
+
+export { finishedSet, infersWorkoutType };
 
 // Whether a workout can be saved, and exactly what saving it sends. Plain functions with no
 // React or browser APIs: the web logger and the native app (mobile/) both use them, so both send
@@ -63,33 +65,6 @@ export type WorkoutFinishCheck =
       /** When the workout finished: now, or the last activity of one left running. */
       finishedAt: number;
     };
-
-/**
- * An explicit type keeps its identity in the live heading and the saved workout, except Cardio
- * on a workout with no cardio, which would file a strength session as cardio.
- */
-export function infersWorkoutType(
-  state: Pick<
-    WorkoutFinishState,
-    | 'editing'
-    | 'resumedWorkoutId'
-    | 'customTypeId'
-    | 'workoutTypeExplicit'
-    | 'category'
-    | 'movements'
-  >,
-): boolean {
-  return (
-    !state.editing &&
-    !state.resumedWorkoutId &&
-    !state.customTypeId &&
-    (!state.workoutTypeExplicit ||
-      isCardioTypeWithoutCardio(
-        state.category,
-        state.movements.map((movement) => movement.exercise),
-      ))
-  );
-}
 
 /** The name and category the workout shows while live and saves with. */
 export function liveWorkoutIdentity(
@@ -182,6 +157,17 @@ function invalidSetFieldMessage(movements: WorkoutDraftMovement[]): string | nul
   return null;
 }
 
+/** Sets entered by hand that saving a workout left running ticks as well, beside the ticked ones. */
+export const setsTickedOnSave = (
+  movements: Pick<WorkoutDraftMovement, 'exercise' | 'sets'>[],
+): number =>
+  movements.reduce(
+    (count, { exercise: { kind }, sets }) =>
+      count +
+      sets.filter((item) => !item.completed && finishedSet(kind, item, true).completed).length,
+    0,
+  );
+
 /** Checks whether the workout can be saved now, without saving it. */
 export function checkWorkoutFinish(
   state: WorkoutFinishState,
@@ -208,13 +194,9 @@ export function checkWorkoutFinish(
   const movementsToSave: MovementToSave[] = movements.map((movement) => ({
     ...movement,
     sets: movement.sets.map((item) => {
-      const set =
-        inactiveEndAt === undefined ? item : workoutSetForAutoSave(movement.exercise.kind, item);
-      // A live workout never records a ticked set with nothing in it (such as one ticked
-      // before this check existed); it is kept as an unticked set instead.
-      return !editing && set.completed && !hasRecordedPerformance(movement.exercise.kind, set)
-        ? { ...set, completed: false }
-        : withFullRepsCounted(movement.exercise.kind, set);
+      const { kind } = movement.exercise;
+      if (editing) return withFullRepsCounted(kind, item);
+      return finishedSet(kind, item, inactiveEndAt !== undefined);
     }),
   }));
   const cardioDurationSeconds = completedCardioDurationSeconds(movementsToSave);
@@ -297,7 +279,8 @@ export function finishedWorkoutInput(
       editing && startTime && endTime
         ? cardioAdjustedEndTime(startTime, endTime, cardioDurationSeconds)
         : (liveTimes?.end ?? null),
-    movements: movementsToSave.map((movement) => ({
+    // Workouts already in progress can hold a superset of one, which the server used to refuse.
+    movements: dissolveLoneSupersets(movementsToSave).map((movement) => ({
       exercise_id: movement.exercise.id,
       notes: movement.notes.trim() || null,
       machine_photo_ids: movement.machinePhotoIds,
@@ -308,9 +291,7 @@ export function finishedWorkoutInput(
         // clearing one is kept (an older app leaves them out and the saved values stay).
         partial_reps: item.partial_reps ?? null,
         assisted_reps: item.assisted_reps ?? null,
-        machine_photo_id:
-          item.machine_photo_id ??
-          (movement.machinePhotoIds.length === 1 ? movement.machinePhotoIds[0] : null),
+        machine_photo_id: setMachineId(item, movement.machinePhotoIds),
         weight_kg: item.weight_kg,
         rpe: item.rpe,
         rest_seconds: item.rest_seconds,
@@ -331,6 +312,8 @@ export function finishedWorkoutInput(
         completed: item.completed,
       })),
       superset_key: movement.supersetKey,
+      ...(movement.cardioMetrics &&
+        movement.exercise.kind === 'cardio' && { cardio_metrics: movement.cardioMetrics }),
     })),
   };
 }

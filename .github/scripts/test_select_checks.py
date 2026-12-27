@@ -83,6 +83,11 @@ class PathSelectionTests(unittest.TestCase):
                 self.assertTrue(selected.backend)
                 self.assertFalse(selected.mobile)
 
+    def test_a_table_of_cases_for_both_sides_runs_both_suites(self):
+        selected = select_paths(["frontend/src/splitFollowCases.json"])
+        self.assertTrue(selected.backend)
+        self.assertNotEqual(selected.frontend, "none")
+
     def test_mobile_paths_run_only_the_mobile_checks(self):
         for path in (
             "mobile/src/app/index.tsx",

@@ -121,3 +121,13 @@ export function keepAccountDataFor(
     // Storage is unavailable: the queue stays as it is.
   }
 }
+
+/**
+ * Removes `account`'s queue, stored under `key` or set aside, once the account is deleted: it never
+ * signs in here again. Every other account's stays.
+ */
+export function forgetAccountData(storage: HeldAccountStorage, key: string, account: string): void {
+  if (owner(storage.getItem(key)) === account) storage.removeItem(key);
+  const { [account]: gone, ...rest } = readHeld(storage, key);
+  if (gone) writeHeld(storage, key, rest);
+}

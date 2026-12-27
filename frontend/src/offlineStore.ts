@@ -21,12 +21,15 @@ export interface OfflineBackend {
   put(key: string, value: unknown): Promise<void>;
   delete(keys: string[]): Promise<void>;
   clear(): Promise<void>;
+  /** Replaces the record for `key` with `change(record)` in one step; null leaves it. */
+  update?(key: string, change: (record: unknown) => unknown): Promise<void>;
   keepDeviceKey?(created: CryptoKey): Promise<unknown>;
 }
 
 interface StoredRecord {
   format: typeof RECORD_FORMAT;
   owner: string;
+  /** When the server was asked for this answer, or a change saved here was put into it. */
   savedAt: number;
   compressed: boolean;
   /** Legacy records without encryption metadata are refused on read. */
@@ -42,6 +45,7 @@ interface StoredRecord {
 
 export interface SavedCopy<T> {
   value: T;
+  /** When the server was asked for it, or a change saved here was put into it. */
   savedAt: number;
   /** The server's label for this copy, when it is exactly a server answer that had one. */
   tag?: ReadTag;
@@ -183,6 +187,15 @@ export const indexedDbBackend: OfflineBackend = {
       for (const key of keys) store.delete(key);
     });
   },
+  update: async (key, change) => {
+    await transact('readwrite', (store) => {
+      const request = store.get(key);
+      request.onsuccess = () => {
+        const next = change(request.result);
+        if (next) store.put(next, key);
+      };
+    });
+  },
   clear: async () => {
     await transact('readwrite', (store) => store.clear());
   },
@@ -288,6 +301,8 @@ export async function writeOffline(
   required = false,
   /** The server's label for `value`, when it is exactly a server answer that had one. */
   tag: ReadTag | null = null,
+  /** When the server was asked for `value`. */
+  savedAt = Date.now(),
 ): Promise<void> {
   const started = generation;
   try {
@@ -305,7 +320,7 @@ export async function writeOffline(
     const record: StoredRecord = {
       format: RECORD_FORMAT,
       owner,
-      savedAt: Date.now(),
+      savedAt,
       compressed,
       bytes: plain,
     };
@@ -319,7 +334,15 @@ export async function writeOffline(
       );
     }
     if (started !== generation || !isCurrent()) throw new Error('The signed-in account changed.');
-    await backend.put(key, record);
+    // Answers can come in another order than they were asked for: the later question wins. A copy
+    // from the future means that the device's clock was put back, so it is replaced.
+    const isNewer = (kept: unknown) =>
+      isStoredRecord(kept) &&
+      kept.owner === owner &&
+      savedAt < kept.savedAt &&
+      kept.savedAt <= Date.now();
+    if (backend.update) await backend.update(key, (kept) => (isNewer(kept) ? null : record));
+    else await backend.put(key, record);
   } catch (reason) {
     if (required) throw reason;
     // IndexedDB can be unavailable or full. The server remains the source of truth.

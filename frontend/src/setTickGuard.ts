@@ -17,10 +17,10 @@ export interface Tap {
  * Whether a tap is the second half of the tap that ticked a set. It goes by place, not by control:
  * after a tick, a superset scrolls its partner under the same thumb.
  */
-export function isSecondHalf(lastTick: Tap | null, tap: Tap): boolean {
+export function isSecondHalf(lastTick: Tap | null, tap: Tap, within = SECOND_TAP_MS): boolean {
   return (
     lastTick !== null &&
-    tap.at - lastTick.at < SECOND_TAP_MS &&
+    tap.at - lastTick.at < within &&
     Math.abs(tap.x - lastTick.x) < SAME_PLACE_PX &&
     Math.abs(tap.y - lastTick.y) < SAME_PLACE_PX
   );

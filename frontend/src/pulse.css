@@ -33,6 +33,8 @@
   --p-ink: #f3f5f6;
   --p-ink-2: #b4bcc2;
   --p-muted: #828b92;
+  /* About 5:1 on every dark field. The OLED and Stained muted greys are nearly as bright as ink. */
+  --p-placeholder: color-mix(in srgb, var(--p-ink) 52%, transparent);
   --p-accent: #2c74d0;
   --p-accent-hover: #357bd6;
   --p-accent-text: #7fb4f1;
@@ -65,6 +67,8 @@
   --p-deemph: #353b41;
   --p-radius: 20px;
   --p-tab-bar-height: calc(4.25rem + env(safe-area-inset-bottom));
+  /* A control reached with the keyboard scrolls clear of the tab bar. */
+  scroll-padding-bottom: var(--p-tab-bar-height);
   font-feature-settings: 'cv11', 'ss03';
 }
 
@@ -123,6 +127,14 @@ html,
 body,
 .tracker-app {
   color: var(--p-ink);
+}
+
+/* The browser's own grey is too faint on dark and tinted fields. Some fields show last time's
+   number here, so it never takes the weight or strength of a typed value. */
+::placeholder {
+  color: var(--p-placeholder);
+  font-weight: 400;
+  opacity: 1;
 }
 
 /* Only the root paints the page colour, so the sun ray and grain below can sit between it and
@@ -308,40 +320,50 @@ body {
   flex: 1 1 7.5rem;
 }
 
+/* The date line, then the title with its buttons, which take a row of their own when both no
+   longer fit side by side. */
 .today-screen > header.page-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.125rem 0.5rem;
+  gap: 0.375rem 0.25rem;
 }
 
 .today-screen > header.page-header > div:first-child {
   display: contents;
 }
 
-.today-screen > header.page-header .page-eyebrow,
 .today-screen > header.page-header .page-eyebrow-row {
-  grid-column: 1 / -1;
-}
-
-.today-screen > header.page-header h1 {
-  grid-column: 1;
-  grid-row: 2;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  /* The rest of the row gap above belongs to buttons on their own row. */
+  margin-bottom: -0.125rem;
+  container-type: inline-size;
 }
 
 .today-screen > header.page-header .page-header-actions {
-  grid-column: 2;
-  grid-row: 2;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   gap: 0.375rem;
+  margin-left: 0;
 }
 
 @media (max-width: 359px) {
   .today-screen > header.page-header .page-header-actions {
-    grid-column: 1 / -1;
-    grid-row: 3;
-    justify-self: start;
-    margin-left: 0;
-    margin-top: 0.375rem;
+    gap: 0.25rem;
+  }
+}
+
+/* "Wed 23 Dec" where "Wednesday 23 December" does not fit beside the version and the tips. */
+.home-date-short {
+  display: none;
+}
+
+@container (max-width: 21.5rem) {
+  .home-date-long {
+    display: none;
+  }
+
+  .home-date-short {
+    display: inline;
   }
 }
 
@@ -383,6 +405,29 @@ body {
 
 .icon-button-pulse.accent .pulse-icon {
   stroke-width: 2.4;
+}
+
+/* Training, as on Home: the small line over the whole width, then the title with its buttons, which
+   take a row of their own when both no longer fit side by side. */
+.history-screen > header.page-header {
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+}
+
+.history-screen > header.page-header > div:first-child {
+  display: contents;
+}
+
+/* Two totals: with larger text they take a second line rather than losing their end. */
+.history-screen > header.page-header .page-eyebrow {
+  flex: 1 0 100%;
+  /* The rest of the row gap above belongs to buttons on their own row. */
+  margin-bottom: -0.125rem;
+  white-space: normal;
+}
+
+.history-screen > header.page-header .page-header-actions {
+  gap: 0.375rem;
 }
 
 /* Dialogs are portalled to <body>, outside .tracker-app, so they are listed too. */
@@ -566,11 +611,32 @@ button.pulse-card:hover {
   }
 }
 
+/* One fact of a line joined with dots (WholeParts.tsx): it moves to the next line in one piece,
+   and its dot never starts one. */
+.whole-part {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.whole-part-dot {
+  white-space: nowrap;
+}
+
 .pulse-empty-line,
 .pulse-footnote {
   margin: 0.5rem 0 0;
   color: var(--p-muted);
   font-size: 0.75rem;
+}
+
+/* What could not be loaded, or is still loading, with Try again. */
+.load-problem {
+  margin-bottom: 0.75rem;
+}
+
+.load-problem > p {
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
 }
 
 /* ───────── Today ───────── */
@@ -622,11 +688,15 @@ button.pulse-card:hover {
   font-size: 0.8125rem;
 }
 
-/* Two columns of rows: exercise name (up to two lines) and last time's top set. */
+.next-session-meta.is-pending {
+  visibility: hidden;
+}
+
+/* One exercise per row, so its name stays whole beside last time's top set. */
 .next-session-exercises {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 1.25rem;
   margin: 0.625rem 0 0;
   padding: 0;
   list-style: none;
@@ -637,9 +707,9 @@ button.pulse-card:hover {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.375rem;
+  gap: 0.75rem;
   border-bottom: 1px solid var(--p-line);
-  padding: 0.375rem 0;
+  padding: 0.3125rem 0;
   font-size: 0.8125rem;
   line-height: 1.3;
 }
@@ -653,6 +723,7 @@ button.pulse-card:hover {
   color: var(--p-ink);
   font-weight: 600;
   overflow-wrap: break-word;
+  text-wrap: balance;
 }
 
 .next-session-exercises li b {
@@ -660,6 +731,13 @@ button.pulse-card:hover {
   color: var(--p-muted);
   font-size: 0.75rem;
   font-weight: 500;
+}
+
+/* A tablet or an unfolded phone has room for two whole rows side by side. */
+@container (min-width: 32rem) {
+  .next-session-exercises {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .next-session-more {
@@ -704,6 +782,16 @@ button.pulse-card:hover {
   background: color-mix(in srgb, var(--p-accent) 90%, #000);
 }
 
+/* A day that is done has one quieter button, across the whole row. */
+.next-session-actions .next-session-another {
+  flex: 1 1 auto;
+  border-radius: 14px;
+}
+
+.next-session-actions .next-session-another:focus-visible {
+  outline-color: var(--p-accent);
+}
+
 .today-profile {
   display: flex;
   align-items: center;
@@ -735,13 +823,19 @@ button.pulse-card:hover {
 
 .today-profile h2,
 .today-profile-body > p {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
+  text-wrap: balance;
 }
 
+/* Two lines at most; your profile, a tap away, has the whole name. */
 .today-profile h2 {
-  margin: 0;
+  display: -webkit-box;
+  margin: 0 -0.125rem;
+  padding: 0 0.125rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   font-size: 1.0625rem;
   font-weight: 700;
 }
@@ -807,30 +901,113 @@ button.pulse-card:hover {
   color: var(--p-gold);
 }
 
+/* ───────── Pulses: today's ring, live and presence dots, the bell after a rest ───────── */
+
+/* They run for as long as their screen is open, so they may only move a transform and an opacity: a
+   size, border or shadow has the page laid out or drawn again 60 times a second. The shape shrinks
+   back while it is invisible and only regains its opacity at its first size, so neither property
+   ever jumps and the loop has nothing to flash. */
+@keyframes ripple {
+  0%,
+  100% {
+    transform: scale(var(--ripple-start));
+    opacity: var(--ripple-strength);
+  }
+  70%,
+  80% {
+    transform: none;
+    opacity: 0;
+  }
+  90% {
+    transform: scale(var(--ripple-start));
+    opacity: 0;
+  }
+}
+
+/* A band that spreads from the outline of the element around it (OutlineRipple.tsx): a shape as
+   large as the band at its widest, masked so that the inside of the outline stays clear. */
+.outline-ripple {
+  --ripple-start: 0.76, 0.84;
+  --ripple-strength: 0.9;
+  /* Whole pixels, or the band sits off centre. */
+  --ripple-reach: 7px;
+  position: absolute;
+  inset: calc(-1 * (var(--ripple-reach) + var(--outline-offset, 0px)));
+  border-radius: calc(var(--outline-radius) + var(--ripple-reach));
+  padding: var(--ripple-reach);
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+.outline-ripple::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ripple-color);
+  content: '';
+  opacity: 0;
+  animation: ripple 2.4s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outline-ripple {
+    display: none;
+  }
+}
+
+/* A dot's pulse is a disc growing from the dot's own size, with a copy of the dot drawn over it. */
 .app-tab-start .live-dot {
+  position: relative;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
   background: var(--p-accent);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--p-accent) 55%, transparent);
-  animation: pulse-live 1.6s ease-out infinite;
+  box-shadow: none;
+}
+
+.app-tab-start .live-dot::before,
+.app-tab-start .live-dot::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: inherit;
+  content: '';
+}
+
+.app-tab-start .live-dot::before {
+  --ripple-start: 0.3636;
+  --ripple-strength: 0.55;
+  inset: -0.4375rem;
+  background: var(--p-accent);
+  opacity: 0;
+  animation: ripple 1.6s ease-out infinite;
 }
 
 /* A paused workout keeps a still gold dot and a gold, frozen time. */
 .app-tab-start.live .live-dot.paused {
   background: var(--p-gold);
-  box-shadow: none;
-  animation: none;
 }
 
-@keyframes pulse-live {
-  70% {
-    box-shadow: 0 0 0 0.45rem transparent;
-  }
-  100% {
-    box-shadow: 0 0 0 0 transparent;
-  }
+.app-tab-start .live-dot.paused::before {
+  content: none;
 }
+
+/* Behind the open workout, and in the closed half of a card, nobody sees these loops: they wait.
+   Home is inert too while it is edited or the workout is dragged down, but then it is in view. */
+body:not(.live-workout-sheet-dragging)
+  [inert]:not(.home-section-content)
+  :is(.outline-ripple, .live-dot, .presence-dot, .friend-activity-kind)::before,
+body:not(.live-workout-sheet-dragging) [inert]:not(.home-section-content) .ringing-bell {
+  animation-play-state: paused;
+}
+
+/* ───────── A row of totals ───────── */
 
 .pulse-kpis {
   display: grid;
@@ -939,24 +1116,44 @@ button.pulse-card:hover {
 }
 .consistency-stats {
   display: flex;
-  gap: 1.25rem;
+  /* One row even on a 320px phone with "1040 weeks"; only much larger text takes two. */
+  flex-wrap: wrap;
+  gap: 0.5rem min(1.25rem, 4vw);
   margin-bottom: 0.875rem;
 }
 
-.consistency-stats span {
+.consistency-stats > div > :is(span, small) {
   display: block;
   color: var(--p-muted);
   font-size: 0.75rem;
+}
+
+/* In the label's own line, with a 44px target. */
+.consistency-stats .help-popup {
+  margin: -0.25rem 0 -0.25rem 0.375rem;
+  vertical-align: middle;
+}
+
+.consistency-stats .auth-help-button::after {
+  inset: calc(-0.75rem - 1px);
 }
 
 .consistency-stats b {
   font-size: 1.25rem;
   font-weight: 650;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.consistency-stats b small {
+  color: var(--p-ink-2);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .muscle-bars {
-  --muscle-label-width: 6.5rem;
+  --muscle-label-width: 7rem;
   --muscle-value-width: 2.25rem;
   --muscle-gap: 0.625rem;
   position: relative;
@@ -1072,7 +1269,7 @@ button.pulse-card:hover {
   font-size: 0.75rem;
 }
 
-.pulse-mini > p.trend-down {
+.pulse-mini > p > .trend-towards-goal {
   color: var(--p-good);
   font-weight: 600;
 }
@@ -1401,6 +1598,21 @@ button.pulse-card:hover {
   margin-top: 0.5rem;
 }
 
+/* Training's sections, and Body's figures and two actions, at the size they will have. */
+.skeleton-sections,
+.skeleton-actions {
+  height: 2.75rem;
+}
+
+.skeleton-sections {
+  margin-bottom: 1rem;
+}
+
+.skeleton-figures {
+  height: 5.625rem;
+  margin-bottom: 0.75rem;
+}
+
 .skeleton-card {
   min-height: 9rem;
 }
@@ -1647,11 +1859,12 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 /* An edited workout's Save, beside Delete in its header. */
 .overlay-header-save {
   position: relative;
-  min-width: 4.25rem;
+  /* Capped: large text needs the room for the title beside it. */
+  min-width: min(4.25rem, 68px);
   height: 2.5rem;
   border: 1px solid transparent;
   border-radius: 12px;
-  padding: 0 1rem;
+  padding: 0 min(1rem, 16px);
   background: var(--p-accent);
   color: #fff;
   font-size: 0.9375rem;
@@ -1681,6 +1894,15 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   font-size: 1.125rem;
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+
+/* A title that stands alone takes a second line when large text leaves too little room. */
+.overlay-header-copy > strong:only-child {
+  display: -webkit-box;
+  font-size: min(1.125rem, 8vw);
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .overlay-header-copy > span {
@@ -1846,10 +2068,8 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
     linear-gradient(#000 0 0);
 }
 
-/* A day the split plans with nothing logged: a faint outline in that workout's colour. Future
-   days on the calendar are already faded as a whole; its today and missed past days, and every
-   day of the week strip, fade the outline to match. */
-.calendar-panel .calendar-day.scheduled:not(.future)::before,
+/* A day the split plans with nothing logged: a faint outline in that workout's colour. */
+.calendar-panel .calendar-day.scheduled::before,
 .week-strip-day.scheduled::before {
   opacity: 0.32;
 }
@@ -1861,7 +2081,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 }
 
 .calendar-panel .calendar-day.future {
-  color: #4a5157;
+  color: var(--p-muted);
 }
 
 .calendar-panel .calendar-day.in-progress {
@@ -1881,21 +2101,18 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   outline-color: transparent;
 }
 
-.calendar-panel .calendar-day.today.today-ringed::after {
-  content: none;
-}
-
-/* Sits where the outline would be (2px wide, 1px outside the day) and draws its ripple outward. */
+/* Sits where the outline would be (2px wide, 1px outside the day). */
 .calendar-today-ring {
   --today-ring-radius: 13px;
+  --outline-radius: var(--today-ring-radius);
+  --ripple-color: var(--day-ring, var(--p-accent));
   position: absolute;
   inset: -3px;
   border-radius: var(--today-ring-radius);
   pointer-events: none;
 }
 
-.calendar-today-ring::before,
-.calendar-today-ring::after {
+.calendar-today-ring::before {
   position: absolute;
   inset: 0;
   box-sizing: border-box;
@@ -1915,75 +2132,16 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
     linear-gradient(#000 0 0);
 }
 
-/* The ripple is a band that grows from the ring's outer edge and fades, matching the flat ripple's
-   timing and reach while keeping every workout colour in its arc.
-   Safari runs the opacity on the compositor but the band's size on the main thread, so a loop that
-   jumped from the faded full-size band straight back to the start flashed a solid full-size band
-   for a frame. The band instead shrinks back while it is invisible and only regains its opacity at
-   zero width, so neither property ever jumps and the loop has nothing to flash. */
-.calendar-today-ring::after {
-  border-width: 0;
-  animation: calendar-today-ring-ripple 2.4s ease-out infinite;
-}
-
-@keyframes calendar-today-ring-ripple {
-  0%,
-  100% {
-    inset: 0;
-    border-width: 0;
-    border-radius: var(--today-ring-radius);
-    opacity: 0.9;
-  }
-  70%,
-  80% {
-    inset: -7px;
-    border-width: 7px;
-    border-radius: calc(var(--today-ring-radius) + 7px);
-    opacity: 0;
-  }
-  90% {
-    inset: 0;
-    border-width: 0;
-    border-radius: var(--today-ring-radius);
-    opacity: 0;
-  }
+/* Without a ring, the ripple spreads from the flat outline. */
+.calendar-panel .calendar-day.today:not(.today-ringed) {
+  --outline-offset: 3px;
+  --outline-radius: 13px;
+  --ripple-color: var(--live-color, var(--accent));
 }
 
 /* The live dot already marks the day; drop the legacy corner dot that stacked under it. */
 .calendar-panel .calendar-day.in-progress::after {
   content: none;
-}
-
-/* Today's outline sends out a soft, repeating ripple so the current day is easy to find. The ring
-   starts exactly over the outline (2px wide, 1px offset) and fades before reaching a neighbour. */
-.calendar-panel .calendar-day.today::after {
-  position: absolute;
-  inset: -3px;
-  width: auto;
-  height: auto;
-  border-radius: 13px;
-  background: none;
-  content: '';
-  pointer-events: none;
-  transform: none;
-  animation: calendar-today-ripple 2.4s ease-out infinite;
-}
-
-@keyframes calendar-today-ripple {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--live-color, var(--accent)) 90%, transparent);
-  }
-  70%,
-  100% {
-    box-shadow: 0 0 0 7px color-mix(in srgb, var(--live-color, var(--accent)) 0%, transparent);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .calendar-panel .calendar-day.today::after,
-  .calendar-today-ring::after {
-    content: none;
-  }
 }
 
 .calendar-panel .calendar-day:hover {
@@ -1996,7 +2154,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   gap: 2px;
 }
 
-/* Planned dates reuse the calendar without completed-workout borders or faded future days. */
+/* Planned dates reuse the calendar without completed-workout borders or quieter future days. */
 .calendar-panel .calendar-preview .calendar-day.planned {
   color: var(--p-ink-2);
 }
@@ -2013,6 +2171,32 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 
 .calendar-day-dots .calendar-live-dot {
   background: var(--live-color, var(--p-accent));
+}
+
+/* The day the keyboard is on. */
+.calendar-panel .calendar-day:focus-visible {
+  outline: 2px solid var(--p-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Today always has an outline, so a second line inside it tells the two apart. Further out it
+   would be cut off in the first and last column. */
+.calendar-panel .calendar-day.today:focus-visible {
+  outline: 2px solid var(--p-focus-ring);
+  outline-offset: 2px;
+  box-shadow: inset 0 0 0 2px var(--p-focus-ring);
+}
+
+/* Keeps a day the keyboard moves to clear of the tab bar. */
+.calendar-panel .calendar-day,
+.week-strip-day {
+  scroll-margin-block: 1rem calc(var(--p-tab-bar-height) + 1rem);
+}
+
+/* A day that only shows what was trained or planned. */
+.calendar-panel .calendar-day[aria-disabled='true'] {
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* ───────── This week ───────── */
@@ -2124,26 +2308,29 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   outline-offset: 4px;
 }
 
+/* The types flow like the words of a line, so that a second row takes an even share of them rather
+   than the one that no longer fits. The buttons' own padding is the space between them. */
 .category-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.875rem;
-  margin: 0.75rem 0 0;
+  margin: 0.5rem -0.375rem 0;
   padding: 0;
   list-style: none;
   color: var(--p-ink-2);
   font-size: 0.75rem;
+  text-wrap: balance;
 }
 
 .category-legend li {
-  display: flex;
+  display: inline-flex;
+  max-width: 100%;
+  vertical-align: top;
 }
 
 .category-legend button {
   display: flex;
   align-items: center;
   gap: 0.3125rem;
-  margin: -0.25rem -0.375rem;
+  min-width: 0;
+  margin: 0;
   border: 0;
   border-radius: 6px;
   padding: 0.25rem 0.375rem;
@@ -2211,11 +2398,13 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   }
 }
 
+/* The totals go under the week, on one line, where both don't fit side by side. */
 .history-week-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.125rem 0.75rem;
   padding: 1.125rem 0.375rem 0.5rem;
 }
 
@@ -2228,7 +2417,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 .history-week-header span {
   color: var(--p-muted);
   font-size: 0.75rem;
-  text-align: right;
+  text-wrap: balance;
 }
 
 .history-week-list {
@@ -2283,14 +2472,42 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   font-weight: 600;
 }
 
+/* The parts of the name and of the grey line look like the line they are in. */
+.history-card-summary .history-card-name,
+.history-card-summary .whole-part,
+.history-card-summary .whole-part-dot {
+  color: inherit;
+  font: inherit;
+}
+
+.history-card-summary .whole-part {
+  display: inline-block;
+}
+
+.history-card-summary .whole-part-dot {
+  display: inline;
+}
+
+.history-card-summary .history-card-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Two lines at most; the open card shows the whole name. */
+.history-card-summary[aria-expanded='false'] .history-card-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .history-card-copy small {
   display: block;
-  overflow: hidden;
   margin-top: 0.0625rem;
   color: var(--p-muted);
   font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 
 .sample-tag {
@@ -2391,7 +2608,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   margin-top: 0.875rem;
 }
 
-.history-screen .workout-actions button:where(:not(.pulse-button)) {
+.history-screen .workout-actions button:where(:not(.pulse-button, [role='menuitem'])) {
   min-height: 2.5rem;
   flex: 1;
   border: 1px solid var(--p-line-strong);
@@ -2613,6 +2830,10 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   min-width: 0;
 }
 
+.exercise-progress-error {
+  margin: 0.75rem 0;
+}
+
 .exercise-library-panel[hidden] {
   display: none;
 }
@@ -2770,9 +2991,11 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   }
 
   .social-screen .friend-group .shared-connection-copy strong {
+    display: -webkit-box;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: break-word;
   }
 
   .social-screen .friend-group .shared-connection-actions {
@@ -2784,6 +3007,25 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   .social-screen .friend-group .shared-connection-actions > button {
     min-height: 2.75rem;
     padding: 0.5rem 0.6rem;
+  }
+
+  /* A request: Accept and Decline take a row of their own where the name does not fit beside them. */
+  .social-screen .friend-requests li:has(> .shared-connection-actions) {
+    flex-wrap: wrap;
+  }
+
+  .social-screen .friend-requests li:has(> .shared-connection-actions) > .friend-open {
+    flex: 999 1 auto;
+    max-width: 100%;
+    min-height: 2.75rem;
+  }
+
+  .social-screen .friend-requests .shared-connection-actions {
+    flex-grow: 1;
+  }
+
+  .social-screen .friend-requests .shared-connection-actions > button {
+    flex: 1 0 auto;
   }
 }
 
@@ -2870,6 +3112,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   color: var(--p-ink-2);
   font-size: 0.8125rem;
   font-weight: 600;
+  text-wrap: balance;
 }
 
 .progress-delta.up {
@@ -2955,11 +3198,19 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 
 .stat-grid small {
   display: block;
-  overflow: hidden;
   color: var(--p-muted);
   font-size: 0.6875rem;
-  text-overflow: ellipsis;
+}
+
+/* The date goes under its fact whole where the two do not fit on one line. */
+.stat-grid small time {
   white-space: nowrap;
+}
+
+@media (max-width: 22.9rem) {
+  .stat-grid > div {
+    padding-inline: 0.625rem;
+  }
 }
 
 .progress-sessions ul {
@@ -2997,7 +3248,8 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 .progress-sessions li button {
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 3.75rem 1rem;
+  /* The date keeps its width; a long set wraps before its RPE. */
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) 3.75rem 1rem;
   align-items: center;
   gap: 0.75rem;
   border: 0;
@@ -3037,6 +3289,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 
 .session-set {
   color: var(--p-ink-2);
+  text-align: right;
 }
 
 .session-set small {
@@ -3052,6 +3305,38 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   width: 1rem;
   height: 1rem;
   color: var(--p-muted);
+}
+
+@media (max-width: 24.4rem) {
+  .progress-sessions li button {
+    column-gap: 0.5rem;
+  }
+}
+
+/* The badge goes under the date in every row until every row has room for it beside the date. */
+@media (min-width: 22.4rem) and (max-width: 26.5rem) {
+  .progress-sessions .session-date {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Too narrow for one line: the set goes under its date. */
+@media (max-width: 22.4rem) {
+  .progress-sessions li button {
+    grid-template-columns: minmax(0, 1fr) auto 1rem;
+    gap: 0.125rem 0.75rem;
+    padding-block: 0.5rem;
+  }
+
+  .progress-sessions .session-set {
+    grid-row: 2;
+    text-align: left;
+  }
+
+  .progress-sessions li button :is(b, .pulse-icon) {
+    grid-row: 1 / 3;
+  }
 }
 
 /* ───────── Trend chart ───────── */
@@ -3455,6 +3740,10 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   background: var(--p-surface);
 }
 
+.body-screen .body-log-tabs[hidden] {
+  display: none;
+}
+
 .body-screen .body-log-tabs button {
   flex: 1;
   min-height: 2.25rem;
@@ -3616,7 +3905,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-tab-start .live-dot,
+  .app-tab-start .live-dot::before,
   .today-loading-skeleton .skeleton-block,
   .friends-loading-skeleton .skeleton-block,
   .feed-loading-skeleton .skeleton-block {
@@ -3814,6 +4103,16 @@ html.edge-swipe-ready .edge-swipe-indicator {
   gap: 0.375rem;
 }
 
+@media (max-width: 21.4rem) {
+  .chart-legend {
+    column-gap: 0.5rem;
+  }
+
+  .chart-legend li {
+    gap: 0.25rem;
+  }
+}
+
 .chart-legend .legend-dot {
   width: 0.375rem;
   height: 0.375rem;
@@ -3846,8 +4145,66 @@ html.edge-swipe-ready .edge-swipe-indicator {
   border-top: 2px dotted var(--p-ink-2);
 }
 
+/* Three equal tiles while they fit; then each takes what it needs and shares what is left. */
 .body-screen .body-reference-stats {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.body-screen .body-reference-stats strong {
+  white-space: nowrap;
+}
+
+@media (max-width: 24.5rem) {
+  .body-screen .body-reference-stats {
+    grid-template-columns: repeat(3, auto);
+  }
+
+  .body-screen .body-reference-stats > div {
+    padding-inline: 0.625rem;
+  }
+}
+
+@media (max-width: 22.4rem) {
+  .body-screen .body-reference-stats > div {
+    padding-inline: 0.5rem;
+  }
+
+  .body-screen .body-reference-stats strong {
+    font-size: 1.125rem;
+  }
+}
+
+/* Large text on a phone: a row each, the figure at its end. */
+@media (max-width: 19rem) {
+  .body-screen .body-reference-stats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .body-screen .body-reference-stats > div {
+    padding: 0.375rem 0.625rem;
+  }
+
+  .body-screen .body-reference-stats > div:not(:last-child) {
+    box-shadow: inset 0 -1px 0 var(--p-line);
+  }
+
+  .body-screen .body-reference-stats > div:not(.body-goal-tile),
+  .body-screen .body-goal-tile > button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 0.5rem;
+  }
+
+  .body-screen .body-reference-stats strong {
+    margin-top: 0;
+  }
+
+  .body-screen .body-reference-stats small {
+    flex-basis: 100%;
+  }
 }
 
 .progress-screen .progress-exercise-combobox {
@@ -4194,8 +4551,9 @@ html.edge-swipe-ready .edge-swipe-indicator {
   --set-cols: 44px var(--set-values) minmax(44px, 0.75fr) 44px;
 }
 
+/* A time over an hour ("1:05:30") is the longest number of the row, so it has the widest column. */
 .logger-screen .set-grid-cardio {
-  --set-values: minmax(0, 1fr) minmax(0, 1fr) minmax(44px, 0.75fr);
+  --set-values: minmax(0, 1.14fr) minmax(0, 0.86fr) minmax(44px, 0.75fr);
 }
 
 .logger-screen .set-grid .set-grid-head,
@@ -4363,34 +4721,9 @@ html.edge-swipe-ready .edge-swipe-indicator {
   z-index: 95;
   top: calc(100% + 0.375rem);
   left: 0.25rem;
-  width: 11rem;
-  display: grid;
-  gap: 0.125rem;
-  border: 1px solid var(--p-line-strong);
-  border-radius: 14px;
-  padding: 0.25rem;
-  background: var(--p-surface-2);
-  box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
-  transform-origin: top left;
-}
-
-.logger-screen .set-type-menu button {
-  min-height: 2.5rem;
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  border: 0;
-  border-radius: 10px;
-  padding: 0 0.5rem;
-  background: transparent;
-  color: var(--p-ink);
-  font-size: 0.875rem;
-  font-weight: 600;
-  text-align: left;
-}
-
-.logger-screen .set-type-menu button[aria-checked='true'] {
-  background: var(--p-surface-3);
+  width: max-content;
+  min-width: min(11rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
 }
 
 .logger-screen .set-type-menu .set-number-cell {
@@ -4478,7 +4811,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 .logger-screen .set-grid-cardio .set-editor {
-  --set-values: minmax(0, 1fr) minmax(0, 1fr) minmax(48px, 0.75fr);
+  --set-values: minmax(0, 1.14fr) minmax(0, 0.86fr) minmax(48px, 0.75fr);
 }
 
 .logger-screen .set-editor > input,
@@ -4503,6 +4836,13 @@ html.edge-swipe-ready .edge-swipe-indicator {
   transition:
     border-color 160ms ease,
     box-shadow 160ms ease;
+}
+
+/* Side space a centred number doesn't need, and a time does on the narrowest phone. */
+.logger-screen .set-grid-cardio .set-editor > input {
+  width: calc(100% - 2px);
+  margin: 0 1px;
+  padding: 0 1px;
 }
 
 .logger-screen .set-grid-strength .set-editor > input[data-set-field='weight'] {
@@ -4571,10 +4911,6 @@ html.edge-swipe-ready .edge-swipe-indicator {
   font-size: 0.8125rem;
 }
 
-.logger-screen .set-editor-note::placeholder {
-  color: var(--p-muted);
-}
-
 .logger-screen .set-editor-note {
   height: auto;
   min-height: 3.5rem;
@@ -4620,8 +4956,8 @@ html.edge-swipe-ready .edge-swipe-indicator {
   font-weight: 650;
 }
 
-.logger-screen .set-editor .cardio-set-screenshot-actions > label,
-.logger-screen .set-editor .cardio-set-screenshot-actions > button {
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-actions > label,
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-actions > button {
   position: relative;
   min-height: 2.75rem;
   display: flex;
@@ -4630,7 +4966,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
   overflow: hidden;
   border: 1px dashed color-mix(in srgb, var(--p-accent) 55%, transparent);
   border-radius: 10px;
-  padding: 0 0.75rem;
+  padding: 0 0.25rem;
   background: transparent;
   color: var(--p-accent-text);
   font-size: 0.8125rem;
@@ -4638,13 +4974,13 @@ html.edge-swipe-ready .edge-swipe-indicator {
   cursor: pointer;
 }
 
-.logger-screen .set-editor .cardio-set-screenshot-actions > label.disabled,
-.logger-screen .set-editor .cardio-set-screenshot-actions > button:disabled {
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-actions > label.disabled,
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-actions > button:disabled {
   cursor: wait;
   opacity: 0.7;
 }
 
-.logger-screen .set-editor .cardio-set-screenshot-upload input[type='file'] {
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-upload input[type='file'] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -4653,13 +4989,13 @@ html.edge-swipe-ready .edge-swipe-indicator {
   white-space: nowrap;
 }
 
-.logger-screen .set-editor .cardio-set-screenshot-upload > small {
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-upload > small {
   color: #84e5a8;
   font-size: 0.75rem;
   line-height: 1.4;
 }
 
-.logger-screen .set-editor .cardio-set-screenshot-upload > small.warning {
+.logger-screen :is(.set-editor, .cardio-entry) .cardio-set-screenshot-upload > small.warning {
   color: var(--p-gold);
 }
 
@@ -4987,26 +5323,30 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 /* A quicker pulse than the live dot's, so a finished rest stands out at a glance. */
-@keyframes rest-done-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--p-accent) 60%, transparent);
-  }
+:is(.rest-done-bell, .app-tab-start.ringing) .outline-ripple {
+  --outline-radius: 999px;
+  --ripple-color: var(--p-accent);
+  --ripple-strength: 0.6;
+  --ripple-reach: 0.625rem;
+}
 
-  70% {
-    box-shadow: 0 0 0 0.6rem transparent;
-  }
+:is(.rest-done-bell, .app-tab-start.ringing) .outline-ripple::before {
+  animation-duration: 0.9s;
+}
 
-  100% {
-    box-shadow: 0 0 0 0 transparent;
+/* While it pulses, the button has no shadow of its own. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduce-motion]) .rest-notch.rest-done-bell,
+  html:not([data-reduce-motion]) .app-tab-start.ringing .app-tab-start-bubble {
+    box-shadow: none;
   }
 }
 
 /* On the workout: the bottom-edge notch rings with the time since the rest ended. */
 .rest-notch.rest-done-bell {
+  /* Its border. */
+  --outline-offset: 1px;
   border-color: var(--p-accent);
-  animation:
-    rest-dock-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    rest-done-pulse 0.9s ease-out infinite;
 }
 
 .rest-done-bell strong {
@@ -5015,9 +5355,9 @@ html.edge-swipe-ready .edge-swipe-indicator {
 
 /* On the tab bar: the Start button's timer becomes the ringing bell. */
 .app-tab-start.ringing .app-tab-start-bubble {
+  position: relative;
   background: var(--p-accent);
   color: #fff;
-  animation: rest-done-pulse 0.9s ease-out infinite;
 }
 
 .app-tab-start.ringing > span:last-child {
@@ -5050,9 +5390,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
     animation: none;
   }
 
-  .rest-done-bell,
-  .ringing-bell,
-  .app-tab-start.ringing .app-tab-start-bubble {
+  .ringing-bell {
     animation: none;
   }
 
@@ -5191,17 +5529,6 @@ html.edge-swipe-ready .edge-swipe-indicator {
   font-size: 0.875rem;
 }
 
-/* Body part, Equipment and + share one row at every phone width, with even space under it. */
-.exercise-picker .exercise-filter-selects {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.75rem;
-  gap: 0.5rem;
-  padding-bottom: 0.875rem;
-}
-
-.exercise-picker .exercise-filter-selects > select:first-child {
-  grid-column: auto;
-}
-
 .exercise-picker .create-exercise-trigger {
   border: 0;
   border-radius: 12px;
@@ -5237,24 +5564,15 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 .exercise-picker .exercise-option-tags em {
-  border-radius: 0;
-  padding: 0;
-  background: transparent;
   color: var(--p-muted);
   font-size: 0.75rem;
   font-style: normal;
-}
-
-.exercise-picker .exercise-option-tags em + em::before {
-  margin: 0 0.3rem;
-  content: '·';
 }
 
 .exercise-picker .exercise-option-tags em.exercise-option-last-done {
   display: inline-flex;
   align-items: center;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .exercise-option-last-done .pulse-icon {
@@ -5276,14 +5594,14 @@ small.custom-exercise-label,
 }
 
 .exercise-picker .exercise-option-selected {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.375rem;
+  height: 1.375rem;
   display: grid;
   place-items: center;
   border-radius: 50%;
   background: var(--p-accent);
   color: #fff;
-  font-size: 0.75rem;
+  font-size: 0.6875rem;
 }
 
 .exercise-picker .exercise-favorite-button {
@@ -5354,24 +5672,6 @@ small.custom-exercise-label,
 .inactive-workout-dialog > p > span {
   color: var(--p-ink-2);
   font-size: 0.8125rem;
-}
-
-.exercise-picker .exercise-picker-actions:not(.single-action) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.exercise-picker .create-superset-button,
-.exercise-picker .add-selected-button {
-  padding: 0.625rem 0.75rem;
-  font-size: 0.9375rem;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 1.35;
-}
-
-.exercise-picker .exercise-option-copy strong {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 /* ───────── Motion ───────── */
@@ -5514,17 +5814,6 @@ html {
 
 .popup-dialog[open] {
   animation: pop-in 260ms var(--ease-out) backwards;
-}
-
-@keyframes menu-pop {
-  from {
-    opacity: 0;
-    transform: translate3d(0, -0.25rem, 0) scale(0.94);
-  }
-}
-
-.logger-screen .set-type-menu {
-  animation: menu-pop 180ms var(--ease-out) backwards;
 }
 
 /* Press feedback */

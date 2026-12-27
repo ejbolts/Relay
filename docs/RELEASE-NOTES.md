@@ -20,53 +20,117 @@ _Relay was called Gym Logger before version 1.0._
 
 **A simpler Home** — Up next, This week and Sets per muscle lead Home, and the calendar button turns This week into your training calendar.
 
+![Select exercise filtered to Full body: Ab Wheel Rollout, Barbell Thruster, Bicycle Crunch, Bird Dog, Burpee and Cable Crunch, each with its picture. Isolated sample account.](screenshots/releases/1.5.0-new-exercises.png)
+
+**60 new exercises** — Core work, step-ups, lunges, carries, Olympic lifts and more, each ready to pick with its muscles already credited.
+
 - **Faster opening:** Home appears much sooner, above all on a first visit, on a weak signal or when several people open Relay at once, and downloads only what changed.
+- **Less mobile data:** The first opening of a day, after an update or after a weigh-in no longer downloads again what your phone already has, including older months you looked back to.
+- **Your changes stay on screen:** What you save, delete or merge stays as you left it on a slow connection, also when you open Relay again. Charts, weekly totals and your split's next day follow once the server answers.
 - **Smoother everywhere:** Tabs switch at once, scrolling and the live workout sheet stay smooth on slower phones, and saving a workout is quicker on a long history.
+- **Repeat a workout:** Open any past session in Training and choose Repeat workout to start it again with the same exercises, supersets and workout type, and your latest sets. Up next keeps your supersets too when it starts from your last workout.
 - **Cardio in Training:** Sessions shows this week's cardio minutes with Log cardio, and Cardio trend opens the trend chart and weekly zone goals.
+- **Quicker cardio saves and weigh-ins:** Saving a cardio session, correcting its distance or calories, or weighing in is much quicker once you have years of training logged.
 - **Cardio exercises:** Running, cycling and other cardio sit in your exercise list beside your lifts, each with its own page for minutes per week, records and history.
+- **New exercises:** Step-ups, lunges, Pallof presses, shrugs, kettlebell swings, Olympic lifts and more: 60 new exercises, plus indoor running, hiking, swimming, elliptical, ski erg, air bike, jump rope and battle ropes for cardio, with 42 new icons.
 - **Stair Climber:** Log it in steps per minute. Walks without a recorded incline estimate their effort from your calories and body weight.
+- **When you finish:** Your summary shows what each record beat and your heaviest weights yet at once, also without signal.
 - **Mornings:** Relay goes by the date where you are, so an early workout counts straight away towards awards, cardio minutes and the block you start that day.
 - **Home:** New accounts start with a shorter Home, and Add cards brings in more any time.
+- **Create account:** Signing up takes two short steps, checks your invite code first and suggests a username from your name.
 - **This week:** One card switches between this week's days and your training calendar.
+- **Cardio without signal:** A cardio session you log without signal is saved on your phone, counts in your week and on Home straight away, and is sent once when you're back online.
+- **Up next:** A workout you have finished shows as done on Home, also without signal, instead of being offered again.
+- **Weekly streak:** On the web, your streak on Home and profiles now counts weeks instead of days. One workout or cardio session keeps a week. Once a streak starts, you can miss up to two of the seven weeks before each one.
+- **Popups:** What's new, the weekly review and new rewards wait for Home, one per visit, and never open under your finger, while you scroll or during a workout. What you open yourself always opens.
 - **Machine:** Each exercise has one Machine option for its photos, seat and pin settings and normalised weights. Relay suggests how your machines compare.
+- **Search sessions:** Find a past session by its name, an exercise or a word in your notes, from the search button above the session list.
 - **Photos:** Open a photo full screen and pinch to zoom. Photos load faster, at the size your screen needs.
+- **Small photos:** Friends' faces in notifications and comparisons load in small, sharp copies, and a first visit downloads less.
 - **Charts:** Pinch to zoom into any stretch of your progress or bodyweight, slide two fingers to move along it and double-tap to zoom back out.
+- **Easier to read:** Errors say what went wrong in plain words with a clear Retry, coming days in the calendar stand out in both themes, and a photo that can't load says so.
 - **Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.
+- **Lighter sets:** Back-off sets, drop sets and the steps up to your top set start at the weight and reps you did last time, and ticking a heavier set no longer overwrites them.
+- **Slow starts:** When a workout starts before your latest one has loaded, the exercises you haven't touched fill in soon after it arrives, instead of staying empty or out of date.
 - **Splits:** Edit split opens the split you use, and a new split can be saved and started together.
+- **Split editor and Settings:** A long workout type no longer pushes the set and move buttons off the screen, exercise names and their muscles show in full, and button labels in Settings stay on one line.
+- **Reordering exercises:** During a workout, an exercise's menu has Reorder exercises instead of Move earlier and Move later: drag each exercise by its handle. Long names take two lines.
+- **Unsaved changes:** Leaving the split editor, an exercise's note or a workout's name asks before your changes are lost, and a new choice of who can see your profile says that it waits for you to confirm.
 - **Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.
+- **Two devices:** Sets you log on one device while it's offline are kept when you finish the workout on another. Relay lists what only one of them has and asks which version to keep.
+- **Removing an exercise:** Undo brings back an exercise you removed by mistake, sets included, even when the connection drops while you log on two devices, and a workout saves after you take an exercise out of a superset.
+- **Undo and rest timer:** Undo for an exercise or set you removed stays when you minimise the workout, and a running rest goes on after you choose which device to keep.
+- **Signing out:** Relay asks first when your latest sets or a comment may not have been saved yet, and keeps them for when you sign back in.
 - **Weak signal:** Finishing on a poor connection no longer stops with a false "changed on another device" message, and a finished workout never comes back as a live one.
 - **Missed days:** Tap a missed day to log it with that day's own exercises. It is saved on that day, and no time is made up for it.
 - **Late evenings:** A workout you pause past midnight is saved with a start time that evening, not after midnight.
 - **Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.
+- **Loading problems:** When your training can't be loaded or takes a while, Home, Training and Body say so and offer Try again, instead of looking like an empty account. Training no longer jumps when your cardio week arrives.
 - **Borders:** Epic and higher borders glow and sparkle more clearly.
+- **Next reward:** Your profile shows what you've collected and the next reward you'll reach by training as you do now. A new Collection opens on First Steps.
+- **New rewards:** Closing the first of several no longer hides the rest: a message opens them in your Collection, and leaving the app shows them next time. They also come up sooner after a workout.
 - **Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.
+- **Back and menus:** Back and Escape close the open menu first, instead of putting your workout away or leaving the screen.
+- **One step back:** Back goes from an exercise to the list, from a settings page to Settings, and from any tab to Home before it closes the app. It also closes a popup you opened on Home, and leaving Edit Home asks before your changes are lost.
 - **Animations:** Reduce animations is gone from Settings. Relay follows your device's own setting.
+- **Backups:** Restoring an older backup never shares more of your profile than you share now.
+- **Comments:** You see every comment on your own workouts, get a notice for it and can delete it, whoever wrote it.
+- **Cardio:** Calories and heart rate you clear in a workout are now also gone from Cardio and your totals.
 - **Neck exercises:** Neck curls, side curls and extensions have their own icons, and every exercise icon is centred.
+- **Exercise picker:** Add exercise opens sooner and keeps up as you type, a tap while the list changes no longer picks another exercise, and its filters, buttons and exercise names fit on small phones.
+- **Swap exercise:** Equally good swaps now start with the simplest one, the lift that works the fewest other muscles.
 - **Battery and data:** Relay checks for updates less often while it sits open; changes still arrive at once.
+- **Rings and dots:** Today's ring and the dots of live workouts look the same but take less work to draw, and they stop while an open workout covers them.
 - **Collection:** Borders and badges load in the background and open straight away, even offline, and Pinned 2/4 shows how many badge slots you've used.
 - **All or nothing:** Restoring a full backup finishes completely or changes nothing, and a workout Relay saves for you stops showing as live to friends at once.
+- **Deleted photos:** A photo added at the very moment you delete its workout or your account no longer stays on the server.
 - **Award pace:** Timed borders, events and challenges show whether you're on track or how far behind, and when starting fresh is the better move.
+- **Joining a friend:** Corrections to an earlier workout that are still being saved stay when you join Train together. The session opens right after.
 - **Long histories:** With years of training behind you, your collection opens sooner and "Checking awards…" is over faster.
 - **Before you save:** If correcting a workout would cost you a border or badge, Relay shows which ones and asks first, as deleting does.
 - **Imported training:** Imported and backdated lifts count toward the lift Clubs, Pound for Pound, Gravity Defier, First Pull-up and Bodyweight Bar, and their logged times toward the training-hours borders.
+- **Merging exercises:** A workout that had both keeps every set under the one that stays, and workouts that could no longer be saved after a merge can be edited again.
 - **Weekly review:** See the borders and badges you earned that week and how close the rest got.
+- **Lighter weeks:** The weekly review shows less training in grey instead of red, says when a week was a planned deload, and turns a weight change green when it moves towards your goal.
 - **Friends' collections:** A friend's Collection shows what each border takes, including the ones they haven't unlocked, and switches between tiers like your own.
+- **More to earn over the years:** Old Guard and Living Legend at 500 and 1,000 workouts, Moonshot and Iron Lady at 3,000 and 7,300 tonnes, and Eight, Twelve and Twenty Seasons for two, three and five years of training, which a break never sets back. Already there? You have them, with the day you got there. A new Autumn border runs from 1 March to 31 May each year, starting in 2027.
 - **Partial and assisted reps:** One switch in Settings > Training turns them on for every exercise.
+- **Quicker live workout:** Adding a set and tapping a weight answer sooner on slower phones.
 - **Set rows:** Every control in a set is bigger and easier to hit, and an accidental second tap no longer unticks a set or ticks another one.
+- **Sets that count:** On a new exercise, the sets you add after the warm-up are working sets, and the first cardio set of a workout can earn records. Finishing with only warm-ups offers to count them, and high reps you usually do are no longer questioned.
+- **Clearer words:** A reward says when cardio counts towards its workouts, an unfinished workout says how many sets saving ticks for you, and Relay no longer questions a weight it suggested itself.
+- **Same numbers everywhere:** Workouts, cardio, sets and Zone 2 minutes now match between Home, Training, Social, training blocks and the logger. A finished block shows the dates its totals cover, and the exercise list says when it only shows one block.
+- **Keyboard:** On a computer, the arrow keys, Page Up and Page Down now move through the training calendar, and Skip to content, the first stop of the Tab key, leads past the buttons at the top of a screen.
 - **Exports:** Export one day, one week or longer with a single tap from Settings > Data > Export.
+- **Editing cardio:** A session that is only cardio opens on its time, distance, calories and other measurements, without sets or reps. Correcting the time corrects the session's length.
+- **Check-ins:** A body weight far from your last one asks "Is this right?" before it is saved, and the check-in that reaches your weight goal says so. A number you are entering on Home is no longer replaced when Relay updates.
+- **Body history:** Your check-ins have a tidier table, and a weight change is green only when it goes towards your goal, on Body and on Home.
 - **Updates:** Check for updates from What's new, and pull down on Home, Training, Social or Body to reconnect and refresh, with the whole page following your finger.
+- **Profiles on phones:** Names, dates and training times stay whole on your own and friends' profiles, long names no longer push the buttons aside, a friend's menu always opens on the screen, and a weight goal's label stays clear of the chart's line.
+- **Menus:** The menus behind the ⋮ and ··· buttons share one look, with bigger items, and one opened low on the screen moves into view.
 - **Splits and calendar:** A split that follows your workouts keeps its planned rest after a day off, and the calendar legend names the types of planned and missed days.
+- **Small phones:** Exercise pages, cardio and Body keep names, dates and numbers in one piece, and a friend request shows the whole name.
 - **Imports:** Assisted pull-ups and dips exported with negative weights from Strength Level, Hevy or Strong import as Assisted exercises, and an empty Import history says "No imports yet."
+- **Workout recovery:** A workout logged without signal opens again with all its sets when an import undone on another device took one of its exercises away.
+- **Undoing an import:** Exercises you have since put in a split stay in your library, and Home and Splits open again if an earlier undo broke them.
+- **Importing again:** A newer export from the same app adds only your new workouts, even after you renamed, merged or matched exercises. From your next import on, Relay also remembers workouts you correct or delete afterwards. If it isn’t sure whether you already have a workout, the review asks you.
 - **Busy imports:** Importing a long history no longer freezes Relay for everyone else. A workout finished meanwhile is saved once the import is done.
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.
 - **Time off:** Seven borders now leave room for rest days, illness and holidays: Locked In, Hundred Days, Iron Habit, Iron Legion, Four Seasons, Seven Strong (was Seven Straight) and Monday Club (was Never Miss a Monday). You keep every border you have.
 - **Records:** On assisted lifts less help is now the better set, for records and on the exercise's own page, and Relay no longer suggests more of it. Pull-ups with the weight left empty can set a record. You keep every border and badge you have.
+- **Friends and Head to head:** On an assisted lift, whoever needs the least help now leads, and you see the help and the reps instead of an estimated 1RM.
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
+- **Exercise list:** Names, dates and numbers in Training's Exercises stay in one piece, more exercises fit on the screen, and one last trained in an earlier year shows that year.
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
+- **Home and small screens:** Up next shows each exercise's whole name, half-width and narrower cards keep their words and buttons whole, This week lists its days one under the other on a narrow card, the calendar's workout types share their rows evenly, and opened comments come into view.
+- **Finishing touches:** With large text, popup titles and buttons wrap instead of being cut off. Cardio metrics is readable in the light theme, a notification's date has its own line, and Relay confirms a pinned badge.
+- **Trained together:** In the feed, the comment box of a workout you did with others now stands below the exercises, so you can type and send.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
+- **Gym Buddies:** Your Trained Together and Gym Buddies badges, and your count towards the next one, stay when a friend deletes their account.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
 - **Estimates and trends:** The numbers beside your lifts update sooner after a save when you have years of training.
 - **Twice in one day:** Relay now takes the session you did last as your latest, on your charts, in "last time" and in your lists. If you type the earlier one in afterwards, set its start time in Edit.
+- **Lift and cardio in one day:** A run you log after lifting also completes the cardio day of your split, so Up next moves on.
 
 ## 1.4.0
 

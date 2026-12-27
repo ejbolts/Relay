@@ -69,14 +69,19 @@ from .training_metrics import (
     preferred_weight_unit,
     start_of_week,
 )
+from .training_time import is_cardio_only_workout
 
 Rarity = Literal["common", "rare", "epic", "legendary", "mythic"]
 Status = Literal["active", "upcoming", "ended"]
 
 # Workouts that start from 4 am up to 7 am are early; from 9 pm until 4 am they are late.
 EARLY_FROM, EARLY_UNTIL, LATE_FROM = time(4), time(7), time(21)
-# Four Seasons counts months with at least this many training days.
+# The seasons family counts months with at least this many training days.
 DAYS_IN_A_TRAINED_MONTH = 4
+# Said of "Log 50 workouts" where a cardio-only session is one of them, so the count does not seem
+# to contradict the number of "Workouts" beside it. The progress says "48 / 50 incl. cardio", which
+# fits on one line of a phone and doesn't read as a sum of workouts and cardio sessions.
+INCL_CARDIO, CARDIO_INCLUDED = "incl. cardio", ", cardio included"
 # The Specialist counts workouts of at least this many exercises ("three or more").
 SPECIALIST_EXERCISES = 3
 # Old Rival counts a PR that beats a best this many days old.
@@ -228,14 +233,15 @@ METRICS = {
     },
     "monday_streak": Metric(
         "Consistency",
-        "Train on {target} Mondays, with up to two missed in any eight",
+        "Train on {target} Mondays. "
+        "Once you start, you can miss up to two of the seven before each one.",
         "Mondays",
     ),
     **{
         metric: Metric(
             "Consistency",
-            f"Work out {days} or more days a week for {{target}} weeks, "
-            "with up to two lighter weeks in any eight",
+            f"Work out {days} or more days a week for {{target}} weeks. "
+            "Once you start, up to two of the seven before each one can be lighter.",
             "weeks",
         )
         for metric, days in WEEK_STREAK_DAYS.items()
@@ -244,8 +250,14 @@ METRICS = {
     "late_starts": Metric("Consistency", "Start {target} workouts after 9 pm", "workouts"),
     "months_trained": Metric(
         "Consistency",
-        f"Train on {DAYS_IN_A_TRAINED_MONTH} or more days a month for {{target}} months, "
-        "with up to two missed in any twelve",
+        f"Train on {DAYS_IN_A_TRAINED_MONTH} or more days a month for {{target}} months. "
+        "Once you start, you can miss up to two of the eleven before each one.",
+        "months",
+    ),
+    "months_in_all": Metric(
+        "Consistency",
+        f"Train on {DAYS_IN_A_TRAINED_MONTH} or more days a month for {{target}} months. "
+        "Breaks never set it back.",
         "months",
     ),
     "same_workout": Metric(
@@ -421,6 +433,8 @@ BORDERS: tuple[Border, ...] = (
         ("regular", "Regular", "rare", 50),
         ("centurion", "Centurion", "rare", 100),
         ("veteran", "Veteran", "epic", 250),
+        ("old-guard", "Old Guard", "epic", 500),
+        ("living-legend", "Living Legend", "legendary", 1000),
     ),
     Border("monday-club", "Monday Club", "rare", "monday_streak", 12),
     Border("dawn-patrol", "Dawn Patrol", "rare", "early_starts", 25),
@@ -430,12 +444,35 @@ BORDERS: tuple[Border, ...] = (
     # One family on two measures: four training days a week, then five for longer.
     Border("iron-habit", "Iron Habit", "epic", "week_streak", 16, family="iron", tier=1),
     Border("iron-legion", "Iron Legion", "legendary", "legion_weeks", 26, family="iron", tier=2),
-    Border("four-seasons", "Four Seasons", "epic", "months_trained", 12),
+    # One family on two measures: a year of months in a row, then every such month there is. Years
+    # of training don't start again because of an operation or a baby.
+    Border("four-seasons", "Four Seasons", "epic", "months_trained", 12, family="seasons", tier=1),
+    Border("eight-seasons", "Eight Seasons", "epic", "months_in_all", 24, family="seasons", tier=2),
+    Border(
+        "twelve-seasons",
+        "Twelve Seasons",
+        "legendary",
+        "months_in_all",
+        36,
+        family="seasons",
+        tier=3,
+    ),
+    Border(
+        "twenty-seasons",
+        "Twenty Seasons",
+        "legendary",
+        "months_in_all",
+        60,
+        family="seasons",
+        tier=4,
+    ),
     *tiers(
         "tonnes",
         "tonnes",
         ("whale-lifter", "Whale Lifter", "rare", 200, "the weight of a blue whale"),
         ("million-kilo", "Million Kilo Club", "epic", 1000, "a million kilos"),
+        ("moonshot", "Moonshot", "epic", 3000, "about the weight of a moon rocket"),
+        ("iron-lady", "Iron Lady", "legendary", 7300, "all the iron in the Eiffel Tower"),
     ),
     *tiers(
         "hours",
@@ -564,7 +601,7 @@ PLATE_LIFTS = {"bench_kg", "squat_kg", "deadlift_kg", "press_kg"}
 class Event:
     """A yearly limited edition, open from the first of `first_month` to the end of `last_month`.
 
-    Winter follows the southern hemisphere, where Relay started.
+    Autumn and Winter follow the southern hemisphere, where Relay started.
     """
 
     slug: str
@@ -589,6 +626,7 @@ class Event:
 
 EVENTS = (
     Event("new-year", "New Year", "common", 12, 1, 1),
+    Event("autumn", "Autumn", "common", 24, 3, 5),
     Event("winter", "Winter", "common", 36, 6, 8),
     Event("halloween", "Halloween", "common", 13, 10, 10),
     Event("christmas", "Christmas", "common", 12, 12, 12),
@@ -985,6 +1023,9 @@ class BorderHistory:
     # Every non-sample workout's (day, duration_minutes, id) with logged time, imported and
     # backdated ones included: what counts towards training_hours.
     workout_durations: list[tuple[date, int, str]] = field(default_factory=list)
+    # Whether a counted workout holds nothing but cardio. "Log 50 workouts" counts it, while every
+    # number called "Workouts" leaves it to the cardio count.
+    counts_cardio_only: bool = False
 
     # Stats already worked out, by day: one request can read the same day more than once.
     _stats: dict[date, Stats] = field(default_factory=dict, repr=False)
@@ -1172,6 +1213,21 @@ def load_border_history(
             for day in old_rival_days(movement_rows, former_strength, skipped_workouts)
             if day not in rival_days
         ]
+    cardio_only = set(
+        db.scalars(
+            select(TrainingWorkout.id).where(
+                TrainingWorkout.user_id == user.id,
+                TrainingWorkout.is_sample.is_(False),
+                TrainingWorkout.workout_date <= today,
+                is_cardio_only_workout(),
+            )
+        )
+    )
+    counted_workouts = [
+        (row.workout_date, row.created_at, row.id)
+        for row in workout_rows
+        if row.id not in skipped_workouts
+    ]
     return BorderHistory(
         week_of,
         workouts,
@@ -1200,15 +1256,12 @@ def load_border_history(
         lifting.set_body_weights,
         lifting.region_days,
         five_k_times(efforts),
-        [
-            (row.workout_date, row.created_at, row.id)
-            for row in workout_rows
-            if row.id not in skipped_workouts
-        ],
+        counted_workouts,
         efforts,
         [(day, wid) for day, wid in pr_sources if wid not in skipped_workouts],
         lifting.lifts,
         workout_durations,
+        any(workout_id in cardio_only for *_, workout_id in counted_workouts),
     )
 
 
@@ -1608,21 +1661,24 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
             regions_per_week[week_of(day)] |= regions
 
     logged = sorted({*training_days, *(session.session_date for session in cardio), *weigh_in_days})
+    counted = {
+        metric: list(counted_days(training_days, rule, week_of))
+        for metric, rule in RUN_RULES.items()
+    }
     streaks = {
         **{
             metric: window_details(logged, days, through)
             for metric, (days, _) in LOG_WINDOWS.items()
         },
         **{
-            metric: run_details(
-                list(counted_days(training_days, rule, week_of)), rule, through, week_of
-            )
+            metric: run_details(counted[metric], rule, through, week_of)
             for metric, rule in RUN_RULES.items()
         },
     }
     values = {
         "workouts": len(workouts),
         **{metric: streak.best for metric, streak in streaks.items()},
+        "months_in_all": len(counted["months_trained"]),
         "early_starts": sum(EARLY_FROM <= start < EARLY_UNTIL for start in starts),
         "late_starts": sum(start >= LATE_FROM or start < EARLY_FROM for start in starts),
         "same_workout": max(routines.values(), default=0),
@@ -1886,6 +1942,20 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
     return read
 
 
+def says_cardio_counts(border: Border, history: BorderHistory) -> bool:
+    """Whether this border's count takes in cardio that no number called "Workouts" does."""
+    return border.metric == "workouts" and history.counts_cardio_only
+
+
+def _say_cardio_counts(read: BorderRead) -> None:
+    """Said once, where the number is: beside the progress, or in the challenge once it is earned,
+    as the unlock pop-up shows it."""
+    if read.unlocked:
+        read.requirement += CARDIO_INCLUDED
+    elif read.progress:
+        read.progress.unit = INCL_CARDIO
+
+
 def border_attempt(
     border: Border, history: BorderHistory, today: date, unit: str
 ) -> BorderAttempt | None:
@@ -2079,6 +2149,8 @@ def borders_for(
             )
         elif not read.unlocked:
             read.attempt = border_attempt(border, history, today, unit)
+        if says_cardio_counts(border, history):
+            _say_cardio_counts(read)
         if border.window is None:
             permanent.append(read)
         elif read.status == "ended":

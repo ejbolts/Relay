@@ -16,6 +16,8 @@ untrusted, so a restore:
 - copies rows across as values, always under the signed-in account, never the account, sign-in
   or server tables, and then proves that every reference points at that account's own rows;
 - re-encodes every photo instead of trusting the stored file;
+- never widens what the account shares: each sharing choice ends at the narrower of today's and
+  the archive's (``narrower_sharing``);
 - runs in one transaction, after taking a server-side snapshot of the account as it was.
 """
 
@@ -41,7 +43,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
@@ -85,7 +87,9 @@ from .models import (
     utc_now,
 )
 from .photo_storage import PhotoValidationError, _write_machine_variants
+from .profile_badges import FORMER_BUDDIES_KEY
 from .read_cache import note_external_write
+from .sharing import FOLLOWERS, PRIVATE, PUBLIC, SharingChoices
 from .tip_state import TIP_STATE_GENERATION_KEY, start_tip_state_generation
 from .training_metrics import rebuild_personal_records, set_setting
 
@@ -107,9 +111,13 @@ NOT_RESTORED = frozenset(
 )
 # Settings this server manages for the account. Mirrors tracker.WORKOUT_CACHE_REVISION_KEY.
 CACHE_REVISION_KEY = "workout_cache_revision"
-SERVER_MANAGED_SETTINGS = frozenset({CACHE_REVISION_KEY, TIP_STATE_GENERATION_KEY})
+SERVER_MANAGED_SETTINGS = frozenset(
+    {CACHE_REVISION_KEY, TIP_STATE_GENERATION_KEY, FORMER_BUDDIES_KEY}
+)
 SAFETY_LABEL = "Before restore"
 KEPT_SAFETY_SNAPSHOTS = 2
+# Who can see a profile, from the fewest people to the most.
+VISIBILITIES = (PRIVATE, FOLLOWERS, PUBLIC)
 
 DAMAGED = "This file is not a Relay archive, or it is damaged."
 NOT_SAVED = (
@@ -125,6 +133,12 @@ OTHER_ACCOUNT = (
     "This archive holds another account's data from this server, so it cannot be restored here."
 )
 BUSY = "An archive is already being prepared or restored for this account. Try again shortly."
+# Safety snapshots a restore takes before it gives up because the account keeps changing.
+SAFETY_TRIES = 5
+ACCOUNT_CHANGED = (
+    "Your account kept changing, for example because another device was saving to it. Nothing was "
+    "restored and nothing was lost. Try again in a moment."
+)
 
 
 class ArchiveError(Exception):
@@ -153,6 +167,10 @@ class ArchivePreview(BaseModel):
     current: ArchiveCounts
     # Photos in the archive whose files are missing or unreadable; they are left out.
     photos_skipped: int = 0
+    # The archive shared something the account keeps private now; a restore keeps it private.
+    sharing_kept: bool = False
+    # The archive shared less than the account shares now; a restore brings that back.
+    sharing_reduced: bool = False
 
 
 class ArchiveRestored(BaseModel):
@@ -724,6 +742,44 @@ def clear_orphans(live: sqlite3.Connection, already_broken: set[tuple], tables: 
     raise ArchiveError(DAMAGED)
 
 
+def stored_sharing(connection: sqlite3.Connection, user_id: str | None = None) -> SharingChoices:
+    """The sharing choices in the live database, or without ``user_id`` in an archive's.
+
+    An account that never chose has no row and shares nothing.
+    """
+    names = list(SharingChoices.model_fields)
+    where, parameters = ("", ()) if user_id is None else (" WHERE user_id = ?", (user_id,))
+    try:
+        row = connection.execute(
+            f"SELECT {', '.join(names)} FROM profile_sharing{where}", parameters
+        ).fetchone()
+        return SharingChoices(**dict(zip(names, row, strict=True))) if row else SharingChoices()
+    except (sqlite3.Error, ValidationError) as error:
+        raise ArchiveError(DAMAGED) from error
+
+
+def narrower_sharing(now: SharingChoices, archived: SharingChoices) -> SharingChoices:
+    """What a restored account shares: only what it shares now and also shared then."""
+    return SharingChoices(
+        visibility=min(now.visibility, archived.visibility, key=VISIBILITIES.index),
+        **{
+            name: getattr(now, name) and getattr(archived, name)
+            for name in SharingChoices.model_fields
+            if name != "visibility"
+        },
+    )
+
+
+def store_sharing(live: sqlite3.Connection, user_id: str, choices: SharingChoices) -> None:
+    values = choices.model_dump()
+    live.execute(
+        f"INSERT INTO main.profile_sharing (user_id, {', '.join(values)}) "
+        f"VALUES (?{', ?' * len(values)}) ON CONFLICT (user_id) DO UPDATE SET "
+        + ", ".join(f"{name} = excluded.{name}" for name in values),
+        (user_id, *values.values()),
+    )
+
+
 def check_limits(db: Session, settings: Settings, user: User, counts: ArchiveCounts) -> None:
     """An archive cannot hold more than the account is allowed to. Admins are exempt."""
     if user.is_admin:
@@ -779,6 +835,110 @@ def restoring_session(db: Session) -> Iterator[tuple[Session, sqlite3.Connection
             live.execute("PRAGMA foreign_keys = ON")
 
 
+def same_rows(database: Path, copy: Path, user_id: str) -> bool:
+    """Whether ``copy`` still holds exactly the rows of ``user_id`` that a restore replaces.
+
+    Every column of every such table counts, so nothing that would be lost goes unnoticed. The
+    settings a restore keeps do not count, nor do the records: they are worked out again.
+    """
+    managed = sorted(SERVER_MANAGED_SETTINGS)
+    names = [f"managed_{position}" for position in range(len(managed))]
+    parameters = {"user_id": user_id, **dict(zip(names, managed, strict=True))}
+    replaced = f"key NOT IN ({', '.join(f':{name}' for name in names)})"
+    with closing(sqlite3.connect(read_only_uri(copy), uri=True)) as connection:
+        connection.execute("ATTACH DATABASE ? AS src", (read_only_uri(database),))
+        for table in restored_tables():
+            columns = connection.execute(f'PRAGMA main.table_info("{table}")').fetchall()
+            # Text as it is written, also where the column itself ignores upper and lower case.
+            same = [f'copied."{name}" COLLATE BINARY IS live."{name}"' for _, name, *_ in columns]
+            keys = [f'copied."{name}" = live."{name}"' for _, name, *_, key in columns if key]
+            extra = f" AND {replaced}" if table == "user_settings" else ""
+            now, unchanged = connection.execute(
+                f"""SELECT COUNT(*), COUNT(*) FILTER (WHERE EXISTS (
+                        SELECT 1 FROM main."{table}" AS copied WHERE {" AND ".join(keys + same)}
+                    )) FROM src."{table}" AS live WHERE ({ACCOUNT_ROWS[table]}){extra}""",
+                parameters,
+            ).fetchone()
+            before = connection.execute(
+                f'SELECT COUNT(*) FROM main."{table}" WHERE 1 = 1{extra}', parameters
+            ).fetchone()[0]
+            if not now == unchanged == before:
+                return False
+    return True
+
+
+class SafetyWatch:
+    """Tells whether a safety snapshot, made after this was opened, is still the whole account.
+
+    SQLite counts every save to the database, by any request, account or process. While that
+    number stands still nothing can have changed. When it moved, the rows decide, so what other
+    accounts save makes no difference.
+    """
+
+    def __init__(self, database: Path, user_id: str):
+        self.database = database
+        self.user_id = user_id
+        self.connection = sqlite3.connect(read_only_uri(database), uri=True)
+        self.seen = self.saves()
+
+    def saves(self) -> int:
+        return self.connection.execute("PRAGMA data_version").fetchone()[0]
+
+    def still_exact(self, copy: Path) -> bool:
+        saves = self.saves()
+        if saves != self.seen:
+            if not same_rows(self.database, copy, self.user_id):
+                return False
+            self.seen = saves
+        return True
+
+    def close(self) -> None:
+        self.connection.close()
+
+
+@contextmanager
+def replacing_account(
+    db: Session, settings: Settings, user: User
+) -> Iterator[tuple[Session, sqlite3.Connection, AccountBackup]]:
+    """A ``restoring_session``, with a safety snapshot of exactly what it is about to replace.
+
+    Other devices can save until the write lock is held. Something this account saved after the
+    snapshot would be replaced without a copy, so the lock is given back and a new snapshot taken,
+    or the restore is refused when that keeps happening. The snapshot is not listed yet, and its
+    files are the caller's to delete.
+    """
+    user_id = user.id
+    for _ in range(SAFETY_TRIES):
+        with closing(SafetyWatch(settings.database_path, user_id)) as watch:
+            label = f"{SAFETY_LABEL} {utc_now():%Y-%m-%d %H:%M:%S} UTC"
+            try:
+                # Listed by the restore's own save, so a refused restore never pushes out an
+                # older one.
+                snapshot = create_account_snapshot(db, settings, user, label, save=False)
+            except BackupError as error:
+                raise ArchiveError(
+                    "Your current data could not be backed up first, so nothing was restored.",
+                    status_code=500,
+                ) from error
+            # End this request's read transaction: the restore writes through its own connection.
+            db.rollback()
+            folder = backup_folder(settings, user_id, snapshot.id)
+            handed_over = False
+            try:
+                # Asked before the lock as well: comparing rows then keeps nobody waiting, and
+                # under the lock there is hardly ever anything left to compare.
+                if watch.still_exact(folder / BACKUP_DATABASE):
+                    with restoring_session(db) as (restoring, live):
+                        if watch.still_exact(folder / BACKUP_DATABASE):
+                            handed_over = True
+                            yield restoring, live, snapshot
+                            return
+            finally:
+                if not handed_over:
+                    shutil.rmtree(folder, ignore_errors=True)
+    raise ArchiveError(ACCOUNT_CHANGED, status_code=409, code="account_changed")
+
+
 def is_listed(live: sqlite3.Connection, backup_id: str) -> bool:
     found = live.execute("SELECT 1 FROM main.account_backups WHERE id = ?", (backup_id,))
     return found.fetchone() is not None
@@ -797,20 +957,12 @@ def restore_archive(
     """Replace ``user``'s training data with the staged archive's, or change nothing."""
     user_id, username = user.id, user.username
     check_limits(db, settings, user, staged.counts)
-    try:
-        label = f"{SAFETY_LABEL} {utc_now():%Y-%m-%d %H:%M:%S} UTC"
-        # Listed by the restore's own save, so a refused restore never pushes out an older one.
-        snapshot = create_account_snapshot(db, settings, user, label, save=False)
-    except BackupError as error:
-        raise ArchiveError(
-            "Your current data could not be backed up first, so nothing was restored.",
-            status_code=500,
-        ) from error
-    # End this request's read transaction: the restore writes through its own connection.
+    # Preparing photos takes long, and needs none of this request's reads kept open.
     db.rollback()
 
     tables = restored_tables()
     new_files: list[str] = []
+    snapshot: AccountBackup | None = None
     committed = False
     try:
         with closing(open_untrusted(staged.database)) as archive:
@@ -821,7 +973,8 @@ def restore_archive(
                 for photo in photos.values()
                 for name in (photo.full_filename, photo.thumbnail_filename)
             ]
-            with restoring_session(db) as (restoring, live):
+            # The safety snapshot comes last, so that little can be saved before the lock is held.
+            with replacing_account(db, settings, user) as (restoring, live, snapshot):
                 try:
                     already_broken = {
                         (row[0], row[1])
@@ -837,6 +990,9 @@ def restore_archive(
                         )
                         for name in row
                     ]
+                    sharing = narrower_sharing(
+                        stored_sharing(live, user_id), stored_sharing(archive)
+                    )
                     parameters = {"user_id": user_id}
                     # Children first: their ownership rules read their parents' rows.
                     for table in reversed([*tables, "personal_records"]):
@@ -861,6 +1017,9 @@ def restore_archive(
                         for table in tables
                     }
                     check_references(live, tables, user_id, kept, inserted)
+                    # Always: the copied row holds the archive's own values, and text such as 'no'
+                    # would be read back as on.
+                    store_sharing(live, user_id, sharing)
                     # Train together: a partner's attendance outlives this account's workout
                     # (the key is SET NULL), so clear the link before the sweep removes rows.
                     live.execute(
@@ -902,7 +1061,8 @@ def restore_archive(
     finally:
         if not committed:
             remove_photo_files(settings, new_files)
-            shutil.rmtree(backup_folder(settings, user_id, snapshot.id), ignore_errors=True)
+            if snapshot is not None:
+                shutil.rmtree(backup_folder(settings, user_id, snapshot.id), ignore_errors=True)
 
     # Saved: only files that nothing names any more are left to delete.
     remove_photo_files(settings, set(old_files) - set(new_files))
@@ -957,6 +1117,7 @@ def preview_archive(
                         for table in PHOTO_TABLES
                         for row in archive.execute(f"SELECT full_filename FROM {table}")
                     ]
+                    archived_sharing = stored_sharing(archive)
                 missing = sum(
                     1
                     for name in photo_names
@@ -968,6 +1129,8 @@ def preview_archive(
                     sqlite3.connect(read_only_uri(settings.database_path), uri=True)
                 ) as live:
                     current = count_rows(live, user.id)
+                    current_sharing = stored_sharing(live, user.id)
+                sharing = narrower_sharing(current_sharing, archived_sharing)
             finally:
                 shutil.rmtree(staged.work, ignore_errors=True)
     except ArchiveError as error:
@@ -983,6 +1146,9 @@ def preview_archive(
         archive=staged.counts,
         current=current,
         photos_skipped=missing,
+        # Choices of a private profile share nothing, so a change to them alone goes unmentioned.
+        sharing_kept=archived_sharing.visibility != PRIVATE and sharing != archived_sharing,
+        sharing_reduced=current_sharing.visibility != PRIVATE and sharing != current_sharing,
     )
 
 

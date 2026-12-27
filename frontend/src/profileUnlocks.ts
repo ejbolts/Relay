@@ -1,5 +1,7 @@
 import type { BorderRarity, ProfileUnlock } from './types';
 
+export { moreRewardsLabel } from './moreRewardsLabel';
+
 /**
  * How grand an unlock's celebration is, 1 to 5: a border's rarity (common to mythic), or a
  * badge's metal (bronze, silver, gold as 1 to 3). Shared with the native app.
@@ -27,8 +29,43 @@ export interface CelebrationQueue {
   /** Celebrations left out past the limit; they wait in the Collection. */
   more: number;
   /** Every unlock in the queue, shown or left out, to mark seen. */
-  seen: { borders: string[]; badges: string[] };
+  seen: SeenUnlocks;
 }
+
+/**
+ * An unlock already shown on this device, noted until the server knows. The day it was earned
+ * tells it from the same one earned again after its training was deleted, which is news.
+ */
+export type ShownUnlock = Pick<ProfileUnlock, 'kind' | 'key' | 'unlocked_on'>;
+
+const unlockId = ({ kind, key, unlocked_on }: ShownUnlock) => `${kind}:${key}:${unlocked_on}`;
+
+/** The unlocks not in `shown`, in the same order. */
+export function withoutUnlocks<T extends ShownUnlock>(unlocks: T[], shown: ShownUnlock[]): T[] {
+  const ids = new Set(shown.map(unlockId));
+  return unlocks.filter((unlock) => !ids.has(unlockId(unlock)));
+}
+
+/** Everything one celebration stands for: its unlock, and the lower tiers that came with it. */
+export const celebrationUnlocks = (item: Celebration): ProfileUnlock[] => [
+  item.unlock,
+  ...item.also,
+];
+
+/** What the server is told about unlocks that were shown. */
+export interface SeenUnlocks {
+  /** Their keys alone, for a server from before `unlocks`. */
+  borders: string[];
+  badges: string[];
+  /** Each with the day it was earned, so that one earned again since is still celebrated. */
+  unlocks: ShownUnlock[];
+}
+
+export const seenUnlocks = (unlocks: ShownUnlock[]): SeenUnlocks => ({
+  borders: unlocks.filter((unlock) => unlock.kind === 'border').map((unlock) => unlock.key),
+  badges: unlocks.filter((unlock) => unlock.kind === 'badge').map((unlock) => unlock.key),
+  unlocks: unlocks.map(({ kind, key, unlocked_on }) => ({ kind, key, unlocked_on })),
+});
 
 /** At most this many celebrations in a row; a burst (such as setting your sex) sums up the rest. */
 export const MAX_CELEBRATIONS = 5;
@@ -76,10 +113,7 @@ export function celebrationQueue(
   return {
     items: shown,
     more: items.length - shown.length,
-    seen: {
-      borders: unlocks.filter((unlock) => unlock.kind === 'border').map((unlock) => unlock.key),
-      badges: unlocks.filter((unlock) => unlock.kind === 'badge').map((unlock) => unlock.key),
-    },
+    seen: seenUnlocks(unlocks),
   };
 }
 

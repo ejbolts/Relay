@@ -12,6 +12,7 @@ import { api } from './api';
 import { weightGoalReached } from './bodyMeasurementHistory';
 import { Icon } from './Icon';
 import { homeTipCopy, homeTipCount, homeTipFacts, homeTipList } from './homeTipList';
+import { useBackLayer } from './overlayBack';
 import { useTips } from './Tips';
 import { useTrainingBlocks } from './trainingBlocksContext';
 import { localDate } from './utils';
@@ -127,6 +128,7 @@ export function HomeTips({
       document.removeEventListener('keydown', escape);
     };
   }, [showing]);
+  useBackLayer(showing, () => setOpen(false), button);
   if (!shown) return null;
   const tip = homeTipCopy(current);
   const action = current ? tipAction(current) : null;
