@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from .account_limits import limit_save_rate
 from .auth import CurrentUser, get_current_user
 from .database import get_db
+from .member_day import member_today
 from .models import TrainingWorkout
 from .read_cache import conditional_read
 from .training_metrics import get_setting, set_setting
@@ -158,7 +159,7 @@ def list_blocks(request: Request, response: Response, db: DbSession, user: Curre
 @router.post("", response_model=TrainingBlocksRead, status_code=201)
 def create_block(payload: BlockInput, db: DbSession, user: CurrentUser) -> TrainingBlocksRead:
     config = training_blocks(db, user.id)
-    if payload.start_date > date.today():
+    if payload.start_date > member_today():
         raise HTTPException(422, "The start date cannot be in the future.")
     if len(config.blocks) >= 200:
         raise HTTPException(422, "You can save up to 200 training blocks.")
@@ -169,7 +170,7 @@ def create_block(payload: BlockInput, db: DbSession, user: CurrentUser) -> Train
 
 
 def add_start(starts: list[date], day: date) -> None:
-    if day > date.today():
+    if day > member_today():
         raise HTTPException(422, "A fresh start cannot be in the future.")
     if day in starts:
         raise HTTPException(422, "A fresh start already begins on that date.")
@@ -226,7 +227,8 @@ def update_block(
     block = next((block for block in config.blocks if block.id == block_id), None)
     if block is None:
         raise HTTPException(404, "Training block was not found.")
-    if payload.start_date > date.today() or any(
+    # A block begun on a later day, in another time zone, keeps its start (see member_day).
+    if payload.start_date > max(member_today(), block.start_date) or any(
         other.id != block_id and other.start_date == payload.start_date for other in config.blocks
     ):
         raise HTTPException(422, "Choose a unique start date that is not in the future.")

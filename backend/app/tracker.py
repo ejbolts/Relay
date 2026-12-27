@@ -74,6 +74,7 @@ from .exercise_merge import exercise_aliases, merge_exercise, resolve_exercise_i
 from .import_memory import forget_import
 from .machine_photos import canonical_photo, merge_machine_photos
 from .machine_settings import MachineSettingsUpdate, settings_key
+from .member_day import latest_day, member_today
 from .models import (
     ActiveWorkoutSync,
     BodyMeasurement,
@@ -1362,7 +1363,7 @@ def export_body_measurement_csv(
         statement = statement.where(BodyMeasurement.measurement_date <= end_date)
     measurements = list(db.scalars(statement))
     content = export_body_measurements(measurements)
-    filename = f"body-weight-{date.today().isoformat()}.csv"
+    filename = f"body-weight-{member_today().isoformat()}.csv"
     return Response(
         content=content.encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",
@@ -1574,8 +1575,8 @@ def update_exercise_partial_sets(
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise was not found.")
     week_day = training_preferences(db, user.id).week_start
-    week_start = start_of_week(payload.week_start or date.today(), week_day)
-    if week_start > start_of_week(date.today(), week_day):
+    week_start = start_of_week(payload.week_start or member_today(), week_day)
+    if week_start > start_of_week(member_today(), week_day):
         raise HTTPException(status_code=422, detail="Choose this week or an earlier week.")
     entry = db.get(ExercisePartialSetWeek, (exercise.id, week_start))
     if entry:
@@ -2108,7 +2109,7 @@ def zone2_week(
         item.duration_minutes
         for item in sessions
         if effective_zone(item, preferences) == 2
-        and week <= item.session_date <= min(end, date.today())
+        and week <= item.session_date <= min(end, member_today())
     )
     completed = session_minutes
     return Zone2WeekRead(
@@ -2165,7 +2166,7 @@ def delete_body_sizes(measurement_date: date, db: DbSession, user: CurrentUser) 
 def get_training_split(
     db: DbSession, user: CurrentUser, on_date: date | None = None
 ) -> TrainingSplitRead | None:
-    return split_read(db, user.id, saved_training_split(db, user.id), on_date or date.today())
+    return split_read(db, user.id, saved_training_split(db, user.id), on_date or member_today())
 
 
 @router.put("/training-split", response_model=TrainingSplitRead)
@@ -2185,7 +2186,7 @@ def update_training_split(
     set_setting(db, user.id, TRAINING_SPLIT_KEY, payload.model_dump_json())
     bump_workout_cache_revision(db, user.id)
     db.commit()
-    return split_read(db, user.id, payload, on_date or date.today())
+    return split_read(db, user.id, payload, on_date or member_today())
 
 
 @router.put("/training-split/position", response_model=TrainingSplitRead)
@@ -2193,7 +2194,7 @@ def update_training_split_position(
     payload: SplitPositionUpdate, db: DbSession, user: CurrentUser, on_date: date | None = None
 ) -> TrainingSplitRead:
     """Move the active split to another day: Skip on Up next, or its Undo."""
-    today = on_date or date.today()
+    today = on_date or member_today()
     split = shift_split(db, user.id, payload.step, today)
     bump_workout_cache_revision(db, user.id)
     db.commit()
@@ -2356,7 +2357,7 @@ def update_cardio_preferences(
 def read_cardio_overview(
     request: Request, response: Response, db: DbSession, user: CurrentUser
 ) -> Response:
-    # Counts weeks and periods from the server's today, which is in the key.
+    # Counts weeks and periods from the member's today, which is in the key.
     return conditional_read(request, response, db, user, lambda: cardio_overview(db, user))
 
 
@@ -2374,14 +2375,14 @@ def cardio_overview(db: Session, user: User) -> CardioOverviewRead:
             .order_by(CardioSession.session_date.desc())
         )
     )
-    current_start = start_of_week(date.today(), preferences.week_start)
+    current_start = start_of_week(member_today(), preferences.week_start)
     personal = cardio_preferences(db, user.id)
     for session in sessions:
         classify_session(session, personal)
     attach_body_weights(db, user.id, sessions)
     return CardioOverviewRead(
         cardio_preferences=personal,
-        goal_weeks=cardio_goal_weeks(sessions, current_start, personal, date.today()),
+        goal_weeks=cardio_goal_weeks(sessions, current_start, personal, member_today()),
         preferences=preferences,
         current_week=zone2_week(sessions, current_start, preferences.zone2_goal_minutes, personal),
         previous_weeks=[
@@ -2394,7 +2395,7 @@ def cardio_overview(db: Session, user: User) -> CardioOverviewRead:
             for offset in range(1, 9)
         ],
         sessions=sessions,
-        energy_periods=cardio_energy_periods(sessions, date.today(), preferences.week_start),
+        energy_periods=cardio_energy_periods(sessions, member_today(), preferences.week_start),
     )
 
 
@@ -2996,7 +2997,7 @@ def training_block_summary(
             item for item in config.blocks if item.start_date < block.start_date and not item.deload
         ]
         previous = earlier[-1] if earlier else None
-    today = date.today()
+    today = member_today()
     first = (previous or block).start_date
     workouts = list(
         db.scalars(
@@ -3044,7 +3045,7 @@ def weekly_muscle_volume(
     start: date | None = None,
     end: date | None = None,
 ) -> list[MuscleVolumeRead]:
-    end_date = end or date.today()
+    end_date = end or member_today()
     start_date = start or start_of_week(end_date, training_preferences(db, user.id).week_start)
     if start_date > end_date:
         raise HTTPException(status_code=422, detail="Start date must not be after end date.")
@@ -3656,7 +3657,7 @@ def workout_csv(
     if end_date:
         cardio_statement = cardio_statement.where(CardioSession.session_date <= end_date)
     content = export_workouts(workouts, list(db.scalars(cardio_statement)))
-    filename = f"relay-workouts-{date.today().isoformat()}.csv"
+    filename = f"relay-workouts-{member_today().isoformat()}.csv"
     return Response(
         content=content.encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",
@@ -4064,7 +4065,7 @@ def replace_workout(
     trained = link_trained_together(db, user.id, str(session) if session else None, workout.id)
     if check_awards:
         db.flush()
-        today = date.today()
+        today = latest_day()
         history = load_border_history(db, user, today)
         missing = missing_awards(db, user, history, today)
         if any(missing):
@@ -4322,7 +4323,7 @@ def dashboard(
     on_date: date | None,
     compact: bool = False,
 ) -> DashboardRead:
-    today = on_date or date.today()
+    today = on_date or member_today()
     preferences = training_preferences(db, user.id)
     week_start = start_of_week(today, preferences.week_start)
     # Weekly figures look back four weeks before the oldest week of sets history, so a calendar
@@ -4538,7 +4539,7 @@ def read_exercise_library_progress(
 def exercise_library_progress(
     db: Session, user: User, block_id: str | None
 ) -> list[ExerciseLibrarySummaryRead]:
-    today = date.today()
+    today = member_today()
     block = None
     if block_id:
         block = next((b for b in training_blocks(db, user.id).blocks if b.id == block_id), None)

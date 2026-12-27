@@ -19,6 +19,7 @@ from pydantic import (
 from .cardio_zones import CardioGoalWeek, CardioPreferences
 from .exercise_aliases import alternative_exercise_names
 from .machine_settings import MachineSetting, NumericMachineSetting
+from .member_day import member_today
 from .models import (
     ExerciseKind,
     MuscleRole,
@@ -116,7 +117,7 @@ class ExerciseRead(BaseModel):
     @computed_field
     @property
     def partial_sets_enabled(self) -> bool:
-        return partial_sets_enabled_on(self, date.today())
+        return partial_sets_enabled_on(self, member_today())
 
     @computed_field
     @property

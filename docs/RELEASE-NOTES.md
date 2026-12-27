@@ -33,6 +33,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Cardio exercises:** Running, cycling and other cardio sit in your exercise list beside your lifts, each with its own page for minutes per week, records and history.
 - **New exercises:** Step-ups, lunges, Pallof presses, shrugs, kettlebell swings, Olympic lifts and more: 60 new exercises, plus indoor running, hiking, swimming, elliptical, ski erg, air bike, jump rope and battle ropes for cardio, with 42 new icons.
 - **Stair Climber:** Log it in steps per minute. Walks without a recorded incline estimate their effort from your calories and body weight.
+- **Mornings:** Relay goes by the date where you are, so an early workout counts straight away towards awards, cardio minutes and the block you start that day.
 - **Home:** New accounts start with a shorter Home, and Add cards brings in more any time.
 - **Create account:** Signing up takes two short steps, checks your invite code first and suggests a username from your name.
 - **This week:** One card switches between this week's days and your training calendar.

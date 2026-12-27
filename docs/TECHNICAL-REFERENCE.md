@@ -820,6 +820,8 @@ releases that are already deployed. The rules for changing it are in `AGENTS.md`
   signed-in session stores the latest one, and **Admin > App versions in use** lists the
   releases seen in the last 30 days (sessions not used since the header existed show as
   _Not reported_).
+- The web app also sends the date where the device is, in `X-Relay-Day`, and the server counts
+  that member's days, weeks and awards from it (see [Whose day it is](#whose-day-it-is)).
 - `MIN_WRITE_CLIENT_VERSION` (default `None`) makes the API refuse saves from older or
   unreported releases with `426 client_outdated`. Reads and `/api/auth/*` stay open. The app
   then shows **Update needed to save**, keeps a finished workout or body check-in queued on
@@ -836,6 +838,29 @@ releases that are already deployed. The rules for changing it are in `AGENTS.md`
 - An update downloaded within a minute of opening the app applies by itself when nothing is
   in progress (see [Detailed app behavior](#detailed-app-behavior)), so most devices move to
   a new release the next time they are opened.
+
+### Whose day it is
+
+Weeks, streaks, awards, "today" and "not in the future" go by the day where the member is.
+`backend/app/member_day.py` reads it from `X-Relay-Day` for the length of one request, and server
+code asks `member_today()`, never `date.today()` (a test checks this; only the check on a device
+clock that is set ahead, in `app_notices.py`, compares with the server's own date).
+
+- A date is believed only within a day of the server's date in UTC, which covers every time zone.
+  Otherwise (a phone clock that is further out, older releases, the native app) the server's own
+  day counts. For those, set the service's `TZ` to where the members are
+  (`deploy/env.production.example`); a new Ubuntu server runs on UTC.
+- Work outside a request, such as auto-saving a workout, goes by the server's day.
+- Another member's profile goes by the reader's day, like the rest of the reader's screen.
+- The day is part of every read's ETag and of the cached award history, so an answer worked out for
+  one day is never given for another.
+- Two devices of one account, or its owner and a friend abroad, can ask in different days. An award
+  is therefore taken back only when training up to the latest day anywhere (`latest_day()`) no
+  longer earns it, and until then every device shows it as earned.
+  Whatever could take one away looks at that day too: the warning before a delete, the check before
+  an edit, and stopping a challenge.
+- The streak on another member's profile counts their training up to that day, and ends only once
+  the day after it is over for both the reader and the server (`earlier_day()`).
 
 ## Switching to real YouTube uploads
 
