@@ -10,7 +10,7 @@
  * The set distances suit the sport, matched by the exercise's name. First attempts establish
  * each baseline.
  */
-import type { CardioBests, PersonalRecord, WorkoutSetInput } from './types';
+import type { CardioBests, PersonalRecord, TrackedWorkout, WorkoutSetInput } from './types';
 import { recordScopeLabel } from './recordScope';
 import { formatSeconds } from './utils';
 
@@ -179,4 +179,21 @@ export function savedCardioRecordsToast(records: PersonalRecord[]) {
     detail: [record.exercise_name, cardioRecordValue(record)].filter(Boolean).join(' · '),
   }));
   return { message: lines.map((line) => line.title).join(', '), lines };
+}
+
+/**
+ * The celebrate toast for records that all come from one session logged on its own, with its
+ * workout named after the activity for the share card. Null for any other records.
+ */
+export function cardioSessionCelebration(
+  records: PersonalRecord[],
+  workouts: readonly TrackedWorkout[],
+) {
+  const id = records[0]?.workout_id;
+  if (!id || records.some((record) => record.workout_id !== id)) return null;
+  const workout = workouts.find((item) => item.id === id);
+  if (workout?.movements.length !== 1 || workout.movements[0].exercise.kind !== 'cardio')
+    return null;
+  const toast = savedCardioRecordsToast(records);
+  return toast && { ...toast, workout: { ...workout, name: workout.movements[0].exercise.name } };
 }

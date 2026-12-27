@@ -37,6 +37,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Home:** New accounts start with a shorter Home, and Add cards brings in more any time.
 - **Create account:** Signing up takes two short steps, checks your invite code first and suggests a username from your name.
 - **This week:** One card switches between this week's days and your training calendar.
+- **Cardio without signal:** A cardio session you log without signal is saved on your phone, counts in your week and on Home straight away, and is sent once when you're back online.
 - **Weekly streak:** On the web, your streak on Home and profiles now counts weeks instead of days. One workout or cardio session keeps a week, and a streak allows two weeks off in any eight.
 - **Machine:** Each exercise has one Machine option for its photos, seat and pin settings and normalised weights. Relay suggests how your machines compare.
 - **Search sessions:** Find a past session by its name, an exercise or a word in your notes, from the search button above the session list.
