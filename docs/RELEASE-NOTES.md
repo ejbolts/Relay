@@ -68,6 +68,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Cardio:** Calories and heart rate you clear in a workout are now also gone from Cardio and your totals.
 - **Neck exercises:** Neck curls, side curls and extensions have their own icons, and every exercise icon is centred.
 - **Exercise picker:** Add exercise opens sooner and keeps up as you type, a tap while the list changes no longer picks another exercise, and its filters, buttons and exercise names fit on small phones.
+- **Swap exercise:** Equally good swaps now start with the simplest one, the lift that works the fewest other muscles.
 - **Battery and data:** Relay checks for updates less often while it sits open; changes still arrive at once.
 - **Rings and dots:** Today's ring and the dots of live workouts look the same but take less work to draw, and they stop while an open workout covers them.
 - **Collection:** Borders and badges load in the background and open straight away, even offline, and Pinned 2/4 shows how many badge slots you've used.
