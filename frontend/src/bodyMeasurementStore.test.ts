@@ -2,6 +2,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BODY_MEASUREMENT_QUEUE_KEY,
+  BODY_MEASUREMENTS_CHANGED,
   bodyMeasurementSyncStatus,
   deleteLocalBodyMeasurement,
   listLocalBodyMeasurements,
@@ -296,6 +297,34 @@ describe('durable local body check-ins', () => {
     expect((await refreshing)[0].weight_kg).toBe(86);
     expect((await localBodyMeasurements())[0].weight_kg).toBe(86);
   });
+
+  it.each([
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+  ])(
+    'keeps the answer that was asked for last, answered in the order %i %i %i',
+    async (...order) => {
+      const answers: ((rows: BodyMeasurement[]) => void)[] = [];
+      vi.mocked(transport.list).mockImplementation(() => new Promise((done) => answers.push(done)));
+      const shown: number[] = [];
+      const onShown = (event: Event) =>
+        shown.push((event as CustomEvent<BodyMeasurement[]>).detail[0].weight_kg);
+      window.addEventListener(BODY_MEASUREMENTS_CHANGED, onShown);
+      const reads = [81, 82, 83].map(() => refreshBodyMeasurements(transport));
+      for (const read of order) {
+        answers[read]([{ ...row, weight_kg: 81 + read }]);
+        await reads[read];
+      }
+      window.removeEventListener(BODY_MEASUREMENTS_CHANGED, onShown);
+      expect(shown.at(-1)).toBe(83);
+      expect(shown).toEqual([...shown].sort());
+      expect((await localBodyMeasurements())[0].weight_kg).toBe(83);
+    },
+  );
 
   it('refuses a local save if storage is full, leaving the previous entry intact', async () => {
     await saveLocalBodyMeasurement(input);
