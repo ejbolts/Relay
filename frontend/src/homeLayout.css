@@ -103,16 +103,37 @@
 }
 .week-card-actions {
   display: flex;
+  /* Beside the title while both lines fit there whole; below it at very large text sizes. */
+  flex: 1 1 auto;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.5rem;
   min-width: 0;
-  margin-left: auto;
 }
-.week-card-actions > span {
+/* The counts and the streak take a line each, so the title always keeps to one. Room for both
+   lines from the start: neither late counts nor the calendar's one line moves the days. */
+.week-card > .pulse-card-header {
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 2rem;
+}
+.week-card > .pulse-card-header h2 {
+  flex: none;
+}
+.week-card-note {
   min-width: 0;
+  margin: 0;
   color: var(--p-muted);
   font-size: 0.75rem;
+  line-height: 1.3;
   text-align: right;
+}
+.week-card-note > * {
+  display: block;
+}
+.week-card-note > b {
+  color: var(--p-ink-2);
+  font-weight: 600;
 }
 .week-card-switch {
   /* Above the days' own margin for today's ripple, which reaches up under the button. */

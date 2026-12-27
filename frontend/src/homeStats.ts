@@ -40,20 +40,30 @@ export function homeActivityStats({
 }
 
 /**
- * This week's figures: "2 workouts · 1 cardio · 5-day streak". The counts leave when their own
- * cards are on Home; cardio and the streak wait until there is something to say, and null leaves
- * the card with its title only.
+ * This week's counts: "2 workouts · 1 cardio". Each leaves when its own card is on Home, cardio
+ * waits until there is some, and null means there is nothing to say.
  */
-export function weekSummary(
+export function weekCounts(
   folds: { workouts: boolean; cardio: boolean },
-  figures: { workouts: number | null; cardio: number | null; streak: number },
+  figures: { workouts: number | null; cardio: number | null },
 ): string | null {
   const parts: string[] = [];
   if (folds.workouts && figures.workouts !== null)
     parts.push(`${figures.workouts} ${figures.workouts === 1 ? 'workout' : 'workouts'}`);
   if (folds.cardio && figures.cardio) parts.push(`${figures.cardio} cardio`);
-  if (figures.streak > 1) parts.push(`${figures.streak}-day streak`);
   return parts.join(' · ') || null;
+}
+
+/**
+ * The counts with a streak of days in one line, as the native app shows them until it counts
+ * weeks like the web (weekStreak.ts).
+ */
+export function weekSummary(
+  folds: { workouts: boolean; cardio: boolean },
+  figures: { workouts: number | null; cardio: number | null; streak: number },
+): string | null {
+  const streak = figures.streak > 1 ? `${figures.streak}-day streak` : null;
+  return [weekCounts(folds, figures), streak].filter(Boolean).join(' · ') || null;
 }
 
 /** "8-wk avg 3.4", or "This week" before there is a trend. */

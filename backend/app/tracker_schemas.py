@@ -1157,12 +1157,25 @@ class CardioWeekRead(BaseModel):
     goals: list[CardioGoalWeek]
 
 
+class WeekStreakRead(BaseModel):
+    """Weeks trained in a row; ``week_streak.py`` says which weeks off a streak allows."""
+
+    # Trained weeks in the streak still open; 0 when none is.
+    weeks: int = 0
+    # Trained weeks in the longest streak so far.
+    best: int = 0
+    # Whether the current week is trained, so one more session can't add to ``weeks``.
+    this_week: bool = False
+
+
 class DashboardRead(BaseModel):
     cardio_goals: list[CardioGoalWeek]
     workouts_this_week: int
     sets_this_week: int
     volume_this_week_kg: float
+    # Days in a row, for apps from before ``week_streak``.
     current_streak: int
+    week_streak: WeekStreakRead | None = None
     total_cardio_sessions: int
     cardio_minutes_this_week: int
     cardio_energy_periods: list[CardioEnergyPeriodRead]
