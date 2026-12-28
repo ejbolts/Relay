@@ -99,6 +99,7 @@ import type {
   WorkoutSession,
   TrainingPreferences,
   SplitProgression,
+  SplitPosition,
   TrainingSplit,
   Routine,
   TrainingTime,
@@ -1662,12 +1663,14 @@ export const api = {
     }),
   /** Moves the active split to another day: Skip on Up next, or its Undo. */
   moveTrainingSplit: (step: number, { rest_saved = false } = {}) =>
-    request<TrainingSplit>(
+    request<SplitPosition>(
       `/api/training-split/position?${new URLSearchParams({ on_date: localDate() })}`,
       {
         method: 'PUT',
         headers: jsonHeaders,
         body: JSON.stringify({ step, rest_saved }),
+        // Home already shows it, so it still arrives when the app is closed right after.
+        keepalive: true,
       },
     ),
   trainingTime: () => accountRead<TrainingTime>('/api/training-time'),

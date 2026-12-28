@@ -1149,6 +1149,12 @@ class TrainingSplitRead(TrainingSplit):
     any_order_from: date | None = None
 
 
+class SplitPositionRead(TrainingSplitRead):
+    # Up next on the day the split was moved to, so an app needs no second read for it. Added in
+    # 1.5.0.
+    recommendation: WorkoutRecommendationRead | None = None
+
+
 class TrainingPreferencesUpdate(BaseModel):
     preferred_weight_unit: Literal["kg", "lb"]
     week_start: Literal["monday", "sunday", "saturday"]
@@ -1255,6 +1261,9 @@ class DashboardRead(BaseModel):
     history: WorkoutHistorySummaryRead | None = None
     # The saved split and its progress, for the calendar's planned and missed days.
     training_split: TrainingSplitRead | None = None
+    # The active split's own days, one per step, so an app can show the day after a skip at once.
+    # Empty for a split without a routine. Added in 1.5.0.
+    split_routine_days: list[RoutineDayRead] = Field(default_factory=list)
 
 
 class TrainingTimeRead(BaseModel):

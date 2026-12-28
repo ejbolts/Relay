@@ -21,6 +21,7 @@ import type {
   WorkoutType,
   WorkoutTypeExercises,
 } from '../../../frontend/src/types';
+import type { SplitPlace } from '../../../frontend/src/splitSkip';
 import { upNextSession } from '../../../frontend/src/upNextSession';
 import { localDate } from '../../../frontend/src/utils';
 import type { WeightUnit } from '../../../frontend/src/weightUnits';
@@ -102,6 +103,25 @@ export function useDeletedWorkouts(): readonly string[] {
   return useSyncExternalStore(subscribeDeleted, deletedNow);
 }
 
+/**
+ * Where Home shows the split while a skip or its Undo is being saved (features/home/homeData).
+ * Kept outside the query cache like the deleted workouts, so a read that answers meanwhile can't
+ * put the old day back.
+ */
+let splitPlace: { epoch: number; place: SplitPlace | null } = { epoch: -1, place: null };
+const splitPlaceListeners = new Set<() => void>();
+
+export function showSplitPlace(place: SplitPlace | null) {
+  splitPlace = { epoch: sessionEpoch(), place };
+  splitPlaceListeners.forEach((listener) => listener());
+}
+
+const splitPlaceNow = () => (splitPlace.epoch === sessionEpoch() ? splitPlace.place : null);
+const subscribeSplitPlace = (listener: () => void) => {
+  splitPlaceListeners.add(listener);
+  return () => void splitPlaceListeners.delete(listener);
+};
+
 /** Exercises by name from the cached library, so a calendar day is rebuilt as the server does. */
 export function cachedExerciseByName(client: QueryClient): ExerciseByName {
   const byName = new Map(
@@ -138,27 +158,30 @@ export function useDashboard() {
   const start = initialHistoryStart();
   const client = useQueryClient();
   const ids = useDeletedWorkouts();
+  const place = useSyncExternalStore(subscribeSplitPlace, splitPlaceNow);
   const select = useCallback(
     (data: DashboardData): DashboardData => {
+      if (!data) return data;
       const holds = (list: readonly { id?: string }[] | undefined) =>
         Array.isArray(list) && list.some((item) => ids.includes(item?.id ?? ''));
-      // Untouched (same object) unless it still holds a deleted workout.
-      if (
-        !data ||
-        !ids.length ||
-        (!holds(data.recent_workouts) &&
-          !(Array.isArray(data.heatmap) && data.heatmap.some((day) => holds(day.workouts))))
-      )
-        return data;
+      const holdsDeleted =
+        ids.length > 0 &&
+        (holds(data.recent_workouts) ||
+          (Array.isArray(data.heatmap) && data.heatmap.some((day) => holds(day.workouts))));
+      // Untouched (same object) unless it still holds a deleted workout or the split just moved.
+      if (!holdsDeleted && !place) return data;
       const shown = {
         ...data,
-        heatmap: heatmapWithoutWorkouts(data.heatmap ?? [], ids, cachedExerciseByName(client)),
-        recent_workouts: (data.recent_workouts ?? []).filter((item) => !ids.includes(item.id)),
+        ...place,
+        ...(holdsDeleted && {
+          heatmap: heatmapWithoutWorkouts(data.heatmap ?? [], ids, cachedExerciseByName(client)),
+          recent_workouts: (data.recent_workouts ?? []).filter((item) => !ids.includes(item.id)),
+        }),
       };
       dashboardSources.set(shown, data);
       return shown;
     },
-    [client, ids],
+    [client, ids, place],
   );
   return useQuery({
     queryKey: queryKeys.dashboard(today),
@@ -168,8 +191,8 @@ export function useDashboard() {
         `/api/dashboard?on_date=${today}&calendar_start=${start}`,
       ),
     staleTime: TRAINING_STALE_TIME_MS,
-    // With nothing hidden, exactly as before: no select, the cached object itself.
-    ...(ids.length ? { select, structuralSharing: shareDashboard } : {}),
+    // With nothing hidden or moved, exactly as before: no select, the cached object itself.
+    ...(ids.length || place ? { select, structuralSharing: shareDashboard } : {}),
   });
 }
 

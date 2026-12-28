@@ -451,6 +451,11 @@ export interface TrainingSplit {
   any_order_from?: string | null;
 }
 
+/** The split after a skip or its Undo, with Up next on that day; servers before 1.5.0 omit it. */
+export interface SplitPosition extends TrainingSplit {
+  recommendation?: WorkoutRecommendation | null;
+}
+
 export interface SplitMissedDay {
   workout_date: string;
   workout_type_id: string;
@@ -605,6 +610,11 @@ export interface DashboardData {
   history?: WorkoutHistorySummary | null;
   /** The saved split and its progress; absent from servers and caches before it was added. */
   training_split?: TrainingSplit | null;
+  /**
+   * The active split's own days with their exercises, one per step. Empty for a split without a
+   * routine, and absent from servers and caches before 1.5.0.
+   */
+  split_routine_days?: RoutineDay[];
 }
 
 export interface WorkoutHistorySummary {

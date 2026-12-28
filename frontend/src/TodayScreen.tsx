@@ -266,7 +266,6 @@ export interface TodayScreenProps {
   upNext?: WorkoutRecommendation | null;
   /** Up next's workout is done, though the server's plan does not say so yet. */
   upNextDone?: UpNextDone | null;
-  skippingSplitDay?: boolean;
   onOpenHistory: () => void;
   onOpenWorkout?: (contribution: WeeklyMuscleContribution) => void | Promise<void>;
   onOpenProgress: (exerciseId?: string) => void;
@@ -333,7 +332,6 @@ export function TodayScreen({
   onSkipSplitDay,
   upNext,
   upNextDone = null,
-  skippingSplitDay = false,
   onOpenHistory,
   onOpenWorkout,
   onOpenProgress,
@@ -588,7 +586,6 @@ export function TodayScreen({
                     className="pulse-button link small next-session-skip"
                     type="button"
                     onClick={onSkipSplitDay}
-                    disabled={skippingSplitDay}
                     aria-label={`Skip ${recommendationLabel?.toLowerCase() ?? 'this'} day`}
                   >
                     <Icon name="skip" />

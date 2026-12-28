@@ -22,6 +22,7 @@ import type {
   PersonalRecord,
   TrackedWorkout,
   TrainingPreferences,
+  SplitPosition,
   TrainingSplit,
   User,
 } from '../../../../frontend/src/types';
@@ -592,11 +593,71 @@ test('Skip moves the split to the next workout day, with an Undo toast', async (
   );
 });
 
-test('a failed skip says why in an error toast', async () => {
+test('Skip shows the next day with its exercises at once, and more skips while it saves', async () => {
+  const day = (workout_type_id: string, exercise_id: string, name: string) => ({
+    workout_type_id,
+    workout_type: DEFAULT_WORKOUT_TYPES.find((item) => item.id === workout_type_id),
+    movements: [{ exercise_id, exercise: exercise(exercise_id, name), sets: [{ reps: 5 }] }],
+  });
+  responses['/api/dashboard'] = {
+    ...(responses['/api/dashboard'] as object),
+    split_routine_days: [
+      day('upper', 'e1', 'Bench Press'),
+      day('lower', 'e2', 'Leg Press'),
+      { workout_type_id: null, workout_type: null, movements: [] },
+    ],
+  };
+  const answers: ((position: SplitPosition) => void)[] = [];
+  jest.mocked(apiSend).mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+  await open();
+  const now = jest.spyOn(Date, 'now');
+  const start = Date.now();
+  await fireEvent.press(screen.getByRole('button', { name: 'Skip upper body day' }));
+  expect(screen.getByRole('button', { name: 'Skip lower body day' })).toBeOnTheScreen();
+  expect(screen.getByText(/Leg Press/)).toBeOnTheScreen();
+  expect(screen.getByText('Skipped Upper body · Lower body is up next')).toBeOnTheScreen();
+  // The second tap of a double tap skips nothing.
+  await fireEvent.press(screen.getByRole('button', { name: 'Skip lower body day' }));
+  expect(screen.getByRole('button', { name: 'Skip lower body day' })).toBeOnTheScreen();
+  now.mockReturnValue(start + 60_000);
+  await fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+  expect(screen.getByRole('button', { name: 'Skip upper body day' })).toBeOnTheScreen();
+  expect(apiSend).toHaveBeenCalledTimes(1);
+  now.mockRestore();
+
+  // Neither the skip's answer nor a refresh meanwhile takes Home back to it.
+  await act(async () => answers[0]({ ...split, shift: { from_date: today, step: 1 } }));
+  await act(async () => client.invalidateQueries({ queryKey: ['dashboard'] }));
+  expect(screen.getByRole('button', { name: 'Skip upper body day' })).toBeOnTheScreen();
+  await act(async () => answers[1]({ ...split, shift: { from_date: today, step: 0 } }));
+  expect(jest.mocked(apiSend).mock.calls.map(([, , body]) => body)).toEqual([
+    { step: 1, rest_saved: false },
+    { step: 0, rest_saved: false },
+  ]);
+  expect(screen.getByRole('button', { name: 'Skip upper body day' })).toBeOnTheScreen();
+});
+
+test('a failed skip brings the day back and says why in an error toast', async () => {
   jest.mocked(apiSend).mockRejectedValueOnce(new Error('That day has already passed.'));
   await open();
   await fireEvent.press(screen.getByRole('button', { name: 'Skip upper body day' }));
-  expect(await screen.findByText('That day has already passed.')).toBeOnTheScreen();
+  expect(
+    await screen.findByText("Your skip wasn't saved. That day has already passed."),
+  ).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Skip upper body day' })).toBeOnTheScreen();
+});
+
+test('offline, Skip leaves the day and says why', async () => {
+  await open();
+  await act(async () => onlineManager.setOnline(false));
+  try {
+    await fireEvent.press(screen.getByRole('button', { name: 'Skip upper body day' }));
+    expect(await screen.findByText(`Your skip wasn't saved. ${OFFLINE_MESSAGE}`)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Skip upper body day' })).toBeOnTheScreen();
+    expect(apiSend).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
 });
 
 test('without a suggestion, Up next invites a first session; a rest day starts empty', async () => {
