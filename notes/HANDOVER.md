@@ -431,3 +431,5 @@ Skip question (owner, 27 Dec): skip waits for PUT position, then a full refreshD
 - Server: split_routine_days on the dashboard, recommendation in the answer of PUT training-split/position. Shared: upNextToday.ts, splitSkip.ts (splitPlaceOn), splitMoves.ts (queue), splitPlaceCases.json. Web: useSplitMoves.ts. Native: homeData.ts useSplitMoves, queries.ts showSplitPlace.
 - Checked in the running web app with /tmp/relay-review/instant/check.mjs (20 checks); media in pr-media/instant-skip.
 - Not done on purpose: keeping an offline skip to send later.
+- PR 762: all GitHub checks passed 27 Dec 10:19 UTC on e2f0481f; waiting for the user's word to merge.
+- 28 Dec: user said "Merge instant skip". PR 762 merged into develop as b788dc97 (same tree as tested). Remote branch auto-deleted. main untouched (50ee4198), nothing deployed. Full checks on develop: run 52407356422.
